@@ -217,6 +217,22 @@ kbd{font-family:var(--font-pixel);font-size:8px;background:#0f0b18;border:1px so
   .knob-cap::before{-webkit-mask:radial-gradient(circle,transparent 22px,#000 23px);mask:radial-gradient(circle,transparent 22px,#000 23px)}
   .btn{font-size:7px}
 }
+.presets{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.presets button{border:2px solid var(--edge);border-radius:7px;background:var(--pad);padding:10px 2px;font-family:var(--font-pixel);font-size:7px;line-height:1.4;box-shadow:0 3px 0 var(--edge)}
+.presets button:active{transform:translateY(3px);box-shadow:none}
+.presets button.sel{background:var(--p2);color:#16101f}
+.sliders{display:grid;grid-template-columns:minmax(0,1fr);gap:10px 16px}
+@media (min-width:560px){.sliders{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sl{display:flex;flex-direction:column;gap:2px}
+.sl .lr{display:flex;justify-content:space-between;font-family:var(--font-pixel);font-size:7px;color:var(--dim)}
+.sl .lr b{color:var(--fg);font-weight:normal}
+.sl input{width:100%;height:28px;accent-color:var(--p2);margin:0}
+.promo{background:linear-gradient(135deg,#1b1206,#0b0705);border:2px solid #FF8C2B;border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 4px 0 #000,0 0 24px rgba(255,140,43,.18)}
+.promo .eyebrow{font-family:var(--font-pixel);font-size:7px;color:#FF8C2B;letter-spacing:1px;margin:0}
+.promo h2{font-family:var(--font-pixel);font-size:12px;line-height:1.5;margin:0;color:#fff4e6}
+.promo p{margin:0;font-size:14px;color:#e8d6c2}
+.promo .row a{text-decoration:none;color:inherit}
+.promo .pbtn.fif{background:#FF8C2B;color:#1b1206}
 .promo{background:linear-gradient(135deg,#1b1206,#0b0705);border:2px solid #FF8C2B;border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 4px 0 #000,0 0 24px rgba(255,140,43,.18)}
 .promo .eyebrow{font-family:var(--font-pixel);font-size:7px;color:#FF8C2B;letter-spacing:1px;margin:0}
 .promo h2{font-family:var(--font-pixel);font-size:12px;line-height:1.5;margin:0;color:#fff4e6}
@@ -231,7 +247,7 @@ kbd{font-family:var(--font-pixel);font-size:8px;background:#0f0b18;border:1px so
 <div class="wrap">
   <main class="device" aria-label="Bit Pocket sequencer">
     <div class="brand">
-      <div><h1>BIT POCKET</h1><small>CHIP-4 ARCADE SEQUENCER</small></div>
+      <div><h1>BIT POCKET</h1><small>CHIP-4 MUSIC + SFX MAKER</small></div>
       <div class="sp"></div>
       <button class="mini" id="themeBtn" title="Change screen colour">LCD</button>
       <button class="mini" id="helpBtn" title="How to use">?</button>
@@ -341,8 +357,25 @@ kbd{font-family:var(--font-pixel);font-size:8px;background:#0f0b18;border:1px so
       </div>
     </details>
 
+    <details class="panel" open id="pSfx">
+      <summary>SFX WORKSHOP<span class="tag" id="sfxTag">JUMP</span></summary>
+      <div class="pbody">
+        <p class="note">Retro sound effects for your game. Pick a starting sound, drag the sliders until it sounds right, then export it as a WAV.</p>
+        <div class="presets" id="sfxPresets"></div>
+        <div class="row">
+          <button class="pbtn go" id="sfxPlay">▶ PLAY</button>
+          <button class="pbtn" id="sfxMut" title="Small random changes">MUTATE</button>
+          <button class="pbtn" id="sfxRnd" title="A brand new random sound">RANDOM</button>
+          <button class="pbtn" id="sfxUndo">UNDO</button>
+        </div>
+        <div class="sliders" id="sfxSliders"></div>
+        <div class="row"><button class="pbtn go" id="sfxExp">⬇ EXPORT SFX WAV</button><span class="status" id="sfxStatus"></span></div>
+        <p class="note">SFX export as mono 44.1 kHz WAVs, ready for Godot's AudioStreamPlayer2D or an Unreal Sound Wave. Use MUTATE to make a few versions of a sound, then pick one at random in code so it doesn't get repetitive.</p>
+      </div>
+    </details>
+
     <details class="panel" open id="pExp">
-      <summary>EXPORT WAV<span class="tag">FOR YOUR GAME</span></summary>
+      <summary>EXPORT MUSIC<span class="tag">LOOPING WAV</span></summary>
       <div class="pbody">
         <div class="row">
           <label class="field"><span>WHAT</span>
@@ -373,7 +406,7 @@ kbd{font-family:var(--font-pixel);font-size:8px;background:#0f0b18;border:1px so
           <li>Tap a lit pad to select it, then play a key to change its note. Hold a pad to select it without changing it.</li>
           <li>Turn on <b>● REC</b> while playing and tap keys to record live. When stopped, REC types notes in one step at a time.</li>
           <li>Give a step an effect: ARP chords, vibrato, slides, drops and rolls.</li>
-          <li>Chain patterns into a song, press <b>SONG</b>, then <b>EXPORT WAV</b>.</li>
+          <li>Chain patterns into a song, press <b>SONG</b>, then <b>EXPORT WAV</b>. Make sound effects in the <b>SFX WORKSHOP</b>.</li>
         </ol>
         <h3>CHIP SOUND CHEAT SHEET</h3>
         <ul>
@@ -381,6 +414,13 @@ kbd{font-family:var(--font-pixel);font-size:8px;background:#0f0b18;border:1px so
           <li><b>DECAY</b> low gives plucks; full keeps the note held.</li>
           <li><b>GATE</b> is how many steps a note lasts. Each channel plays one note at a time, like real sound chips.</li>
           <li><b>ARP+</b>/<b>ARP-</b> flick through a major or minor chord very fast. That is the classic way to fake chords on one channel.</li>
+        </ul>
+        <h3>SFX WORKSHOP TIPS</h3>
+        <ul>
+          <li>Start from a preset, then change one slider at a time and listen.</li>
+          <li>Keep sounds the player hears a lot (jumps, shots, blips) under 250 ms.</li>
+          <li>Rising pitch feels good (coins, power-ups). Falling pitch feels bad (hurt, game over).</li>
+          <li>REPEATS with a REPEAT STEP makes quick arpeggios: try +4 or +7 for a pickup jingle.</li>
         </ul>
         <h3>NO SOUND?</h3>
         <p>On iPhone, switch off silent mode (the side switch). Turn the track VOL knob up and check the track is not muted (M).</p>
@@ -408,7 +448,7 @@ kbd{font-family:var(--font-pixel);font-size:8px;background:#0f0b18;border:1px so
         <a class="pbtn" href="https://jamesbell2021.github.io/gamesdevni-site/games.html" target="_blank" rel="noopener">MORE GAMES</a>
       </div>
     </section>
-    <p class="foot">An original chiptune step sequencer for game music lessons. Your tunes stay in this browser.</p>
+    <p class="foot">An original chiptune sequencer and SFX maker for game music lessons. Your tunes stay in this browser.</p>
   </aside>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -454,6 +494,24 @@ const LCD_THEMES = [
   { bg:'#92d5ea', off:'#83c6dc', mid:'#3e809b', ink:'#0b2a3a' },
   { bg:'#141f1a', off:'#1a2922', mid:'#3a7a50', ink:'#8dffb0' },
 ];
+// SFX Workshop presets: tiny "sfxr-style" recipes (one wave, a pitch slide, an
+// optional pitch jump, wobble and repeats). Wave 5 is a sawtooth in Bit Pocket.
+const SFX_DEF = { wave:2, freq:440, slide:1, dur:.25, attack:0, arp:0, arpAt:.5, vib:0, vibRate:8, rep:1, repPitch:0, vol:.8 };
+const SFX_PRESETS = {
+  jump:      { name:'JUMP',      wave:1, freq:280,  slide:2.6, dur:.2 },
+  coin:      { name:'COIN',      wave:2, freq:988,  slide:1,   dur:.32, arp:5, arpAt:.2 },
+  laser:     { name:'LASER',     wave:2, freq:1800, slide:.1,  dur:.2 },
+  explosion: { name:'EXPLOSION', wave:4, freq:900,  slide:.08, dur:.9, vol:1 },
+  hit:       { name:'HIT',       wave:4, freq:1400, slide:.3,  dur:.12, vol:1 },
+  hurt:      { name:'HURT',      wave:0, freq:620,  slide:.35, dur:.3, vib:.5, vibRate:28 },
+  powerup:   { name:'POWER UP',  wave:3, freq:300,  slide:3,   dur:.5, vib:.3, vibRate:14 },
+  pickup:    { name:'PICKUP',    wave:1, freq:600,  slide:1,   dur:.07, rep:3, repPitch:7 },
+  blip:      { name:'MENU BLIP', wave:2, freq:1200, slide:1,   dur:.05 },
+  gameover:  { name:'GAME OVER', wave:2, freq:600,  slide:.2,  dur:.9, vib:.4, vibRate:6 },
+  teleport:  { name:'TELEPORT',  wave:3, freq:200,  slide:6,   dur:.3, rep:3, repPitch:5 },
+  alarm:     { name:'ALARM',     wave:5, freq:880,  slide:1,   dur:.16, rep:4, arp:-5, arpAt:.5 },
+};
+for (const k in SFX_PRESETS) SFX_PRESETS[k] = Object.assign({}, SFX_DEF, SFX_PRESETS[k]);
 const noteName = n => NOTE_NAMES[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1);
 const mtof = n => 440 * Math.pow(2, (n - 69) / 12);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -736,10 +794,43 @@ class Engine {
         break; }
     }
   }
+  // One sound effect from a recipe (see SFX_PRESETS). Shared by the SFX Workshop,
+  // its WAV export and the kit pads, so all three sound the same.
+  sfx(P, t, out, pitchMul = 1, velo = 1) {
+    const c = this.ctx; out = out || this.shaper;
+    const reps = clamp(Math.round(P.rep), 1, 8), dur = Math.max(.02, P.dur), noise = P.wave === 4;
+    const k = noise ? 1 / 1000 : 1, A = f => noise ? clamp(f * k, .01, 16) : clamp(f, 20, 18000);
+    for (let r = 0; r < reps; r++) {
+      const tt = t + r * dur, f0 = P.freq * pitchMul * Math.pow(2, r * P.repPitch / 12), f1 = f0 * P.slide;
+      const g = c.createGain(); g.connect(out);
+      const peak = Math.max(.001, P.vol * velo * (r ? .85 : 1) * (noise ? .7 : P.wave === 5 ? .28 : .35));
+      g.gain.setValueAtTime(.0001, tt);
+      g.gain.linearRampToValueAtTime(peak, tt + Math.min(P.attack, dur * .9) + .002);
+      g.gain.exponentialRampToValueAtTime(.0005, tt + dur);
+      let src, param;
+      if (noise) { src = c.createBufferSource(); src.buffer = this.noise; src.loop = true; param = src.playbackRate; }
+      else {
+        src = c.createOscillator(); param = src.frequency;
+        if (P.wave === 3) src.type = 'triangle'; else if (P.wave === 5) src.type = 'sawtooth'; else src.setPeriodicWave(this.pulse[clamp(P.wave, 0, 2)]);
+      }
+      param.setValueAtTime(A(f0), tt);
+      if (P.arp && P.arpAt > 0 && P.arpAt < 1) {
+        const ta = tt + dur * P.arpAt, fm = f0 * Math.pow(P.slide, P.arpAt), j = Math.pow(2, P.arp / 12);
+        param.exponentialRampToValueAtTime(A(fm), ta); param.setValueAtTime(A(fm * j), ta);
+        param.exponentialRampToValueAtTime(A(f1 * j), tt + dur);
+      } else param.exponentialRampToValueAtTime(A(f1), tt + dur);
+      if (P.vib > 0 && !noise) {
+        const lfo = c.createOscillator(), lg = c.createGain();
+        lfo.frequency.value = P.vibRate; lg.gain.value = f0 * P.vib * .08;
+        lfo.connect(lg).connect(param); lfo.start(tt); lfo.stop(tt + dur + .05);
+      }
+      src.connect(g); src.start(tt); src.stop(tt + dur + .05);
+    }
+  }
 }
 
 // ---------- storage (always guarded: storage can be blocked) ----------
-const LS_CUR = 'bitpocket.current', LS_LIB = 'bitpocket.library', LS_UI = 'bitpocket.ui';
+const LS_CUR = 'bitpocket.current', LS_LIB = 'bitpocket.library', LS_UI = 'bitpocket.ui', LS_SFX = 'bitpocket.sfx';
 function lsGet(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
 function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
 
@@ -1431,6 +1522,92 @@ function frame(now) {
   drawLCD(now);
   requestAnimationFrame(frame);
 }
+
+// ---------- SFX workshop ----------
+const SFX_UI = [
+  { k:'wave', l:'WAVE', min:0, max:5, step:1, fmt:v => ['THIN','SQUARE','HOLLOW','TRIANGLE','NOISE','SAW'][v] },
+  { k:'freq', l:'PITCH', min:40, max:4000, log:true, fmt:v => Math.round(v) + ' HZ' },
+  { k:'slide', l:'SLIDE', min:.1, max:4, log:true, fmt:v => Math.abs(v - 1) < .02 ? 'NONE' : (v > 1 ? 'UP X' : 'DOWN X') + (v > 1 ? v : 1 / v).toFixed(1) },
+  { k:'dur', l:'LENGTH', min:.03, max:1.5, log:true, fmt:v => Math.round(v * 1000) + ' MS' },
+  { k:'attack', l:'FADE IN', min:0, max:.3, fmt:v => Math.round(v * 1000) + ' MS' },
+  { k:'vol', l:'VOLUME', min:0, max:1, fmt:v => Math.round(v * 100) + '%' },
+  { k:'arp', l:'PITCH JUMP', min:-12, max:24, step:1, fmt:v => v ? (v > 0 ? '+' : '') + v + ' ST' : 'OFF' },
+  { k:'arpAt', l:'JUMP AT', min:.05, max:.95, fmt:v => Math.round(v * 100) + '%' },
+  { k:'vib', l:'WOBBLE', min:0, max:1, fmt:v => Math.round(v * 100) + '%' },
+  { k:'vibRate', l:'WOBBLE SPEED', min:2, max:30, fmt:v => v.toFixed(1) + ' HZ' },
+  { k:'rep', l:'REPEATS', min:1, max:6, step:1, fmt:v => v + 'X' },
+  { k:'repPitch', l:'REPEAT STEP', min:-12, max:12, step:1, fmt:v => v ? (v > 0 ? '+' : '') + v + ' ST' : 'SAME' },
+];
+function normSfx(o) {
+  const d = Object.assign({}, SFX_DEF, { name:'JUMP' }, SFX_PRESETS.jump);
+  if (!o || typeof o !== 'object') return d;
+  for (const u of SFX_UI) { const v = o[u.k]; if (typeof v === 'number' && isFinite(v)) d[u.k] = clamp(u.step ? Math.round(v) : v, u.min, u.max); }
+  d.name = typeof o.name === 'string' ? o.name.slice(0, 16).toUpperCase() : 'CUSTOM';
+  return d;
+}
+let sfx = normSfx(lsGet(LS_SFX));
+const sfxUndo = [];
+const toSlider = (u, v) => u.log ? Math.log(v / u.min) / Math.log(u.max / u.min) : (v - u.min) / (u.max - u.min);
+const fromSlider = (u, x) => { let v = u.log ? u.min * Math.pow(u.max / u.min, x) : u.min + x * (u.max - u.min); return u.step ? Math.round(v) : +v.toFixed(4); };
+const sfxRows = SFX_UI.map(u => {
+  const w = h('label', 'sl'), lr = h('span', 'lr'), nm = h('span', null, u.l), val = h('b'), inp = document.createElement('input');
+  inp.type = 'range'; inp.min = 0; inp.max = 1000; inp.id = 'sfx-' + u.k;
+  lr.append(nm, val); w.append(lr, inp); $('sfxSliders').append(w);
+  inp.addEventListener('pointerdown', () => pushSfxUndo());
+  inp.addEventListener('keydown', e => e.stopPropagation());
+  inp.addEventListener('input', () => { sfx[u.k] = fromSlider(u, inp.value / 1000); if (!/\*$/.test(sfx.name)) sfx.name += '*'; renderSfx(true); });
+  inp.addEventListener('change', () => playSfx());
+  return { u, inp, val };
+});
+Object.entries(SFX_PRESETS).forEach(([k, P]) => {
+  const b = h('button', null, P.name); b.dataset.k = k;
+  b.addEventListener('click', () => { pushSfxUndo(); sfx = normSfx(P); sfx.name = P.name; renderSfx(); playSfx(); });
+  $('sfxPresets').append(b);
+});
+function pushSfxUndo() { sfxUndo.push(JSON.stringify(sfx)); if (sfxUndo.length > 40) sfxUndo.shift(); }
+function renderSfx(fromSliderInput) {
+  sfxRows.forEach(({ u, inp, val }) => { if (!fromSliderInput) inp.value = Math.round(toSlider(u, sfx[u.k]) * 1000); val.textContent = u.fmt(sfx[u.k]); });
+  $('sfxTag').textContent = sfx.name;
+  document.querySelectorAll('#sfxPresets button').forEach(b => b.classList.toggle('sel', SFX_PRESETS[b.dataset.k].name === sfx.name));
+  lsSet(LS_SFX, sfx);
+}
+function playSfx() { if (ensureAudio()) engine.sfx(sfx, ctx.currentTime + .01); }
+function mutateSfx(amount) {
+  for (const u of SFX_UI) {
+    if (u.k === 'wave') { if (Math.random() < amount * .3) sfx.wave = Math.floor(Math.random() * 6); continue; }
+    if (u.step) { if (Math.random() < amount) sfx[u.k] = clamp(sfx[u.k] + Math.round((Math.random() - .5) * 4 * amount * 2), u.min, u.max); continue; }
+    const x = clamp(toSlider(u, sfx[u.k]) + (Math.random() - .5) * amount * .5, 0, 1);
+    sfx[u.k] = fromSlider(u, x);
+  }
+}
+$('sfxPlay').addEventListener('click', playSfx);
+$('sfxMut').addEventListener('click', () => { pushSfxUndo(); mutateSfx(.35); sfx.name = sfx.name.replace(/\*$/, '') + '*'; renderSfx(); playSfx(); });
+$('sfxRnd').addEventListener('click', () => {
+  pushSfxUndo();
+  const keys = Object.keys(SFX_PRESETS), base = SFX_PRESETS[keys[Math.floor(Math.random() * keys.length)]];
+  sfx = normSfx(base); mutateSfx(1); mutateSfx(.6); sfx.vol = Math.max(sfx.vol, .6); sfx.dur = Math.min(sfx.dur, .8); sfx.name = 'RANDOM';
+  renderSfx(); playSfx();
+});
+$('sfxUndo').addEventListener('click', () => { if (!sfxUndo.length) return toast('Nothing to undo'); sfx = normSfx(JSON.parse(sfxUndo.pop())); renderSfx(); playSfx(); });
+$('sfxExp').addEventListener('click', async () => {
+  const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext, st = $('sfxStatus');
+  if (!OAC) { st.textContent = 'NOT SUPPORTED'; return; }
+  try {
+    const sr = 44100, len = sfx.dur * Math.round(sfx.rep) + .15;
+    const off = new OAC(1, Math.ceil(len * sr), sr), eng = new Engine(off, false);
+    eng.sfx(sfx, .005);
+    const buf = await off.startRendering(), d = buf.getChannelData(0);
+    let last = d.length, peak = 0;
+    for (let i = d.length - 1; i > 0; i--) if (Math.abs(d[i]) > .001) { last = Math.min(d.length, i + 200); break; }
+    for (let i = 0; i < last; i++) peak = Math.max(peak, Math.abs(d[i]));
+    if (peak < 1e-4) { st.textContent = 'SILENT: TURN UP VOLUME'; return; }
+    const blob = encodeWav([d.subarray(0, last)], sr, 16, .9 / peak);
+    const nm = sfx.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'sfx';
+    st.textContent = (blob.size / 1024).toFixed(0) + ' KB';
+    await offerFile('sfx-' + nm + '.wav', blob);
+  } catch (e) { console.error(e); st.textContent = 'EXPORT FAILED'; }
+});
+renderSfx();
 
 // Unlock audio on the first touch anywhere (iOS needs a gesture).
 ['pointerdown', 'touchend', 'click'].forEach(ev => document.addEventListener(ev, () => ensureAudio(), { once: true, passive: true }));

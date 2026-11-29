@@ -15,6 +15,7 @@ or Unreal.
 | 4 chip channels | Pulse 1 (lead), Pulse 2 (harmony), Triangle (bass), Noise (drums). Each channel plays one note at a time, as real sound chips did. |
 | 16-step pads | Tap to place notes. Tap a lit pad to select it, then play a key to change its note. Long-press to select without changing anything. |
 | Sound knobs | VOL, TONE (pulse width or bass wave), DECAY, GATE, plus BPM and SWING. |
+| SFX Workshop | 12 arcade starting sounds (Jump, Coin, Laser, Explosion, Hit, Hurt, Power Up, Pickup, Menu Blip, Game Over, Teleport, Alarm), 12 sliders, plus Mutate, Random and Undo. Exports mono 44.1 kHz WAVs. |
 | Step effects | Major and minor chord arpeggios, vibrato, glide, pitch drop, octave flicker, 4x roll. |
 | Drum kit | Kick, snare, clap, hats, crash, toms, plus arcade sounds: laser, coin, power-up, boom. |
 | Live recording | REC + PLAY records what you tap, quantised to 16ths. REC while stopped types notes in one step at a time. |
