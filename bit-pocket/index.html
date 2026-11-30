@@ -423,7 +423,7 @@ kbd{font-family:var(--font-pixel);font-size:8px;background:#0f0b18;border:1px so
           <li>REPEATS with a REPEAT STEP makes quick arpeggios: try +4 or +7 for a pickup jingle.</li>
         </ul>
         <h3>NO SOUND?</h3>
-        <p>On iPhone, switch off silent mode (the side switch). Turn the track VOL knob up and check the track is not muted (M).</p>
+        <p>Tap any button once to switch the sound on, then turn your phone's volume up. Check the track's VOL knob is up and the track is not muted (M). On iPhone it plays even with the silent switch on.</p>
         <h3>USING IT IN GODOT</h3>
         <p>Drop the WAV in your project, select it, and in the Import tab set <b>Loop Mode</b> to <b>Forward</b>, then Reimport. Play it with an AudioStreamPlayer. Seamless-loop exports start and end on the beat, so they loop cleanly. In Unreal, tick <b>Looping</b> on the Sound Wave.</p>
         <h3>KEYBOARD SHORTCUTS</h3>
@@ -1610,7 +1610,32 @@ $('sfxExp').addEventListener('click', async () => {
 renderSfx();
 
 // Unlock audio on the first touch anywhere (iOS needs a gesture).
-['pointerdown', 'touchend', 'click'].forEach(ev => document.addEventListener(ev, () => ensureAudio(), { once: true, passive: true }));
+// ---------- iPhone / iPad sound fixes ----------
+// 1. iOS mutes Web Audio when the ring/silent switch is on silent. Marking the
+//    page as media "playback" (and keeping a silent <audio> looping, which is
+//    what older iOS versions need) makes it play like a music app instead.
+// 2. iOS only lets a page start sound inside touchend/click, never on
+//    touch-down, so we wake the audio on every release until it is running.
+const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let silentEl = null;
+function iosPlaybackMode() {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  if (!IS_IOS) return;
+  try {
+    if (!silentEl) {
+      const n = 4000, ab = new ArrayBuffer(44 + n), dv = new DataView(ab), str = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+      str(0, 'RIFF'); dv.setUint32(4, 36 + n, true); str(8, 'WAVE'); str(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+      dv.setUint32(24, 8000, true); dv.setUint32(28, 8000, true); dv.setUint16(32, 1, true); dv.setUint16(34, 8, true); str(36, 'data'); dv.setUint32(40, n, true);
+      for (let i = 0; i < n; i++) dv.setUint8(44 + i, 128);   // 8-bit silence
+      silentEl = document.createElement('audio'); silentEl.setAttribute('playsinline', ''); silentEl.loop = true;
+      silentEl.src = URL.createObjectURL(new Blob([ab], { type: 'audio/wav' }));
+    }
+    if (silentEl.paused) { const p = silentEl.play(); if (p && p.catch) p.catch(() => {}); }
+  } catch (e) {}
+}
+function wakeAudio() { iosPlaybackMode(); ensureAudio(); if (typeof onAudioAwake === 'function') onAudioAwake(); }
+['touchend', 'pointerup', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, wakeAudio, { passive: true }));
+document.addEventListener('visibilitychange', () => { if (!document.hidden && typeof ctx !== 'undefined' && ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); });
 renderAll(); renderLib();
 requestAnimationFrame(frame);
 </script>
