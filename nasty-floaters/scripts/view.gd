@@ -120,6 +120,7 @@ var _pending: Array = []
 var _fx: Array[Fx] = []
 var _texts: Array = []         # {pos, text, color, t, life, size}
 var _islands: Array = []       # {tex, pos}
+var _wade := {}                # boss id -> how deep (in slices) a wading monster is sunk in the sea
 var _ports: Array = []
 var _offset := 0.0
 var _have_offset := false
@@ -820,6 +821,13 @@ func _monster_fx(v: VShip) -> void:
 			f.color = Color(C.FOAM, 0.7)
 			f.size = 2.0
 			_fx.append(f)
+		# Each stomp through the shallows kicks up a splash, plus a bow wave when it's moving fast.
+		if spd > 10.0 and _rng.randf() < 0.09 + spd / 900.0:
+			_splash(v.pos + fwd * _rng.randf_range(-14.0, 16.0) + Vector2(-fwd.y, fwd.x) * _rng.randf_range(-14.0, 14.0), 0.7)
+		if spd > 40.0 and _rng.randf() < 0.5:
+			var side := Vector2(-fwd.y, fwd.x)
+			for sgn in [-1.0, 1.0]:
+				_pixel(v.pos + fwd * 26.0 + side * sgn * 6.0, side * sgn * 22.0 - fwd * 10.0, Color(C.FOAM, 0.85), 0.6, 2.0, 5.0, 25.0)
 	if v.special_on() and _rng.randf() < 0.8:
 		_pixel(v.pos - fwd * 20.0 + Vector2(_rng.randf_range(-10, 10), 0), -fwd * 40.0, C.FOAM, 0.5, 2.0, 6.0, 40.0)
 	# Embers from the back plates.
@@ -1025,8 +1033,10 @@ func _draw() -> void:
 						if not v.special_on():
 							_draw_stack_layer(StackArt.ghost_atlas(), StackArt.GHOST_CW, StackArt.GHOST_CH, 6, v.pos + Vector2(4, 4), v.rot, Color(0, 0, 0, 0.3))
 					C.Boss.MONSTER:
-						draw_set_transform(v.pos + Vector2(4, 4), v.rot, Vector2(1.8, 1.1))
-						draw_circle(Vector2.ZERO, 18.0, Color(0, 0, 0, 0.3))
+						# In the sea its legs are under water, so there's no ground to cast a shadow on.
+						if map.is_land(v.pos):
+							draw_set_transform(v.pos + Vector2(4, 4), v.rot, Vector2(1.8, 1.1))
+							draw_circle(Vector2.ZERO, 18.0, Color(0, 0, 0, 0.3))
 					C.Boss.SHARK:
 						# Its body under the surface, darker the deeper.
 						var air := _breach_lift(v)
@@ -1283,19 +1293,44 @@ func _draw_monster(v: VShip, t: float) -> void:
 	var bob := -absf(sin(t * 6.0)) * 2.0 * stride + sin(t * 1.4) * 0.6
 	var rock := sin(t * 6.0) * 0.06 * stride    # side-to-side waddle
 	var side := Vector2.from_angle(v.rot + PI * 0.5)
-	var first := int(drop)
+	# Wading: the legs sink below the surface (eased, so it dips in and climbs out at the shore).
+	var wade: float = move_toward(_wade.get(v.id, 0.0), 0.0 if map.is_land(v.pos) else WADE_DEPTH, get_process_delta_time() * 12.0)
+	_wade[v.id] = wade
+	var wet := wade / WADE_DEPTH
+	_water_ring(v, t, wet, false)
+	var first := int(drop + wade)
 	for i in range(first, StackArt.MONSTER_LAYERS):
-		var h := float(i) - drop
+		var h := float(i) - drop - wade
 		for half in [0.0, 0.5]:
 			var p: Vector2 = v.pos + Vector2(0, -(h + half) + bob) + side * rock * (h + half) * 0.5
 			_draw_stack_layer(atlas, StackArt.MONSTER_C, StackArt.MONSTER_C, i, p, v.rot, Color.WHITE)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
+	_water_ring(v, t, wet, true)
 	if festive and v.alive():
-		var head_h := 31.0 * StackArt.MONSTER_SCALE
+		var head_h := 31.0 * StackArt.MONSTER_SCALE - wade
 		_draw_santa_hat(v.pos + Vector2.from_angle(v.rot) * 22.0 * StackArt.MONSTER_SCALE + Vector2(0, -head_h + bob) + side * rock * head_h * 0.5, 1.6, t, v.id)
 	if v.flag(Sim.FLAG_BURNING):
-		var mouth: Vector2 = v.pos + Vector2.from_angle(v.rot) * 36.0 - Vector2(0, 27)
+		var mouth: Vector2 = v.pos + Vector2.from_angle(v.rot) * 36.0 - Vector2(0, 27.0 - wade)
 		draw_circle(mouth, 7.0 + sin(t * 40.0) * 2.0, Color(1.0, 0.8, 0.3, 0.5))
+
+
+const WADE_DEPTH := 6.5
+
+## Foam round a wading monster's waist: the far half is drawn under the body, the near half over its
+## legs, so the water seems to lap against them.
+func _water_ring(v: VShip, t: float, wet: float, front: bool) -> void:
+	if wet <= 0.02:
+		return
+	var spd: float = v.f[S_SPEED]
+	var wob := 1.0 + sin(t * 5.0) * 0.04
+	draw_set_transform(v.pos + Vector2(0, 2), 0.0, Vector2(1.0, 0.62))
+	var a0 := 0.0 if front else PI
+	for k in 2:
+		var r := (27.0 + float(k) * 5.0) * wob
+		draw_arc(Vector2.ZERO, r, a0, a0 + PI, 20, Color(C.FOAM, (0.65 - float(k) * 0.3) * wet), 2.0 - float(k) * 0.5)
+	if front and spd > 12.0:
+		draw_arc(Vector2.ZERO, 31.0 * wob, a0 + 0.3, a0 + PI - 0.3, 16, Color(C.FOAM, 0.35 * wet), 1.0)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 ## The Megalodon cruises half-submerged (the bottom slices are under the water line) with its
