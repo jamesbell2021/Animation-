@@ -16,6 +16,7 @@ var _minutes: OptionButton
 var _mode: OptionButton
 var _kraken: OptionButton
 var _mode_help: Label
+var _screen_btn: Button
 var _hosts: ItemList
 var _status: Label
 var _team := 0
@@ -126,9 +127,17 @@ func _ready() -> void:
 	left.add_child(hb)
 	hb.add_child(_button("Host and play", func(): _host(false)))
 	hb.add_child(_button("Host on projector (watch only)", func(): _host(true)))
+	var toggles := HBoxContainer.new()
+	toggles.add_theme_constant_override("separation", 12)
+	left.add_child(toggles)
 	var music_btn := _button("Music: on" if Music.enabled else "Music: off", func(): pass)
+	music_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	music_btn.pressed.connect(func(): music_btn.text = "Music: on" if Music.toggle() else "Music: off")
-	left.add_child(music_btn)
+	toggles.add_child(music_btn)
+	_screen_btn = _button("", func(): Screen.toggle())
+	_screen_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_screen_btn.tooltip_text = "F11 or Alt+Enter also switches, any time"
+	toggles.add_child(_screen_btn)
 	left.add_child(_label("Bots fill empty places and leave when real players join. Max %d ships." % C.MAX_SHIPS, 14, Color(1, 1, 1, 0.6)))
 
 	# --- Right column: joining ---
@@ -259,6 +268,8 @@ func _process(delta: float) -> void:
 	size = get_viewport_rect().size   # the menu's parent isn't a Control, so size it by hand
 	(get_child(0).material as ShaderMaterial).set_shader_parameter("time_s", _t)
 	_preview.queue_redraw()
+	# Kept in step every frame, as F11 can change it too.
+	_screen_btn.text = "Screen: fullscreen  (F11)" if Screen.is_fullscreen() else "Screen: window  (F11)"
 
 
 ## Title and a big spinning stacked-sprite ship in your colour.
@@ -273,6 +284,8 @@ func _draw_preview() -> void:
 	var sw := FONT.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 	_preview.draw_string_outline(FONT, Vector2(sz.x * 0.5 - sw * 0.5, 158), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 5, Color(0, 0, 0, 0.6))
 	_preview.draw_string(FONT, Vector2(sz.x * 0.5 - sw * 0.5, 158), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("e8d8b0"))
+	# The version, so the class can check every PC runs the same build.
+	_preview.draw_string(FONT, Vector2(16, sz.y - 14), "v" + C.VERSION, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.45))
 	# The ship, stacked at 5x.
 	var atlas := StackArt.ship_atlas(_team, true)
 	var centre := Vector2(sz.x - 150, 178)

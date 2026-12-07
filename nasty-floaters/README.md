@@ -77,6 +77,7 @@ Bandwidth is roughly 16 KB/s per student, which is fine on any LAN.
 | Buy upgrade (docked) | 1–4 or click | |
 | Scores | TAB (hold) | Back |
 | Zoom | Mouse wheel | |
+| Fullscreen on/off (remembered) | F11 or Alt+Enter | |
 | Leave | ESC twice | |
 
 ## Rules at a glance

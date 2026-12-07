@@ -371,6 +371,39 @@ static func bake_island(r: float, seed_value: int) -> Dictionary:
 	return {"tex": ImageTexture.create_from_image(img), "offset": Vector2(-s * 0.5, -s * 0.5 - ISLAND_ZMAX)}
 
 
+## The town's ground: grass, cobbled streets between the houses, and a stone quay
+## at the foot of the pier. Every pixel varies a little so it never reads as a flat tile.
+static func _town_ground(x: int, y: int, mid_y: int, dep: float, noise: FastNoiseLite) -> Color:
+	var jitter := float(posmod(x * 73 + y * 151, 17)) / 17.0 - 0.5
+	var quay := x > 62 and absi(y - mid_y) < 30
+	var high_street := absi(x - 50) < 5 and y > 100 and y < h_limit()
+	var lane := absi(y - mid_y) < 4 and x > 30
+	var cross := (absi(y - 190) < 3 or absi(y - 250) < 3) and x > 4 and x < 70
+	if quay or high_street or lane or cross:
+		# Cobbles: rows of 4x3 stones, every other row shifted half a stone, dark mortar.
+		var row := y / 3
+		var sx := x + (2 if row % 2 else 0)
+		if y % 3 == 0 or sx % 4 == 0:
+			return Color("6f6658")
+		var stone := posmod((sx / 4) * 31 + row * 17, 5)
+		var base: Color = [Color("a39784"), Color("9a8e7a"), Color("ada18d"), Color("948876"), Color("b1a690")][stone]
+		return base.lightened(0.04) if quay and stone == 2 else base
+	# Grass with darker clumps and the odd flower.
+	var nn := noise.get_noise_2d(x * 2.0, y * 2.0)
+	var g := Color("5fa043") if nn > 0.0 else Color("4f8f3a")
+	if nn > 0.45:
+		g = Color("6db24e")
+	if posmod(x * 7 + y * 13, 41) == 0:
+		return Color("f2d13a") if posmod(x + y, 2) == 0 else Color("f4f0e0")
+	if dep < 11.0:
+		g = g.lerp(Color("c9b070"), 0.5)   # sandy edge where the grass meets the beach
+	return g.lightened(jitter * 0.06)
+
+
+static func h_limit() -> int:
+	return PORT_H - 100
+
+
 ## A port town at the map edge. east = mirrored with blue roofs. Returns {"tex", "pos", "lamp"}
 ## with pos the world position of the image's top-left and lamp the lighthouse lamp position.
 static func bake_port(east: bool) -> Dictionary:
@@ -389,6 +422,10 @@ static func bake_port(east: bool) -> Dictionary:
 	var centre := Vector2(WorldMap.PORT_LAND_OFFSET, h * 0.5)
 	var roof := Color("4a6fb0") if east else Color("b0452f")
 	var roof_dark := roof.darkened(0.3)
+	var noise := FastNoiseLite.new()
+	noise.seed = 11 if east else 5
+	noise.frequency = 0.06
+	var mid_y := h / 2
 	for y in h:
 		for x in w:
 			var i := y * w + x
@@ -396,8 +433,11 @@ static func bake_port(east: bool) -> Dictionary:
 			depth[i] = dep
 			if dep > 0.0:
 				hm[i] = 1 if dep < 8.0 else 3
-				tops[i] = Color("e3c886") if dep < 8.0 else (Color("a59882") if (x / 6 + y / 6) % 2 == 0 else Color("ab9e88"))
 				sides[i] = SIDE_TERRAIN
+				if dep < 8.0:
+					tops[i] = Color("e3c886") if (x + y) % 7 else Color("d4b673")   # beach
+				else:
+					tops[i] = _town_ground(x, y, mid_y, dep, noise)
 	# Buildings: [x, y, width, depth, height]
 	var houses := [[8, 120, 18, 12, 9], [34, 134, 14, 11, 8], [6, 270, 20, 13, 10], [40, 258, 15, 13, 8],
 		[58, 168, 13, 10, 7], [60, 226, 13, 11, 7], [14, 160, 16, 12, 12], [16, 214, 18, 12, 11], [78, 196, 9, 8, 5]]

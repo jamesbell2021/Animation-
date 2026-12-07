@@ -4,7 +4,7 @@ extends Node
 ##   --host [--bots=N] [--spectate] [--autostart[=SECONDS]] [--minutes=M] [--mode=0|1|2] [--humankraken]
 ##   --join=IP [--randominput]
 ##   --name=NAME  --quit-after=SECONDS  --log  --shot=FILE.png --shot-at=S[,S...]
-##   --nohud (clean screenshots)  --overview (projector host starts on the whole map)  --zoom=Z
+##   --fullscreen / --windowed  --nohud (clean screenshots)  --overview (projector host starts on the whole map)  --zoom=Z
 
 var menu: Menu
 var game: Game
@@ -18,6 +18,7 @@ var _shot_t := 0.0
 func _ready() -> void:
 	_setup_input()
 	_args = _parse_args()
+	Screen.apply_saved(_args)
 	_quit_after = float(_args.get("quit-after", "-1"))
 	Net.welcomed.connect(_on_welcomed)
 	Net.rejected.connect(_on_rejected)
@@ -44,6 +45,14 @@ func _ready() -> void:
 		Net.join(_args.join, _args.get("name", "Tester"), int(_args.get("team", "-1")))
 	else:
 		_show_menu("")
+
+
+## F11 or Alt+Enter: fullscreen on/off, on the menu or in a game.
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode == KEY_F11 or (event.physical_keycode == KEY_ENTER and event.alt_pressed):
+			Screen.toggle()
+			get_viewport().set_input_as_handled()
 
 
 func _parse_args() -> Dictionary:

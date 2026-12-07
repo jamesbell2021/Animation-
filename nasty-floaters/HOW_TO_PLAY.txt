@@ -14,6 +14,7 @@ CONTROLS
   SPACE ............ drop a powder keg behind you (when you have some)
   1 2 3 4 .......... buy upgrades while docked (Hull, Cannons, Reload, Sails)
   TAB .............. scoreboard          ESC twice ... leave
+  F11 or Alt+Enter . fullscreen on/off (remembered; the menu has a Screen button too)
   Gamepad: left stick steers, A/B sails, bumpers fire, X drops a keg
 
 HOW TO GET RICH

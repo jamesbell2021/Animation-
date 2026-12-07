@@ -100,7 +100,7 @@ func _draw() -> void:
 	elif game.spectator:
 		var follow: View.VShip = view.ships.get(game.follow_id)
 		_txt(Vector2(20, 40), "PROJECTOR VIEW" + (("  -  following %s" % follow.name) if follow and not game.overview else ""), 20, Color("e8d8b0"))
-		_txt(Vector2(20, 64), "[SPACE] next ship   [M] whole map   [TAB] scores   [N] music", 15, Color(1, 1, 1, 0.7))
+		_txt(Vector2(20, 64), "[SPACE] next ship   [M] whole map   [TAB] scores   [N] music   [F11] fullscreen", 15, Color(1, 1, 1, 0.7))
 	if game.is_host and view.state == C.Round.WARMUP:
 		_draw_host_panel(sz)
 	elif view.state == C.Round.WARMUP and not game.is_host:
@@ -435,7 +435,7 @@ func _draw_controls_help(sz: Vector2) -> void:
 	var lines := [
 		"W / S   raise / lower sail      A / D   steer",
 		"Q / left click   fire PORT (left) guns     E / right click   fire STARBOARD (right) guns",
-		"SPACE  drop powder keg      1-4  buy upgrades when docked      TAB  scores      N  music on/off",
+		"SPACE  drop powder keg      1-4  buy upgrades when docked      TAB  scores      N  music      F11  fullscreen",
 		"Earn gold: carry cargo port to port, sink rivals, scoop up floating loot",
 	]
 	var y := sz.y - 24.0 - lines.size() * 22.0
