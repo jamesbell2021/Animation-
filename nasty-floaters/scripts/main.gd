@@ -1,7 +1,7 @@
 extends Node
 ## Switches between the menu and a game, sets up controls, and handles command-line options
 ## used for testing:
-##   --host [--bots=N] [--spectate] [--autostart[=SECONDS]] [--minutes=M] [--mode=0|1|2] [--humankraken]
+##   --host [--bots=N] [--spectate] [--autostart[=SECONDS]] [--minutes=M] [--mode=0..4] [--humanboss]
 ##   --join=IP [--randominput]
 ##   --name=NAME  --quit-after=SECONDS  --log  --shot=FILE.png --shot-at=S[,S...]
 ##   --fullscreen / --windowed  --nohud (clean screenshots)  --overview (projector host starts on the whole map)  --zoom=Z
@@ -29,7 +29,7 @@ func _ready() -> void:
 			get_tree().quit(1)
 			return
 		_start_host(_args.get("name", "Host"), 0, _args.has("spectate"), int(_args.get("bots", "0")), int(_args.get("minutes", "8")),
-			int(_args.get("mode", "0")), not _args.has("humankraken"))
+			int(_args.get("mode", "0")), not _args.has("humanboss"))
 		game.random_input = _args.has("randominput")
 		if _args.has("autostart"):
 			# --autostart starts now; --autostart=S waits S seconds so test clients can join first.
@@ -134,22 +134,22 @@ func _show_menu(message: String) -> void:
 	menu.join_requested.connect(_on_join_requested)
 
 
-func _on_host_requested(player_name: String, team: int, spectate: bool, bots: int, minutes: int, mode: int, kraken_ai: bool) -> void:
+func _on_host_requested(player_name: String, team: int, spectate: bool, bots: int, minutes: int, mode: int, boss_ai: bool) -> void:
 	var err := Net.host(player_name)
 	if err != "":
 		menu.status(err)
 		return
-	_start_host(player_name, team, spectate, bots, minutes, mode, kraken_ai)
+	_start_host(player_name, team, spectate, bots, minutes, mode, boss_ai)
 
 
-func _start_host(player_name: String, team: int, spectate: bool, bots: int, minutes: int, mode := 0, kraken_ai := true) -> void:
+func _start_host(player_name: String, team: int, spectate: bool, bots: int, minutes: int, mode := 0, boss_ai := true) -> void:
 	if menu:
 		menu.queue_free()
 		menu = null
 	game = Game.new()
 	add_child(game)
 	game.quit_to_menu.connect(_show_menu)
-	game.start_host(player_name, team, spectate, bots, minutes, randi(), mode, kraken_ai)
+	game.start_host(player_name, team, spectate, bots, minutes, randi(), mode, boss_ai)
 	_apply_view_args()
 
 

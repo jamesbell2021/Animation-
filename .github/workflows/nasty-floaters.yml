@@ -40,7 +40,7 @@ jobs:
         working-directory: nasty-floaters
         run: |
           ../godot --headless --import --path . || true
-          for m in 0 1 2; do
+          for m in 0 1 2 3 4; do
             timeout 600 ../godot --headless --path . -s tools/sim_test.gd -- --mode=$m | tee sim$m.log
             grep -q "^PASS" sim$m.log
           done
@@ -58,19 +58,21 @@ jobs:
           grep -q "peers=6" host.log
           for i in 1 2 3 4 5 6; do grep -q "has_data=true" client$i.log; done
 
-      - name: Network test, Battle the Kraken with a player as the Kraken
+      - name: Network test, every boss played by a human (Kraken, Mary Celeste, Scorchasaur)
         working-directory: nasty-floaters
         run: |
-          ../godot --headless --path . -- --host --spectate --bots=4 --mode=2 --humankraken --autostart=8 --log --quit-after=30 > khost.log 2>&1 &
-          sleep 4
-          for i in 1 2 3; do
-            ../godot --headless --max-fps 30 --path . -- --join=127.0.0.1 --name=Krak$i --randominput --log --quit-after=20 > kclient$i.log 2>&1 &
+          for m in 2 3 4; do
+            ../godot --headless --path . -- --host --spectate --bots=4 --mode=$m --humanboss --autostart=8 --log --quit-after=30 > bhost$m.log 2>&1 &
+            sleep 4
+            for i in 1 2 3; do
+              ../godot --headless --max-fps 30 --path . -- --join=127.0.0.1 --name=Boss$i --randominput --log --quit-after=20 > bclient$m-$i.log 2>&1 &
+            done
+            wait
+            cat bhost$m.log
+            grep -q "peers=3" bhost$m.log
+            for i in 1 2 3; do grep -q "has_data=true" bclient$m-$i.log; done
+            ! grep -q "SCRIPT ERROR" bhost$m.log bclient$m-*.log
           done
-          wait
-          cat khost.log
-          grep -q "peers=3" khost.log
-          for i in 1 2 3; do grep -q "has_data=true" kclient$i.log; done
-          ! grep -q "SCRIPT ERROR" khost.log kclient*.log
 
       - name: Export Windows and Linux
         working-directory: nasty-floaters

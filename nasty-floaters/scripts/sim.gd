@@ -10,6 +10,7 @@ enum Ev {
 	SHOT, BALL_END, PICK_ADD, PICK_DEL, MINE_ADD, MINE_DEL, SINK, RESPAWN, HIT, FEED, BANNER,
 	DELIVER, LOAD, UPGRADE, POWER, ROUND, SHIP_ADD, SHIP_DEL, DEFLECT,
 	KRAKEN_SLAM, KRAKEN_WAVE, KRAKEN_DIVE,
+	BOSS_SPECIAL, GHOST_BOAT, GHOST_BOAT_END, MONSTER_BREATH, MONSTER_STOMP,
 }
 enum BallEnd { SPLASH, SHIP, LAND, MINE }
 
@@ -21,8 +22,8 @@ const FLAG_WANTED := 16
 const FLAG_BOT := 32
 const FLAG_HARBOR := 64
 const FLAG_DOCKED := 128
-const FLAG_KRAKEN := 256
-const FLAG_DIVED := 512
+const FLAG_BOSS := 256
+const FLAG_SPECIAL := 512
 const FLAG_SIDE_BLUE := 1024
 const FLAG_SIDE_SET := 2048
 
@@ -39,9 +40,12 @@ var leader_id := -1
 var results := {}
 ## The mode being played (or, during warm-up, the one the next round will use).
 var mode := C.Mode.PLUNDER
-var kraken_ai := true      # Kraken mode: true = the computer plays it, false = a random player
+var boss_ai := true      # Kraken mode: true = the computer plays it, false = a random player
 var team_score := [0, 0]   # Team Battle: sinks per side. Kraken mode: [fleet lives, ships sunk]
-var kraken_id := -1
+var boss_id := -1
+var boss_kind := C.Boss.KRAKEN   # which boss this round (set from the mode)
+var boats := {}            # Mary Celeste skeleton boats: id -> {pos, target, t, owner}
+var _next_boat := 1
 var _slams: Array = []     # tentacle slams waiting to land: {pos, t, owner}
 
 var _events: Array = []
@@ -100,8 +104,8 @@ func are_enemies(a: SimShip, b: SimShip) -> bool:
 	match mode:
 		C.Mode.TEAMS:
 			return a.side != b.side
-		C.Mode.KRAKEN:
-			return a.kraken != b.kraken
+	if C.is_boss_mode(mode):
+		return a.boss != b.boss
 	return true
 
 
@@ -141,7 +145,7 @@ func add_ship(ship_name: String, team: int, peer: int, is_bot: bool) -> SimShip:
 				if o != s and o.side >= 0:
 					count[o.side] += 1
 			s.side = 0 if count[0] <= count[1] else 1
-		elif mode == C.Mode.KRAKEN:
+		elif C.is_boss_mode(mode):
 			s.side = 0
 			team_score[0] += 1   # one more ship joins the fleet
 	_emit(Ev.SHIP_ADD, [s.id, s.name, s.team, is_bot])
@@ -159,14 +163,14 @@ func remove_ship(id: int) -> void:
 	ships.erase(id)
 	_emit(Ev.SHIP_DEL, [id])
 	_emit(Ev.FEED, ["%s has left" % s.name, s.team])
-	if s.kraken and is_live():
-		kraken_id = -1
-		_end_round(0, "The Kraken fled! The fleet wins!")
+	if s.boss and is_live():
+		boss_id = -1
+		_end_round(0, "%s fled! The fleet wins!" % C.BOSS_NAMES[boss_kind])
 
 
 func remove_one_bot() -> bool:
 	for s in ships.values():
-		if s.bot != null and not s.kraken:
+		if s.bot != null and not s.boss:
 			remove_ship(s.id)
 			return true
 	return false
@@ -237,7 +241,8 @@ func start_countdown() -> void:
 		_emit(Ev.MINE_DEL, [id, false])
 	mines.clear()
 	_slams.clear()
-	_clear_kraken()
+	_clear_boats()
+	_clear_boss()
 	var slot := [0, 0]
 	var order := ships.values()
 	order.shuffle()
@@ -248,13 +253,13 @@ func start_countdown() -> void:
 		s.side = -1
 		if mode == C.Mode.TEAMS:
 			s.side = n % 2   # shuffled, then alternated: random but even teams
-		elif mode == C.Mode.KRAKEN:
+		elif C.is_boss_mode(mode):
 			s.side = 0
 		n += 1
-	if mode == C.Mode.KRAKEN:
-		_make_kraken()
+	if C.is_boss_mode(mode):
+		_make_boss()
 	for s in order:
-		if s.kraken:
+		if s.boss:
 			continue
 		var port := 0 if slot[0] <= slot[1] else 1
 		if mode == C.Mode.TEAMS:
@@ -272,20 +277,21 @@ func back_to_warmup() -> void:
 	round_state = C.Round.WARMUP
 	round_t = 0.0
 	_slams.clear()
-	_clear_kraken()
+	_clear_boats()
+	_clear_boss()
 	for s in ships.values():
 		s.side = -1
 	team_score = [0, 0]
 	_emit(Ev.ROUND, [round_state, 0.0])
 
 
-## Kraken mode: turn a random player into the monster, or let the computer play it.
-func _make_kraken() -> void:
+## Boss modes: turn a random player into the boss, or let the computer play it.
+func _make_boss() -> void:
 	var pirates := 0
 	for s in ships.values():
 		pirates += 1
 	var k: SimShip = null
-	if not kraken_ai:
+	if not boss_ai:
 		var humans := []
 		for s in ships.values():
 			if s.bot == null:
@@ -299,43 +305,49 @@ func _make_kraken() -> void:
 			_next_ship_id = _next_ship_id % 250 + 1
 		k.id = _next_ship_id
 		_next_ship_id = _next_ship_id % 250 + 1
-		k.name = "The Kraken"
+		k.name = C.BOSS_NAMES[C.boss_kind(mode)]
 		k.team = 4
 		k.bot = BotBrain.new(_rng.randi())
+		k.set_meta("ai_boss", true)
 		ships[k.id] = k
 		_emit(Ev.SHIP_ADD, [k.id, k.name, k.team, true])
-	k.kraken = true
+	boss_kind = C.boss_kind(mode)
+	k.boss = true
 	k.side = 1
-	kraken_id = k.id
+	boss_id = k.id
 	team_score = [maxi(1, pirates) * C.FLEET_LIVES_PER_PIRATE + 3, 0]
 	k.pos = Vector2(C.MAP_W * 0.5, C.MAP_H * 0.5)
-	k.pos += map.push_out(k.pos, C.KRAKEN_RADIUS + 10.0)
+	k.pos += map.push_out(k.pos, boss_radius() + 10.0)
 	k.rot = _rng.randf() * TAU
 	k.speed = 0.0
 	k.alive = true
 	k.life += 1
-	k.hp = C.KRAKEN_BASE_HP + C.KRAKEN_HP_PER_PIRATE * maxi(1, pirates)
+	k.hp = C.BOSS_BASE_HP[boss_kind] + C.BOSS_HP_PER_PIRATE[boss_kind] * maxi(1, pirates)
 	k.set_meta("max_hp", k.hp)
 	k.shield_t = 0.0
-	k.slam_cd = 0.0
-	k.wave_cd = 0.0
-	k.dive_cd = 0.0
-	k.dive_t = 0.0
+	k.cd_q = 0.0
+	k.cd_e = 0.0
+	k.cd_space = 0.0
+	k.special_t = 0.0
+	k.breath_t = 0.0
+	k.burn_t = 0.0
+	k.power = -1
 	k.cargo = false
 	_emit(Ev.RESPAWN, [k.id, k.life, false])
-	_emit(Ev.BANNER, [-1, "%s is THE KRAKEN!" % k.name if k.bot == null else "The Kraken rises from the deep!", 4])
+	var arrives: String = ["The Kraken rises from the deep!", "The Mary Celeste drifts out of the fog...", "The Scorchasaur stomps out of the sea!"][boss_kind]
+	_emit(Ev.BANNER, [-1, "%s is %s!" % [k.name, C.BOSS_NAMES[boss_kind].to_upper()] if not k.has_meta("ai_boss") else arrives, 4])
 
 
-func _clear_kraken() -> void:
+func _clear_boss() -> void:
 	for s in ships.values():
-		if s.kraken:
-			s.kraken = false
-			if s.bot != null and s.name == "The Kraken":
+		if s.boss:
+			s.boss = false
+			if s.has_meta("ai_boss"):
 				ships.erase(s.id)
 				_emit(Ev.SHIP_DEL, [s.id])
 			else:
 				_respawn(s, false)
-	kraken_id = -1
+	boss_id = -1
 
 
 func _update_round(dt: float) -> void:
@@ -366,22 +378,22 @@ func _end_round(winner_side := -2, winner_text := "") -> void:
 				else:
 					winner_side = 0 if team_score[0] > team_score[1] else 1
 					winner_text = "The %s win!" % C.SIDE_NAMES[winner_side]
-			C.Mode.KRAKEN:
+			C.Mode.KRAKEN, C.Mode.GHOST, C.Mode.MONSTER:
 				winner_side = 1
-				winner_text = "Time's up. The Kraken rules the sea!"
+				winner_text = "Time's up. %s rules the sea!" % C.BOSS_NAMES[boss_kind]
 	var list := ships.values()
 	list.sort_custom(func(a, b): return a.worth() > b.worth())
 	var podium := []
 	for s in list:
-		if podium.size() < 3 and not s.kraken:
+		if podium.size() < 3 and not s.boss:
 			podium.append([s.id, s.name, s.team, s.worth()])
 	var awards := []
 	awards.append(_award("Scourge of the Seas", "most sinks", func(s): return s.kills))
 	awards.append(_award("Merchant Prince", "most deliveries", func(s): return s.deliveries))
 	awards.append(_award("Shipwright", "most upgrades", func(s): return s.up[0] + s.up[1] + s.up[2] + s.up[3]))
 	awards.append(_award("Fish Food", "sunk the most", func(s): return s.deaths))
-	if mode == C.Mode.KRAKEN:
-		awards[2] = _award("Kraken Wrangler", "damage to the Kraken", func(s): return int(s.damage_dealt))
+	if C.is_boss_mode(mode):
+		awards[2] = _award(["Kraken Wrangler", "Ghostbuster", "Monster Tamer"][boss_kind], "damage to the boss", func(s): return int(s.damage_dealt))
 	results = {"podium": podium, "awards": awards, "mode": mode, "winner": winner_text, "winner_side": winner_side,
 		"scores": team_score.duplicate()}
 	_emit(Ev.ROUND, [round_state, 0.0, results])
@@ -421,6 +433,7 @@ func tick(dt: float) -> void:
 		_update_ship(s, dt)
 	_ship_collisions()
 	_update_slams()
+	_update_boats(dt)
 	_update_balls(dt)
 	_update_mines(dt)
 	_update_pickups()
@@ -446,8 +459,8 @@ func _update_ship(s: SimShip, dt: float) -> void:
 			s.power = -1
 	for side in 2:
 		s.reload[side] = maxf(0.0, s.reload[side] - dt)
-	if s.kraken:
-		_update_kraken(s, dt)
+	if s.boss:
+		_update_boss(s, dt)
 		return
 
 	# --- Sailing ---
@@ -570,8 +583,8 @@ func _ship_collisions() -> void:
 			var b: SimShip = list[j]
 			if not b.alive:
 				continue
-			if a.kraken or b.kraken:
-				_kraken_bump(a if a.kraken else b, b if a.kraken else a)
+			if a.boss or b.boss:
+				_boss_bump(a if a.boss else b, b if a.boss else a)
 				continue
 			var d := b.pos - a.pos
 			var min_d := 22.0
@@ -610,14 +623,14 @@ func _update_balls(dt: float) -> void:
 			if not s.alive or s.id == b.owner or (shooter and not are_enemies(shooter, s)):
 				continue   # allies' shots sail straight past
 			var struck := false
-			if s.kraken:
-				struck = s.dive_t <= 0.0 and s.pos.distance_squared_to(p) < C.KRAKEN_RADIUS * C.KRAKEN_RADIUS
+			if s.boss:
+				struck = not untouchable(s) and s.pos.distance_squared_to(p) < boss_radius() * boss_radius()
 			else:
 				struck = Geometry2D.get_closest_point_to_segment(p, s.stern(), s.bow()).distance_squared_to(p) < C.SHIP_RADIUS * C.SHIP_RADIUS
 			if struck:
 				end = BallEnd.SHIP
 				target_id = s.id
-				damage(s, C.BALL_DAMAGE, b.owner, true)
+				damage(s, b.get("dmg", C.BALL_DAMAGE), b.owner, true)
 				if b.fire and s.alive and is_live() and s.harbor < 0 and s.shield_t <= 0.0:
 					s.burn_t = C.FIRE_BURN_TIME
 					s.burn_by = b.owner
@@ -648,8 +661,8 @@ func _update_mines(dt: float) -> void:
 		if m.arm_t > 0.0:
 			continue
 		for s in ships.values():
-			var reach := C.KRAKEN_RADIUS if s.kraken else 15.0
-			if s.alive and s.dive_t <= 0.0 and s.pos.distance_squared_to(m.pos) < reach * reach:
+			var reach := boss_radius() if s.boss else 15.0
+			if s.alive and not untouchable(s) and s.pos.distance_squared_to(m.pos) < reach * reach:
 				_explode_mine(id, m.owner)
 				break
 
@@ -680,7 +693,7 @@ func _update_pickups() -> void:
 			_emit(Ev.PICK_DEL, [id, -1])
 			continue
 		for s in ships.values():
-			if not s.alive or s.kraken or s.pos.distance_squared_to(pk.pos) > C.PICKUP_RADIUS * C.PICKUP_RADIUS:
+			if not s.alive or s.boss or s.pos.distance_squared_to(pk.pos) > C.PICKUP_RADIUS * C.PICKUP_RADIUS:
 				continue
 			if pk.type == C.Pick.CARGO and s.cargo:
 				continue   # the hold is full
@@ -776,16 +789,16 @@ func damage(s: SimShip, amount: float, by: int, from_ball: bool) -> void:
 	var attacker: SimShip = ships.get(by)
 	if attacker and attacker != s and not are_enemies(attacker, s):
 		return   # no friendly fire
-	if s.kraken and s.dive_t > 0.0:
+	if untouchable(s):
 		return
-	if not is_live() or (s.harbor >= 0 and not s.kraken) or s.shield_t > 0.0:
+	if not is_live() or (s.harbor >= 0 and not s.boss) or s.shield_t > 0.0:
 		_emit(Ev.DEFLECT, [s.id])
 		return
 	s.hp -= amount
-	if s.kraken and attacker and attacker != s:
+	if s.boss and attacker and attacker != s:
 		attacker.damage_dealt += amount
-		var before := int((attacker.damage_dealt - amount) * C.KRAKEN_GOLD_PER_DAMAGE)
-		attacker.gold += int(attacker.damage_dealt * C.KRAKEN_GOLD_PER_DAMAGE) - before
+		var before := int((attacker.damage_dealt - amount) * C.BOSS_GOLD_PER_DAMAGE)
+		attacker.gold += int(attacker.damage_dealt * C.BOSS_GOLD_PER_DAMAGE) - before
 	if by >= 0 and by != s.id:
 		s.last_hit_by = by
 		s.last_hit_time = time
@@ -798,7 +811,7 @@ func damage(s: SimShip, amount: float, by: int, from_ball: bool) -> void:
 
 
 func bounty(s: SimShip) -> int:
-	if mode == C.Mode.KRAKEN and round_state != C.Round.WARMUP:
+	if C.is_boss_mode(mode) and round_state != C.Round.WARMUP:
 		return 0
 	var b := s.streak * C.STREAK_BOUNTY
 	if s.id == leader_id:
@@ -819,21 +832,24 @@ func _sink(s: SimShip, killer_id: int) -> void:
 	if killer != null and not are_enemies(killer, s):
 		killer = null
 	var pay := 0
-	if s.kraken:
-		s.respawn_t = 9999.0   # the Kraken doesn't come back: the round is over
+	if s.boss:
+		s.respawn_t = 9999.0   # a boss doesn't come back: the round is over
+		s.breath_t = 0.0
+		var bn: String = C.BOSS_NAMES[boss_kind]
 		if killer:
-			killer.gold += C.KRAKEN_SLAYER_PAY
+			killer.gold += C.BOSS_SLAYER_PAY
 			killer.kills += 1
-		_emit(Ev.FEED, ["%s slew the Kraken!  +%d" % [killer.name, C.KRAKEN_SLAYER_PAY] if killer else "The Kraken is dead!", 4])
-		_emit(Ev.SINK, [s.id, killer_id, C.KRAKEN_SLAYER_PAY if killer else 0])
-		_end_round(0, "The Kraken is slain! The fleet wins!")
+		_emit(Ev.FEED, ["%s defeated %s!  +%d" % [killer.name, bn, C.BOSS_SLAYER_PAY] if killer else "%s is beaten!" % bn, 4])
+		_emit(Ev.SINK, [s.id, killer_id, C.BOSS_SLAYER_PAY if killer else 0])
+		_clear_boats()
+		_end_round(0, ["The Kraken is slain!", "The Mary Celeste is laid to rest!", "The Scorchasaur is beaten!"][boss_kind] + " The fleet wins!")
 		return
-	if killer != null and killer.kraken:
+	if killer != null and killer.boss:
 		killer.kills += 1
-		_emit(Ev.FEED, ["The Kraken dragged %s under" % s.name, s.team])
+		_emit(Ev.FEED, [["The Kraken dragged %s under", "The Mary Celeste claimed %s", "The Scorchasaur sank %s"][boss_kind] % s.name, s.team])
 		killer = null
-		killer_id = kraken_id
-	if mode == C.Mode.KRAKEN and is_live():
+		killer_id = boss_id
+	if C.is_boss_mode(mode) and is_live():
 		team_score[0] -= 1
 		team_score[1] += 1
 	if killer != null and killer != s:
@@ -856,8 +872,8 @@ func _sink(s: SimShip, killer_id: int) -> void:
 	s.clean_runs = 0
 	_drop_loot(s)
 	_emit(Ev.SINK, [s.id, killer_id, pay])
-	if mode == C.Mode.KRAKEN and is_live() and team_score[0] <= 0:
-		_end_round(1, "The fleet is lost! The Kraken wins!")
+	if C.is_boss_mode(mode) and is_live() and team_score[0] <= 0:
+		_end_round(1, "The fleet is lost! %s wins!" % C.BOSS_NAMES[boss_kind])
 
 
 func _drop_loot(s: SimShip) -> void:
@@ -878,7 +894,7 @@ func _drop_loot(s: SimShip) -> void:
 
 
 func _respawn(s: SimShip, first: bool, port := -1, slot := -1) -> void:
-	if s.kraken:
+	if s.boss:
 		return
 	if port < 0 and mode == C.Mode.TEAMS and s.side >= 0 and round_state != C.Round.WARMUP:
 		port = s.side
@@ -946,12 +962,15 @@ func snapshot() -> Dictionary:
 		var ready_r: float = 1.0 - s.reload[1] / rl
 		var mhp: float = s.max_hp()
 		var mines_or_dive: int = s.mines
-		if s.kraken:
-			flags |= FLAG_KRAKEN
-			if s.dive_t > 0.0: flags |= FLAG_DIVED
-			ready_l = 1.0 - s.slam_cd / C.KRAKEN_SLAM_COOLDOWN
-			ready_r = 1.0 - s.wave_cd / C.KRAKEN_WAVE_COOLDOWN
-			mines_or_dive = int(100.0 * (1.0 - s.dive_cd / C.KRAKEN_DIVE_COOLDOWN))
+		if s.boss:
+			flags |= FLAG_BOSS
+			if s.special_t > 0.0: flags |= FLAG_SPECIAL
+			var cds: Array = C.BOSS_COOLDOWNS[boss_kind]
+			ready_l = 1.0 - s.cd_q / cds[0]
+			ready_r = 1.0 - s.cd_e / cds[1]
+			mines_or_dive = int(100.0 * (1.0 - s.cd_space / cds[2]))
+			if s.breath_t > 0.0:
+				flags |= FLAG_BURNING   # the HUD and view read this as "breathing fire"
 			mhp = s.get_meta("max_hp", mhp)
 		out[s.id] = [s.pos.x, s.pos.y, s.rot, s.hp, mhp, s.speed, flags,
 			s.power, maxf(s.power_t, 0.0), s.docked, ready_l, ready_r,
@@ -983,67 +1002,161 @@ func welcome_state() -> Dictionary:
 
 
 # =============================================================================================
-# The Kraken
+# Bosses: the Kraken, the Mary Celeste and the Scorchasaur
 # =============================================================================================
-# The Kraken is a SimShip with kraken = true, so it reuses the input, snapshot and network code.
-# Its "guns" are abilities: port fire = tentacle slam, starboard = tidal wave, keg = dive.
+# A boss is a SimShip with boss = true, so it reuses the input, snapshot and network code.
+# Its "guns" are abilities on the same three buttons for every boss:
+#   port fire (Q) / starboard fire (E) / powder keg (SPACE).
 
-func _update_kraken(s: SimShip, dt: float) -> void:
+func boss_radius() -> float:
+	return C.BOSS_RADIUS[boss_kind]
+
+
+## Dived Kraken and phantom Mary Celeste can't be hurt or touched. A charging Scorchasaur can.
+func untouchable(s: SimShip) -> bool:
+	return s.boss and s.special_t > 0.0 and boss_kind != C.Boss.MONSTER
+
+
+func _update_boss(s: SimShip, dt: float) -> void:
 	var locked := controls_locked()
-	s.slam_cd = maxf(0.0, s.slam_cd - dt)
-	s.wave_cd = maxf(0.0, s.wave_cd - dt)
-	s.dive_cd = maxf(0.0, s.dive_cd - dt)
+	s.cd_q = maxf(0.0, s.cd_q - dt)
+	s.cd_e = maxf(0.0, s.cd_e - dt)
+	s.cd_space = maxf(0.0, s.cd_space - dt)
+	s.burn_t = 0.0   # bosses don't catch fire
 	var mhp: float = s.get_meta("max_hp", s.hp)
 	if time - s.last_hit_time > 4.0:
-		s.hp = minf(mhp, s.hp + C.KRAKEN_REGEN * dt)
-	# --- Swimming: turns on the spot, much faster underwater ---
+		s.hp = minf(mhp, s.hp + C.BOSS_REGEN * dt)
 	var sail := 0 if locked else s.in_sail
 	var rudder := 0.0 if locked else s.in_rudder
-	var top := C.KRAKEN_SPEED * (C.KRAKEN_DIVE_SPEED if s.dive_t > 0.0 else 1.0)
-	s.speed = move_toward(s.speed, top * sail / 3.0, 140.0 * dt)
-	s.rot = wrapf(s.rot + rudder * C.KRAKEN_TURN * dt, -PI, PI)
-	s.pos += Vector2.from_angle(s.rot) * s.speed * dt
-	var corr := map.push_out(s.pos, C.KRAKEN_RADIUS - 4.0)
-	if corr != Vector2.ZERO:
-		s.pos += corr
-		s.speed *= 0.7
-	# Harbours are sanctuaries: the Kraken can't come in.
+	match boss_kind:
+		C.Boss.KRAKEN:
+			_move_kraken(s, sail, rudder, dt)
+		C.Boss.GHOST:
+			_move_ghost(s, sail, rudder, dt)
+		C.Boss.MONSTER:
+			_move_monster(s, sail, rudder, dt)
+	# Harbours are sanctuaries: no boss can come in.
 	for d in map.docks:
 		var away := s.pos - d
-		var keep := C.HARBOR_RADIUS + C.KRAKEN_RADIUS
+		var keep := C.HARBOR_RADIUS + boss_radius()
 		if away.length() < keep:
 			s.pos = d + away.normalized() * keep
 	s.pos.x = clampf(s.pos.x, 40.0, C.MAP_W - 40.0)
 	s.pos.y = clampf(s.pos.y, 40.0, C.MAP_H - 40.0)
-	# --- Diving ---
-	if s.dive_t > 0.0:
-		s.dive_t -= dt
-		if s.dive_t <= 0.0:
-			_emit(Ev.KRAKEN_DIVE, [s.id, false, s.pos.x, s.pos.y])
-			_area_damage(s, s.pos, C.KRAKEN_SURFACE_RADIUS, C.KRAKEN_SURFACE_DAMAGE, 30.0)
-	# --- Abilities (the same press counters as broadsides and kegs) ---
-	var wants_slam := s.in_fire[0] != s.done_fire[0]
-	var wants_wave := s.in_fire[1] != s.done_fire[1]
-	var wants_dive := s.in_mine != s.done_mine
+	# The SPACE ability running out.
+	if s.special_t > 0.0:
+		s.special_t -= dt
+		if s.special_t <= 0.0:
+			s.special_t = 0.0
+			if boss_kind == C.Boss.KRAKEN:
+				_emit(Ev.KRAKEN_DIVE, [s.id, false, s.pos.x, s.pos.y])
+				_area_damage(s, s.pos, C.KRAKEN_SURFACE_RADIUS, C.KRAKEN_SURFACE_DAMAGE, 30.0)
+			else:
+				_emit(Ev.BOSS_SPECIAL, [s.id, false, s.pos.x, s.pos.y])
+	if boss_kind == C.Boss.MONSTER:
+		_monster_breath(s, dt)
+	# Abilities use the same press counters as broadsides and kegs.
+	var wants := [s.in_fire[0] != s.done_fire[0], s.in_fire[1] != s.done_fire[1], s.in_mine != s.done_mine]
 	s.done_fire[0] = s.in_fire[0]
 	s.done_fire[1] = s.in_fire[1]
 	s.done_mine = s.in_mine
 	if locked:
 		return
-	if wants_slam and s.slam_cd <= 0.0 and s.dive_t <= 0.0:
-		s.slam_cd = C.KRAKEN_SLAM_COOLDOWN
-		var at := s.pos + Vector2.from_angle(s.rot) * C.KRAKEN_SLAM_REACH
-		var hit_t := time + C.KRAKEN_SLAM_WINDUP
-		_slams.append({"pos": at, "t": hit_t, "owner": s.id})
-		_emit(Ev.KRAKEN_SLAM, [s.id, at.x, at.y, hit_t])
-	if wants_wave and s.wave_cd <= 0.0 and s.dive_t <= 0.0:
-		s.wave_cd = C.KRAKEN_WAVE_COOLDOWN
-		_emit(Ev.KRAKEN_WAVE, [s.id, s.pos.x, s.pos.y])
-		_area_damage(s, s.pos, C.KRAKEN_WAVE_RADIUS, C.KRAKEN_WAVE_DAMAGE, 45.0)
-	if wants_dive and s.dive_cd <= 0.0 and s.dive_t <= 0.0:
-		s.dive_cd = C.KRAKEN_DIVE_COOLDOWN
-		s.dive_t = C.KRAKEN_DIVE_TIME
-		_emit(Ev.KRAKEN_DIVE, [s.id, true, s.pos.x, s.pos.y])
+	var cds: Array = C.BOSS_COOLDOWNS[boss_kind]
+	# Nothing else while dived or phantom; a charging monster can still breathe and stomp.
+	var busy := untouchable(s)
+	if wants[0] and s.cd_q <= 0.0 and not busy:
+		s.cd_q = cds[0]
+		match boss_kind:
+			C.Boss.KRAKEN: _kraken_slam(s)
+			C.Boss.GHOST: _ghost_broadside(s)
+			C.Boss.MONSTER: _monster_start_breath(s)
+	if wants[1] and s.cd_e <= 0.0 and not busy:
+		s.cd_e = cds[1]
+		match boss_kind:
+			C.Boss.KRAKEN:
+				_emit(Ev.KRAKEN_WAVE, [s.id, s.pos.x, s.pos.y])
+				_area_damage(s, s.pos, C.KRAKEN_WAVE_RADIUS, C.KRAKEN_WAVE_DAMAGE, 45.0)
+			C.Boss.GHOST:
+				_ghost_launch_boats(s)
+			C.Boss.MONSTER:
+				_emit(Ev.MONSTER_STOMP, [s.id, s.pos.x, s.pos.y])
+				_area_damage(s, s.pos, C.MONSTER_STOMP_RADIUS, C.MONSTER_STOMP_DAMAGE, 60.0)
+	if wants[2] and s.cd_space <= 0.0 and s.special_t <= 0.0:
+		s.cd_space = cds[2]
+		match boss_kind:
+			C.Boss.KRAKEN:
+				s.special_t = C.KRAKEN_DIVE_TIME
+				_emit(Ev.KRAKEN_DIVE, [s.id, true, s.pos.x, s.pos.y])
+			C.Boss.GHOST:
+				s.special_t = C.GHOST_PHANTOM_TIME
+				_emit(Ev.BOSS_SPECIAL, [s.id, true, s.pos.x, s.pos.y])
+			C.Boss.MONSTER:
+				s.special_t = C.MONSTER_CHARGE_TIME
+				_emit(Ev.BOSS_SPECIAL, [s.id, true, s.pos.x, s.pos.y])
+
+
+# --- Movement ----------------------------------------------------------------------------------
+
+## The Kraken swims and turns on the spot, much faster underwater.
+func _move_kraken(s: SimShip, sail: int, rudder: float, dt: float) -> void:
+	var top: float = C.BOSS_SPEED[0] * (C.KRAKEN_DIVE_SPEED if s.special_t > 0.0 else 1.0)
+	s.speed = move_toward(s.speed, top * sail / 3.0, 140.0 * dt)
+	s.rot = wrapf(s.rot + rudder * C.BOSS_TURN[0] * dt, -PI, PI)
+	s.pos += Vector2.from_angle(s.rot) * s.speed * dt
+	var corr := map.push_out(s.pos, boss_radius() - 4.0)
+	if corr != Vector2.ZERO:
+		s.pos += corr
+		s.speed *= 0.7
+
+
+## The Mary Celeste sails like a real galleon: it needs way on to turn. As a phantom it drifts
+## through anything, islands included.
+func _move_ghost(s: SimShip, sail: int, rudder: float, dt: float) -> void:
+	var phantom := s.special_t > 0.0
+	var top: float = C.BOSS_SPEED[1] * (C.GHOST_PHANTOM_SPEED if phantom else 1.0)
+	s.speed = move_toward(s.speed, top * sail / 3.0, 50.0 * dt)
+	var steer := clampf(0.45 + 0.55 * s.speed / C.BOSS_SPEED[1], 0.45, 1.2)
+	s.rot = wrapf(s.rot + rudder * C.BOSS_TURN[1] * steer * dt, -PI, PI)
+	s.pos += Vector2.from_angle(s.rot) * s.speed * dt
+	if phantom:
+		return
+	var fwd := Vector2.from_angle(s.rot) * 18.0
+	var hit := false
+	for p in [s.pos + fwd, s.pos - fwd]:
+		var corr := map.push_out(p, 16.0)
+		if corr != Vector2.ZERO:
+			s.pos += corr
+			hit = true
+	if not phantom:
+		# If it surfaced from a phantom run on top of an island, nudge it off.
+		var c2 := map.push_out(s.pos, 12.0)
+		s.pos += c2
+	if hit:
+		s.speed *= 0.6
+
+
+## The Scorchasaur wades: it turns on the spot and walks straight over islands (slowly).
+func _move_monster(s: SimShip, sail: int, rudder: float, dt: float) -> void:
+	var charging := s.special_t > 0.0
+	var turn: float = C.BOSS_TURN[2] * (0.45 if s.breath_t > 0.0 else 1.0)   # sweep the flames slowly
+	if charging:
+		s.speed = C.MONSTER_CHARGE_SPEED
+		turn *= 0.25
+	else:
+		var top: float = C.BOSS_SPEED[2] * (C.MONSTER_LAND_SPEED if map.is_land(s.pos) else 1.0)
+		s.speed = move_toward(s.speed, top * sail / 3.0, 160.0 * dt)
+	s.rot = wrapf(s.rot + rudder * turn * dt, -PI, PI)
+	s.pos += Vector2.from_angle(s.rot) * s.speed * dt
+
+
+# --- The Kraken --------------------------------------------------------------------------------
+
+func _kraken_slam(s: SimShip) -> void:
+	var at := s.pos + Vector2.from_angle(s.rot) * C.KRAKEN_SLAM_REACH
+	var hit_t := time + C.KRAKEN_SLAM_WINDUP
+	_slams.append({"pos": at, "t": hit_t, "owner": s.id})
+	_emit(Ev.KRAKEN_SLAM, [s.id, at.x, at.y, hit_t])
 
 
 func _update_slams() -> void:
@@ -1063,6 +1176,105 @@ func _update_slams() -> void:
 				_explode_mine(id, k.id)
 
 
+# --- The Mary Celeste --------------------------------------------------------------------------
+
+## Both sides at once, with ghostly green cannonballs that hit a little harder.
+func _ghost_broadside(s: SimShip) -> void:
+	var along := Vector2.from_angle(s.rot)
+	var shot := []
+	for side in 2:
+		var out := C.side_dir(s.rot, side)
+		for i in C.GHOST_GUNS:
+			var k := float(i) / (C.GHOST_GUNS - 1.0) - 0.5
+			var origin := s.pos + along * k * 56.0 + out * 12.0
+			var vel := out.rotated(_rng.randf_range(-C.BALL_SPREAD, C.BALL_SPREAD)) * C.BALL_SPEED * _rng.randf_range(0.95, 1.05) + along * s.speed * 0.6
+			var flight := C.BALL_FLIGHT * _rng.randf_range(0.92, 1.0)
+			var b := {"id": _next_ball, "o": origin, "v": vel, "t0": time, "flight": flight,
+				"owner": s.id, "fire": false, "delay": i * 0.04, "dmg": C.GHOST_BALL_DAMAGE}
+			_next_ball += 1
+			balls.append(b)
+			shot.append([b.id, origin.x, origin.y, vel.x, vel.y, flight, false, b.delay, true])
+	_emit(Ev.SHOT, [s.id, 0, shot])
+
+
+## Rowing boats full of skeletons, each chasing one of the nearest ships.
+func _ghost_launch_boats(s: SimShip) -> void:
+	var prey := []
+	for o in ships.values():
+		if o.alive and not o.boss and o.harbor < 0:
+			prey.append(o)
+	prey.sort_custom(func(a, b): return a.pos.distance_squared_to(s.pos) < b.pos.distance_squared_to(s.pos))
+	for i in mini(C.GHOST_BOATS, prey.size()):
+		var t: SimShip = prey[i]
+		var start := s.pos + (t.pos - s.pos).normalized() * 30.0
+		var id := _next_boat
+		_next_boat += 1
+		boats[id] = {"pos": start, "target": t.id, "t": C.GHOST_BOAT_LIFE, "owner": s.id}
+		_emit(Ev.GHOST_BOAT, [id, start.x, start.y, t.id])
+
+
+func _update_boats(dt: float) -> void:
+	for id in boats.keys():
+		var b: Dictionary = boats[id]
+		b.t -= dt
+		var t: SimShip = ships.get(b.target)
+		var owner: SimShip = ships.get(b.owner)
+		if t == null or not t.alive or t.harbor >= 0 or owner == null or b.t <= 0.0 or not is_live():
+			boats.erase(id)
+			_emit(Ev.GHOST_BOAT_END, [id, b.pos.x, b.pos.y, -1])
+			continue
+		var to: Vector2 = t.pos - b.pos
+		b.pos += to.normalized() * minf(C.GHOST_BOAT_SPEED * dt, to.length())
+		if to.length() < 16.0:
+			boats.erase(id)
+			_emit(Ev.GHOST_BOAT_END, [id, b.pos.x, b.pos.y, t.id])
+			t.speed *= 0.4   # skeletons swarming over the rail slow you right down
+			damage(t, C.GHOST_BOAT_DAMAGE, owner.id, false)
+
+
+func _clear_boats() -> void:
+	for id in boats:
+		_emit(Ev.GHOST_BOAT_END, [id, boats[id].pos.x, boats[id].pos.y, -1])
+	boats.clear()
+
+
+# --- The Scorchasaur ---------------------------------------------------------------------------
+
+func _monster_start_breath(s: SimShip) -> void:
+	s.breath_t = C.MONSTER_BREATH_TIME
+	s.breath_tick = 0.0
+	_emit(Ev.MONSTER_BREATH, [s.id, C.MONSTER_BREATH_TIME])
+
+
+## The flame cone: every 0.15 s it hurts and ignites everything in front of the jaws, and
+## sets off any powder kegs it touches.
+func _monster_breath(s: SimShip, dt: float) -> void:
+	if s.breath_t <= 0.0:
+		return
+	s.breath_t -= dt
+	s.breath_tick -= dt
+	if s.breath_tick > 0.0:
+		return
+	s.breath_tick = 0.15
+	var mouth := s.pos + Vector2.from_angle(s.rot) * 26.0
+	for o in ships.values():
+		if o.alive and are_enemies(s, o) and _in_cone(mouth, s.rot, o.pos):
+			damage(o, C.MONSTER_BREATH_DAMAGE, s.id, false)
+			if o.alive and is_live() and o.harbor < 0 and o.shield_t <= 0.0:
+				o.burn_t = C.FIRE_BURN_TIME
+				o.burn_by = s.id
+	for id in mines.keys():
+		if mines.has(id) and _in_cone(mouth, s.rot, mines[id].pos):
+			_explode_mine(id, s.id)
+
+
+func _in_cone(from: Vector2, rot: float, p: Vector2) -> bool:
+	var d := p - from
+	return d.length() < C.MONSTER_BREATH_RANGE and absf(angle_difference(rot, d.angle())) < C.MONSTER_BREATH_ANGLE
+
+
+# --- Shared ------------------------------------------------------------------------------------
+
 ## Hurts every enemy of `by` within radius (full damage at the centre, half at the edge) and
 ## shoves them outwards.
 func _area_damage(by: SimShip, centre: Vector2, radius: float, amount: float, shove: float) -> void:
@@ -1079,16 +1291,20 @@ func _area_damage(by: SimShip, centre: Vector2, radius: float, amount: float, sh
 		damage(s, amount * (1.0 - 0.5 * d / radius), by.id, false)
 
 
-func _kraken_bump(k: SimShip, s: SimShip) -> void:
-	if k.dive_t > 0.0:
-		return   # it's underneath you
+## A ship touching a boss gets shoved aside (the boss doesn't budge) and takes a knock.
+## A charging Scorchasaur hits much harder and flings ships out of its way.
+func _boss_bump(k: SimShip, s: SimShip) -> void:
+	if untouchable(k):
+		return   # underneath you, or straight through you
 	var d := s.pos - k.pos
-	var min_d := C.KRAKEN_RADIUS + 10.0
+	var min_d := boss_radius() + 10.0
 	if d.length_squared() >= min_d * min_d:
 		return
 	var l := maxf(d.length(), 0.01)
-	s.pos = k.pos + d / l * min_d   # the monster doesn't budge; the ship gets shoved
+	var charging := boss_kind == C.Boss.MONSTER and k.special_t > 0.0
+	s.pos = k.pos + d / l * (min_d + (30.0 if charging else 0.0))
+	s.pos += map.push_out(s.pos, 10.0)
 	s.speed *= 0.5
 	if s.ram_cd <= 0.0:
 		s.ram_cd = 0.8
-		damage(s, C.KRAKEN_TOUCH_DAMAGE, k.id, false)
+		damage(s, C.MONSTER_CHARGE_DAMAGE if charging else C.BOSS_TOUCH_DAMAGE, k.id, false)

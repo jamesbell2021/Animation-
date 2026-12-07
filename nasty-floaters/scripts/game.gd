@@ -63,13 +63,13 @@ func _build(seed_value: int, local: bool) -> void:
 # Starting
 # =============================================================================================
 
-func start_host(player_name: String, team: int, spectate: bool, bots: int, minutes: int, seed_value: int, mode := C.Mode.PLUNDER, kraken_by_ai := true) -> void:
+func start_host(player_name: String, team: int, spectate: bool, bots: int, minutes: int, seed_value: int, mode := C.Mode.PLUNDER, boss_by_ai := true) -> void:
 	is_host = true
 	spectator = spectate
 	sim = Sim.new()
 	sim.round_minutes = minutes
 	sim.mode = mode
-	sim.kraken_ai = kraken_by_ai
+	sim.boss_ai = boss_by_ai
 	_minutes_idx = maxi(0, C.ROUND_LENGTHS.find(minutes))
 	sim.setup(seed_value)
 	if not spectate:
@@ -146,8 +146,8 @@ func bot_count() -> int:
 	return sim.ships.size() - sim.human_count() if sim else 0
 
 
-func kraken_ai() -> bool:
-	return sim.kraken_ai if sim else true
+func boss_ai() -> bool:
+	return sim.boss_ai if sim else true
 
 
 func round_minutes() -> int:
@@ -299,7 +299,7 @@ func _host_key(key: int) -> void:
 				Sfx.play("blip")
 		KEY_K:
 			if sim.round_state == C.Round.WARMUP:
-				sim.kraken_ai = not sim.kraken_ai
+				sim.boss_ai = not sim.boss_ai
 				Sfx.play("blip")
 
 
@@ -320,8 +320,10 @@ func _on_round_changed(state: int, _t: float, _results: Dictionary) -> void:
 				get_tree().create_timer(float(i)).timeout.connect(func(): Sfx.play("count"))
 		C.Round.PLAYING:
 			var me := view.me()
-			var msg: String = ["Trade, plunder, and be the richest pirate!", "Sink the other fleet! No friendly fire.", "All hands! Sink the Kraken!"][view.mode]
-			if me and me.is_kraken():
+			var msg: String = ["Trade, plunder, and be the richest pirate!", "Sink the other fleet! No friendly fire.",
+				"All hands! Sink the Kraken!", "All hands! Send the Mary Celeste back to the deep!",
+				"All hands! Bring down the Scorchasaur!"][view.mode]
+			if me and me.is_boss():
 				msg = "Drag every ship to the bottom!"
 			hud.show_banner(msg, Color("ffd23f"), true)
 
@@ -343,7 +345,7 @@ func _update_camera(delta: float) -> void:
 	var me := view.me()
 	if me and me.has_data:
 		target = me.pos + Vector2.from_angle(me.rot) * float(me.f[View.S_SPEED]) * 0.5
-		if me.is_kraken():
+		if me.is_boss():
 			zoom = minf(_zoom, 1.5)   # the monster needs to see its prey coming
 	elif spectator:
 		if overview:
@@ -351,7 +353,7 @@ func _update_camera(delta: float) -> void:
 			zoom = minf(vp.x / C.MAP_W, vp.y / C.MAP_H)
 		else:
 			var v: View.VShip = view.ships.get(follow_id)
-			var kv := view.kraken()
+			var kv := view.boss()
 			if kv and follow_id < 0:
 				v = kv   # the projector loves a monster
 				follow_id = kv.id

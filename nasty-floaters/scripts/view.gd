@@ -61,11 +61,11 @@ class VShip:
 	func worth() -> int:
 		return (stats[1] + stats[2]) if stats.size() > 2 else 0
 
-	func is_kraken() -> bool:
-		return flag(Sim.FLAG_KRAKEN)
+	func is_boss() -> bool:
+		return flag(Sim.FLAG_BOSS)
 
-	func dived() -> bool:
-		return flag(Sim.FLAG_DIVED)
+	func special_on() -> bool:
+		return flag(Sim.FLAG_SPECIAL)
 
 	## Team Battle side: 0 red, 1 blue, -1 none.
 	func side() -> int:
@@ -109,6 +109,8 @@ var score_b := 0               # Team Battle: blue sinks. Kraken: ships dragged 
 
 var _snaps: Array = []
 var _slams: Array = []         # incoming tentacle slams: {pos, hit_t, owner, from}
+var _boats := {}               # Mary Celeste skeleton boats: id -> {pos, target}, steered locally
+
 var _pending: Array = []
 var _fx: Array[Fx] = []
 var _texts: Array = []         # {pos, text, color, t, life, size}
@@ -184,15 +186,24 @@ func look_team(v: VShip) -> int:
 	return v.team
 
 
+func boss_kind() -> int:
+	return C.boss_kind(mode)
+
+
+## The Kraken hides underwater; the other bosses stay visible during their specials.
+func boss_hidden(v: VShip) -> bool:
+	return v.is_boss() and v.special_on() and boss_kind() == C.Boss.KRAKEN
+
+
 func ship_color(v: VShip) -> Color:
-	if v.is_kraken():
-		return StackArt.KRAKEN_SKIN_LIGHT
+	if v.is_boss():
+		return C.BOSS_COLORS[boss_kind()]
 	return team_color(look_team(v))
 
 
-func kraken() -> VShip:
+func boss() -> VShip:
 	for v in ships.values():
-		if v.has_data and v.is_kraken():
+		if v.has_data and v.is_boss():
 			return v
 	return null
 
@@ -301,17 +312,18 @@ func _apply_event(ev: Array) -> void:
 		Sim.Ev.SHOT:
 			var v: VShip = ships.get(ev[2])
 			for bd in ev[4]:
-				balls[bd[0]] = {"o": Vector2(bd[1], bd[2]), "v": Vector2(bd[3], bd[4]), "t0": ev[1], "flight": bd[5], "fire": bd[6], "delay": bd[7]}
+				balls[bd[0]] = {"o": Vector2(bd[1], bd[2]), "v": Vector2(bd[3], bd[4]), "t0": ev[1], "flight": bd[5], "fire": bd[6], "delay": bd[7], "ghost": bd.size() > 8 and bd[8]}
 				var o := Vector2(bd[1], bd[2])
 				var dir := Vector2(bd[3], bd[4]).normalized()
 				for i in 4:
-					_puff(o + dir * _rng.randf_range(2, 8), dir * _rng.randf_range(10, 40), Color(0.92, 0.92, 0.88, 0.9), 3.0, 0.9, 6.0)
-				_pixel(o + dir * 4.0, dir * 60.0, Color("ffe08a"), 0.12, 2.0, 2.0)
+					_puff(o + dir * _rng.randf_range(2, 8), dir * _rng.randf_range(10, 40), Color(0.6, 1.0, 0.75, 0.8) if bd.size() > 8 and bd[8] else Color(0.92, 0.92, 0.88, 0.9), 3.0, 0.9, 6.0)
+				_pixel(o + dir * 4.0, dir * 60.0, C.BOSS_COLORS[C.Boss.GHOST] if bd.size() > 8 and bd[8] else Color("ffe08a"), 0.12, 2.0, 2.0)
 			if v:
 				v.roll_v += (5.0 if ev[3] == 0 else -5.0)
 				Sfx.play("cannon", v.pos)
 				if v.id == my_id:
-					shake.emit(3.0)
+					Sfx.play("boom", v.pos, 0.45, 0.15)   # extra low-end punch for your own guns
+					shake.emit(4.0)
 		Sim.Ev.BALL_END:
 			balls.erase(ev[2])
 			var p := Vector2(ev[3], ev[4])
@@ -362,21 +374,21 @@ func _apply_event(ev: Array) -> void:
 					f.color = [C.HULL, C.HULL_LIGHT, C.DECK][i % 3]
 					_fx.append(f)
 				Sfx.play("sink", v.pos)
-				if v.is_kraken():
+				if v.is_boss():
 					Sfx.play("roar", v.pos, 1.0, 0.0)
 					for i in 4:
 						_ring(v.pos, Color(C.FOAM, 0.9), 10.0, 60.0 + i * 30.0, 0.8 + i * 0.3)
 					for i in 30:
-						_pixel(v.pos, Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(20, 90), [StackArt.KRAKEN_SKIN, StackArt.KRAKEN_SKIN_LIGHT, C.FOAM][i % 3], _rng.randf_range(0.6, 1.3), 3.0, 6.0, _rng.randf_range(40, 130))
+						_pixel(v.pos, Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(20, 90), _boss_palette()[i % 3], _rng.randf_range(0.6, 1.3), 3.0, 6.0, _rng.randf_range(40, 130))
 					shake.emit(14.0)
 				var killer: VShip = ships.get(ev[3])
-				if v.id == my_id and v.is_kraken():
-					banner.emit("The Kraken is slain!", Color("ff5a4a"), true)
+				if v.id == my_id and v.is_boss():
+					banner.emit("%s is defeated!" % C.BOSS_NAMES[boss_kind()], Color("ff5a4a"), true)
 				elif v.id == my_id:
 					shake.emit(8.0)
 					banner.emit("SUNK by %s!" % killer.name if killer else "SUNK!", Color("ff5a4a"), true)
-				elif ev[3] == my_id and v.is_kraken():
-					banner.emit("You slew the Kraken!  +%d gold" % ev[4], Color("ffd23f"), true)
+				elif ev[3] == my_id and v.is_boss():
+					banner.emit("You finished off %s!  +%d gold" % [C.BOSS_NAMES[boss_kind()].replace("The ", "the "), ev[4]], Color("ffd23f"), true)
 				elif ev[3] == my_id:
 					banner.emit("You sank %s!  +%d gold" % [v.name, ev[4]], Color("ffd23f"), true)
 					Sfx.play("coin")
@@ -443,6 +455,7 @@ func _apply_event(ev: Array) -> void:
 				C.Round.COUNTDOWN:
 					balls.clear()
 					_slams.clear()
+					_boats.clear()
 				C.Round.PLAYING:
 					Sfx.play("go")
 				C.Round.ENDED:
@@ -486,11 +499,66 @@ func _apply_event(ev: Array) -> void:
 				Sfx.play("roar", p)
 				Sfx.play("splash", p)
 				_shake_near(p, 10.0)
+		Sim.Ev.BOSS_SPECIAL:
+			var p := Vector2(ev[4], ev[5])
+			if boss_kind() == C.Boss.GHOST:
+				# Phantom: a burst of green mist as it fades out (or back in).
+				for i in 24:
+					_puff(p + Vector2(_rng.randf_range(-36, 36), _rng.randf_range(-14, 14)), Vector2(_rng.randf_range(-15, 15), -10), Color(0.55, 1.0, 0.7, 0.45), 5.0, 1.4, 10.0)
+				_ring(p, Color(C.BOSS_COLORS[C.Boss.GHOST], 0.7), 10.0, 70.0, 0.7)
+				Sfx.play("whoosh", p, 0.9, 0.2)
+			elif ev[3]:
+				# Charge: a roar and a spray of water as it lunges.
+				_splash(p, 3.0)
+				Sfx.play("roar", p, 1.0, 0.1)
+				_shake_near(p, 6.0)
+		Sim.Ev.GHOST_BOAT:
+			_boats[ev[2]] = {"pos": Vector2(ev[3], ev[4]), "target": ev[5]}
+			_splash(Vector2(ev[3], ev[4]), 1.2)
+			Sfx.play("splash", Vector2(ev[3], ev[4]), 0.7)
+		Sim.Ev.GHOST_BOAT_END:
+			var p := Vector2(ev[3], ev[4])
+			_boats.erase(ev[2])
+			if int(ev[5]) >= 0:
+				# Boarders swarm over the rail: bones fly, the victim is slowed right down.
+				for i in 12:
+					_pixel(p, Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(20, 60), [Color("e8e4d0"), Color("b8b4a0"), C.HULL][i % 3], _rng.randf_range(0.5, 1.0), 2.0, 6.0, _rng.randf_range(30, 70))
+				Sfx.play("hit", p)
+				Sfx.play("thud", p, 0.8)
+				if int(ev[5]) == my_id:
+					banner.emit("Skeletons boarded you!", C.BOSS_COLORS[C.Boss.GHOST], false)
+			else:
+				for i in 6:
+					_puff(p, Vector2(_rng.randf_range(-8, 8), -6), Color(0.55, 1.0, 0.7, 0.4), 3.0, 0.9, 6.0)
+		Sim.Ev.MONSTER_BREATH:
+			var v: VShip = ships.get(ev[2])
+			if v:
+				Sfx.play("roar", v.pos, 1.0, 0.05)
+				Sfx.play("whoosh", v.pos, 1.0, 0.1)
+		Sim.Ev.MONSTER_STOMP:
+			var p := Vector2(ev[3], ev[4])
+			for i in 3:
+				_ring(p, Color(1, 1, 1, 0.9 - i * 0.25), 16.0, C.MONSTER_STOMP_RADIUS + i * 10.0, 0.45 + i * 0.2)
+			for i in 30:
+				var a := i * TAU / 30.0
+				_pixel(p + Vector2.from_angle(a) * 20.0, Vector2.from_angle(a) * _rng.randf_range(100, 170), C.FOAM, 0.55, 2.0, 8.0, _rng.randf_range(40, 90))
+			Sfx.play("boom", p, 1.0)
+			Sfx.play("thud", p)
+			_shake_near(p, 12.0)
 
 
 # =============================================================================================
 # Effects
 # =============================================================================================
+
+func _boss_palette() -> Array:
+	match boss_kind():
+		C.Boss.GHOST:
+			return [StackArt.GHOST_WOOD, StackArt.GHOST_WOOD_LIGHT, C.BOSS_COLORS[C.Boss.GHOST]]
+		C.Boss.MONSTER:
+			return [StackArt.MONSTER_SKIN, StackArt.MONSTER_PLATE, StackArt.MONSTER_SKIN_LIGHT]
+	return [StackArt.KRAKEN_SKIN, StackArt.KRAKEN_SKIN_LIGHT, C.FOAM]
+
 
 func _pixel(p: Vector2, vel: Vector2, col: Color, life: float, size := 2.0, grav := 0.0, vz := 0.0) -> void:
 	var f := Fx.new()
@@ -579,8 +647,11 @@ func _update_ships_fx(delta: float) -> void:
 			continue
 		if not cam_rect.grow(120).has_point(v.pos):
 			continue
-		if v.is_kraken():
-			_kraken_fx(v)
+		if v.is_boss():
+			match boss_kind():
+				C.Boss.GHOST: _ghost_fx(v)
+				C.Boss.MONSTER: _monster_fx(v)
+				_: _kraken_fx(v)
 			continue
 		var spd: float = v.f[S_SPEED]
 		var fwd := Vector2.from_angle(v.rot)
@@ -620,7 +691,7 @@ func _update_ships_fx(delta: float) -> void:
 
 func _kraken_fx(v: VShip) -> void:
 	var spd: float = v.f[S_SPEED]
-	if v.dived():
+	if v.special_on():
 		# Only bubbles give it away.
 		if _rng.randf() < 0.5:
 			var f := Fx.new()
@@ -648,6 +719,73 @@ func _kraken_fx(v: VShip) -> void:
 		_fx.append(f)
 
 
+func _ghost_fx(v: VShip) -> void:
+	var spd: float = v.f[S_SPEED]
+	var fwd := Vector2.from_angle(v.rot)
+	# A cold green mist always drifts off the hull; a pale wake when it moves.
+	if _rng.randf() < 0.4:
+		_puff(v.pos + fwd * _rng.randf_range(-34, 30) + Vector2(_rng.randf_range(-10, 10), 0), Vector2(_rng.randf_range(-6, 6), -4), Color(0.55, 1.0, 0.7, 0.18 if not v.special_on() else 0.35), 4.0, 1.6, 8.0)
+	if spd > 10.0 and _rng.randf() < 0.6:
+		var side := Vector2(-fwd.y, fwd.x)
+		for sgn in [-1.0, 1.0]:
+			var f := Fx.new()
+			f.on_water = true
+			f.pos = v.pos - fwd * 30.0 + side * sgn * 8.0
+			f.vel = side * sgn * 10.0 - fwd * 6.0
+			f.life = 1.0
+			f.max_life = 1.0
+			f.color = Color(0.7, 1.0, 0.8, 0.6)
+			f.size = 2.0
+			_fx.append(f)
+
+
+func _monster_fx(v: VShip) -> void:
+	var spd: float = v.f[S_SPEED]
+	var fwd := Vector2.from_angle(v.rot)
+	var on_land := map.is_land(v.pos)
+	# Churned water (or dust on an island) round its legs, more when it charges.
+	if _rng.randf() < 0.3 + spd / 120.0:
+		var a := _rng.randf() * TAU
+		if on_land:
+			_puff(v.pos + Vector2(cos(a) * 18.0, sin(a) * 12.0), -fwd * 10.0, Color(0.85, 0.75, 0.5, 0.5), 3.0, 0.8, 6.0)
+		else:
+			var f := Fx.new()
+			f.on_water = true
+			f.pos = v.pos + Vector2(cos(a) * 22.0, sin(a) * 15.0)
+			f.vel = Vector2.from_angle(a) * 8.0 - fwd * spd * 0.3
+			f.life = 0.8
+			f.max_life = 0.8
+			f.color = Color(C.FOAM, 0.7)
+			f.size = 2.0
+			_fx.append(f)
+	if v.special_on() and _rng.randf() < 0.8:
+		_pixel(v.pos - fwd * 20.0 + Vector2(_rng.randf_range(-10, 10), 0), -fwd * 40.0, C.FOAM, 0.5, 2.0, 6.0, 40.0)
+	# Embers from the back plates.
+	if _rng.randf() < 0.15:
+		_pixel(v.pos + fwd * _rng.randf_range(-12, 10) - Vector2(0, 26), Vector2(_rng.randf_range(-6, 6), 0), StackArt.MONSTER_PLATE_HOT, 0.6, 1.0, -1.0, 20.0)
+	# Fire breath: a jet of flame particles out of the jaws, the same cone the sim hurts.
+	if v.flag(Sim.FLAG_BURNING):
+		var mouth: Vector2 = v.pos + fwd * 36.0
+		for i in 6:
+			var a := v.rot + _rng.randf_range(-C.MONSTER_BREATH_ANGLE, C.MONSTER_BREATH_ANGLE) * 0.9
+			var sp := _rng.randf_range(260.0, 360.0)
+			var f := Fx.new()
+			f.kind = 2
+			f.pos = mouth
+			f.z = 27.0
+			f.vz = -36.0
+			f.vel = Vector2.from_angle(a) * sp
+			f.drag = 1.2
+			f.life = C.MONSTER_BREATH_RANGE / sp * 1.25
+			f.max_life = f.life
+			f.size = 2.0
+			f.grow = 9.0
+			f.color = [Color("fff4a0"), Color("ffd23f"), Color("ff8a2a"), Color("ff4a1e")][_rng.randi() % 4]
+			_fx.append(f)
+		if _rng.randf() < 0.3:
+			_puff(mouth + fwd * _rng.randf_range(60, 160), Vector2(0, -12), Color(0.2, 0.18, 0.16, 0.5), 5.0, 1.2, 10.0)
+
+
 func _update_fx(delta: float) -> void:
 	var i := 0
 	while i < _fx.size():
@@ -670,6 +808,22 @@ func _update_fx(delta: float) -> void:
 			if f.z < 0.0 and f.grav > 0.0:
 				f.life = 0.0   # hit the water
 		i += 1
+	for id in _boats:
+		var b: Dictionary = _boats[id]
+		var tv: VShip = ships.get(b.target)
+		if tv != null and tv.has_data:
+			var to: Vector2 = tv.pos - b.pos
+			b.pos += to.normalized() * minf(C.GHOST_BOAT_SPEED * delta, to.length())
+			b["rot"] = to.angle()
+		if _rng.randf() < 0.3:
+			var f := Fx.new()
+			f.on_water = true
+			f.pos = b.pos
+			f.life = 0.7
+			f.max_life = 0.7
+			f.color = Color(0.7, 1.0, 0.8, 0.6)
+			f.size = 2.0
+			_fx.append(f)
 	var si := 0
 	while si < _slams.size():
 		var sl: Dictionary = _slams[si]
@@ -739,11 +893,19 @@ func _draw() -> void:
 	# Ship shadows on the water.
 	for v in ships.values():
 		if v.has_data and v.alive() and view.has_point(v.pos):
-			if v.is_kraken():
-				var sh := 0.5 if v.dived() else 0.3
-				draw_set_transform(v.pos + Vector2(3, 4), v.rot, Vector2(1.0, 0.75))
-				draw_circle(Vector2.ZERO, 30.0, Color(0, 0, 0, sh * 0.6))
-				draw_circle(Vector2.ZERO, 22.0, Color(0.05, 0.0, 0.05, sh))
+			if v.is_boss():
+				match boss_kind():
+					C.Boss.GHOST:
+						if not v.special_on():
+							_draw_stack_layer(StackArt.ghost_atlas(), StackArt.GHOST_CW, StackArt.GHOST_CH, 6, v.pos + Vector2(4, 4), v.rot, Color(0, 0, 0, 0.3))
+					C.Boss.MONSTER:
+						draw_set_transform(v.pos + Vector2(4, 4), v.rot, Vector2(1.8, 1.1))
+						draw_circle(Vector2.ZERO, 18.0, Color(0, 0, 0, 0.3))
+					_:
+						var sh := 0.5 if v.special_on() else 0.3
+						draw_set_transform(v.pos + Vector2(3, 4), v.rot, Vector2(1.0, 0.75))
+						draw_circle(Vector2.ZERO, 30.0, Color(0, 0, 0, sh * 0.6))
+						draw_circle(Vector2.ZERO, 22.0, Color(0.05, 0.0, 0.05, sh))
 				draw_set_transform_matrix(Transform2D.IDENTITY)
 				continue
 			_draw_stack_layer(StackArt.ship_atlas(look_team(v), v.flag(Sim.FLAG_CARGO)), StackArt.SHIP_CW, StackArt.SHIP_CH, 3, v.pos + Vector2(3, 3), v.rot, Color(0, 0, 0, 0.28))
@@ -772,9 +934,12 @@ func _draw() -> void:
 			items.append([m.pos.y, 2, id])
 	for v in ships.values():
 		if v.has_data and view.has_point(v.pos) and (v.alive() or v.f[S_SINK] < 4.0):
-			if v.is_kraken() and v.alive() and v.dived():
+			if v.alive() and boss_hidden(v):
 				continue
 			items.append([v.pos.y, 3, v])
+	for id in _boats:
+		if view.has_point(_boats[id].pos):
+			items.append([_boats[id].pos.y, 4, id])
 	items.sort_custom(func(a, b): return a[0] < b[0])
 	for it in items:
 		match it[1]:
@@ -785,10 +950,15 @@ func _draw() -> void:
 			2:
 				_draw_mine(it[2], t)
 			3:
-				if it[2].is_kraken():
-					_draw_kraken(it[2], t)
+				if it[2].is_boss():
+					match boss_kind():
+						C.Boss.GHOST: _draw_ghost(it[2], t)
+						C.Boss.MONSTER: _draw_monster(it[2], t)
+						_: _draw_kraken(it[2], t)
 				else:
 					_draw_ship(it[2], t)
+			4:
+				_draw_boat(it[2], t)
 
 	# --- Slamming tentacles arc out of the sea onto their target ---
 	for sl in _slams:
@@ -805,7 +975,11 @@ func _draw() -> void:
 		var k := clampf(age / b.flight, 0.0, 1.0)
 		var h := 64.0 * k * (1.0 - k) * 0.35 + 6.0 * (1.0 - k)
 		var p: Vector2 = b.o + b.v * age - Vector2(0, h)
-		if b.fire:
+		if b.get("ghost", false):
+			draw_circle(p, 3.0, Color(0.55, 1.0, 0.7, 0.3))
+			draw_circle(p, 1.9, C.BOSS_COLORS[C.Boss.GHOST])
+			draw_rect(Rect2(p.floor() - Vector2(1, 1), Vector2(1, 1)), Color.WHITE)
+		elif b.fire:
 			draw_circle(p, 2.2, Color("ff7a1e"))
 			draw_rect(Rect2(p.floor() - Vector2(1, 1), Vector2(2, 2)), Color("ffe08a"))
 			if _rng.randf() < 0.5:
@@ -887,7 +1061,7 @@ func _draw_kraken(v: VShip, t: float) -> void:
 	if sink < 1.5:
 		for i in 8:
 			var base_a := v.rot + (i + 0.5) * TAU / 8.0
-			var trail := clampf(spd / C.KRAKEN_SPEED, 0.0, 1.0)
+			var trail := clampf(spd / C.BOSS_SPEED[0], 0.0, 1.0)
 			var back := absf(angle_difference(base_a, v.rot + PI)) < PI * 0.5
 			var p := v.pos + Vector2.from_angle(base_a) * 12.0
 			var dir := base_a
@@ -919,6 +1093,80 @@ func _draw_kraken(v: VShip, t: float) -> void:
 			draw_texture_rect_region(atlas, Rect2(-StackArt.KRAKEN_C * 0.5, -StackArt.KRAKEN_C * 0.5, StackArt.KRAKEN_C, StackArt.KRAKEN_C),
 				Rect2(i * StackArt.KRAKEN_C, 0, StackArt.KRAKEN_C, StackArt.KRAKEN_C))
 	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+## The Mary Celeste: a big stacked galleon with a slow, heavy roll. In phantom form it turns
+## see-through and flickers.
+func _draw_ghost(v: VShip, t: float) -> void:
+	var sink: float = v.f[S_SINK] if not v.alive() else 0.0
+	var drop := sink * 10.0
+	var white := v.flash_t > 0.0
+	var atlas := StackArt.ghost_atlas(white)
+	var side := Vector2.from_angle(v.rot + PI * 0.5)
+	var sway := sin(t * 0.9 + v.id) * 0.025 + v.roll * 0.02
+	var bob := sin(t * 1.2) * 1.0
+	var mod := Color(1, 1, 1, 0.92 + 0.08 * sin(t * 7.0))
+	if v.special_on():
+		mod = Color(0.6, 1.0, 0.75, 0.22 + 0.12 * sin(t * 20.0))
+	var first := int(drop)
+	for i in range(first, StackArt.GHOST_LAYERS):
+		var h := float(i) - drop
+		for half in [0.0, 0.5]:
+			var p: Vector2 = v.pos + Vector2(0, -(h + half) + bob) + side * sway * (h + half)
+			_draw_stack_layer(atlas, StackArt.GHOST_CW, StackArt.GHOST_CH, i, p, v.rot + sink * 0.1 * (h / 40.0), mod)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+	# Lantern glows.
+	if v.alive():
+		var fwd := Vector2.from_angle(v.rot)
+		for off in [27.0, -31.0]:
+			var lp: Vector2 = v.pos + fwd * off - Vector2(0, 16 - bob)
+			draw_circle(lp, 5.0 + sin(t * 5.0 + off) * 1.5, Color(0.55, 1.0, 0.7, 0.18 * mod.a))
+
+
+## The Scorchasaur: a stacked reptile that wades with a heavy, rocking stride.
+func _draw_monster(v: VShip, t: float) -> void:
+	var sink: float = v.f[S_SINK] if not v.alive() else 0.0
+	var drop := sink * 9.0
+	var spd: float = v.f[S_SPEED]
+	var white := v.flash_t > 0.0
+	var hot := v.flag(Sim.FLAG_BURNING) or v.special_on() or int(t * 2.0) % 4 == 0
+	var atlas := StackArt.monster_atlas(white, hot)
+	StackArt.monster_atlas(false, not hot)   # bake both glow states up front, not mid-fight
+	var stride := clampf(spd / C.BOSS_SPEED[2], 0.0, 1.5)
+	var bob := -absf(sin(t * 6.0)) * 2.0 * stride + sin(t * 1.4) * 0.6
+	var rock := sin(t * 6.0) * 0.06 * stride    # side-to-side waddle
+	var side := Vector2.from_angle(v.rot + PI * 0.5)
+	var first := int(drop)
+	for i in range(first, StackArt.MONSTER_LAYERS):
+		var h := float(i) - drop
+		for half in [0.0, 0.5]:
+			var p: Vector2 = v.pos + Vector2(0, -(h + half) + bob) + side * rock * (h + half) * 0.5
+			_draw_stack_layer(atlas, StackArt.MONSTER_C, StackArt.MONSTER_C, i, p, v.rot, Color.WHITE)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+	if v.flag(Sim.FLAG_BURNING):
+		var mouth: Vector2 = v.pos + Vector2.from_angle(v.rot) * 36.0 - Vector2(0, 27)
+		draw_circle(mouth, 7.0 + sin(t * 40.0) * 2.0, Color(1.0, 0.8, 0.3, 0.5))
+
+
+## A rowing boat crammed with skeletons, homing on its victim.
+func _draw_boat(id: int, t: float) -> void:
+	var b: Dictionary = _boats[id]
+	var rot: float = b.get("rot", 0.0)
+	draw_set_transform(b.pos + Vector2(0, sin(t * 6.0 + id) * 0.8), rot, Vector2.ONE)
+	draw_rect(Rect2(-8, -3.5, 16, 7), StackArt.GHOST_WOOD_DARK)
+	draw_rect(Rect2(-7, -2.5, 14, 5), StackArt.GHOST_WOOD)
+	# Oars flicking back and forth.
+	var o := sin(t * 10.0 + id) * 3.0
+	for sx in [-1.0, 1.0]:
+		draw_line(Vector2(o, sx * 3.0), Vector2(o - 2.0, sx * 8.0), Color("2e2a24"), 1.0)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+	# The crew: little skulls bobbing in a row.
+	var fwd := Vector2.from_angle(rot)
+	for k in 3:
+		var sp: Vector2 = b.pos + fwd * (k - 1) * 4.5 - Vector2(0, 4.0 + absf(sin(t * 8.0 + k + id)) * 1.5)
+		draw_rect(Rect2(sp.floor() - Vector2(1, 1), Vector2(3, 3)), Color("e8e4d0"))
+		draw_rect(Rect2(sp.floor() + Vector2(-1, 0), Vector2(1, 1)), Color("1a1a1a"))
+	draw_circle(b.pos - Vector2(0, 4), 9.0, Color(0.55, 1.0, 0.7, 0.12))
 
 
 func _draw_slam(kv: VShip, sl: Dictionary, t: float) -> void:
@@ -991,11 +1239,11 @@ func _draw_overlay() -> void:
 	for v in ships.values():
 		if not v.has_data or not v.alive() or not cam_rect.grow(40).has_point(v.pos):
 			continue
-		if v.is_kraken() and v.dived():
+		if boss_hidden(v):
 			continue
-		var sp: Vector2 = xf * (v.pos + Vector2(0, -36 if not v.is_kraken() else -52))
+		var sp: Vector2 = xf * (v.pos + Vector2(0, -36 if not v.is_boss() else -56))
 		var col := ship_color(v)
-		var label: String = v.name if not v.is_kraken() or v.name == "The Kraken" else "%s (KRAKEN)" % v.name
+		var label: String = v.name if not v.is_boss() or v.name in C.BOSS_NAMES else "%s (%s)" % [v.name, C.BOSS_NAMES[boss_kind()].trim_prefix("The ").to_upper()]
 		var wanted: bool = v.flag(Sim.FLAG_WANTED)
 		var fs := 15
 		var w := FONT.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
@@ -1005,7 +1253,7 @@ func _draw_overlay() -> void:
 			_draw_skull(sp + Vector2(-w * 0.5 - 18, -12), 2.0)
 		# Health bar.
 		var frac := clampf(v.f[S_HP] / maxf(1.0, v.f[S_MAXHP]), 0.0, 1.0)
-		var bw := 44.0 if not v.is_kraken() else 90.0
+		var bw := 44.0 if not v.is_boss() else 90.0
 		var bp: Vector2 = sp + Vector2(-bw * 0.5, 5)
 		_overlay.draw_rect(Rect2(bp - Vector2(1, 1), Vector2(bw + 2, 6)), Color(0, 0, 0, 0.7))
 		var hc := Color("5fd35f") if frac > 0.5 else (Color("f2d13a") if frac > 0.25 else Color("ff4b3b"))

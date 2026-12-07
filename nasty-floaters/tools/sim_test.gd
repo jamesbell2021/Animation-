@@ -1,6 +1,6 @@
 extends SceneTree
 ## Headless balance and sanity test: runs a full round of 20 bots as fast as possible.
-##   godot --headless --path . -s tools/sim_test.gd [-- --mode=0|1|2]
+##   godot --headless --path . -s tools/sim_test.gd [-- --mode=0..4]
 ## Fails (exit code 1) if nothing happens: no sinks, no deliveries, ships stuck or off the map.
 ## Team Battle also checks nobody hurt a team-mate; Battle the Kraken checks the round ended
 ## with a winner and the Kraken really fought.
@@ -13,7 +13,7 @@ func _init() -> void:
 	var sim := Sim.new()
 	sim.setup(12345)
 	sim.mode = mode
-	for i in C.MAX_SHIPS - (1 if mode == C.Mode.KRAKEN else 0):
+	for i in C.MAX_SHIPS - (1 if C.is_boss_mode(mode) else 0):
 		sim.add_bot()
 	sim.round_minutes = 5
 	sim.start_countdown()
@@ -37,8 +37,11 @@ func _init() -> void:
 				var by: SimShip = sim.ships.get(e[4]) if e.size() > 4 else null
 				if v and by and v != by and v.side == by.side:
 					friendly_hits += 1
-			if e[0] in [Sim.Ev.KRAKEN_SLAM, Sim.Ev.KRAKEN_WAVE, Sim.Ev.KRAKEN_DIVE]:
+			if e[0] in [Sim.Ev.KRAKEN_SLAM, Sim.Ev.KRAKEN_WAVE, Sim.Ev.KRAKEN_DIVE, Sim.Ev.BOSS_SPECIAL,
+					Sim.Ev.GHOST_BOAT, Sim.Ev.MONSTER_BREATH, Sim.Ev.MONSTER_STOMP]:
 				kraken_hits += 1
+			elif e[0] == Sim.Ev.SHOT and e[2] == sim.boss_id:
+				kraken_hits += 1   # the Mary Celeste's broadsides
 		if sim.round_state == C.Round.ENDED:
 			break
 		if i % 600 == 0:
@@ -59,7 +62,8 @@ func _init() -> void:
 		dels += s.deliveries
 		worth += s.worth()
 		ups += s.up[0] + s.up[1] + s.up[2] + s.up[3]
-		if s.pos.x < 0 or s.pos.y < 0 or s.pos.x > C.MAP_W or s.pos.y > C.MAP_H or sim.map.is_land(s.pos):
+		var on_land: bool = sim.map.is_land(s.pos) and not (s.boss and sim.boss_kind == C.Boss.MONSTER)
+		if s.pos.x < 0 or s.pos.y < 0 or s.pos.x > C.MAP_W or s.pos.y > C.MAP_H or on_land:
 			off_map += 1
 	print("Simulated %d s in %d ms. state=%d events=%d" % [int(sim.time), ms, sim.round_state, events])
 	print("sinks=%d deliveries=%d upgrades=%d total_worth=%d off_map_or_on_land=%d max_snapshot_bytes=%d" % [sinks, dels, ups, worth, off_map, snap_bytes])
@@ -80,8 +84,13 @@ func _init() -> void:
 		C.Mode.TEAMS:
 			print("friendly fire hits: ", friendly_hits)
 			ok = ok and friendly_hits == 0 and sim.team_score[0] + sim.team_score[1] > 5
-		C.Mode.KRAKEN:
-			print("kraken abilities used: ", kraken_hits)
+		_:
+			var fleet_dmg := 0.0
+			for s2 in sim.ships.values():
+				fleet_dmg += s2.damage_dealt
+			var bs: SimShip = sim.ships.get(sim.boss_id)
+			print("boss abilities used: ", kraken_hits, "   fleet damage to boss: ", int(fleet_dmg),
+				"   boss hp: ", int(bs.hp) if bs else -1, "/", int(bs.get_meta("max_hp", 0)) if bs else -1)
 			ok = sim.round_state == C.Round.ENDED and kraken_hits > 10 and off_map == 0
 	print("PASS" if ok else "FAIL")
 	quit(0 if ok else 1)

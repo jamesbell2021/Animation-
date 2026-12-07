@@ -31,12 +31,14 @@ var docked := -1
 var harbor := -1
 
 # Game modes
-var side := -1            # Team Battle: 0 red, 1 blue. Kraken mode: 0 fleet, 1 kraken. -1 = none
-var kraken := false
-var dive_t := 0.0
-var dive_cd := 0.0
-var slam_cd := 0.0
-var wave_cd := 0.0
+var side := -1            # Team Battle: 0 red, 1 blue. Boss modes: 0 fleet, 1 boss. -1 = none
+var boss := false        # the Kraken, the Mary Celeste or the Scorchasaur (Sim.boss_kind says which)
+var special_t := 0.0      # a boss's SPACE ability running: dive, phantom or charge
+var cd_space := 0.0
+var cd_q := 0.0
+var cd_e := 0.0
+var breath_t := 0.0       # Scorchasaur: flame breath time left
+var breath_tick := 0.0
 var damage_dealt := 0.0   # to the Kraken (for the awards)
 
 # Economy and stats

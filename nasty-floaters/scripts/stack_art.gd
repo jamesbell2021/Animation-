@@ -557,3 +557,237 @@ static func _kraken_voxel(x: int, y: int, z: int) -> Color:
 	if spot and not edge:
 		return KRAKEN_SKIN_LIGHT
 	return KRAKEN_SKIN_DARK if edge else (KRAKEN_SKIN if z < KRAKEN_LAYERS - 4 else KRAKEN_SKIN_LIGHT.darkened(0.15))
+
+
+# =============================================================================================
+# The Mary Celeste: a huge death galleon, rotting green-grey wood, tattered sails, ghost lanterns
+# =============================================================================================
+
+const GHOST_CW := 80
+const GHOST_CH := 40
+const GHOST_LAYERS := 40
+const GHOST_WOOD := Color("4a5a50")
+const GHOST_WOOD_LIGHT := Color("6f8a78")
+const GHOST_WOOD_DARK := Color("27322d")
+const GHOST_SAIL := Color("b8c8b0")
+const GHOST_SAIL_SHADE := Color("8a9c84")
+const GHOST_GLOW := Color("8dffb4")
+static var _ghost_cache := {}
+
+
+static func ghost_atlas(white := false) -> ImageTexture:
+	if _ghost_cache.has(white):
+		return _ghost_cache[white]
+	if white:
+		_ghost_cache[true] = _whiten(ghost_atlas(false))
+		return _ghost_cache[true]
+	var img := Image.create(GHOST_CW * GHOST_LAYERS, GHOST_CH, false, Image.FORMAT_RGBA8)
+	for z in GHOST_LAYERS:
+		for y in range(-GHOST_CH / 2, GHOST_CH / 2):
+			for x in range(-GHOST_CW / 2, GHOST_CW / 2):
+				var c := _ghost_voxel(x, y, z)
+				if c.a > 0.0:
+					img.set_pixel(z * GHOST_CW + x + GHOST_CW / 2, y + GHOST_CH / 2, c)
+	var tex := ImageTexture.create_from_image(img)
+	_ghost_cache[false] = tex
+	return tex
+
+
+## A flat white copy of an atlas (the hit flash), much cheaper than re-voxelising it.
+static func _whiten(tex: ImageTexture) -> ImageTexture:
+	var img := tex.get_image()
+	for y in img.get_height():
+		for x in img.get_width():
+			if img.get_pixel(x, y).a > 0.0:
+				img.set_pixel(x, y, Color.WHITE)
+	return ImageTexture.create_from_image(img)
+
+
+## The galleon hull is the normal ship hull scaled up 2.4x, so it reads as the same family.
+static func _ghost_hw(x: float, z: int) -> float:
+	return _hull_hw(x / 2.4, mini(z / 2, 6)) * 2.4
+
+
+static func _ghost_in(x: int, y: int, z: int) -> bool:
+	return absf(y + 0.5) < _ghost_hw(x, z)
+
+
+static func _ghost_voxel(x: int, y: int, z: int) -> Color:
+	var dy := absf(y + 0.5)
+	var clear := Color(0, 0, 0, 0)
+	# Holes in the rotten hull and sails, fixed by position.
+	var rot_hole := posmod(x * 13 + y * 7 + z * 3, 37) == 0
+	if z <= 13 and _ghost_in(x, y, z):
+		var edge := not (_ghost_in(x + 1, y, z) and _ghost_in(x - 1, y, z) and _ghost_in(x, y + 1, z) and _ghost_in(x, y - 1, z))
+		if z <= 2:
+			return GHOST_WOOD_DARK
+		if z == 13:
+			if edge:
+				return GHOST_WOOD_DARK
+			return GHOST_WOOD if posmod(y, 4) == 0 else GHOST_WOOD_LIGHT.darkened(0.2)
+		if edge:
+			# Two rows of glowing gun ports along each side.
+			if (z == 7 or z == 10) and posmod(x, 7) == 0 and x > -24 and x < 22:
+				return GHOST_GLOW
+			if rot_hole:
+				return Color("111814")
+			return GHOST_WOOD_LIGHT if z % 3 == 0 else GHOST_WOOD
+		return GHOST_WOOD
+	# Rail.
+	if z == 14 and _ghost_in(x, y, 13) and not (_ghost_in(x + 1, y, 13) and _ghost_in(x - 1, y, 13) and _ghost_in(x, y + 1, 13) and _ghost_in(x, y - 1, 13)):
+		return GHOST_WOOD_LIGHT if posmod(x, 3) != 0 else clear
+	# Tall stern castle with green windows.
+	if x >= -30 and x <= -19 and dy < 10.0 and _ghost_in(x, y, 13):
+		if z >= 14 and z <= 20:
+			if z == 17 and x == -30 and posmod(y, 3) == 0:
+				return GHOST_GLOW
+			return GHOST_WOOD_DARK if (x == -30 or x == -19 or dy > 9.0) else GHOST_WOOD
+		if z == 21:
+			return GHOST_WOOD_DARK
+	# Skull figurehead on the bow.
+	if x >= 29 and x <= 33 and dy < 2.5 and z >= 10 and z <= 14:
+		if z == 12 and x == 33 and dy < 2.0 and dy > 0.5:
+			return Color("1a1a1a")   # eye sockets
+		return Color("e8e4d0")
+	# Bowsprit.
+	if dy < 1.0 and z == 14 and x >= 30 and x <= 37:
+		return GHOST_WOOD_DARK
+	# Three masts with tattered square sails.
+	for m in [[-8, 38], [8, 36], [-22, 30]]:
+		var mx: int = m[0]
+		var top: int = m[1]
+		if (x == mx or x == mx + 1) and dy < 1.0 and z >= 14 and z <= top:
+			return Color("2e2a24")
+		if z >= 18 and z <= top - 3:
+			var half := 14.0 - (z - 18) * 0.25
+			var bulge := mx + 2 + int(round(3.0 * (1.0 - pow(dy / half, 2.0))))
+			if dy < half and (x == bulge or (x == bulge - 1 and dy < half - 2.0)):
+				# Rips: ragged gaps that change with height.
+				if posmod(int(dy) * 5 + z * 3, 11) == 0 or (z > top - 8 and dy > half - 3.0 and posmod(int(dy) + z, 3) == 0):
+					return clear
+				if (z - 18) % 6 == 0:
+					return Color("2e2a24")   # yards
+				return GHOST_SAIL_SHADE if dy > half - 1.5 else GHOST_SAIL
+	# Ghost lanterns at bow and stern.
+	if dy < 1.0 and z >= 15 and z <= 16 and (x == 27 or x == -31):
+		return GHOST_GLOW
+	# A tattered black flag.
+	if (z == 37 or z == 38) and dy < 1.0 and x <= -9 and x >= -16 and posmod(x * 3 + z, 4) != 0:
+		return Color("141414")
+	return clear
+
+
+# =============================================================================================
+# The Scorchasaur: an original fire-breathing sea monster. Stout reptile body, long tail,
+# a horned head leaning forward, and glowing magma-orange back plates.
+# =============================================================================================
+
+const MONSTER_C := 76
+const MONSTER_LAYERS := 41
+const MONSTER_SCALE := 1.2   # the model is designed small and scaled up when baked
+const MONSTER_SKIN := Color("3f6b3a")
+const MONSTER_SKIN_LIGHT := Color("6c9a4a")
+const MONSTER_SKIN_DARK := Color("223d23")
+const MONSTER_BELLY := Color("c8b77a")
+const MONSTER_PLATE := Color("ff8a2a")
+const MONSTER_PLATE_HOT := Color("ffd23f")
+static var _monster_cache := {}
+
+
+static func monster_atlas(white := false, hot := false) -> ImageTexture:
+	var key := "%s_%s" % [white, hot]
+	if _monster_cache.has(key):
+		return _monster_cache[key]
+	if white:
+		_monster_cache[key] = _whiten(monster_atlas(false, false))
+		return _monster_cache[key]
+	var img := Image.create(MONSTER_C * MONSTER_LAYERS, MONSTER_C, false, Image.FORMAT_RGBA8)
+	var h := MONSTER_C / 2
+	for z in MONSTER_LAYERS:
+		for y in range(-h, h):
+			for x in range(-h, h):
+				var c := _monster_voxel(x, y, z, hot)
+				if c.a > 0.0:
+					img.set_pixel(z * MONSTER_C + x + h, y + h, c)
+	var tex := ImageTexture.create_from_image(img)
+	_monster_cache[key] = tex
+	return tex
+
+
+static func _ell(x: float, y: float, z: float, c: Vector3, r: Vector3) -> float:
+	var d := Vector3((x - c.x) / r.x, (y - c.y) / r.y, (z - c.z) / r.z)
+	return d.length_squared()
+
+
+static func _monster_voxel(ix: int, iy: int, iz: int, hot: bool) -> Color:
+	var fx := (ix + 0.5) / MONSTER_SCALE
+	var fy := (iy + 0.5) / MONSTER_SCALE
+	var fz := iz / MONSTER_SCALE
+	var x := floori(fx)
+	var y := floori(fy)
+	var z := floori(fz)
+	var dy := absf(fy)
+	var clear := Color(0, 0, 0, 0)
+	var spot := posmod(x * 7 + y * 11 + z * 5, 19) == 0
+	# Head: horned, jaws forward, glowing eyes.
+	var head := _ell(fx, fy, fz, Vector3(22, 0, 25), Vector3(8, 5.5, 4.5))
+	if head < 1.0:
+		if fz >= 25.5 and fz <= 28.5 and dy > 1.8 and dy < 4.6 and fx > 22.0 and fx < 26.5:
+			if dy > 2.8 and dy < 3.6 and fx > 23.5 and fx < 25.0:
+				return Color("1a0a00")   # pupil
+			return Color("ffef6a") if not hot else Color("ffffff")
+		if z <= 22 and fx > 23.0:
+			return Color("ff4a1e") if hot else Color("8a1a14")   # the open mouth
+		if fx > 28.0 and z == 23 and posmod(y, 2) == 0:
+			return Color("f4f0e0")   # teeth
+		if fz > 27.5 and fx < 23.0:
+			return MONSTER_SKIN_DARK   # brow ridge
+		return MONSTER_SKIN_DARK if head > 0.85 else MONSTER_SKIN_LIGHT
+	# Horns sweeping back.
+	if z >= 29 and z <= 32 and dy > 2.5 and dy < 4.5 and fx > 14.0 - (z - 29) * 2.0 and fx < 17.0 - (z - 29) * 2.0:
+		return Color("e8dcb0")
+	# Neck joining head to body.
+	var nk := clampf((fx - 6.0) / 16.0, 0.0, 1.0)
+	if fx > 4.0 and fx < 22.0:
+		var nc := Vector2(lerpf(13.0, 22.0, nk), 0)
+		var nz := lerpf(14.0, 24.0, nk)
+		var nr := lerpf(8.0, 4.5, nk)
+		if dy < nr and absf(fz - nz) < nr * 0.9:
+			var e := dy > nr - 1.0 or absf(fz - nz) > nr * 0.9 - 1.0
+			return MONSTER_SKIN_DARK if e else MONSTER_SKIN
+	# Body: a big ellipsoid.
+	var body := _ell(fx, fy, fz, Vector3(-2, 0, 11), Vector3(15, 11, 10))
+	if body < 1.0 and fz >= 0:
+		if body > 0.85:
+			return MONSTER_SKIN_DARK
+		if fz < 5.0:
+			return MONSTER_BELLY.darkened(0.2)
+		return MONSTER_SKIN_LIGHT if spot else MONSTER_SKIN
+	# Tail: tapering along -x, curling slightly.
+	if fx < -12.0 and fx > -31.0:
+		var tk := (-12.0 - fx) / 19.0
+		var tc := sin(tk * 2.4) * 3.0
+		var tr := lerpf(6.5, 1.0, tk)
+		var tz := lerpf(9.0, 3.0, tk)
+		if absf(fy - tc) < tr and absf(fz - tz) < tr * 0.8:
+			if absf(fy - tc) > tr - 1.0:
+				return MONSTER_SKIN_DARK
+			if z >= int(tz + tr * 0.8) - 1 and posmod(x, 3) == 0:
+				return MONSTER_PLATE_HOT if hot else MONSTER_PLATE
+			return MONSTER_SKIN
+	# Back plates: a row of glowing triangles along the spine.
+	if dy < 1.5:
+		for px in [-12, -6, 0, 6, 11]:
+			var base := 11.0 + 10.0 * sqrt(maxf(0.0, 1.0 - pow((px + 2.0) / 15.0, 2.0)))
+			var hgt := 6.0 if px != 11 else 4.0
+			var off := absf(fx - px)
+			if fz >= base - 1.0 and fz < base + hgt and off < (base + hgt - fz) * 0.6:
+				return MONSTER_PLATE_HOT if hot or fz > base + hgt - 2.0 else MONSTER_PLATE
+	# Stubby legs, wading.
+	for lp in [Vector2(6, 9), Vector2(6, -9), Vector2(-10, 9), Vector2(-10, -9)]:
+		if fz < 6.0 and Vector2(fx, fy).distance_to(lp) < 3.6:
+			return MONSTER_SKIN_DARK if fz < 2.0 else MONSTER_SKIN
+	# Little clawed arms.
+	if z >= 10 and z <= 12 and fx > 10.0 and fx < 15.0 and dy > 6.0 and dy < 8.0:
+		return MONSTER_SKIN_LIGHT
+	return clear

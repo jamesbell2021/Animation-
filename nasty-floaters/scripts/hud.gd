@@ -86,16 +86,16 @@ func _draw() -> void:
 	_draw_leaders(sz)
 	_draw_minimap(sz)
 	if me and me.has_data:
-		if me.is_kraken():
-			_draw_kraken_panel(me)
+		if me.is_boss():
+			_draw_boss_panel(me)
 		else:
 			_draw_ship_panel(me)
 		_draw_pointer(me, sz)
 		if me.alive() and int(me.f[View.S_DOCKED]) >= 0:
 			_draw_shop(me, sz)
-		if not me.alive() and not me.is_kraken():
+		if not me.alive() and not me.is_boss():
 			_txt_c(sz.x * 0.5, sz.y * 0.5 + 70, "Respawning in %d..." % ceili(me.f[View.S_RESPAWN]), 26, Color("e8d8b0"))
-			if view.mode == C.Mode.KRAKEN and view.state == C.Round.PLAYING:
+			if C.is_boss_mode(view.mode) and view.state == C.Round.PLAYING:
 				_txt_c(sz.x * 0.5, sz.y * 0.5 + 100, "The fleet has %d ships left" % view.score_a, 18, Color("ff9a8a"))
 	elif game.spectator:
 		var follow: View.VShip = view.ships.get(game.follow_id)
@@ -187,7 +187,7 @@ func _draw_ship_panel(me: View.VShip) -> void:
 		_txt(Vector2(22, y), "Safe harbour: slow down inside the ring to dock", 15, Color(0.7, 1.0, 0.85))
 
 
-## Team scores or the Kraken's health, under the clock.
+## Team scores or the boss's health, under the clock.
 func _draw_mode_status(sz: Vector2) -> void:
 	var cx := sz.x * 0.5
 	match view.mode:
@@ -204,18 +204,21 @@ func _draw_mode_status(sz: Vector2) -> void:
 			var me := view.me()
 			if me and me.side() >= 0:
 				_txt_c(cx, 130, "You sail for the %s" % C.SIDE_NAMES[me.side()], 14, C.SIDE_COLORS[me.side()].lightened(0.3))
-		C.Mode.KRAKEN:
-			var k := view.kraken()
+		C.Mode.KRAKEN, C.Mode.GHOST, C.Mode.MONSTER:
+			var bk := view.boss_kind()
+			var bcol: Color = C.BOSS_COLORS[bk]
+			var bname: String = C.BOSS_NAMES[bk].to_upper()
+			var k := view.boss()
 			var w := 520.0
 			var r := Rect2(cx - w * 0.5, 58, w, 16)
 			var frac := 0.0
 			if k:
 				frac = k.f[View.S_HP] / maxf(1.0, k.f[View.S_MAXHP])
-			_bar(r, frac, StackArt.KRAKEN_SKIN_LIGHT, 10)
-			var nm := "THE KRAKEN" if k == null or k.name == "The Kraken" else "THE KRAKEN  (%s)" % k.name
-			if k and k.dived():
-				nm += "  -  dived!"
-			_txt_c(cx, 98, nm, 16, Color("ff9ab0"))
+			_bar(r, frac, bcol, 10)
+			var nm := bname if k == null or k.name in C.BOSS_NAMES else "%s  (%s)" % [bname, k.name]
+			if k and k.special_on():
+				nm += ["  -  dived!", "  -  PHANTOM!", "  -  CHARGING!"][bk]
+			_txt_c(cx, 98, nm, 16, bcol)
 			# Fleet lives as little ship pips.
 			var lives := view.score_a
 			var shown := mini(lives, 40)
@@ -226,33 +229,39 @@ func _draw_mode_status(sz: Vector2) -> void:
 			_txt_c(cx, 136, "Fleet ships left: %d" % lives, 14, Color(1, 1, 1, 0.75))
 
 
-## The Kraken player's panel: health and the three abilities.
-func _draw_kraken_panel(me: View.VShip) -> void:
-	var r := Rect2(16, 16, 330, 172)
+## The boss player's panel: health and the three abilities.
+func _draw_boss_panel(me: View.VShip) -> void:
+	var bk := view.boss_kind()
+	var bcol: Color = C.BOSS_COLORS[bk]
+	var r := Rect2(16, 16, 360, 172)
 	_panel(r)
-	draw_rect(Rect2(r.position + Vector2(12, 12), Vector2(14, 14)), StackArt.KRAKEN_SKIN_LIGHT)
-	_txt(r.position + Vector2(34, 26), "YOU ARE THE KRAKEN", 18, Color("ff9ab0"))
+	draw_rect(Rect2(r.position + Vector2(12, 12), Vector2(14, 14)), bcol)
+	_txt(r.position + Vector2(34, 26), "YOU ARE %s" % C.BOSS_NAMES[bk].to_upper(), 18, bcol)
 	var f := me.f
 	var hp: float = f[View.S_HP]
 	var mhp: float = f[View.S_MAXHP]
 	_txt(r.position + Vector2(12, 52), "BODY", 14, Color(1, 1, 1, 0.7))
-	_bar(Rect2(r.position + Vector2(62, 40), Vector2(200, 12)), hp / maxf(mhp, 1.0), StackArt.KRAKEN_SKIN_LIGHT, 10)
+	_bar(Rect2(r.position + Vector2(62, 40), Vector2(200, 12)), hp / maxf(mhp, 1.0), bcol, 10)
 	_txt(r.position + Vector2(270, 52), "%d" % ceili(hp), 14)
 	var abilities := [
-		["Q", "Tentacle slam", f[View.S_RL]],
-		["E", "Tidal wave", f[View.S_RR]],
-		["SPACE", "Dive", f[View.S_MINES] / 100.0],
+		["Q", C.BOSS_ABILITIES[bk][0], f[View.S_RL]],
+		["E", C.BOSS_ABILITIES[bk][1], f[View.S_RR]],
+		["SPACE", C.BOSS_ABILITIES[bk][2], f[View.S_MINES] / 100.0],
 	]
 	for i in abilities.size():
 		var y := r.position.y + 76 + i * 30
 		var ready: bool = abilities[i][2] >= 0.999
 		_txt(Vector2(r.position.x + 12, y + 10), abilities[i][0], 15, GOLD if ready else Color(1, 1, 1, 0.5))
 		_txt(Vector2(r.position.x + 80, y + 10), abilities[i][1], 15, Color.WHITE if ready else Color(1, 1, 1, 0.5))
-		_bar(Rect2(r.position.x + 210, y, 100, 10), abilities[i][2], Color("ff9ab0") if ready else Color("8e2a4a"))
+		_bar(Rect2(r.position.x + 236, y, 100, 10), abilities[i][2], bcol if ready else bcol.darkened(0.6))
 	var y2 := r.end.y + 26
-	_txt(Vector2(22, y2), "W/S swim   A/D turn   Drag the whole fleet under!", 15, Color(1, 1, 1, 0.7))
-	if me.dived():
-		_txt(Vector2(22, y2 + 24), "UNDERWATER: fast and untouchable", 16, Color("9ad8ff"))
+	var tips := ["W/S swim   A/D turn   Drag the whole fleet under!",
+		"W/S sail   A/D turn (slowly!)   Turn side-on to fire",
+		"W/S wade   A/D turn   You can walk over islands!"]
+	_txt(Vector2(22, y2), tips[bk], 15, Color(1, 1, 1, 0.7))
+	if me.special_on():
+		var sp := ["UNDERWATER: fast and untouchable", "PHANTOM: see-through, untouchable, sails through rock", "CHARGING: ram them!"]
+		_txt(Vector2(22, y2 + 24), sp[bk], 16, Color("9ad8ff"))
 
 
 ## An arrow at the screen edge pointing to where you should go next.
@@ -262,13 +271,13 @@ func _draw_pointer(me: View.VShip, sz: Vector2) -> void:
 	var target: Vector2
 	var label := ""
 	var col := Color("ffd23f")
-	var k := view.kraken()
-	if me.is_kraken():
+	var k := view.boss()
+	if me.is_boss():
 		return
-	if k != null and k.alive() and not k.dived() and view.state == C.Round.PLAYING and not me.flag(Sim.FLAG_CARGO):
+	if k != null and k.alive() and not view.boss_hidden(k) and view.state == C.Round.PLAYING and not me.flag(Sim.FLAG_CARGO):
 		target = k.pos
-		label = "KRAKEN"
-		col = Color("ff9ab0")
+		label = "BOSS"
+		col = C.BOSS_COLORS[view.boss_kind()]
 	elif me.flag(Sim.FLAG_CARGO):
 		var from: int = me.f[View.S_CARGO_FROM]
 		var idx := 1 - from if from >= 0 else (0 if me.pos.distance_to(view.map.docks[0]) < me.pos.distance_to(view.map.docks[1]) else 1)
@@ -351,12 +360,12 @@ func _sorted_ships() -> Array:
 
 func _draw_leaders(sz: Vector2) -> void:
 	var list := _sorted_ships()
-	var hunters := view.mode == C.Mode.KRAKEN and view.state != C.Round.WARMUP
+	var hunters := C.is_boss_mode(view.mode) and view.state != C.Round.WARMUP
 	if hunters:
-		list = list.filter(func(v): return not v.is_kraken())
+		list = list.filter(func(v): return not v.is_boss())
 		list.sort_custom(func(a, b): return _dmg(a) > _dmg(b))
 	var y := 200.0
-	_txt(Vector2(sz.x - 220, y), "TOP KRAKEN HUNTERS" if hunters else "RICHEST PIRATES", 14, Color(1, 1, 1, 0.55))
+	_txt(Vector2(sz.x - 220, y), "TOP BOSS HUNTERS" if hunters else "RICHEST PIRATES", 14, Color(1, 1, 1, 0.55))
 	y += 22
 	for i in mini(5, list.size()):
 		var v: View.VShip = list[i]
@@ -397,9 +406,9 @@ func _draw_minimap(sz: Vector2) -> void:
 		if not v.has_data or not v.alive():
 			continue
 		var p: Vector2 = r.position + v.pos * k
-		if v.is_kraken():
+		if v.is_boss():
 			var pulse := 5.0 + 1.5 * sin(t * 6.0)
-			draw_circle(p, pulse, Color(StackArt.KRAKEN_SKIN_LIGHT, 0.35 if v.dived() else 1.0))
+			draw_circle(p, pulse, Color(C.BOSS_COLORS[view.boss_kind()], 0.35 if v.special_on() else 1.0))
 			draw_arc(p, pulse + 2.0, 0.0, TAU, 16, Color(1, 1, 1, 0.6), 1.0)
 			continue
 		if v.flag(Sim.FLAG_WANTED):
@@ -421,7 +430,7 @@ func _draw_host_panel(sz: Vector2) -> void:
 		"YOU ARE THE HOST    Players join with IP:  %s" % (", ".join(ips) if not ips.is_empty() else "(no network found)"),
 		"Ships: %d / %d   (bots: %d)      [+] / [-] add or remove bots" % [view.ships.size(), C.MAX_SHIPS, game.bot_count()],
 		"Mode: %s   [G] to change%s" % [C.MODE_SHORT[view.mode],
-			("      Kraken: %s  [K]" % ("computer" if game.kraken_ai() else "random player")) if view.mode == C.Mode.KRAKEN else ""],
+			("      Boss: %s  [K]" % ("computer" if game.boss_ai() else "random player")) if C.is_boss_mode(view.mode) else ""],
 		C.MODE_HELP[view.mode],
 		"Round length: %d min  [R] to change      Press [ENTER] to START THE ROUND" % game.round_minutes(),
 	]
@@ -494,8 +503,8 @@ func _draw_results(sz: Vector2) -> void:
 		var wcol := GOLD
 		if res.get("mode", 0) == C.Mode.TEAMS and ws >= 0:
 			wcol = C.SIDE_COLORS[ws].lightened(0.3)
-		elif res.get("mode", 0) == C.Mode.KRAKEN and ws == 1:
-			wcol = Color("ff9ab0")
+		elif C.is_boss_mode(res.get("mode", 0)) and ws == 1:
+			wcol = C.BOSS_COLORS[C.boss_kind(res.get("mode", 0))]
 		_txt_c(sz.x * 0.5, r.position.y - 24, winner, 40, wcol)
 		var sc: Array = res.get("scores", [])
 		if res.get("mode", 0) == C.Mode.TEAMS and sc.size() == 2:

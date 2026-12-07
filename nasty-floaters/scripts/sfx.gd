@@ -13,11 +13,23 @@ var _streams := {}
 var _players: Array[AudioStreamPlayer] = []
 var _next := 0
 var _rng := RandomNumberGenerator.new()
+## Per-sound loudness and how far away it can be heard (cannons carry right across the bay).
+const GAIN := {"cannon": 2.0, "boom": 1.6, "roar": 1.4}
+const REACH := {"cannon": 1500.0, "boom": 1300.0, "roar": 1500.0}
 
 
 func _ready() -> void:
 	_rng.seed = 1234
-	_streams["cannon"] = _make(0.55, func(t, i): return _noise() * exp(-t * 9.0) * 0.9 + sin(t * TAU * (70.0 - t * 60.0)) * exp(-t * 7.0) * 0.8)
+	# Cannon: a sharp crack, a deep chest-thump and a long rolling rumble with an echo off the
+	# water, soft-clipped (tanh) so it sounds as loud as possible without distorting harshly.
+	_streams["cannon"] = _make(1.3, func(t: float, _i: int) -> float:
+		var crack := _noise() * exp(-t * 38.0) * 1.4
+		var thump := sin(t * TAU * (62.0 - t * 40.0)) * exp(-t * 5.0) * 1.3
+		var body := _lp_noise(0.18) * exp(-t * 4.5) * 1.1
+		var rumble := _lp_noise(0.05) * exp(-t * 2.2) * 0.9 * minf(1.0, t * 12.0)
+		var te := t - 0.16
+		var echo := (_lp_noise(0.12) * exp(-te * 6.0) * 0.45) if te > 0.0 else 0.0
+		return tanh((crack + thump + body + rumble + echo) * 1.6))
 	_streams["splash"] = _make(0.5, func(t, i): return _lp_noise(0.25) * exp(-t * 6.0) * (1.0 - exp(-t * 60.0)) * 0.7)
 	_streams["hit"] = _make(0.3, func(t, i): return (_noise() * 0.6 + _sq(t, 90.0 - t * 150.0) * 0.5) * exp(-t * 14.0))
 	_streams["thud"] = _make(0.2, func(t, i): return sin(t * TAU * 60.0) * exp(-t * 20.0))
@@ -35,6 +47,13 @@ func _ready() -> void:
 	# The Kraken: a low growl with a wobble, and a deep watery whoosh for waves and dives.
 	_streams["roar"] = _make(1.6, func(t, i): return (_sq(t, 48.0 + sin(t * 23.0) * 9.0 - t * 10.0) * 0.35 + _lp_noise(0.1) * 0.6) * minf(1.0, t * 8.0) * exp(-t * 1.6))
 	_streams["whoosh"] = _make(1.2, func(t, i): return _lp_noise(0.04 + 0.2 * exp(-t * 3.0)) * 1.3 * minf(1.0, t * 10.0) * exp(-t * 2.4))
+	# A limiter on the master bus lets the cannons be loud without the mix clipping when
+	# twenty ships fire at once.
+	if AudioServer.get_bus_effect_count(0) == 0:
+		var lim := AudioEffectHardLimiter.new()
+		lim.ceiling_db = -0.5
+		lim.pre_gain_db = 2.0
+		AudioServer.add_bus_effect(0, lim)
 	for v in VOICES:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
@@ -45,12 +64,14 @@ func _ready() -> void:
 func play(sound: String, at: Variant = null, volume := 1.0, pitch_jitter := 0.08) -> void:
 	if not _streams.has(sound) or DisplayServer.get_name() == "headless":
 		return
-	var vol := volume * master
+	var vol: float = volume * master * GAIN.get(sound, 1.0)
 	if at is Vector2:
 		var d: float = (at as Vector2).distance_to(listener)
-		if d > hear_radius:
+		var reach: float = REACH.get(sound, hear_radius)
+		if d > reach:
 			return
-		vol *= 1.0 - d / hear_radius
+		var k := 1.0 - d / reach
+		vol *= k * k * 0.6 + k * 0.4   # loud up close, still audible in the distance
 	if vol < 0.02:
 		return
 	var p := _players[_next]

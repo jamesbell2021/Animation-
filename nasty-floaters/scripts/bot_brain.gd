@@ -24,8 +24,11 @@ func _init(seed_value: int) -> void:
 
 
 func think(sim: Sim, s: SimShip, dt: float) -> void:
-	if s.kraken:
-		_think_kraken(sim, s, dt)
+	if s.boss:
+		match sim.boss_kind:
+			C.Boss.GHOST: _think_ghost(sim, s, dt)
+			C.Boss.MONSTER: _think_monster(sim, s, dt)
+			_: _think_kraken(sim, s, dt)
 		return
 	think_t -= dt
 	if think_t <= 0.0:
@@ -39,7 +42,7 @@ func think(sim: Sim, s: SimShip, dt: float) -> void:
 		target = null
 
 	var hurt := s.hp < s.max_hp() * 0.35
-	if target != null and target.kraken:
+	if target != null and target.boss:
 		hurt = s.hp < s.max_hp() * 0.25   # braver against the monster: everyone's in it together
 	if hurt:
 		goal = sim.map.docks[_nearest_port(sim, s.pos)]
@@ -99,8 +102,8 @@ func think(sim: Sim, s: SimShip, dt: float) -> void:
 		var dist := rel.length()
 		if dist < C.BALL_SPEED * C.BALL_FLIGHT * 0.95:
 			var arc := 0.3 + aim_error
-			if target.kraken:
-				arc += atan2(C.KRAKEN_RADIUS, maxf(dist, 1.0))   # a big target is easier to hit
+			if target.boss:
+				arc += atan2(sim.boss_radius(), maxf(dist, 1.0))   # a big target is easier to hit
 			for side in 2:
 				var a := absf(angle_difference(C.side_dir(s.rot, side).angle(), rel.angle()))
 				if a < arc and s.reload[side] <= 0.0:
@@ -116,10 +119,10 @@ func _pick_target(sim: Sim, s: SimShip) -> int:
 	var best := -1
 	var best_score := 0.0
 	var reach := 280.0 + aggression * 260.0
-	if sim.mode == C.Mode.KRAKEN and sim.round_state == C.Round.PLAYING:
+	if C.is_boss_mode(sim.mode) and sim.round_state == C.Round.PLAYING:
 		# The whole fleet hunts the monster, wherever it is (unless it's underwater).
-		var k: SimShip = sim.ships.get(sim.kraken_id)
-		if k != null and k.alive and k.dive_t <= 0.0:
+		var k: SimShip = sim.ships.get(sim.boss_id)
+		if k != null and k.alive and not sim.untouchable(k):
 			return k.id
 		return -1
 	for o in sim.ships.values():
@@ -146,8 +149,8 @@ func _pick_target(sim: Sim, s: SimShip) -> int:
 func _engage(s: SimShip, t: SimShip) -> Vector2:
 	var rel := t.pos - s.pos
 	var dist := rel.length()
-	if t.kraken:
-		# Circle the Kraken at cannon range, outside its tentacle reach, broadside on.
+	if t.boss:
+		# Circle the boss at cannon range, outside its reach, broadside on.
 		if dist > 300.0:
 			return t.pos
 		var around := rel.angle() + PI * 0.5 * (1.0 if aggression > 0.5 else -1.0)
@@ -258,7 +261,7 @@ func _think_kraken(sim: Sim, s: SimShip, dt: float) -> void:
 	var desired := rel.angle()
 	s.in_rudder = clampf(angle_difference(s.rot, desired) * 3.0, -1.0, 1.0)
 	s.in_sail = 3 if absf(angle_difference(s.rot, desired)) < 1.6 else 1
-	if s.dive_t > 0.0:
+	if s.special_t > 0.0:
 		return
 	var mhp: float = s.get_meta("max_hp", 1000.0)
 	# Slam: something sits where the tentacle would land.
@@ -270,12 +273,115 @@ func _think_kraken(sim: Sim, s: SimShip, dt: float) -> void:
 		var d: float = o.pos.distance_to(s.pos)
 		if d < C.KRAKEN_WAVE_RADIUS * 0.8:
 			near += 1
-		if s.slam_cd <= 0.0 and o.pos.distance_to(reach_pt) < C.KRAKEN_SLAM_RADIUS * 0.9:
+		if s.cd_q <= 0.0 and o.pos.distance_to(reach_pt) < C.KRAKEN_SLAM_RADIUS * 0.9:
 			s.in_fire[0] += 1
-	if s.wave_cd <= 0.0 and near >= 2:
+	if s.cd_e <= 0.0 and near >= 2:
 		s.in_fire[1] += 1
 	# Dive: escape when it hurts, or travel fast to a far target.
-	if s.dive_cd <= 0.0:
+	if s.cd_space <= 0.0:
 		var hurting := sim.time - s.last_hit_time < 1.0 and s.hp < mhp * 0.6
 		if hurting or dist > 1000.0 or (near >= 5 and rng.randf() < 0.01):
 			s.in_mine += 1
+
+
+## Shared by the boss brains: the nearest (and weakest) pirate outside the harbours.
+func _boss_target(sim: Sim, s: SimShip, dt: float) -> SimShip:
+	think_t -= dt
+	if think_t <= 0.0:
+		think_t = rng.randf_range(0.4, 0.8)
+		target_id = -1
+		var best_d := INF
+		for o in sim.ships.values():
+			if o == s or not o.alive or o.harbor >= 0:
+				continue
+			var d: float = s.pos.distance_to(o.pos) - (1.0 - o.hp / o.max_hp()) * 120.0
+			if d < best_d:
+				best_d = d
+				target_id = o.id
+	var target: SimShip = sim.ships.get(target_id)
+	if target != null and (not target.alive or target.harbor >= 0):
+		return null
+	return target
+
+
+# --- The Mary Celeste's brain --------------------------------------------------------------------
+## A slow-turning galleon: it closes in, then turns side-on so its 7-gun broadsides bear. Sends
+## the skeleton boarders when there are ships about, and goes phantom when it's taking a beating.
+func _think_ghost(sim: Sim, s: SimShip, dt: float) -> void:
+	var target := _boss_target(sim, s, dt)
+	var goal := Vector2(C.MAP_W, C.MAP_H) * 0.5
+	var dist := 9999.0
+	if target != null:
+		var rel := target.pos - s.pos
+		dist = rel.length()
+		if dist > 240.0:
+			goal = target.pos
+		else:
+			# Turn the beam towards the target: steer along the perpendicular nearest our heading.
+			var pa := rel.angle() + PI * 0.5
+			var pb := rel.angle() - PI * 0.5
+			var h := pa if absf(angle_difference(s.rot, pa)) < absf(angle_difference(s.rot, pb)) else pb
+			goal = s.pos + Vector2.from_angle(h) * 120.0
+	var desired := (goal - s.pos).angle()
+	s.in_rudder = clampf(angle_difference(s.rot, desired) * 2.5, -1.0, 1.0) + _avoid_land(sim, s) * (0.0 if s.special_t > 0.0 else 1.0)
+	s.in_rudder = clampf(s.in_rudder, -1.0, 1.0)
+	s.in_sail = 3
+	if s.special_t > 0.0:
+		return
+	var mhp: float = s.get_meta("max_hp", 1000.0)
+	var near := 0
+	var broadside := false
+	for o in sim.ships.values():
+		if o == s or not o.alive or o.harbor >= 0:
+			continue
+		var rel: Vector2 = o.pos - s.pos
+		var d := rel.length()
+		if d < 400.0:
+			near += 1
+		if d < 260.0:
+			for side in 2:
+				if absf(angle_difference(C.side_dir(s.rot, side).angle(), rel.angle())) < 0.5:
+					broadside = true
+	if s.cd_q <= 0.0 and broadside:
+		s.in_fire[0] += 1
+	if s.cd_e <= 0.0 and near >= 1:
+		s.in_fire[1] += 1
+	if s.cd_space <= 0.0:
+		var hurting := sim.time - s.last_hit_time < 1.0 and s.hp < mhp * 0.7
+		if hurting or dist > 900.0:
+			s.in_mine += 1
+
+
+# --- The Scorchasaur's brain ---------------------------------------------------------------------
+## Stomps straight at its prey (over islands, if need be), breathes fire when it's lined up,
+## stomps when crowded and charges when the target is a little way ahead.
+func _think_monster(sim: Sim, s: SimShip, dt: float) -> void:
+	var target := _boss_target(sim, s, dt)
+	var goal := Vector2(C.MAP_W, C.MAP_H) * 0.5
+	var dist := 9999.0
+	if target != null:
+		goal = target.pos + Vector2.from_angle(target.rot) * target.speed * 0.4
+		dist = s.pos.distance_to(target.pos)
+	var rel := goal - s.pos
+	var desired := rel.angle()
+	var off := absf(angle_difference(s.rot, desired))
+	if s.special_t <= 0.0:
+		s.in_rudder = clampf(angle_difference(s.rot, desired) * 3.0, -1.0, 1.0)
+	s.in_sail = 3 if off < 1.4 else 1
+	if s.special_t > 0.0 or s.breath_t > 0.0:
+		return
+	var near := 0
+	for o in sim.ships.values():
+		if o != s and o.alive and o.harbor < 0 and o.pos.distance_to(s.pos) < C.MONSTER_STOMP_RADIUS * 0.9:
+			near += 1
+	if target != null:
+		var to_t := (target.pos - s.pos).angle()
+		var aligned := absf(angle_difference(s.rot, to_t))
+		if s.cd_q <= 0.0 and dist < C.MONSTER_BREATH_RANGE * 0.9 and aligned < C.MONSTER_BREATH_ANGLE:
+			s.in_fire[0] += 1
+			return
+		if s.cd_space <= 0.0 and dist > 150.0 and dist < 350.0 and aligned < 0.15:
+			s.in_mine += 1
+			return
+	if s.cd_e <= 0.0 and near >= 2:
+		s.in_fire[1] += 1
