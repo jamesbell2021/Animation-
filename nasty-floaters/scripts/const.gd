@@ -3,7 +3,7 @@ class_name C
 ## (Good place for students to start modding: change a value, host, play, discuss.)
 
 const GAME_NAME := "Nasty Floaters"
-const VERSION := "1.3"
+const VERSION := "1.3.1"
 
 # --- Network -----------------------------------------------------------------------------------
 const PORT := 47480
