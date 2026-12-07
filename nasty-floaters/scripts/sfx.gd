@@ -47,6 +47,11 @@ func _ready() -> void:
 	# The Kraken: a low growl with a wobble, and a deep watery whoosh for waves and dives.
 	_streams["roar"] = _make(1.6, func(t, i): return (_sq(t, 48.0 + sin(t * 23.0) * 9.0 - t * 10.0) * 0.35 + _lp_noise(0.1) * 0.6) * minf(1.0, t * 8.0) * exp(-t * 1.6))
 	_streams["whoosh"] = _make(1.2, func(t, i): return _lp_noise(0.04 + 0.2 * exp(-t * 3.0)) * 1.3 * minf(1.0, t * 10.0) * exp(-t * 2.4))
+	# The Megalodon's jaws: a wet crunch with a deep snap.
+	_streams["chomp"] = _make(0.4, func(t: float, _i: int) -> float:
+		var snap := sin(t * TAU * (140.0 - t * 200.0)) * exp(-t * 16.0)
+		var crunch := _noise() * exp(-t * 22.0) * (0.6 + 0.4 * sin(t * TAU * 35.0))
+		return tanh((snap * 1.2 + crunch * 1.1) * 1.4) * 0.9)
 	# Festive: sleigh bells, used in place of the coin sound in Christmas mode.
 	_streams["jingle"] = _make(0.45, func(t: float, _i: int) -> float:
 		var shake := 0.0

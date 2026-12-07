@@ -23,6 +23,7 @@ The host picks the mode on the menu (or presses **G** in warm-up).
 | **Battle the Kraken** | The fleet if the Kraken dies; the Kraken if the fleet runs out of ships or time runs out | One huge sea monster against everyone. The host chooses whether **the computer** or **a random player** is the boss (**K** in warm-up) |
 | **Battle the Mary Celeste** | As above | A huge death galleon with an undead crew |
 | **Battle the Scorchasaur** | As above | A fire-breathing sea monster that can wade over islands |
+| **Battle the Megalodon** | As above | A prehistoric giant shark that smells blood |
 
 ![Battle the Kraken](docs/kraken.png)
 
@@ -60,9 +61,24 @@ the normal keys:
 | E | **Stomp**: a shockwave that hurts and shoves everything around it |
 | SPACE | **Charge**: a fast lunge that rams ships aside (30 damage). It can still be hit while charging |
 
+![The Megalodon](docs/megalodon.png)
+
+**The Megalodon** is the fastest boss, a huge prehistoric shark that cruises half-submerged
+with its fin cutting the water. It can't go on land, except by leaping over it:
+
+| Key | Ability |
+|---|---|
+| W/S, A/D | Swim (fast, and it turns on the spot) |
+| Q | **Chomp**: bites everything in its jaws (24 damage). It *smells blood*: ships under 40% health take half as much again |
+| E | **Breach**: leaps 210 px ahead, untouchable in the air (it can clear an island), and crashes down on the red target, hurting and shoving everything there |
+| SPACE | **Blood frenzy**: 4 s faster and twistier, the bite recharges twice as fast, and every bite heals it |
+
+Fleet tip: keep your hull repaired, because wounded ships attract it. When the red ring appears,
+it's about to land there.
+
 Pirates earn gold for every point of damage they do to the boss, and 250 for the killing blow.
-There's an award for the most damage (*Kraken Wrangler*, *Ghostbuster* or *Monster Tamer*).
-Every boss's health scales with the number of pirates, and all three were balanced so the bot
+There's an award for the most damage (*Kraken Wrangler*, *Ghostbuster*, *Monster Tamer* or
+*Shark Hunter*). Every boss's health scales with the number of pirates, and all four were balanced so the bot
 fleet only just wins (or only just loses): a class of real players should have the edge.
 
 ## Festive mode
@@ -175,7 +191,7 @@ tools/sim_test.gd        headless balance test: a full round of 20 bots in about
 
 ```bash
 godot --headless --path . -s tools/sim_test.gd                     # balance test, prints PASS/FAIL
-godot --headless --path . -s tools/sim_test.gd -- --mode=2         # ...for a mode (0 Plunder, 1 Teams, 2 Kraken, 3 Mary Celeste, 4 Scorchasaur)
+godot --headless --path . -s tools/sim_test.gd -- --mode=2         # ...for a mode (0 Plunder, 1 Teams, 2 Kraken, 3 Mary Celeste, 4 Scorchasaur, 5 Megalodon)
 godot --headless --path . -- --host --bots=19 --autostart --log    # headless host
 godot --headless --path . -- --join=127.0.0.1 --randominput --log  # headless client
 ```
@@ -204,9 +220,10 @@ Each of these touches one or two systems, so they work well as assignment briefs
 5. **A new boss ability:** e.g. a Kraken *Ink cloud*, a dark patch that hides ships inside it. Add an
    event in `Sim._update_boss()`, an effect in `View._apply_event()`, and a line in
    `C.BOSS_ABILITIES`. Then rebalance with `tools/sim_test.gd -- --mode=2`.
-6. **A fourth boss:** add it to `C.Mode`, `C.Boss` and the `BOSS_*` tables in `const.gd`, a
+6. **A fifth boss:** add it to `C.Mode`, `C.Boss` and the `BOSS_*` tables in `const.gd`, a
    movement function and abilities in `sim.gd`, a brain in `bot_brain.gd`, a voxel model in
-   `stack_art.gd` and a draw function in `view.gd`. The three existing bosses show the pattern.
+   `stack_art.gd` and a draw function in `view.gd`. The four existing bosses show the pattern
+   (the Megalodon was added last, so `git log` shows exactly which files a new boss touches).
 7. **Capture the treasure:** a new mode where a chest spawns mid-map and teams race to bring it
    home. Add it to `C.Mode`, then follow every `match mode:` in `sim.gd`.
 8. **Smarter bots:** the fleet bots circle the boss at cannon range (`BotBrain._engage()`).

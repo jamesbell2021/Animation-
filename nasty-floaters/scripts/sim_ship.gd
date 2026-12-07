@@ -32,13 +32,16 @@ var harbor := -1
 
 # Game modes
 var side := -1            # Team Battle: 0 red, 1 blue. Boss modes: 0 fleet, 1 boss. -1 = none
-var boss := false        # the Kraken, the Mary Celeste or the Scorchasaur (Sim.boss_kind says which)
+var boss := false        # the Kraken, Mary Celeste, Scorchasaur or Megalodon (Sim.boss_kind says which)
 var special_t := 0.0      # a boss's SPACE ability running: dive, phantom or charge
 var cd_space := 0.0
 var cd_q := 0.0
 var cd_e := 0.0
 var breath_t := 0.0       # Scorchasaur: flame breath time left
 var breath_tick := 0.0
+var breach_t := 0.0       # Megalodon: time left in the air during a breach
+var breach_from := Vector2.ZERO
+var breach_to := Vector2.ZERO
 var damage_dealt := 0.0   # to the Kraken (for the awards)
 
 # Economy and stats

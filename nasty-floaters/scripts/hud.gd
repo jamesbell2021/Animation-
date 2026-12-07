@@ -217,7 +217,7 @@ func _draw_mode_status(sz: Vector2) -> void:
 			_bar(r, frac, bcol, 10)
 			var nm := bname if k == null or k.name in C.BOSS_NAMES else "%s  (%s)" % [bname, k.name]
 			if k and k.special_on():
-				nm += ["  -  dived!", "  -  PHANTOM!", "  -  CHARGING!"][bk]
+				nm += ["  -  dived!", "  -  PHANTOM!", "  -  CHARGING!", "  -  FRENZY!"][bk]
 			_txt_c(cx, 98, nm, 16, bcol)
 			# Fleet lives as little ship pips.
 			var lives := view.score_a
@@ -257,10 +257,11 @@ func _draw_boss_panel(me: View.VShip) -> void:
 	var y2 := r.end.y + 26
 	var tips := ["W/S swim   A/D turn   Drag the whole fleet under!",
 		"W/S sail   A/D turn (slowly!)   Turn side-on to fire",
-		"W/S wade   A/D turn   You can walk over islands!"]
+		"W/S wade   A/D turn   You can walk over islands!",
+		"W/S swim   A/D turn   Bite the wounded: they bleed!"]
 	_txt(Vector2(22, y2), tips[bk], 15, Color(1, 1, 1, 0.7))
 	if me.special_on():
-		var sp := ["UNDERWATER: fast and untouchable", "PHANTOM: see-through, untouchable, sails through rock", "CHARGING: ram them!"]
+		var sp := ["UNDERWATER: fast and untouchable", "PHANTOM: see-through, untouchable, sails through rock", "CHARGING: ram them!", "FRENZY: faster, bite more, every bite heals you"]
 		_txt(Vector2(22, y2 + 24), sp[bk], 16, Color("9ad8ff"))
 
 

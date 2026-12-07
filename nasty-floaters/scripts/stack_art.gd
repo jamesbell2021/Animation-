@@ -819,3 +819,103 @@ static func snowify(tex: Texture2D) -> ImageTexture:
 					snow = c.lerp(snow, 0.4)
 				img.set_pixel(x, y, Color(snow, c.a))
 	return ImageTexture.create_from_image(img)
+
+
+# =============================================================================================
+# The Megalodon: a prehistoric giant shark. Long spindle body, countershaded (dark back, white
+# belly), a tall dorsal fin, swept-back pectoral fins, a big tail and a mouth full of teeth.
+# =============================================================================================
+
+const SHARK_CW := 84
+const SHARK_CH := 44
+const SHARK_LAYERS := 26
+const SHARK_SKIN := Color("5d7486")
+const SHARK_SKIN_DARK := Color("3a4a58")
+const SHARK_SKIN_LIGHT := Color("8aa2b4")
+const SHARK_BELLY := Color("e8ecef")
+static var _shark_cache := {}
+
+
+static func shark_atlas(white := false, frenzy := false) -> ImageTexture:
+	var key := "%s_%s" % [white, frenzy]
+	if _shark_cache.has(key):
+		return _shark_cache[key]
+	if white:
+		_shark_cache[key] = _whiten(shark_atlas(false, false))
+		return _shark_cache[key]
+	var img := Image.create(SHARK_CW * SHARK_LAYERS, SHARK_CH, false, Image.FORMAT_RGBA8)
+	for z in SHARK_LAYERS:
+		for y in range(-SHARK_CH / 2, SHARK_CH / 2):
+			for x in range(-SHARK_CW / 2, SHARK_CW / 2):
+				var c := _shark_voxel(x, y, z, frenzy)
+				if c.a > 0.0:
+					img.set_pixel(z * SHARK_CW + x + SHARK_CW / 2, y + SHARK_CH / 2, c)
+	var tex := ImageTexture.create_from_image(img)
+	_shark_cache[key] = tex
+	return tex
+
+
+## Half-width of the body at length position x (the nose points along +x).
+static func _shark_w(fx: float) -> float:
+	if fx > 34.0 or fx < -30.0:
+		return -1.0
+	if fx > 8.0:
+		return 9.5 * sqrt(maxf(0.0, 1.0 - pow((fx - 8.0) / 26.5, 2.0)))   # a rounded, blunt snout
+	var k := (8.0 - fx) / 38.0                                            # tapering to the tail
+	return 9.5 * (1.0 - k * k * 0.85)
+
+
+static func _tri(p: Vector2, a: Vector2, b: Vector2, c: Vector2) -> bool:
+	var d1 := (p - b).cross(a - b)
+	var d2 := (p - c).cross(b - c)
+	var d3 := (p - a).cross(c - a)
+	return not ((d1 < 0 or d2 < 0 or d3 < 0) and (d1 > 0 or d2 > 0 or d3 > 0))
+
+
+static func _shark_voxel(x: int, y: int, z: int, frenzy: bool) -> Color:
+	var fx := x + 0.5
+	var dy := absf(y + 0.5)
+	var clear := Color(0, 0, 0, 0)
+	var w := _shark_w(fx)
+	# Body: an ellipse in each cross-section, centred at z = 6.
+	if w > 0.0:
+		var h := w * 0.75
+		var e := pow(dy / w, 2.0) + pow((z - 6.0) / maxf(h, 0.5), 2.0)
+		if e < 1.0:
+			# Eyes, just behind the snout on the upper sides.
+			if fx > 21.0 and fx < 24.0 and z >= 7 and z <= 8 and dy > w - 2.6:
+				return Color("ff2a2a") if frenzy else Color("101010")
+			# The mouth: a dark gash under the snout, lined with teeth.
+			if fx > 18.0 and z >= 2 and z <= 4 and dy > w - 2.0:
+				if z == 3 and posmod(x, 2) == 0:
+					return Color("f8f4e8")
+				return Color("5a1018")
+			# Gill slits.
+			if fx > 10.0 and fx < 17.0 and posmod(x, 2) == 0 and z >= 4 and z <= 8 and dy > w - 1.5:
+				return SHARK_SKIN_DARK
+			if z <= 4:
+				return SHARK_BELLY
+			if e > 0.82:
+				return SHARK_SKIN_DARK if z > 7 else SHARK_SKIN_LIGHT
+			# Old battle scars on the back.
+			if posmod(x * 5 + y * 11 + z * 3, 41) == 0:
+				return SHARK_SKIN_LIGHT
+			return SHARK_SKIN
+	# Dorsal fin: a tall triangle leaning back.
+	if dy < 1.2 and z >= 11:
+		if _tri(Vector2(fx, z), Vector2(8.0, 11.0), Vector2(-6.0, 11.0), Vector2(-7.0, 24.5)):
+			return SHARK_SKIN_DARK if fx > 6.0 - (z - 11) * 1.0 else SHARK_SKIN
+	# Pectoral fins: swept back from just behind the gills.
+	if z >= 4 and z <= 5:
+		if _tri(Vector2(fx, dy), Vector2(10.0, 6.0), Vector2(1.0, 6.0), Vector2(-6.0, 20.0)):
+			return SHARK_SKIN if z == 5 else SHARK_SKIN_DARK
+	# Tail: a tall crescent, the top lobe bigger, on a narrow stalk.
+	if dy < 1.3:
+		if _tri(Vector2(fx, z), Vector2(-27.0, 7.0), Vector2(-31.0, 5.0), Vector2(-41.0, 21.0)):
+			return SHARK_SKIN_DARK
+		if _tri(Vector2(fx, z), Vector2(-27.0, 5.0), Vector2(-31.0, 6.0), Vector2(-37.0, 0.0)):
+			return SHARK_SKIN_DARK
+	# Small second dorsal fin near the tail.
+	if dy < 1.0 and _tri(Vector2(fx, z), Vector2(-17.0, 9.0), Vector2(-21.0, 9.0), Vector2(-22.0, 13.0)):
+		return SHARK_SKIN_DARK
+	return clear

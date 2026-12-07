@@ -40,7 +40,7 @@ jobs:
         working-directory: nasty-floaters
         run: |
           ../godot --headless --import --path . || true
-          for m in 0 1 2 3 4; do
+          for m in 0 1 2 3 4 5; do
             timeout 600 ../godot --headless --path . -s tools/sim_test.gd -- --mode=$m | tee sim$m.log
             grep -q "^PASS" sim$m.log
           done
@@ -58,10 +58,10 @@ jobs:
           grep -q "peers=6" host.log
           for i in 1 2 3 4 5 6; do grep -q "has_data=true" client$i.log; done
 
-      - name: Network test, every boss played by a human (Kraken, Mary Celeste, Scorchasaur)
+      - name: Network test, every boss played by a human (Kraken, Mary Celeste, Scorchasaur, Megalodon)
         working-directory: nasty-floaters
         run: |
-          for m in 2 3 4; do
+          for m in 2 3 4 5; do
             ../godot --headless --path . -- --host --spectate --bots=4 --mode=$m --humanboss --autostart=8 --log --quit-after=30 > bhost$m.log 2>&1 &
             sleep 4
             for i in 1 2 3; do

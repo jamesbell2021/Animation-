@@ -329,7 +329,7 @@ func _on_round_changed(state: int, _t: float, _results: Dictionary) -> void:
 			var me := view.me()
 			var msg: String = ["Trade, plunder, and be the richest pirate!", "Sink the other fleet! No friendly fire.",
 				"All hands! Sink the Kraken!", "All hands! Send the Mary Celeste back to the deep!",
-				"All hands! Bring down the Scorchasaur!"][view.mode]
+				"All hands! Bring down the Scorchasaur!", "All hands! Hunt the Megalodon! Don't bleed..."][view.mode]
 			if me and me.is_boss():
 				msg = "Drag every ship to the bottom!"
 			if view.festive:

@@ -110,6 +110,7 @@ var score_b := 0               # Team Battle: blue sinks. Kraken: ships dragged 
 var _snaps: Array = []
 var _slams: Array = []         # incoming tentacle slams: {pos, hit_t, owner, from}
 var _boats := {}               # Mary Celeste skeleton boats: id -> {pos, target}, steered locally
+var _breaches: Array = []      # Megalodon leaps: {id, from, to, start, land, landed}
 var festive := false           # Christmas mode (decided on each PC; purely cosmetic)
 var _trees: Array = []         # festive Christmas trees: {pos, base}
 var _snow: Array = []          # festive snowflakes in screen space: [pos, speed, size, phase]
@@ -479,6 +480,7 @@ func _apply_event(ev: Array) -> void:
 					balls.clear()
 					_slams.clear()
 					_boats.clear()
+					_breaches.clear()
 				C.Round.PLAYING:
 					Sfx.play("go")
 				C.Round.ENDED:
@@ -524,7 +526,13 @@ func _apply_event(ev: Array) -> void:
 				_shake_near(p, 10.0)
 		Sim.Ev.BOSS_SPECIAL:
 			var p := Vector2(ev[4], ev[5])
-			if boss_kind() == C.Boss.GHOST:
+			if boss_kind() == C.Boss.SHARK:
+				if ev[3]:
+					# Blood frenzy: a roar and a red ring.
+					_ring(p, Color(1.0, 0.2, 0.2, 0.8), 10.0, 80.0, 0.6)
+					Sfx.play("roar", p, 1.0, 0.15)
+					_shake_near(p, 5.0)
+			elif boss_kind() == C.Boss.GHOST:
 				# Phantom: a burst of green mist as it fades out (or back in).
 				for i in 24:
 					_puff(p + Vector2(_rng.randf_range(-36, 36), _rng.randf_range(-14, 14)), Vector2(_rng.randf_range(-15, 15), -10), Color(0.55, 1.0, 0.7, 0.45), 5.0, 1.4, 10.0)
@@ -558,6 +566,34 @@ func _apply_event(ev: Array) -> void:
 			if v:
 				Sfx.play("roar", v.pos, 1.0, 0.05)
 				Sfx.play("whoosh", v.pos, 1.0, 0.1)
+		Sim.Ev.SHARK_BITE:
+			var p := Vector2(ev[3], ev[4])
+			var hits: int = ev[5]
+			_ring(p, Color(1, 1, 1, 0.8), 4.0, C.SHARK_BITE_RANGE * 0.6, 0.18)
+			for i in 10:
+				_pixel(p, Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(20, 70), C.FOAM, 0.4, 2.0, 6.0, _rng.randf_range(20, 50))
+			if hits > 0:
+				for i in 10 + hits * 6:
+					_pixel(p, Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(15, 60), [Color("c41e1e"), Color("8a0e0e"), C.HULL][i % 3], _rng.randf_range(0.4, 0.9), 2.0, 5.0, _rng.randf_range(20, 60))
+				var f := Fx.new()   # a red stain spreading on the water
+				f.kind = 1
+				f.on_water = true
+				f.pos = p
+				f.size = 4.0
+				f.grow = 30.0
+				f.life = 1.2
+				f.max_life = 1.2
+				f.color = Color(0.7, 0.05, 0.05, 0.7)
+				_fx.append(f)
+			Sfx.play("chomp", p)
+			_shake_near(p, 4.0 + hits * 3.0)
+		Sim.Ev.SHARK_BREACH:
+			var from := Vector2(ev[3], ev[4])
+			_breaches.append({"id": ev[2], "from": from, "to": Vector2(ev[5], ev[6]), "start": ev[1], "land": ev[7], "landed": false})
+			_splash(from, 3.0)
+			_ring(from, Color(C.FOAM, 0.8), 10.0, 50.0, 0.6)
+			Sfx.play("whoosh", from, 1.0)
+			Sfx.play("splash", from)
 		Sim.Ev.MONSTER_STOMP:
 			var p := Vector2(ev[3], ev[4])
 			for i in 3:
@@ -580,6 +616,8 @@ func _boss_palette() -> Array:
 			return [StackArt.GHOST_WOOD, StackArt.GHOST_WOOD_LIGHT, C.BOSS_COLORS[C.Boss.GHOST]]
 		C.Boss.MONSTER:
 			return [StackArt.MONSTER_SKIN, StackArt.MONSTER_PLATE, StackArt.MONSTER_SKIN_LIGHT]
+		C.Boss.SHARK:
+			return [StackArt.SHARK_SKIN, StackArt.SHARK_BELLY, Color("c41e1e")]
 	return [StackArt.KRAKEN_SKIN, StackArt.KRAKEN_SKIN_LIGHT, C.FOAM]
 
 
@@ -674,6 +712,7 @@ func _update_ships_fx(delta: float) -> void:
 			match boss_kind():
 				C.Boss.GHOST: _ghost_fx(v)
 				C.Boss.MONSTER: _monster_fx(v)
+				C.Boss.SHARK: _shark_fx(v)
 				_: _kraken_fx(v)
 			continue
 		var spd: float = v.f[S_SPEED]
@@ -809,6 +848,47 @@ func _monster_fx(v: VShip) -> void:
 			_puff(mouth + fwd * _rng.randf_range(60, 160), Vector2(0, -12), Color(0.2, 0.18, 0.16, 0.5), 5.0, 1.2, 10.0)
 
 
+func _shark_fx(v: VShip) -> void:
+	if v.flag(Sim.FLAG_BURNING):
+		return   # in the air
+	var spd: float = v.f[S_SPEED]
+	var fwd := Vector2.from_angle(v.rot)
+	var side := Vector2(-fwd.y, fwd.x)
+	# A V-shaped bow wave off the snout and foam where the dorsal fin cuts the surface.
+	if spd > 10.0 and _rng.randf() < 0.7:
+		for sgn in [-1.0, 1.0]:
+			var f := Fx.new()
+			f.on_water = true
+			f.pos = v.pos + fwd * 30.0 + side * sgn * 4.0
+			f.vel = side * sgn * (14.0 + spd * 0.15) - fwd * 8.0
+			f.life = 0.9
+			f.max_life = 0.9
+			f.color = Color(C.FOAM, 0.75)
+			f.size = 2.0
+			_fx.append(f)
+	if v.special_on() and _rng.randf() < 0.5:
+		# Frenzy: a trail of blood in the water.
+		var f := Fx.new()
+		f.kind = 1
+		f.on_water = true
+		f.pos = v.pos - fwd * 24.0 + side * _rng.randf_range(-6, 6)
+		f.size = 2.0
+		f.grow = 8.0
+		f.life = 1.4
+		f.max_life = 1.4
+		f.color = Color(0.75, 0.08, 0.08, 0.6)
+		_fx.append(f)
+
+
+## How high a breaching Megalodon is (0 when it's in the sea), from the leap's event timing.
+func _breach_lift(v: VShip) -> float:
+	for b in _breaches:
+		if b.id == v.id and render_t >= b.start and render_t <= b.land:
+			var k: float = (render_t - b.start) / maxf(0.05, b.land - b.start)
+			return sin(k * PI) * 70.0
+	return 0.0
+
+
 func _update_fx(delta: float) -> void:
 	var i := 0
 	while i < _fx.size():
@@ -847,6 +927,21 @@ func _update_fx(delta: float) -> void:
 			f.color = Color(0.7, 1.0, 0.8, 0.6)
 			f.size = 2.0
 			_fx.append(f)
+	var bi := 0
+	while bi < _breaches.size():
+		var b: Dictionary = _breaches[bi]
+		if not b.landed and render_t >= b.land:
+			b.landed = true
+			_splash(b.to, 5.0)
+			for ri in 3:
+				_ring(b.to, Color(1, 1, 1, 0.9 - ri * 0.25), 12.0, C.SHARK_BREACH_RADIUS + ri * 12.0, 0.4 + ri * 0.2)
+			Sfx.play("boom", b.to, 0.9)
+			Sfx.play("splash", b.to)
+			_shake_near(b.to, 11.0)
+		if render_t > b.land + 0.5 or render_t < b.start - 1.0:
+			_breaches.remove_at(bi)
+		else:
+			bi += 1
 	var si := 0
 	while si < _slams.size():
 		var sl: Dictionary = _slams[si]
@@ -908,6 +1003,14 @@ func _draw() -> void:
 		var blink := 0.6 + 0.4 * sin(t * 30.0)
 		draw_circle(sl.pos, C.KRAKEN_SLAM_RADIUS * k, Color(1.0, 0.15, 0.1, 0.18))
 		draw_arc(sl.pos, C.KRAKEN_SLAM_RADIUS, 0.0, TAU, 32, Color(1.0, 0.25, 0.15, blink), 1.5)
+	# Megalodon landing spots: a red target that fills in until it crashes down.
+	for b in _breaches:
+		if b.landed:
+			continue
+		var bk := clampf((render_t - b.start) / maxf(0.05, b.land - b.start), 0.0, 1.0)
+		var blink := 0.6 + 0.4 * sin(t * 30.0)
+		draw_circle(b.to, C.SHARK_BREACH_RADIUS * bk, Color(1.0, 0.15, 0.1, 0.15))
+		draw_arc(b.to, C.SHARK_BREACH_RADIUS, 0.0, TAU, 40, Color(1.0, 0.25, 0.15, blink), 1.5)
 	# Team Battle: a coloured ring under every ship, so friend and foe read at a glance.
 	if mode == C.Mode.TEAMS and state != C.Round.WARMUP:
 		for v in ships.values():
@@ -924,6 +1027,12 @@ func _draw() -> void:
 					C.Boss.MONSTER:
 						draw_set_transform(v.pos + Vector2(4, 4), v.rot, Vector2(1.8, 1.1))
 						draw_circle(Vector2.ZERO, 18.0, Color(0, 0, 0, 0.3))
+					C.Boss.SHARK:
+						# Its body under the surface, darker the deeper.
+						var air := _breach_lift(v)
+						var ss := 1.0 - air / 140.0
+						draw_set_transform(v.pos + Vector2(3, 3), v.rot, Vector2(2.6 * ss, 0.9 * ss))
+						draw_circle(Vector2.ZERO, 14.0, Color(0.02, 0.08, 0.12, 0.45 * ss))
 					_:
 						var sh := 0.5 if v.special_on() else 0.3
 						draw_set_transform(v.pos + Vector2(3, 4), v.rot, Vector2(1.0, 0.75))
@@ -980,6 +1089,7 @@ func _draw() -> void:
 					match boss_kind():
 						C.Boss.GHOST: _draw_ghost(it[2], t)
 						C.Boss.MONSTER: _draw_monster(it[2], t)
+						C.Boss.SHARK: _draw_shark(it[2], t)
 						_: _draw_kraken(it[2], t)
 				else:
 					_draw_ship(it[2], t)
@@ -1184,6 +1294,29 @@ func _draw_monster(v: VShip, t: float) -> void:
 	if v.flag(Sim.FLAG_BURNING):
 		var mouth: Vector2 = v.pos + Vector2.from_angle(v.rot) * 36.0 - Vector2(0, 27)
 		draw_circle(mouth, 7.0 + sin(t * 40.0) * 2.0, Color(1.0, 0.8, 0.3, 0.5))
+
+
+## The Megalodon cruises half-submerged (the bottom slices are under the water line) with its
+## tail swishing. In a breach it leaps clear of the water along an arc.
+func _draw_shark(v: VShip, t: float) -> void:
+	var sink: float = v.f[S_SINK] if not v.alive() else 0.0
+	var drop := sink * 8.0
+	var spd: float = v.f[S_SPEED]
+	var white := v.flash_t > 0.0
+	var atlas := StackArt.shark_atlas(white, v.special_on())
+	var air := _breach_lift(v)
+	var swim := clampf(spd / C.BOSS_SPEED[3], 0.3, 1.6)
+	var wag := sin(t * 7.0 * swim) * 0.07 * swim if air <= 0.0 else 0.0
+	var waterline := 3 if air <= 0.0 else 0
+	var bob := sin(t * 1.5) * 0.8
+	var first := maxi(int(drop), waterline)
+	for i in range(first, StackArt.SHARK_LAYERS):
+		var h := float(i) - drop - waterline + air
+		for half in [0.0, 0.5]:
+			_draw_stack_layer(atlas, StackArt.SHARK_CW, StackArt.SHARK_CH, i, v.pos + Vector2(0, -(h + half) + bob), v.rot + wag * (1.0 - float(i) / StackArt.SHARK_LAYERS), Color.WHITE)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+	if festive and v.alive():
+		_draw_santa_hat(v.pos + Vector2.from_angle(v.rot) * 20.0 + Vector2(0, -12.0 - air + bob), 1.4, t, v.id)
 
 
 ## A rowing boat crammed with skeletons, homing on its victim.

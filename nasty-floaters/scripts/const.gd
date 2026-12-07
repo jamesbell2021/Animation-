@@ -3,12 +3,12 @@ class_name C
 ## (Good place for students to start modding: change a value, host, play, discuss.)
 
 const GAME_NAME := "Nasty Floaters"
-const VERSION := "1.2"
+const VERSION := "1.3"
 
 # --- Network -----------------------------------------------------------------------------------
 const PORT := 47480
 const DISCOVERY_PORT := 47481
-const MAGIC := "NASTYFLOATERS3"  # bump whenever the network messages change
+const MAGIC := "NASTYFLOATERS4"  # bump whenever the network messages change
 const MAX_SHIPS := 20
 const SNAP_RATE := 30.0          # host -> clients world snapshots per second
 const INPUT_RATE := 30.0         # client -> host input packets per second
@@ -81,15 +81,16 @@ const PICKUP_RADIUS := 18.0
 const COIN_LIFETIME := 45.0
 
 # --- Game modes --------------------------------------------------------------------------------
-enum Mode { PLUNDER, TEAMS, KRAKEN, GHOST, MONSTER }
-const MODE_NAMES := ["Plunder (free-for-all)", "Team Battle", "Boss: the Kraken", "Boss: the Mary Celeste", "Boss: the Scorchasaur"]
-const MODE_SHORT := ["PLUNDER", "TEAM BATTLE", "BATTLE THE KRAKEN", "BATTLE THE MARY CELESTE", "BATTLE THE SCORCHASAUR"]
+enum Mode { PLUNDER, TEAMS, KRAKEN, GHOST, MONSTER, SHARK }
+const MODE_NAMES := ["Plunder (free-for-all)", "Team Battle", "Boss: the Kraken", "Boss: the Mary Celeste", "Boss: the Scorchasaur", "Boss: the Megalodon"]
+const MODE_SHORT := ["PLUNDER", "TEAM BATTLE", "BATTLE THE KRAKEN", "BATTLE THE MARY CELESTE", "BATTLE THE SCORCHASAUR", "BATTLE THE MEGALODON"]
 const MODE_HELP := [
 	"Every pirate for themselves. Richest pirate wins.",
 	"Red fleet vs Blue fleet. No friendly fire. Most sinks wins.",
 	"Everyone against the Kraken. Sink it before the fleet runs out of ships!",
 	"Everyone against a cursed ghost galleon and its skeleton crew!",
 	"Everyone against a giant fire-breathing sea monster!",
+	"Everyone against a prehistoric giant shark. It smells blood!",
 ]
 const SIDE_NAMES := ["Red Raiders", "Blue Barnacles"]
 const SIDE_COLORS := [Color("ff4a4a"), Color("4a8cff")]
@@ -97,20 +98,21 @@ const SIDE_COLORS := [Color("ff4a4a"), Color("4a8cff")]
 # --- Bosses ------------------------------------------------------------------------------------
 # A boss is one huge ship-like creature against the whole fleet, played by the computer or by a
 # random player. Every boss uses the same three buttons: Q, E and SPACE.
-enum Boss { KRAKEN, GHOST, MONSTER }
-const BOSS_NAMES := ["The Kraken", "The Mary Celeste", "The Scorchasaur"]
-const BOSS_COLORS := [Color("ff9ab0"), Color("8dffb4"), Color("ffa84a")]
+enum Boss { KRAKEN, GHOST, MONSTER, SHARK }
+const BOSS_NAMES := ["The Kraken", "The Mary Celeste", "The Scorchasaur", "The Megalodon"]
+const BOSS_COLORS := [Color("ff9ab0"), Color("8dffb4"), Color("ffa84a"), Color("9fc4e8")]
 const BOSS_ABILITIES := [
 	["Tentacle slam", "Tidal wave", "Dive"],
 	["Cursed broadside", "Skeleton boarders", "Phantom"],
 	["Fire breath", "Stomp", "Charge"],
+	["Chomp", "Breach", "Blood frenzy"],
 ]
-const BOSS_COOLDOWNS := [[1.8, 6.0, 10.0], [3.2, 8.0, 14.0], [4.5, 6.0, 8.0]]   # Q, E, SPACE
-const BOSS_RADIUS := [26.0, 30.0, 26.0]         # body hitbox
-const BOSS_SPEED := [92.0, 84.0, 80.0]
-const BOSS_TURN := [2.4, 1.1, 2.0]
-const BOSS_BASE_HP := [380.0, 380.0, 380.0]
-const BOSS_HP_PER_PIRATE := [75.0, 40.0, 62.0]
+const BOSS_COOLDOWNS := [[1.8, 6.0, 10.0], [3.2, 8.0, 14.0], [4.5, 6.0, 8.0], [2.6, 7.0, 12.0]]   # Q, E, SPACE
+const BOSS_RADIUS := [26.0, 30.0, 26.0, 24.0]         # body hitbox
+const BOSS_SPEED := [92.0, 84.0, 80.0, 104.0]
+const BOSS_TURN := [2.4, 1.1, 2.0, 1.9]
+const BOSS_BASE_HP := [380.0, 380.0, 380.0, 380.0]
+const BOSS_HP_PER_PIRATE := [75.0, 40.0, 62.0, 61.0]
 const BOSS_TOUCH_DAMAGE := 8.0
 const BOSS_REGEN := 5.0              # HP per second when it hasn't been hit for a while
 const BOSS_GOLD_PER_DAMAGE := 0.5
@@ -151,13 +153,27 @@ const MONSTER_CHARGE_TIME := 1.1
 const MONSTER_CHARGE_SPEED := 250.0
 const MONSTER_CHARGE_DAMAGE := 24.0
 
+# The Megalodon: a prehistoric giant shark. Fast, can't leave the water (except by leaping).
+const SHARK_BITE_RANGE := 66.0       # how far in front the jaws reach
+const SHARK_BITE_ANGLE := 0.6        # half-width of the bite, radians
+const SHARK_BITE_DAMAGE := 24.0
+const SHARK_BLOOD_BONUS := 1.35      # "smells blood": bites on ships under 40% health hurt more
+const SHARK_BREACH_DIST := 210.0     # how far a breach leaps
+const SHARK_BREACH_TIME := 0.9       # in the air: untouchable, and it can clear an island
+const SHARK_BREACH_DAMAGE := 22.0
+const SHARK_BREACH_RADIUS := 95.0
+const SHARK_FRENZY_TIME := 4.0
+const SHARK_FRENZY_SPEED := 1.45     # speed and turning multiplier in a frenzy
+const SHARK_FRENZY_BITE_RATE := 2.0  # the bite recharges this many times faster in a frenzy
+const SHARK_FRENZY_HEAL := 0.4       # heals this share of bite damage in a frenzy
+
 
 static func is_boss_mode(mode: int) -> bool:
 	return mode >= Mode.KRAKEN
 
 
 static func boss_kind(mode: int) -> int:
-	return clampi(mode - Mode.KRAKEN, 0, Boss.MONSTER)
+	return clampi(mode - Mode.KRAKEN, 0, Boss.SHARK)
 
 
 # --- Round -------------------------------------------------------------------------------------

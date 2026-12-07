@@ -1,6 +1,6 @@
 extends SceneTree
 ## Headless balance and sanity test: runs a full round of 20 bots as fast as possible.
-##   godot --headless --path . -s tools/sim_test.gd [-- --mode=0..4]
+##   godot --headless --path . -s tools/sim_test.gd [-- --mode=0..5]
 ## Fails (exit code 1) if nothing happens: no sinks, no deliveries, ships stuck or off the map.
 ## Team Battle also checks nobody hurt a team-mate; Battle the Kraken checks the round ended
 ## with a winner and the Kraken really fought.
@@ -38,7 +38,7 @@ func _init() -> void:
 				if v and by and v != by and v.side == by.side:
 					friendly_hits += 1
 			if e[0] in [Sim.Ev.KRAKEN_SLAM, Sim.Ev.KRAKEN_WAVE, Sim.Ev.KRAKEN_DIVE, Sim.Ev.BOSS_SPECIAL,
-					Sim.Ev.GHOST_BOAT, Sim.Ev.MONSTER_BREATH, Sim.Ev.MONSTER_STOMP]:
+					Sim.Ev.GHOST_BOAT, Sim.Ev.MONSTER_BREATH, Sim.Ev.MONSTER_STOMP, Sim.Ev.SHARK_BITE, Sim.Ev.SHARK_BREACH]:
 				kraken_hits += 1
 			elif e[0] == Sim.Ev.SHOT and e[2] == sim.boss_id:
 				kraken_hits += 1   # the Mary Celeste's broadsides

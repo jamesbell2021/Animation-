@@ -28,6 +28,7 @@ func think(sim: Sim, s: SimShip, dt: float) -> void:
 		match sim.boss_kind:
 			C.Boss.GHOST: _think_ghost(sim, s, dt)
 			C.Boss.MONSTER: _think_monster(sim, s, dt)
+			C.Boss.SHARK: _think_shark(sim, s, dt)
 			_: _think_kraken(sim, s, dt)
 		return
 	think_t -= dt
@@ -385,3 +386,42 @@ func _think_monster(sim: Sim, s: SimShip, dt: float) -> void:
 			return
 	if s.cd_e <= 0.0 and near >= 2:
 		s.in_fire[1] += 1
+
+
+# --- The Megalodon's brain -----------------------------------------------------------------------
+## A shark: it goes for the weakest ship it can find (it smells blood), bites whatever is in its
+## jaws, breaches onto groups or to close a gap fast, and goes into a frenzy when the fight is on.
+func _think_shark(sim: Sim, s: SimShip, dt: float) -> void:
+	var target := _boss_target(sim, s, dt)
+	var goal := Vector2(C.MAP_W, C.MAP_H) * 0.5
+	var dist := 9999.0
+	if target != null:
+		goal = target.pos + Vector2.from_angle(target.rot) * target.speed * 0.35
+		dist = s.pos.distance_to(target.pos)
+	var desired := (goal - s.pos).angle()
+	s.in_rudder = clampf(angle_difference(s.rot, desired) * 3.0 + _avoid_land(sim, s) * 0.6, -1.0, 1.0)
+	s.in_sail = 3 if absf(angle_difference(s.rot, desired)) < 1.5 else 1
+	if s.breach_t > 0.0:
+		return
+	var fwd := Vector2.from_angle(s.rot)
+	var mouth := s.pos + fwd * 14.0
+	var land_pt := s.pos + fwd * C.SHARK_BREACH_DIST
+	var in_jaws := false
+	var near := 0
+	var at_landing := 0
+	for o in sim.ships.values():
+		if o == s or not o.alive or o.harbor >= 0:
+			continue
+		var d: Vector2 = o.pos - mouth
+		if d.length() < C.SHARK_BITE_RANGE * 0.95 and absf(angle_difference(s.rot, d.angle())) < C.SHARK_BITE_ANGLE * 0.9:
+			in_jaws = true
+		if o.pos.distance_to(s.pos) < 220.0:
+			near += 1
+		if o.pos.distance_to(land_pt) < C.SHARK_BREACH_RADIUS * 0.8:
+			at_landing += 1
+	if s.cd_q <= 0.0 and in_jaws:
+		s.in_fire[0] += 1
+	if s.cd_e <= 0.0 and (at_landing >= 2 or (at_landing >= 1 and dist > 160.0)):
+		s.in_fire[1] += 1
+	if s.cd_space <= 0.0 and s.special_t <= 0.0 and (near >= 3 or (target != null and dist < 160.0 and target.hp < target.max_hp() * 0.5)):
+		s.in_mine += 1

@@ -10,7 +10,7 @@ enum Ev {
 	SHOT, BALL_END, PICK_ADD, PICK_DEL, MINE_ADD, MINE_DEL, SINK, RESPAWN, HIT, FEED, BANNER,
 	DELIVER, LOAD, UPGRADE, POWER, ROUND, SHIP_ADD, SHIP_DEL, DEFLECT,
 	KRAKEN_SLAM, KRAKEN_WAVE, KRAKEN_DIVE,
-	BOSS_SPECIAL, GHOST_BOAT, GHOST_BOAT_END, MONSTER_BREATH, MONSTER_STOMP,
+	BOSS_SPECIAL, GHOST_BOAT, GHOST_BOAT_END, MONSTER_BREATH, MONSTER_STOMP, SHARK_BITE, SHARK_BREACH,
 }
 enum BallEnd { SPLASH, SHIP, LAND, MINE }
 
@@ -330,11 +330,12 @@ func _make_boss() -> void:
 	k.cd_space = 0.0
 	k.special_t = 0.0
 	k.breath_t = 0.0
+	k.breach_t = 0.0
 	k.burn_t = 0.0
 	k.power = -1
 	k.cargo = false
 	_emit(Ev.RESPAWN, [k.id, k.life, false])
-	var arrives: String = ["The Kraken rises from the deep!", "The Mary Celeste drifts out of the fog...", "The Scorchasaur stomps out of the sea!"][boss_kind]
+	var arrives: String = ["The Kraken rises from the deep!", "The Mary Celeste drifts out of the fog...", "The Scorchasaur stomps out of the sea!", "A huge fin cuts through the water... the Megalodon!"][boss_kind]
 	_emit(Ev.BANNER, [-1, "%s is %s!" % [k.name, C.BOSS_NAMES[boss_kind].to_upper()] if not k.has_meta("ai_boss") else arrives, 4])
 
 
@@ -393,7 +394,7 @@ func _end_round(winner_side := -2, winner_text := "") -> void:
 	awards.append(_award("Shipwright", "most upgrades", func(s): return s.up[0] + s.up[1] + s.up[2] + s.up[3]))
 	awards.append(_award("Fish Food", "sunk the most", func(s): return s.deaths))
 	if C.is_boss_mode(mode):
-		awards[2] = _award(["Kraken Wrangler", "Ghostbuster", "Monster Tamer"][boss_kind], "damage to the boss", func(s): return int(s.damage_dealt))
+		awards[2] = _award(["Kraken Wrangler", "Ghostbuster", "Monster Tamer", "Shark Hunter"][boss_kind], "damage to the boss", func(s): return int(s.damage_dealt))
 	results = {"podium": podium, "awards": awards, "mode": mode, "winner": winner_text, "winner_side": winner_side,
 		"scores": team_score.duplicate()}
 	_emit(Ev.ROUND, [round_state, 0.0, results])
@@ -835,6 +836,7 @@ func _sink(s: SimShip, killer_id: int) -> void:
 	if s.boss:
 		s.respawn_t = 9999.0   # a boss doesn't come back: the round is over
 		s.breath_t = 0.0
+		s.breach_t = 0.0
 		var bn: String = C.BOSS_NAMES[boss_kind]
 		if killer:
 			killer.gold += C.BOSS_SLAYER_PAY
@@ -842,11 +844,11 @@ func _sink(s: SimShip, killer_id: int) -> void:
 		_emit(Ev.FEED, ["%s defeated %s!  +%d" % [killer.name, bn, C.BOSS_SLAYER_PAY] if killer else "%s is beaten!" % bn, 4])
 		_emit(Ev.SINK, [s.id, killer_id, C.BOSS_SLAYER_PAY if killer else 0])
 		_clear_boats()
-		_end_round(0, ["The Kraken is slain!", "The Mary Celeste is laid to rest!", "The Scorchasaur is beaten!"][boss_kind] + " The fleet wins!")
+		_end_round(0, ["The Kraken is slain!", "The Mary Celeste is laid to rest!", "The Scorchasaur is beaten!", "The Megalodon is landed!"][boss_kind] + " The fleet wins!")
 		return
 	if killer != null and killer.boss:
 		killer.kills += 1
-		_emit(Ev.FEED, [["The Kraken dragged %s under", "The Mary Celeste claimed %s", "The Scorchasaur sank %s"][boss_kind] % s.name, s.team])
+		_emit(Ev.FEED, [["The Kraken dragged %s under", "The Mary Celeste claimed %s", "The Scorchasaur sank %s", "The Megalodon devoured %s"][boss_kind] % s.name, s.team])
 		killer = null
 		killer_id = boss_id
 	if C.is_boss_mode(mode) and is_live():
@@ -969,8 +971,8 @@ func snapshot() -> Dictionary:
 			ready_l = 1.0 - s.cd_q / cds[0]
 			ready_r = 1.0 - s.cd_e / cds[1]
 			mines_or_dive = int(100.0 * (1.0 - s.cd_space / cds[2]))
-			if s.breath_t > 0.0:
-				flags |= FLAG_BURNING   # the HUD and view read this as "breathing fire"
+			if s.breath_t > 0.0 or s.breach_t > 0.0:
+				flags |= FLAG_BURNING   # the view reads this as "breathing fire" or "in the air"
 			mhp = s.get_meta("max_hp", mhp)
 		out[s.id] = [s.pos.x, s.pos.y, s.rot, s.hp, mhp, s.speed, flags,
 			s.power, maxf(s.power_t, 0.0), s.docked, ready_l, ready_r,
@@ -1014,7 +1016,11 @@ func boss_radius() -> float:
 
 ## Dived Kraken and phantom Mary Celeste can't be hurt or touched. A charging Scorchasaur can.
 func untouchable(s: SimShip) -> bool:
-	return s.boss and s.special_t > 0.0 and boss_kind != C.Boss.MONSTER
+	if not s.boss:
+		return false
+	if s.breach_t > 0.0:
+		return true   # a breaching Megalodon is in the air
+	return s.special_t > 0.0 and (boss_kind == C.Boss.KRAKEN or boss_kind == C.Boss.GHOST)
 
 
 func _update_boss(s: SimShip, dt: float) -> void:
@@ -1022,6 +1028,8 @@ func _update_boss(s: SimShip, dt: float) -> void:
 	s.cd_q = maxf(0.0, s.cd_q - dt)
 	s.cd_e = maxf(0.0, s.cd_e - dt)
 	s.cd_space = maxf(0.0, s.cd_space - dt)
+	if boss_kind == C.Boss.SHARK and s.special_t > 0.0:
+		s.cd_q = maxf(0.0, s.cd_q - dt * (C.SHARK_FRENZY_BITE_RATE - 1.0))   # frenzy: bite, bite, bite
 	s.burn_t = 0.0   # bosses don't catch fire
 	var mhp: float = s.get_meta("max_hp", s.hp)
 	if time - s.last_hit_time > 4.0:
@@ -1035,6 +1043,8 @@ func _update_boss(s: SimShip, dt: float) -> void:
 			_move_ghost(s, sail, rudder, dt)
 		C.Boss.MONSTER:
 			_move_monster(s, sail, rudder, dt)
+		C.Boss.SHARK:
+			_move_shark(s, sail, rudder, dt)
 	# Harbours are sanctuaries: no boss can come in.
 	for d in map.docks:
 		var away := s.pos - d
@@ -1071,6 +1081,7 @@ func _update_boss(s: SimShip, dt: float) -> void:
 			C.Boss.KRAKEN: _kraken_slam(s)
 			C.Boss.GHOST: _ghost_broadside(s)
 			C.Boss.MONSTER: _monster_start_breath(s)
+			C.Boss.SHARK: _shark_bite(s)
 	if wants[1] and s.cd_e <= 0.0 and not busy:
 		s.cd_e = cds[1]
 		match boss_kind:
@@ -1082,6 +1093,8 @@ func _update_boss(s: SimShip, dt: float) -> void:
 			C.Boss.MONSTER:
 				_emit(Ev.MONSTER_STOMP, [s.id, s.pos.x, s.pos.y])
 				_area_damage(s, s.pos, C.MONSTER_STOMP_RADIUS, C.MONSTER_STOMP_DAMAGE, 60.0)
+			C.Boss.SHARK:
+				_shark_breach(s)
 	if wants[2] and s.cd_space <= 0.0 and s.special_t <= 0.0:
 		s.cd_space = cds[2]
 		match boss_kind:
@@ -1093,6 +1106,9 @@ func _update_boss(s: SimShip, dt: float) -> void:
 				_emit(Ev.BOSS_SPECIAL, [s.id, true, s.pos.x, s.pos.y])
 			C.Boss.MONSTER:
 				s.special_t = C.MONSTER_CHARGE_TIME
+				_emit(Ev.BOSS_SPECIAL, [s.id, true, s.pos.x, s.pos.y])
+			C.Boss.SHARK:
+				s.special_t = C.SHARK_FRENZY_TIME
 				_emit(Ev.BOSS_SPECIAL, [s.id, true, s.pos.x, s.pos.y])
 
 
@@ -1271,6 +1287,86 @@ func _monster_breath(s: SimShip, dt: float) -> void:
 func _in_cone(from: Vector2, rot: float, p: Vector2) -> bool:
 	var d := p - from
 	return d.length() < C.MONSTER_BREATH_RANGE and absf(angle_difference(rot, d.angle())) < C.MONSTER_BREATH_ANGLE
+
+
+# --- The Megalodon -----------------------------------------------------------------------------
+
+## A shark swims fast and turns on the spot, but can't leave the water: islands push it off.
+## In a breach it flies along a fixed arc, over anything, and crashes down at the end.
+func _move_shark(s: SimShip, sail: int, rudder: float, dt: float) -> void:
+	if s.breach_t > 0.0:
+		s.breach_t -= dt
+		var k := clampf(1.0 - s.breach_t / C.SHARK_BREACH_TIME, 0.0, 1.0)
+		s.pos = s.breach_from.lerp(s.breach_to, k)
+		if s.breach_t <= 0.0:
+			s.breach_t = 0.0
+			s.pos = s.breach_to
+			s.pos += map.push_out(s.pos, boss_radius())
+			_area_damage(s, s.pos, C.SHARK_BREACH_RADIUS, C.SHARK_BREACH_DAMAGE, 50.0)
+			for id in mines.keys():
+				if mines.has(id) and mines[id].pos.distance_to(s.pos) < C.SHARK_BREACH_RADIUS:
+					_explode_mine(id, s.id)
+		return
+	var frenzy := s.special_t > 0.0
+	var mult := C.SHARK_FRENZY_SPEED if frenzy else 1.0
+	s.speed = move_toward(s.speed, C.BOSS_SPEED[3] * mult * sail / 3.0, 180.0 * dt)
+	s.rot = wrapf(s.rot + rudder * C.BOSS_TURN[3] * mult * dt, -PI, PI)
+	s.pos += Vector2.from_angle(s.rot) * s.speed * dt
+	var corr := map.push_out(s.pos, boss_radius() - 4.0)
+	if corr != Vector2.ZERO:
+		s.pos += corr
+		s.speed *= 0.7
+
+
+## Chomp: everything in the jaws gets bitten. Wounded ships (under 40%) bleed, and the shark
+## bites them harder. In a frenzy, bites heal it.
+func _shark_bite(s: SimShip) -> void:
+	var fwd := Vector2.from_angle(s.rot)
+	var mouth := s.pos + fwd * 14.0
+	var hits := 0
+	var healed := 0.0
+	for o in ships.values():
+		if not o.alive or not are_enemies(s, o):
+			continue
+		var d: Vector2 = o.pos - mouth
+		if d.length() > C.SHARK_BITE_RANGE or absf(angle_difference(s.rot, d.angle())) > C.SHARK_BITE_ANGLE:
+			continue
+		var amount := C.SHARK_BITE_DAMAGE
+		if o.hp < o.max_hp() * 0.4:
+			amount *= C.SHARK_BLOOD_BONUS
+		var before: float = o.hp
+		damage(o, amount, s.id, false)
+		if o.hp < before:
+			hits += 1
+			healed += (before - maxf(o.hp, 0.0)) * C.SHARK_FRENZY_HEAL
+			if o.harbor < 0:
+				o.speed *= 0.3   # shaken like a toy
+	if s.special_t > 0.0 and healed > 0.0:
+		s.hp = minf(s.get_meta("max_hp", s.hp), s.hp + healed)
+	for id in mines.keys():
+		if mines.has(id) and mines[id].pos.distance_to(mouth) < C.SHARK_BITE_RANGE * 0.6:
+			_explode_mine(id, s.id)
+	_emit(Ev.SHARK_BITE, [s.id, mouth.x, mouth.y, hits])
+
+
+## Breach: a leap ahead that lands on the water (it picks a spot clear of islands if it can).
+func _shark_breach(s: SimShip) -> void:
+	var fwd := Vector2.from_angle(s.rot)
+	var to := s.pos + fwd * C.SHARK_BREACH_DIST
+	for k in [1.0, 1.25, 0.75, 1.5, 0.5]:
+		var p: Vector2 = s.pos + fwd * C.SHARK_BREACH_DIST * k
+		p.x = clampf(p.x, 60.0, C.MAP_W - 60.0)
+		p.y = clampf(p.y, 60.0, C.MAP_H - 60.0)
+		if not map.is_land(p) and map.harbor_of(p) < 0:
+			to = p
+			break
+	to.x = clampf(to.x, 60.0, C.MAP_W - 60.0)
+	to.y = clampf(to.y, 60.0, C.MAP_H - 60.0)
+	s.breach_from = s.pos
+	s.breach_to = to
+	s.breach_t = C.SHARK_BREACH_TIME
+	s.speed = 0.0
+	_emit(Ev.SHARK_BREACH, [s.id, s.pos.x, s.pos.y, to.x, to.y, time + C.SHARK_BREACH_TIME])
 
 
 # --- Shared ------------------------------------------------------------------------------------
