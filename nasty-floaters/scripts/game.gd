@@ -52,7 +52,7 @@ func _build(seed_value: int, local: bool) -> void:
 	layer.add_child(hud)
 	view.feed.connect(hud.add_feed)
 	view.banner.connect(hud.show_banner)
-	view.shake.connect(func(a): _shake = maxf(_shake, a))
+	view.shake.connect(_on_shake)
 	view.round_changed.connect(_on_round_changed)
 	view.respawned.connect(func(_l): sail = 0)
 	ip_list = Net.local_ips()
@@ -100,6 +100,7 @@ func start_client(you_id: int, state: Dictionary) -> void:
 
 
 func _exit_tree() -> void:
+	Haptics.stop()
 	for sig in [Net.player_hello, Net.player_left, Net.player_input, Net.player_buy, Net.got_snapshot, Net.got_events, Net.got_stats, Net.host_lost]:
 		for c in sig.get_connections():
 			if c.callable.get_object() == self or c.callable.get_object() == view:
@@ -205,6 +206,12 @@ func _process(delta: float) -> void:
 	_update_camera(delta)
 	_esc_t = maxf(0.0, _esc_t - delta)
 	Music.set_intense(view.state == C.Round.PLAYING and view.round_t < 30.0)
+
+
+func _on_shake(amount: float) -> void:
+	_shake = maxf(_shake, amount)
+	if not spectator:
+		Haptics.from_shake(amount)
 
 
 func _rudder() -> float:
@@ -325,6 +332,8 @@ func _on_round_changed(state: int, _t: float, _results: Dictionary) -> void:
 				"All hands! Bring down the Scorchasaur!"][view.mode]
 			if me and me.is_boss():
 				msg = "Drag every ship to the bottom!"
+			if view.festive:
+				msg = "Merry Christmas, ye scurvy dogs!  " + msg
 			hud.show_banner(msg, Color("ffd23f"), true)
 
 

@@ -20,7 +20,9 @@ The host picks the mode on the menu (or presses **G** in warm-up).
 |---|---|---|
 | **Plunder** (free-for-all) | The pirate worth the most when time runs out | The original game: trade, plunder, scavenge |
 | **Team Battle** | The side with more sinks: *Red Raiders* vs *Blue Barnacles* | Teams are shuffled and evened out each round. Sails turn red or blue, and each team respawns at its own port. No friendly fire: allies' cannonballs sail straight through you. Trading still earns gold for upgrades |
-| **Battle the Kraken** | The fleet if the Kraken dies; the Kraken if the fleet runs out of ships or time runs out | One huge sea monster against everyone. The host chooses whether **the computer** or **a random player** is the Kraken (**K** in warm-up) |
+| **Battle the Kraken** | The fleet if the Kraken dies; the Kraken if the fleet runs out of ships or time runs out | One huge sea monster against everyone. The host chooses whether **the computer** or **a random player** is the boss (**K** in warm-up) |
+| **Battle the Mary Celeste** | As above | A huge death galleon with an undead crew |
+| **Battle the Scorchasaur** | As above | A fire-breathing sea monster that can wade over islands |
 
 ![Battle the Kraken](docs/kraken.png)
 
@@ -36,8 +38,43 @@ the normal keys:
 | E | **Tidal wave**: hurts and shoves every ship nearby (6 s cooldown) |
 | SPACE | **Dive**: 3 s underwater, fast and untouchable, then bursts up and damages everything around it |
 
-Pirates earn gold for every point of damage they do to the Kraken, and 250 for the killing blow.
-There's a *Kraken Wrangler* award for the most damage.
+![The Mary Celeste](docs/mary_celeste.png)
+
+**The Mary Celeste** is a huge, slow-turning galleon, so the trick is to stay off its beam:
+
+| Key | Ability |
+|---|---|
+| W/S, A/D | Sail (it turns slowly and must be moving to turn) |
+| Q | **Cursed broadside**: 7 guns fire from *both* sides at once, with ghostly green shot |
+| E | **Skeleton boarders**: three rowing boats full of skeletons chase the nearest ships. Each one that reaches you does 24 damage and stops you dead. Outrun them, or reach a harbour |
+| SPACE | **Phantom**: 3 s see-through, untouchable and faster, and it sails straight through islands |
+
+![The Scorchasaur](docs/scorchasaur.png)
+
+**The Scorchasaur** is an original monster (a big, horned reptile with glowing back plates):
+
+| Key | Ability |
+|---|---|
+| W/S, A/D | Wade. It can walk over islands (slowly), so hiding behind one won't save you |
+| Q | **Fire breath**: a cone of flame in front for 1.4 s. Sets ships alight and sets off powder kegs |
+| E | **Stomp**: a shockwave that hurts and shoves everything around it |
+| SPACE | **Charge**: a fast lunge that rams ships aside (30 damage). It can still be hit while charging |
+
+Pirates earn gold for every point of damage they do to the boss, and 250 for the killing blow.
+There's an award for the most damage (*Kraken Wrangler*, *Ghostbuster* or *Monster Tamer*).
+Every boss's health scales with the number of pirates, and all three were balanced so the bot
+fleet only just wins (or only just loses): a class of real players should have the edge.
+
+## Festive mode
+
+![Festive mode](docs/festive.png)
+
+From **1 December to 6 January** the game switches to its Christmas look by itself: falling
+snow, snowy islands and ports, a decorated Christmas tree on every island and in both towns,
+Santa hats and fairy lights on every ship (and Santa hats on the bosses), cargo wrapped as
+presents, sleigh-bell coins, and a chiptune *Deck the Halls* in matches. The **Festive** button on
+the menu cycles *auto / on / off* (remembered). It's purely cosmetic and decided on each PC, so
+mixed settings in one game are fine.
 
 | Projector view | End of round |
 |---|---|
@@ -54,7 +91,7 @@ There's a *Kraken Wrangler* award for the most damage.
    stays empty (some school networks block broadcasts), type the IP shown on the host's screen.
 4. While in **warm-up**, everyone sails around and practises with no damage. When everyone's in,
    the host presses **ENTER**. There's a 3-second countdown, then the round runs
-   (5/8/10/15 minutes; **R** cycles the length, **G** the game mode, **K** who plays the Kraken).
+   (5/8/10/15 minutes; **R** cycles the length, **G** the game mode, **K** who plays the boss).
 5. At the end there's a podium and awards (*Scourge of the Seas*, *Merchant Prince*,
    *Shipwright*, *Fish Food*). The host presses **ENTER** to go back to warm-up.
 
@@ -71,13 +108,17 @@ Bandwidth is roughly 16 KB/s per student, which is fine on any LAN.
 |---|---|---|
 | Sail up / down (3 levels) | W / S | A / B |
 | Steer | A / D | Left stick |
-| Fire port (left) guns | Q or left click | LB |
-| Fire starboard (right) guns | E or right click | RB |
+| Fire port (left) guns | Q or left click | LB or LT |
+| Fire starboard (right) guns | E or right click | RB or RT |
 | Drop powder keg | SPACE | X |
 | Buy upgrade (docked) | 1–4 or click | |
 | Scores | TAB (hold) | Back |
 | Zoom | Mouse wheel | |
 | Fullscreen on/off (remembered) | F11 or Alt+Enter | |
+
+**Controller rumble:** a gamepad vibrates whenever the camera shakes: a short kick for your own
+broadside, a thump when you're hit, a big rumble for nearby explosions and boss attacks. The
+**Rumble** button on the menu turns it off (remembered).
 | Leave | ESC twice | |
 
 ## Rules at a glance
@@ -134,7 +175,7 @@ tools/sim_test.gd        headless balance test: a full round of 20 bots in about
 
 ```bash
 godot --headless --path . -s tools/sim_test.gd                     # balance test, prints PASS/FAIL
-godot --headless --path . -s tools/sim_test.gd -- --mode=2         # ...for a mode (0 Plunder, 1 Teams, 2 Kraken)
+godot --headless --path . -s tools/sim_test.gd -- --mode=2         # ...for a mode (0 Plunder, 1 Teams, 2 Kraken, 3 Mary Celeste, 4 Scorchasaur)
 godot --headless --path . -- --host --bots=19 --autostart --log    # headless host
 godot --headless --path . -- --join=127.0.0.1 --randominput --log  # headless client
 ```
@@ -160,12 +201,15 @@ Each of these touches one or two systems, so they work well as assignment briefs
    good intro to thinking in voxel slices.
 4. **Weather:** a wind direction that speeds up ships sailing downwind (`Sim._update_ship()`),
    shown by drifting wave dashes in `water.gdshader`.
-5. **A new Kraken ability:** e.g. *Ink cloud*, a dark patch that hides ships inside it. Add an
-   event in `Sim._update_kraken()`, an effect in `View._apply_event()`, and a button in the HUD.
-   Then rebalance with `tools/sim_test.gd -- --mode=2`.
-6. **Capture the treasure:** a new mode where a chest spawns mid-map and teams race to bring it
+5. **A new boss ability:** e.g. a Kraken *Ink cloud*, a dark patch that hides ships inside it. Add an
+   event in `Sim._update_boss()`, an effect in `View._apply_event()`, and a line in
+   `C.BOSS_ABILITIES`. Then rebalance with `tools/sim_test.gd -- --mode=2`.
+6. **A fourth boss:** add it to `C.Mode`, `C.Boss` and the `BOSS_*` tables in `const.gd`, a
+   movement function and abilities in `sim.gd`, a brain in `bot_brain.gd`, a voxel model in
+   `stack_art.gd` and a draw function in `view.gd`. The three existing bosses show the pattern.
+7. **Capture the treasure:** a new mode where a chest spawns mid-map and teams race to bring it
    home. Add it to `C.Mode`, then follow every `match mode:` in `sim.gd`.
-7. **Smarter bots:** the fleet bots circle the Kraken at cannon range (`BotBrain._engage()`).
+8. **Smarter bots:** the fleet bots circle the boss at cannon range (`BotBrain._engage()`).
    Can you make them spread out so one tidal wave can't hit them all?
 
 ## Credits

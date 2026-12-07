@@ -47,6 +47,14 @@ func _ready() -> void:
 	# The Kraken: a low growl with a wobble, and a deep watery whoosh for waves and dives.
 	_streams["roar"] = _make(1.6, func(t, i): return (_sq(t, 48.0 + sin(t * 23.0) * 9.0 - t * 10.0) * 0.35 + _lp_noise(0.1) * 0.6) * minf(1.0, t * 8.0) * exp(-t * 1.6))
 	_streams["whoosh"] = _make(1.2, func(t, i): return _lp_noise(0.04 + 0.2 * exp(-t * 3.0)) * 1.3 * minf(1.0, t * 10.0) * exp(-t * 2.4))
+	# Festive: sleigh bells, used in place of the coin sound in Christmas mode.
+	_streams["jingle"] = _make(0.45, func(t: float, _i: int) -> float:
+		var shake := 0.0
+		for h in 4:
+			var th := t - h * 0.06
+			if th > 0.0:
+				shake += (sin(th * TAU * 2637.0) + 0.6 * sin(th * TAU * 3951.0) + _noise() * 0.5) * exp(-th * 22.0)
+		return shake * 0.18)
 	# A limiter on the master bus lets the cannons be loud without the mix clipping when
 	# twenty ships fire at once.
 	if AudioServer.get_bus_effect_count(0) == 0:
@@ -64,6 +72,8 @@ func _ready() -> void:
 func play(sound: String, at: Variant = null, volume := 1.0, pitch_jitter := 0.08) -> void:
 	if not _streams.has(sound) or DisplayServer.get_name() == "headless":
 		return
+	if sound == "coin" and Festive.is_on():
+		sound = "jingle"
 	var vol: float = volume * master * GAIN.get(sound, 1.0)
 	if at is Vector2:
 		var d: float = (at as Vector2).distance_to(listener)

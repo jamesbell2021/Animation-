@@ -138,6 +138,21 @@ func _ready() -> void:
 	_screen_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_screen_btn.tooltip_text = "F11 or Alt+Enter also switches, any time"
 	toggles.add_child(_screen_btn)
+	var rumble_btn := _button("Rumble: on" if Haptics.is_enabled() else "Rumble: off", func(): pass)
+	rumble_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rumble_btn.tooltip_text = "Controller vibration when you fire, get hit or something explodes nearby"
+	rumble_btn.pressed.connect(func(): rumble_btn.text = "Rumble: on" if Haptics.toggle() else "Rumble: off")
+	toggles.add_child(rumble_btn)
+	var fest_btn := _button(Festive.label(), func(): pass)
+	fest_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fest_btn.tooltip_text = "Christmas decorations, snow and a festive tune. Auto = on from 1 December to 6 January"
+	fest_btn.pressed.connect(func():
+		Festive.cycle()
+		fest_btn.text = Festive.label()
+		StackArt.festive = Festive.is_on()
+		StackArt._ship_cache.clear()
+		Music.refresh_festive())
+	toggles.add_child(fest_btn)
 	left.add_child(_label("Bots fill empty places and leave when real players join. Max %d ships." % C.MAX_SHIPS, 14, Color(1, 1, 1, 0.6)))
 
 	# --- Right column: joining ---
@@ -279,14 +294,23 @@ func _draw_preview() -> void:
 	var fs := 92
 	var w := FONT.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	_preview.draw_string_outline(FONT, Vector2(sz.x * 0.5 - w * 0.5, 118), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 14, Color("1a0e08"))
+	var fest := Festive.is_on()
+	if fest:
+		# Snow settled on top of every letter: a white copy peeking out above the gold.
+		_preview.draw_string(FONT, Vector2(sz.x * 0.5 - w * 0.5, 113), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("f4f8ff"))
 	_preview.draw_string(FONT, Vector2(sz.x * 0.5 - w * 0.5, 118), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("ffd23f"))
+	if fest:
+		_draw_festive(sz, w, fs)
 	var sub := "a %d-pirate LAN battle   -   trade cargo, sink rivals, grab the loot" % C.MAX_SHIPS
+	if fest:
+		sub = "Merry Christmas, me hearties!   -   the festive edition"
 	var sw := FONT.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 	_preview.draw_string_outline(FONT, Vector2(sz.x * 0.5 - sw * 0.5, 158), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 5, Color(0, 0, 0, 0.6))
 	_preview.draw_string(FONT, Vector2(sz.x * 0.5 - sw * 0.5, 158), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("e8d8b0"))
 	# The version, so the class can check every PC runs the same build.
 	_preview.draw_string(FONT, Vector2(16, sz.y - 14), "v" + C.VERSION, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.45))
 	# The ship, stacked at 5x.
+	StackArt.festive = fest
 	var atlas := StackArt.ship_atlas(_team, true)
 	var centre := Vector2(sz.x - 150, 178)
 	var scale := 4.0
@@ -297,3 +321,28 @@ func _draw_preview() -> void:
 			_preview.draw_texture_rect_region(atlas, Rect2(-StackArt.SHIP_CW * 0.5, -StackArt.SHIP_CH * 0.5, StackArt.SHIP_CW, StackArt.SHIP_CH),
 				Rect2(i * StackArt.SHIP_CW, 0, StackArt.SHIP_CW, StackArt.SHIP_CH))
 	_preview.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+
+## Festive menu: snow piled on the title, falling snow and strings of lights along the top.
+func _draw_festive(sz: Vector2, _title_w: float, _fs: int) -> void:
+	# Fairy lights swagged across the top of the screen.
+	var n := 28
+	for i in n:
+		var u := float(i) / (n - 1)
+		var px := u * sz.x
+		var py := 10.0 + absf(sin(u * PI * 4.0)) * 22.0
+		var c: Color = [Color("ff3b3b"), Color("ffd23f"), Color("3bff6a"), Color("3bb4ff"), Color("ff6ad8")][i % 5]
+		var lit := int(_t * 3.0 + i) % 3 != 0
+		_preview.draw_circle(Vector2(px, py), 9.0, Color(c, 0.25 if lit else 0.0))
+		_preview.draw_circle(Vector2(px, py), 4.0, c if lit else c.darkened(0.6))
+	for i in n - 1:
+		var u0 := float(i) / (n - 1)
+		var u1 := float(i + 1) / (n - 1)
+		_preview.draw_line(Vector2(u0 * sz.x, 10.0 + absf(sin(u0 * PI * 4.0)) * 22.0), Vector2(u1 * sz.x, 10.0 + absf(sin(u1 * PI * 4.0)) * 22.0), Color(0.1, 0.25, 0.1, 0.8), 2.0)
+	# Snow, falling through everything.
+	for i in 180:
+		var sx := fposmod(i * 97.3 + sin(_t * 0.7 + i) * 30.0, sz.x)
+		var sy := fposmod(i * 53.7 + _t * (30.0 + (i % 5) * 12.0), sz.y)
+		var s := 2.0 + float(i % 3)
+		_preview.draw_rect(Rect2(sx, sy, s, s), Color(1, 1, 1, 0.75))

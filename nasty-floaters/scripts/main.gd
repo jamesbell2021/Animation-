@@ -4,7 +4,7 @@ extends Node
 ##   --host [--bots=N] [--spectate] [--autostart[=SECONDS]] [--minutes=M] [--mode=0..4] [--humanboss]
 ##   --join=IP [--randominput]
 ##   --name=NAME  --quit-after=SECONDS  --log  --shot=FILE.png --shot-at=S[,S...]
-##   --fullscreen / --windowed  --nohud (clean screenshots)  --overview (projector host starts on the whole map)  --zoom=Z
+##   --fullscreen / --windowed  --festive / --nofestive  --nohud (clean screenshots)  --overview (projector host starts on the whole map)  --zoom=Z
 
 var menu: Menu
 var game: Game
@@ -19,6 +19,11 @@ func _ready() -> void:
 	_setup_input()
 	_args = _parse_args()
 	Screen.apply_saved(_args)
+	if _args.has("festive"):
+		Festive.force(true)
+	elif _args.has("nofestive"):
+		Festive.force(false)
+	Music.refresh_festive()
 	_quit_after = float(_args.get("quit-after", "-1"))
 	Net.welcomed.connect(_on_welcomed)
 	Net.rejected.connect(_on_rejected)
@@ -221,7 +226,7 @@ static func _setup_input() -> void:
 	_mouse("fire_starboard", MOUSE_BUTTON_RIGHT)
 	_mouse("zoom_in", MOUSE_BUTTON_WHEEL_UP)
 	_mouse("zoom_out", MOUSE_BUTTON_WHEEL_DOWN)
-	# Gamepad: left stick steers, A/B sails, bumpers fire, X drops a keg.
+	# Gamepad: left stick steers, A/B sails, bumpers or triggers fire, X drops a keg.
 	_pad_axis("steer_left", JOY_AXIS_LEFT_X, -1.0)
 	_pad_axis("steer_right", JOY_AXIS_LEFT_X, 1.0)
 	_pad_button("sail_up", JOY_BUTTON_A)
@@ -229,6 +234,8 @@ static func _setup_input() -> void:
 	_pad_button("sail_down", JOY_BUTTON_B)
 	_pad_button("sail_down", JOY_BUTTON_DPAD_DOWN)
 	_pad_button("fire_port", JOY_BUTTON_LEFT_SHOULDER)
+	_pad_axis("fire_port", JOY_AXIS_TRIGGER_LEFT, 1.0)
+	_pad_axis("fire_starboard", JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	_pad_button("fire_starboard", JOY_BUTTON_RIGHT_SHOULDER)
 	_pad_button("drop_mine", JOY_BUTTON_X)
 	_pad_button("scores", JOY_BUTTON_BACK)

@@ -29,11 +29,29 @@ const CHORUS := [
 ## One chord per 2-bar line (32 sixteenths): bass root and fifth.
 const CHORDS := [[50, 57], [48, 55], [50, 57], [48, 50]]
 
+## Festive mode: "Deck the Halls", a traditional Welsh carol (public domain), in F, as a
+## chiptune with sleigh bells. Eight 2-bar lines of [midi note, 16ths].
+const FESTIVE_BPM := 132.0
+const DECK_A := [[72, 6], [70, 2], [69, 4], [67, 4], [65, 4], [67, 4], [69, 4], [65, 4]]
+const DECK_B := [[67, 2], [69, 2], [70, 2], [67, 2], [69, 6], [67, 2], [65, 4], [64, 4], [65, 8]]
+const DECK_C := [[67, 6], [69, 2], [70, 4], [67, 4], [69, 6], [70, 2], [72, 4], [67, 4]]
+const DECK_D := [[69, 2], [71, 2], [72, 4], [74, 2], [76, 2], [77, 4], [76, 4], [74, 4], [72, 8]]
+const DECK_E := [[74, 2], [74, 2], [74, 2], [74, 2], [72, 6], [70, 2], [69, 4], [67, 4], [65, 8]]
+const DECK_LINES := [DECK_A, DECK_B, DECK_A, DECK_B, DECK_C, DECK_D, DECK_A, DECK_E]
+## Two chords per line (one a bar): bass root and fifth, an octave above where they're played.
+const F_ := [53, 60]
+const C_ := [48, 55]
+const G_ := [55, 62]
+const BB := [58, 65]
+const DECK_CHORDS := [[F_, C_], [C_, F_], [F_, C_], [C_, F_], [C_, C_], [G_, C_], [F_, C_], [BB, F_]]
+
 var enabled := true
 
 var _menu: AudioStreamPlayer       # "Legends of Iron and Gold" (audio/menu_theme.mp3)
 var _game: AudioStreamPlayer       # the chiptune shanty (audio/shanty.wav)
 var _in_game := false
+var _shanty: AudioStreamWAV
+var _festive: AudioStreamWAV
 var _target_pitch := 1.0
 ## Packed arrays are copied when passed to functions, so the mix lives in a member.
 var _buf := PackedFloat32Array()
@@ -60,7 +78,25 @@ func _ready() -> void:
 		shanty.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		shanty.loop_begin = 0
 		shanty.loop_end = int(shanty.get_length() * shanty.mix_rate)
-		_game.stream = shanty
+		_shanty = shanty
+	var festive: AudioStreamWAV = load("res://audio/festive.wav")
+	if festive:
+		festive.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		festive.loop_begin = 0
+		festive.loop_end = int(festive.get_length() * festive.mix_rate)
+		_festive = festive
+	refresh_festive()
+
+
+## Matches play the carol in festive mode, the shanty otherwise.
+func refresh_festive() -> void:
+	var want: AudioStreamWAV = _festive if Festive.is_on() and _festive else _shanty
+	if want == null or _game.stream == want:
+		return
+	var was_playing := _game.playing
+	_game.stream = want
+	if was_playing:
+		_game.play()
 
 
 func _make_player() -> AudioStreamPlayer:
@@ -163,6 +199,61 @@ func build_stream() -> AudioStreamWAV:
 	s.loop_end = count
 	_buf = PackedFloat32Array()
 	return s
+
+
+## The festive carol: played twice, the second time an octave up with vibrato, over a bouncy
+## bass, drums and sleigh bells on every eighth note.
+func build_festive() -> AudioStreamWAV:
+	var sixteenth := 60.0 / FESTIVE_BPM / 4.0
+	var total_16ths := 2 * DECK_LINES.size() * 32
+	var count := int(total_16ths * sixteenth * RATE) + int(0.3 * RATE)
+	_buf.resize(count)
+	_buf.fill(0.0)
+	var pos := 0
+	for rep_i in 2:
+		var shift := 0 if rep_i == 0 else 12
+		for li in DECK_LINES.size():
+			var line_start := pos
+			for n in DECK_LINES[li]:
+				_square(pos * sixteenth, n[1] * sixteenth * 0.85, _hz(n[0] + shift), 0.15 if shift == 0 else 0.12, 0.25 if shift == 0 else 0.125, shift > 0)
+				pos += n[1]
+			for bar in 2:
+				var chord: Array = DECK_CHORDS[li][bar]
+				for beat in 4:
+					var b16 := line_start + bar * 16 + beat * 4
+					var root: int = chord[0] if beat % 2 == 0 else chord[1]
+					_triangle(b16 * sixteenth, 3.0 * sixteenth, _hz(root - 12), 0.22)
+					if beat % 2 == 0:
+						_kick(b16 * sixteenth)
+					else:
+						_snare(b16 * sixteenth)
+					_bells(b16 * sixteenth, 1.0)
+					_bells((b16 + 2) * sixteenth, 0.6)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	for i in count:
+		data.encode_s16(i * 2, int(clampf(_buf[i], -1.0, 1.0) * 30000.0))
+	var s := AudioStreamWAV.new()
+	s.format = AudioStreamWAV.FORMAT_16_BITS
+	s.mix_rate = RATE
+	s.data = data
+	_buf = PackedFloat32Array()
+	return s
+
+
+## Sleigh bells: a cluster of bright, slightly detuned partials with a noisy shimmer.
+func _bells(at: float, vol: float) -> void:
+	var i0 := int(at * RATE)
+	var seed := 4242 + i0
+	for k in int(0.09 * RATE):
+		var i := i0 + k
+		if i >= _buf.size():
+			return
+		seed = (seed * 1103515245 + 12345) & 0x7fffffff
+		var t := float(k) / RATE
+		var ring := sin(t * TAU * 2637.0) + 0.7 * sin(t * TAU * 3729.0) + 0.5 * sin(t * TAU * 5274.0)
+		var shimmer := (float(seed) / 0x7fffffff * 2.0 - 1.0) * (0.6 + 0.4 * sin(t * TAU * 38.0))
+		_buf[i] += (ring * 0.025 + shimmer * 0.03) * vol * exp(-t * 34.0)
 
 
 static func _hz(midi: int) -> float:

@@ -24,6 +24,8 @@ const PORT_W := 240
 const PORT_H := 420
 
 static var _ship_cache := {}
+## Festive mode: cargo crates become wrapped presents. Set once by the view at startup.
+static var festive := false
 static var _small_cache := {}
 
 
@@ -33,7 +35,7 @@ static var _small_cache := {}
 
 ## Slices for one ship look. cargo = crates on deck; white = a flat white silhouette (hit flash).
 static func ship_atlas(team: int, cargo: bool, white := false) -> ImageTexture:
-	var key := "%d_%s_%s" % [team if not white else -1, cargo, white]
+	var key := "%d_%s_%s_%s" % [team if not white else -1, cargo, white, festive]
 	if _ship_cache.has(key):
 		return _ship_cache[key]
 	var col: Color = C.TEAM_COLORS[team % C.TEAM_COLORS.size()]
@@ -111,6 +113,14 @@ static func _ship_voxel(x: int, y: int, z: int, team: Color, cargo: bool) -> Col
 		for b in [[-6, -2, -4, -1, 9], [-6, -2, 0, 3, 8], [5, 8, -2, 1, 9]]:
 			if x >= b[0] and x <= b[1] and y >= b[2] and y <= b[3] and z <= b[4]:
 				var e: bool = x == b[0] or x == b[1] or y == b[2] or y == b[3] or z == b[4]
+				if festive:
+					# Presents: red, green or blue paper with a gold ribbon across the middle.
+					var mx: int = (b[0] + b[1]) / 2
+					var my: int = (b[2] + b[3]) / 2
+					if x == mx or y == my:
+						return Color("ffd23f")
+					var paper: Color = [Color("d42a2a"), Color("2a9a3a"), Color("3a6ad4")][posmod(b[0] + b[2], 3)]
+					return paper.darkened(0.3) if e else paper
 				return Color("7a4f25") if e else Color("c89552")
 	# --- Bowsprit ---
 	if dy < 1.0 and ((z == 6 and x >= 12 and x <= 14) or (z == 7 and x >= 14 and x <= 17)):
@@ -791,3 +801,21 @@ static func _monster_voxel(ix: int, iy: int, iz: int, hot: bool) -> Color:
 	if z >= 10 and z <= 12 and fx > 10.0 and fx < 15.0 and dy > 6.0 and dy < 8.0:
 		return MONSTER_SKIN_LIGHT
 	return clear
+
+
+
+## Festive mode: snow on the grass of an island or port texture. Greens turn into snow with a
+## faint blue shade that keeps the original light and dark, so the shapes still read.
+static func snowify(tex: Texture2D) -> ImageTexture:
+	var img := tex.get_image()
+	for y in img.get_height():
+		for x in img.get_width():
+			var c := img.get_pixel(x, y)
+			if c.a > 0.0 and c.g > c.r + 0.04 and c.g > c.b + 0.04:
+				var l := c.get_luminance()
+				var snow := Color(0.82, 0.88, 0.96).lerp(Color(1, 1, 1), clampf((l - 0.25) * 2.5, 0.0, 1.0))
+				# Leave a few blades poking through so it isn't a flat white disc.
+				if posmod((x * 73856093) ^ (y * 19349663), 37) == 0:
+					snow = c.lerp(snow, 0.4)
+				img.set_pixel(x, y, Color(snow, c.a))
+	return ImageTexture.create_from_image(img)

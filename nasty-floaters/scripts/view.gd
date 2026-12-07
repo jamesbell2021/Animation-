@@ -110,6 +110,10 @@ var score_b := 0               # Team Battle: blue sinks. Kraken: ships dragged 
 var _snaps: Array = []
 var _slams: Array = []         # incoming tentacle slams: {pos, hit_t, owner, from}
 var _boats := {}               # Mary Celeste skeleton boats: id -> {pos, target}, steered locally
+var festive := false           # Christmas mode (decided on each PC; purely cosmetic)
+var _trees: Array = []         # festive Christmas trees: {pos, base}
+var _snow: Array = []          # festive snowflakes in screen space: [pos, speed, size, phase]
+var _last_cam := Vector2.ZERO
 
 var _pending: Array = []
 var _fx: Array[Fx] = []
@@ -129,11 +133,29 @@ func setup(seed_value: int, me: int, is_local: bool) -> void:
 	my_id = me
 	local = is_local
 	_rng.seed = seed_value
+	festive = Festive.is_on()
+	if StackArt.festive != festive:
+		StackArt.festive = festive
+		StackArt._ship_cache.clear()
 	for isl in map.islands:
 		var art := StackArt.bake_island(isl.r, isl.seed)
-		_islands.append({"tex": art.tex, "pos": isl.pos + art.offset, "y": isl.pos.y})
+		var tex: Texture2D = StackArt.snowify(art.tex) if festive else art.tex
+		_islands.append({"tex": tex, "pos": isl.pos + art.offset, "y": isl.pos.y})
+		if festive:
+			_trees.append({"pos": isl.pos + Vector2(0, 2), "base": 5.0, "size": clampf(isl.r / 60.0, 0.9, 1.5)})
 	for east in [false, true]:
-		_ports.append(StackArt.bake_port(east))
+		var port: Dictionary = StackArt.bake_port(east)
+		if festive:
+			port.tex = StackArt.snowify(port.tex)
+		_ports.append(port)
+	if festive:
+		# A big tree in each port town, between the quay and the houses.
+		for i in map.docks.size():
+			var d: Vector2 = map.docks[i]
+			var inland := Vector2(-1, 0) if d.x < C.MAP_W * 0.5 else Vector2(1, 0)
+			_trees.append({"pos": d + inland * 150.0 + Vector2(0, -70), "base": 6.0, "size": 1.9})
+		for i in 260:
+			_snow.append([Vector2(_rng.randf() * 1920.0, _rng.randf() * 1080.0), _rng.randf_range(25.0, 70.0), 1.0 + float(_rng.randi() % 3), _rng.randf() * TAU])
 	_water = Node2D.new()
 	_water.z_index = -10
 	_water_mat = ShaderMaterial.new()
@@ -254,6 +276,7 @@ func _process(delta: float) -> void:
 	_interpolate()
 	_update_ships_fx(delta)
 	_update_fx(delta)
+	_update_snow(delta)
 	_water_mat.set_shader_parameter("time_s", Time.get_ticks_msec() / 1000.0)
 	_water.queue_redraw()
 	queue_redraw()
@@ -940,6 +963,9 @@ func _draw() -> void:
 	for id in _boats:
 		if view.has_point(_boats[id].pos):
 			items.append([_boats[id].pos.y, 4, id])
+	for tr in _trees:
+		if view.grow(60).has_point(tr.pos):
+			items.append([tr.pos.y + 1.0, 5, tr])
 	items.sort_custom(func(a, b): return a[0] < b[0])
 	for it in items:
 		match it[1]:
@@ -959,6 +985,8 @@ func _draw() -> void:
 					_draw_ship(it[2], t)
 			4:
 				_draw_boat(it[2], t)
+			5:
+				_draw_tree(it[2], t)
 
 	# --- Slamming tentacles arc out of the sea onto their target ---
 	for sl in _slams:
@@ -1039,6 +1067,9 @@ func _draw_ship(v: VShip, t: float) -> void:
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	if not v.alive():
 		return
+	if festive:
+		_draw_ship_lights(v, t, bob, side, sway)
+		_draw_santa_hat(v.pos + Vector2(0, -27.5 + bob) + side * sway * 27.5, 1.0, t, v.id)
 	if v.flag(Sim.FLAG_SHIELD):
 		var pulse := 0.5 + 0.5 * sin(t * 8.0)
 		draw_arc(v.pos + Vector2(0, -8), 22.0, 0.0, TAU, 32, Color(0.75, 0.6, 1.0, 0.25 + 0.3 * pulse), 1.0)
@@ -1093,6 +1124,8 @@ func _draw_kraken(v: VShip, t: float) -> void:
 			draw_texture_rect_region(atlas, Rect2(-StackArt.KRAKEN_C * 0.5, -StackArt.KRAKEN_C * 0.5, StackArt.KRAKEN_C, StackArt.KRAKEN_C),
 				Rect2(i * StackArt.KRAKEN_C, 0, StackArt.KRAKEN_C, StackArt.KRAKEN_C))
 	draw_set_transform_matrix(Transform2D.IDENTITY)
+	if festive and v.alive():
+		_draw_santa_hat(v.pos + Vector2.from_angle(v.rot) * -8.0 * breathe + Vector2(0, -StackArt.KRAKEN_LAYERS + bob), 1.8, t, v.id)
 
 
 ## The Mary Celeste: a big stacked galleon with a slow, heavy roll. In phantom form it turns
@@ -1115,6 +1148,8 @@ func _draw_ghost(v: VShip, t: float) -> void:
 			var p: Vector2 = v.pos + Vector2(0, -(h + half) + bob) + side * sway * (h + half)
 			_draw_stack_layer(atlas, StackArt.GHOST_CW, StackArt.GHOST_CH, i, p, v.rot + sink * 0.1 * (h / 40.0), mod)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
+	if festive and v.alive():
+		_draw_santa_hat(v.pos + Vector2.from_angle(v.rot) * -7.0 + Vector2(0, -38.5 + bob) + side * sway * 38.5, 1.4, t, v.id, mod.a)
 	# Lantern glows.
 	if v.alive():
 		var fwd := Vector2.from_angle(v.rot)
@@ -1143,6 +1178,9 @@ func _draw_monster(v: VShip, t: float) -> void:
 			var p: Vector2 = v.pos + Vector2(0, -(h + half) + bob) + side * rock * (h + half) * 0.5
 			_draw_stack_layer(atlas, StackArt.MONSTER_C, StackArt.MONSTER_C, i, p, v.rot, Color.WHITE)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
+	if festive and v.alive():
+		var head_h := 31.0 * StackArt.MONSTER_SCALE
+		_draw_santa_hat(v.pos + Vector2.from_angle(v.rot) * 22.0 * StackArt.MONSTER_SCALE + Vector2(0, -head_h + bob) + side * rock * head_h * 0.5, 1.6, t, v.id)
 	if v.flag(Sim.FLAG_BURNING):
 		var mouth: Vector2 = v.pos + Vector2.from_angle(v.rot) * 36.0 - Vector2(0, 27)
 		draw_circle(mouth, 7.0 + sin(t * 40.0) * 2.0, Color(1.0, 0.8, 0.3, 0.5))
@@ -1167,6 +1205,118 @@ func _draw_boat(id: int, t: float) -> void:
 		draw_rect(Rect2(sp.floor() - Vector2(1, 1), Vector2(3, 3)), Color("e8e4d0"))
 		draw_rect(Rect2(sp.floor() + Vector2(-1, 0), Vector2(1, 1)), Color("1a1a1a"))
 	draw_circle(b.pos - Vector2(0, 4), 9.0, Color(0.55, 1.0, 0.7, 0.12))
+
+
+# --- Festive decorations ------------------------------------------------------------------------
+
+const LIGHT_COLORS := [Color("ff3b3b"), Color("ffd23f"), Color("3bff6a"), Color("3bb4ff"), Color("ff6ad8")]
+
+
+## A Santa hat: a red cone flopping to one side, a white fur band and a bobbing pompom.
+func _draw_santa_hat(p: Vector2, k: float, t: float, seed_i: int, alpha := 1.0) -> void:
+	var flop := sin(t * 2.0 + seed_i) * 1.2
+	var tip := p + Vector2(4.0 + flop, -7.0) * k
+	var red := Color(0.85, 0.12, 0.12, alpha)
+	draw_colored_polygon(PackedVector2Array([p + Vector2(-3.5, 0) * k, p + Vector2(3.5, 0) * k, tip]), red)
+	draw_colored_polygon(PackedVector2Array([p + Vector2(0.5, -1) * k, p + Vector2(3.5, 0) * k, tip]), Color(0.6, 0.06, 0.08, alpha))
+	draw_rect(Rect2(p + Vector2(-4.0, -0.5) * k, Vector2(8.0, 2.2) * k), Color(1, 1, 1, alpha))
+	draw_circle(tip, 1.6 * k, Color(1, 1, 1, alpha))
+
+
+## Fairy lights round the ship's rail, chasing in a loop.
+func _draw_ship_lights(v: VShip, t: float, bob: float, side: Vector2, sway: float) -> void:
+	var h := 7.5
+	var lift := Vector2(0, -h + bob) + side * sway * h
+	var i := 0
+	for sgn in [-1.0, 1.0]:
+		for x in range(-11, 13, 3):
+			var hw := StackArt._hull_hw(float(x), 6)
+			if hw <= 0.0:
+				continue
+			var local := Vector2(x, sgn * (hw - 0.5))
+			var p: Vector2 = v.pos + local.rotated(v.rot) + lift
+			var on := int(t * 6.0 - i * 0.5) % 3 != 0
+			var c: Color = LIGHT_COLORS[(i + int(t * 2.0)) % LIGHT_COLORS.size()]
+			if on:
+				draw_circle(p, 2.0, Color(c, 0.25))
+				draw_rect(Rect2(p.floor(), Vector2(1, 1)), c)
+			else:
+				draw_rect(Rect2(p.floor(), Vector2(1, 1)), c.darkened(0.6))
+			i += 1
+
+
+## A Christmas tree as a sprite stack drawn on the fly: tiers of green discs that shrink as they
+## rise, dusted with snow, hung with twinkling baubles, and a star on top.
+func _draw_tree(tr: Dictionary, t: float) -> void:
+	var k: float = tr.size
+	var base: Vector2 = tr.pos - Vector2(0, tr.base)
+	var height := int(30 * k)
+	draw_set_transform(base + Vector2(3, 2), 0.0, Vector2(1.0, 0.6))
+	draw_circle(Vector2.ZERO, 9.0 * k, Color(0, 0, 0, 0.25))
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+	for h in int(4 * k):
+		draw_circle(base - Vector2(0, h), 1.8 * k, Color("5a3a1a"))
+	var tiers := 3
+	var trunk := int(4 * k)
+	var tier_h := float(height - trunk) / tiers
+	var rims := []   # [centre, radius, tier] of each tier's broad bottom layer
+	for h in range(trunk, height):
+		var u := float(h - trunk)
+		var tier := mini(int(u / tier_h), tiers - 1)
+		var in_tier := (u - tier * tier_h) / tier_h          # 0 at the bottom of a tier, 1 at its top
+		var r := (1.0 - in_tier * 0.85) * (11.0 - tier * 2.8) * k + 0.8
+		var c := Color("1e6b34") if h % 2 == 0 else Color("2a8a44")
+		for half in [0.0, 0.5]:
+			draw_circle(base - Vector2(0, h + half), r, c)
+		if h == trunk + int(tier * tier_h) + 1:
+			rims.append([base - Vector2(0, h), r, tier])
+	# Second pass, so nothing above covers them: snow on each tier's ledge, then the baubles.
+	for rim in rims:
+		var cpos: Vector2 = rim[0]
+		var r: float = rim[1]
+		draw_arc(cpos, r - 0.8, PI * 0.9, TAU + PI * 0.1, 16, Color("eef4ff"), 1.6)
+		draw_arc(cpos, r - 0.6, 0.15, PI - 0.15, 12, Color("124a22"), 1.0)
+		for b in 5:
+			var a := 0.3 + b * (PI - 0.6) / 4.0
+			var bp: Vector2 = cpos + Vector2(cos(a) * r * 0.85, sin(a) * r * 0.5 - 1.0)
+			var lit := int(t * 3.0 + b + rim[2] * 2) % 4 != 0
+			var bc: Color = LIGHT_COLORS[(b + rim[2]) % LIGHT_COLORS.size()]
+			if lit:
+				draw_circle(bp, 3.4 * k, Color(bc, 0.22))
+			draw_circle(bp, 1.5 * k, bc if lit else bc.darkened(0.5))
+	# The star.
+	var top: Vector2 = base - Vector2(0, height + 3.0 * k)
+	var pts := PackedVector2Array()
+	for j in 10:
+		var rr := (4.0 if j % 2 == 0 else 1.8) * k
+		pts.append(top + Vector2.from_angle(-PI * 0.5 + j * PI / 5.0) * rr)
+	var glow := 0.5 + 0.5 * sin(t * 3.0 + tr.pos.x)
+	draw_circle(top, 7.0 * k, Color(1.0, 0.9, 0.4, 0.15 + 0.15 * glow))
+	draw_colored_polygon(pts, Color("ffe04a"))
+
+
+## Falling snow over the whole screen. Flakes drift against the camera's movement, so they feel
+## like they're in the world rather than stuck to the glass.
+func _update_snow(delta: float) -> void:
+	if not festive:
+		return
+	var cam := cam_rect.get_center()
+	var moved := (cam - _last_cam) * cam_zoom * 0.6
+	_last_cam = cam
+	if moved.length() > 400.0:
+		moved = Vector2.ZERO   # a camera jump (respawn): don't smear the snow
+	var vp := get_viewport_rect().size
+	for f in _snow:
+		f[3] += delta
+		f[0] += Vector2(sin(f[3] * 1.3) * 12.0, f[1]) * delta - moved
+		f[0].x = fposmod(f[0].x, vp.x)
+		f[0].y = fposmod(f[0].y, vp.y)
+
+
+func _draw_snow() -> void:
+	for f in _snow:
+		var a: float = 0.55 + 0.15 * f[2]
+		_overlay.draw_rect(Rect2(f[0].floor(), Vector2(f[2], f[2])), Color(1, 1, 1, a))
 
 
 func _draw_slam(kv: VShip, sl: Dictionary, t: float) -> void:
@@ -1235,6 +1385,8 @@ func _draw_mine(id: int, t: float) -> void:
 # --- Screen-space overlay: names, health bars, popup numbers (crisp text at any zoom) ---------
 
 func _draw_overlay() -> void:
+	if festive:
+		_draw_snow()
 	var xf := get_global_transform_with_canvas()
 	for v in ships.values():
 		if not v.has_data or not v.alive() or not cam_rect.grow(40).has_point(v.pos):

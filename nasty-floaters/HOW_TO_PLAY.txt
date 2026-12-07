@@ -15,7 +15,8 @@ CONTROLS
   1 2 3 4 .......... buy upgrades while docked (Hull, Cannons, Reload, Sails)
   TAB .............. scoreboard          ESC twice ... leave
   F11 or Alt+Enter . fullscreen on/off (remembered; the menu has a Screen button too)
-  Gamepad: left stick steers, A/B sails, bumpers fire, X drops a keg
+  Gamepad: left stick steers, A/B sails, bumpers or triggers fire, X drops a keg.
+           It rumbles when you fire, get hit or something blows up nearby (menu: Rumble on/off)
 
 HOW TO GET RICH
   * TRADE: slow down inside a port's ring to dock. You load cargo automatically.
@@ -34,12 +35,33 @@ HOW TO GET RICH
 GAME MODES (the host picks on the menu, or presses G in warm-up)
   PLUNDER ......... every pirate for themselves. Richest pirate wins.
   TEAM BATTLE ..... Red Raiders vs Blue Barnacles. No friendly fire. Most sinks wins.
-  BATTLE THE KRAKEN  everyone against a giant sea monster, played by the computer or by a
-                    random player (host presses K to choose). Sink it before the fleet runs
-                    out of ships! Watch for the red target: a tentacle is about to land there.
+  BOSS BATTLES ..... everyone against one giant boss, played by the computer or by a random
+                    player (host presses K to choose). Sink it before the fleet runs out of
+                    ships! Three bosses to choose from:
+    THE KRAKEN ...... watch for the red target: a tentacle is about to land there.
+    THE MARY CELESTE  a death galleon. Stay off its sides (it fires both at once) and outrun
+                      the skeleton boats - or reach a harbour.
+    THE SCORCHASAUR . a fire-breathing monster. Stay out of the flames in front of it, and
+                      don't hide behind islands: it walks right over them.
 
   IF YOU ARE THE KRAKEN
     W / S, A / D ... swim and turn
     Q .............. tentacle slam (lands on the red target ahead of you)
     E .............. tidal wave (hurts and shoves everything nearby)
     SPACE .......... dive: fast and untouchable for 3 seconds, then burst up under them
+
+  IF YOU ARE THE MARY CELESTE
+    W / S, A / D ... sail and turn (slowly - you must be moving to turn)
+    Q .............. cursed broadside: both sides at once
+    E .............. skeleton boarders: boats that chase the three nearest ships
+    SPACE .......... phantom: untouchable for 3 seconds, sail through islands
+
+  IF YOU ARE THE SCORCHASAUR
+    W / S, A / D ... wade and turn (you can walk over islands)
+    Q .............. fire breath: a cone of flame ahead that sets ships alight
+    E .............. stomp: a shockwave all around you
+    SPACE .......... charge: lunge forward and ram them
+
+FESTIVE MODE
+  From 1 December to 6 January the sea gets snow, Christmas trees, Santa hats, fairy lights,
+  presents and a festive tune. The Festive button on the menu switches it auto / on / off.
