@@ -8,7 +8,7 @@ const VERSION := "1.0"
 # --- Network -----------------------------------------------------------------------------------
 const PORT := 47480
 const DISCOVERY_PORT := 47481
-const MAGIC := "NASTYFLOATERS1"  # bump whenever the network messages change
+const MAGIC := "NASTYFLOATERS2"  # bump whenever the network messages change
 const MAX_SHIPS := 20
 const SNAP_RATE := 30.0          # host -> clients world snapshots per second
 const INPUT_RATE := 30.0         # client -> host input packets per second
@@ -79,6 +79,43 @@ const MINE_BLAST_RADIUS := 46.0
 const MINE_ARM_TIME := 1.0
 const PICKUP_RADIUS := 18.0
 const COIN_LIFETIME := 45.0
+
+# --- Game modes --------------------------------------------------------------------------------
+enum Mode { PLUNDER, TEAMS, KRAKEN }
+const MODE_NAMES := ["Plunder (free-for-all)", "Team Battle", "Battle the Kraken"]
+const MODE_SHORT := ["PLUNDER", "TEAM BATTLE", "BATTLE THE KRAKEN"]
+const MODE_HELP := [
+	"Every pirate for themselves. Richest pirate wins.",
+	"Red fleet vs Blue fleet. No friendly fire. Most sinks wins.",
+	"Everyone against the Kraken. Sink it before the fleet runs out of ships!",
+]
+const SIDE_NAMES := ["Red Raiders", "Blue Barnacles"]
+const SIDE_COLORS := [Color("ff4a4a"), Color("4a8cff")]
+
+# --- The Kraken --------------------------------------------------------------------------------
+const KRAKEN_BASE_HP := 400.0
+const KRAKEN_HP_PER_PIRATE := 90.0
+const KRAKEN_RADIUS := 26.0        # body hitbox
+const KRAKEN_SPEED := 92.0
+const KRAKEN_TURN := 2.4
+const KRAKEN_DIVE_SPEED := 1.7     # speed multiplier underwater
+const KRAKEN_SLAM_DAMAGE := 34.0
+const KRAKEN_SLAM_RADIUS := 42.0
+const KRAKEN_SLAM_REACH := 62.0    # how far ahead the tentacle lands
+const KRAKEN_SLAM_WINDUP := 0.45   # warning ring before it lands: time to dodge
+const KRAKEN_SLAM_COOLDOWN := 1.8
+const KRAKEN_WAVE_DAMAGE := 18.0
+const KRAKEN_WAVE_RADIUS := 120.0
+const KRAKEN_WAVE_COOLDOWN := 6.0
+const KRAKEN_DIVE_TIME := 3.0
+const KRAKEN_DIVE_COOLDOWN := 10.0
+const KRAKEN_SURFACE_DAMAGE := 22.0
+const KRAKEN_SURFACE_RADIUS := 60.0
+const KRAKEN_TOUCH_DAMAGE := 8.0
+const KRAKEN_REGEN := 5.0          # HP per second when it hasn't been hit for a while
+const KRAKEN_GOLD_PER_DAMAGE := 0.5
+const KRAKEN_SLAYER_PAY := 250
+const FLEET_LIVES_PER_PIRATE := 2
 
 # --- Round -------------------------------------------------------------------------------------
 enum Round { WARMUP, COUNTDOWN, PLAYING, ENDED }

@@ -1,9 +1,10 @@
 extends Node
 ## Switches between the menu and a game, sets up controls, and handles command-line options
 ## used for testing:
-##   --host [--bots=N] [--spectate] [--autostart] [--minutes=M]
+##   --host [--bots=N] [--spectate] [--autostart[=SECONDS]] [--minutes=M] [--mode=0|1|2] [--humankraken]
 ##   --join=IP [--randominput]
-##   --name=NAME  --quit-after=SECONDS  --log  --shot=FILE.png --shot-at=SECONDS
+##   --name=NAME  --quit-after=SECONDS  --log  --shot=FILE.png --shot-at=S[,S...]
+##   --nohud (clean screenshots)  --overview (projector host starts on the whole map)  --zoom=Z
 
 var menu: Menu
 var game: Game
@@ -26,10 +27,18 @@ func _ready() -> void:
 			push_error(err)
 			get_tree().quit(1)
 			return
-		_start_host(_args.get("name", "Host"), 0, _args.has("spectate"), int(_args.get("bots", "0")), int(_args.get("minutes", "8")))
+		_start_host(_args.get("name", "Host"), 0, _args.has("spectate"), int(_args.get("bots", "0")), int(_args.get("minutes", "8")),
+			int(_args.get("mode", "0")), not _args.has("humankraken"))
 		game.random_input = _args.has("randominput")
 		if _args.has("autostart"):
-			game.sim.start_countdown()
+			# --autostart starts now; --autostart=S waits S seconds so test clients can join first.
+			var wait := float(_args.autostart) if _args.autostart != "1" else 0.0
+			if wait <= 0.0:
+				game.sim.start_countdown()
+			else:
+				get_tree().create_timer(wait).timeout.connect(func():
+					if game and game.sim:
+						game.sim.start_countdown())
 	elif _args.has("join"):
 		_pending_join = true
 		Net.join(_args.join, _args.get("name", "Tester"), int(_args.get("team", "-1")))
@@ -48,11 +57,17 @@ func _parse_args() -> Dictionary:
 
 func _process(delta: float) -> void:
 	if _args.has("shot"):
-		var at := float(_args.get("shot-at", "8"))
+		# --shot-at takes one time or several ("10,20,30"); several shots get -1, -2... names.
+		var times: PackedStringArray = str(_args.get("shot-at", "8")).split(",")
 		_shot_t += delta
-		if _shot_t >= at and _shot_t - delta < at:
-			get_viewport().get_texture().get_image().save_png(_args.shot)
-			print("saved ", _args.shot)
+		for i in times.size():
+			var at := float(times[i])
+			if _shot_t >= at and _shot_t - delta < at:
+				var path: String = _args.shot
+				if times.size() > 1:
+					path = path.get_basename() + "-%d.png" % (i + 1)
+				get_viewport().get_texture().get_image().save_png(path)
+				print("saved ", path)
 	if _quit_after > 0.0:
 		_quit_after -= delta
 		if _quit_after <= 0.0:
@@ -102,6 +117,7 @@ func _show_menu(message: String) -> void:
 		game.queue_free()
 		game = null
 	Net.leave()
+	Music.set_mode(false)
 	menu = Menu.new()
 	add_child(menu)
 	menu.status(message)
@@ -109,22 +125,32 @@ func _show_menu(message: String) -> void:
 	menu.join_requested.connect(_on_join_requested)
 
 
-func _on_host_requested(player_name: String, team: int, spectate: bool, bots: int, minutes: int) -> void:
+func _on_host_requested(player_name: String, team: int, spectate: bool, bots: int, minutes: int, mode: int, kraken_ai: bool) -> void:
 	var err := Net.host(player_name)
 	if err != "":
 		menu.status(err)
 		return
-	_start_host(player_name, team, spectate, bots, minutes)
+	_start_host(player_name, team, spectate, bots, minutes, mode, kraken_ai)
 
 
-func _start_host(player_name: String, team: int, spectate: bool, bots: int, minutes: int) -> void:
+func _start_host(player_name: String, team: int, spectate: bool, bots: int, minutes: int, mode := 0, kraken_ai := true) -> void:
 	if menu:
 		menu.queue_free()
 		menu = null
 	game = Game.new()
 	add_child(game)
 	game.quit_to_menu.connect(_show_menu)
-	game.start_host(player_name, team, spectate, bots, minutes, randi())
+	game.start_host(player_name, team, spectate, bots, minutes, randi(), mode, kraken_ai)
+	_apply_view_args()
+
+
+func _apply_view_args() -> void:
+	if _args.has("nohud"):
+		game.hud.get_parent().visible = false
+	if _args.has("overview"):
+		game.overview = true
+	if _args.has("zoom"):
+		game._zoom = float(_args.zoom)
 
 
 func _on_join_requested(ip: String, player_name: String, team: int) -> void:
@@ -146,6 +172,7 @@ func _on_welcomed(you_id: int, state: Dictionary) -> void:
 	game.random_input = _args.has("randominput")
 	game.quit_to_menu.connect(_show_menu)
 	game.start_client(you_id, state)
+	_apply_view_args()
 
 
 func _on_rejected(reason: String) -> void:

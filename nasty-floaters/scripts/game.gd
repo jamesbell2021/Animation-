@@ -56,17 +56,20 @@ func _build(seed_value: int, local: bool) -> void:
 	view.round_changed.connect(_on_round_changed)
 	view.respawned.connect(func(_l): sail = 0)
 	ip_list = Net.local_ips()
+	Music.set_mode(true)
 
 
 # =============================================================================================
 # Starting
 # =============================================================================================
 
-func start_host(player_name: String, team: int, spectate: bool, bots: int, minutes: int, seed_value: int) -> void:
+func start_host(player_name: String, team: int, spectate: bool, bots: int, minutes: int, seed_value: int, mode := C.Mode.PLUNDER, kraken_by_ai := true) -> void:
 	is_host = true
 	spectator = spectate
 	sim = Sim.new()
 	sim.round_minutes = minutes
+	sim.mode = mode
+	sim.kraken_ai = kraken_by_ai
 	_minutes_idx = maxi(0, C.ROUND_LENGTHS.find(minutes))
 	sim.setup(seed_value)
 	if not spectate:
@@ -143,6 +146,10 @@ func bot_count() -> int:
 	return sim.ships.size() - sim.human_count() if sim else 0
 
 
+func kraken_ai() -> bool:
+	return sim.kraken_ai if sim else true
+
+
 func round_minutes() -> int:
 	return C.ROUND_LENGTHS[_minutes_idx]
 
@@ -178,7 +185,7 @@ func _physics_process(delta: float) -> void:
 			var st := sim.stats()
 			view.push_stats(st)
 			Net.broadcast_stats(st)
-			Net.host_info = "%d/%d ships, %s" % [sim.ships.size(), C.MAX_SHIPS, ["warm-up", "starting", "round on", "round over"][sim.round_state]]
+			Net.host_info = "%d/%d ships, %s, %s" % [sim.ships.size(), C.MAX_SHIPS, C.MODE_SHORT[sim.mode].to_lower(), ["warm-up", "starting", "round on", "round over"][sim.round_state]]
 	else:
 		_read_local_input(delta)
 		_input_t -= delta
@@ -197,6 +204,7 @@ func _process(delta: float) -> void:
 			sail = 0
 	_update_camera(delta)
 	_esc_t = maxf(0.0, _esc_t - delta)
+	Music.set_intense(view.state == C.Round.PLAYING and view.round_t < 30.0)
 
 
 func _rudder() -> float:
@@ -259,6 +267,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				_esc_t = 2.0
 				hud.show_banner("Press ESC again to leave", Color.WHITE, false)
+		elif key == KEY_N:
+			hud.show_banner("Music on" if Music.toggle() else "Music off", Color.WHITE, false)
 		elif key == KEY_M and spectator:
 			overview = not overview
 		elif is_host:
@@ -283,6 +293,14 @@ func _host_key(key: int) -> void:
 			if sim.round_state == C.Round.WARMUP:
 				_minutes_idx = (_minutes_idx + 1) % C.ROUND_LENGTHS.size()
 				sim.round_minutes = round_minutes()
+		KEY_G:
+			if sim.round_state == C.Round.WARMUP:
+				sim.mode = (sim.mode + 1) % C.MODE_NAMES.size()
+				Sfx.play("blip")
+		KEY_K:
+			if sim.round_state == C.Round.WARMUP:
+				sim.kraken_ai = not sim.kraken_ai
+				Sfx.play("blip")
 
 
 func _buy(kind: int) -> void:
@@ -301,7 +319,11 @@ func _on_round_changed(state: int, _t: float, _results: Dictionary) -> void:
 			for i in 3:
 				get_tree().create_timer(float(i)).timeout.connect(func(): Sfx.play("count"))
 		C.Round.PLAYING:
-			hud.show_banner("Trade, plunder, and be the richest pirate!", Color("ffd23f"), true)
+			var me := view.me()
+			var msg: String = ["Trade, plunder, and be the richest pirate!", "Sink the other fleet! No friendly fire.", "All hands! Sink the Kraken!"][view.mode]
+			if me and me.is_kraken():
+				msg = "Drag every ship to the bottom!"
+			hud.show_banner(msg, Color("ffd23f"), true)
 
 
 func _next_follow() -> void:
@@ -321,12 +343,18 @@ func _update_camera(delta: float) -> void:
 	var me := view.me()
 	if me and me.has_data:
 		target = me.pos + Vector2.from_angle(me.rot) * float(me.f[View.S_SPEED]) * 0.5
+		if me.is_kraken():
+			zoom = minf(_zoom, 1.5)   # the monster needs to see its prey coming
 	elif spectator:
 		if overview:
 			target = Vector2(C.MAP_W, C.MAP_H) * 0.5
 			zoom = minf(vp.x / C.MAP_W, vp.y / C.MAP_H)
 		else:
 			var v: View.VShip = view.ships.get(follow_id)
+			var kv := view.kraken()
+			if kv and follow_id < 0:
+				v = kv   # the projector loves a monster
+				follow_id = kv.id
 			if v == null or not v.has_data:
 				# Follow the richest pirate by default: the projector shows the hottest action.
 				var best: View.VShip = null

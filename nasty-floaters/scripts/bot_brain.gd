@@ -24,6 +24,9 @@ func _init(seed_value: int) -> void:
 
 
 func think(sim: Sim, s: SimShip, dt: float) -> void:
+	if s.kraken:
+		_think_kraken(sim, s, dt)
+		return
 	think_t -= dt
 	if think_t <= 0.0:
 		think_t = rng.randf_range(0.6, 1.2)
@@ -36,6 +39,8 @@ func think(sim: Sim, s: SimShip, dt: float) -> void:
 		target = null
 
 	var hurt := s.hp < s.max_hp() * 0.35
+	if target != null and target.kraken:
+		hurt = s.hp < s.max_hp() * 0.25   # braver against the monster: everyone's in it together
 	if hurt:
 		goal = sim.map.docks[_nearest_port(sim, s.pos)]
 		target = null
@@ -93,9 +98,12 @@ func think(sim: Sim, s: SimShip, dt: float) -> void:
 		var rel := target.pos - s.pos
 		var dist := rel.length()
 		if dist < C.BALL_SPEED * C.BALL_FLIGHT * 0.95:
+			var arc := 0.3 + aim_error
+			if target.kraken:
+				arc += atan2(C.KRAKEN_RADIUS, maxf(dist, 1.0))   # a big target is easier to hit
 			for side in 2:
 				var a := absf(angle_difference(C.side_dir(s.rot, side).angle(), rel.angle()))
-				if a < 0.3 + aim_error and s.reload[side] <= 0.0:
+				if a < arc and s.reload[side] <= 0.0:
 					s.in_fire[side] += 1
 		# Drop a keg when being chased.
 		if s.mines > 0 and dist < 70.0 and rel.dot(Vector2.from_angle(s.rot)) < 0.0 and rng.randf() < 0.05:
@@ -108,8 +116,14 @@ func _pick_target(sim: Sim, s: SimShip) -> int:
 	var best := -1
 	var best_score := 0.0
 	var reach := 280.0 + aggression * 260.0
+	if sim.mode == C.Mode.KRAKEN and sim.round_state == C.Round.PLAYING:
+		# The whole fleet hunts the monster, wherever it is (unless it's underwater).
+		var k: SimShip = sim.ships.get(sim.kraken_id)
+		if k != null and k.alive and k.dive_t <= 0.0:
+			return k.id
+		return -1
 	for o in sim.ships.values():
-		if o == s or not o.alive or o.harbor >= 0 or o.shield_t > 0.0:
+		if o == s or not o.alive or o.harbor >= 0 or o.shield_t > 0.0 or not sim.are_enemies(s, o):
 			continue
 		var d: float = s.pos.distance_to(o.pos)
 		if d > reach:
@@ -132,6 +146,13 @@ func _pick_target(sim: Sim, s: SimShip) -> int:
 func _engage(s: SimShip, t: SimShip) -> Vector2:
 	var rel := t.pos - s.pos
 	var dist := rel.length()
+	if t.kraken:
+		# Circle the Kraken at cannon range, outside its tentacle reach, broadside on.
+		if dist > 300.0:
+			return t.pos
+		var around := rel.angle() + PI * 0.5 * (1.0 if aggression > 0.5 else -1.0)
+		var radial_k := (dist - 190.0) / 120.0
+		return s.pos + Vector2.from_angle(around) * 100.0 + rel.normalized() * radial_k * 90.0
 	if dist > 230.0:
 		return t.pos + Vector2.from_angle(t.rot) * t.speed * 0.8   # close in, leading the target
 	# Sail across the target's line: pick the perpendicular nearest our current heading.
@@ -207,3 +228,54 @@ static func _destination(sim: Sim, s: SimShip) -> int:
 	if s.cargo_from == -2:
 		return _nearest_port(sim, s.pos)
 	return 1 - s.cargo_from
+
+
+# --- The Kraken's brain --------------------------------------------------------------------------
+## Hunts the nearest pirate outside the harbours. Slams when a ship is in front, sends a wave when
+## it's surrounded, and dives to escape when hurt or to cross the map quickly.
+func _think_kraken(sim: Sim, s: SimShip, dt: float) -> void:
+	think_t -= dt
+	if think_t <= 0.0:
+		think_t = rng.randf_range(0.4, 0.8)
+		target_id = -1
+		var best_d := INF
+		for o in sim.ships.values():
+			if o == s or not o.alive or o.harbor >= 0:
+				continue
+			var d: float = s.pos.distance_to(o.pos)
+			d -= (1.0 - o.hp / o.max_hp()) * 120.0   # finish off the wounded
+			if d < best_d:
+				best_d = d
+				target_id = o.id
+	var target: SimShip = sim.ships.get(target_id)
+	if target != null and (not target.alive or target.harbor >= 0):
+		target = null
+	var goal := Vector2(C.MAP_W, C.MAP_H) * 0.5
+	if target != null:
+		goal = target.pos + Vector2.from_angle(target.rot) * target.speed * 0.5
+	var rel := goal - s.pos
+	var dist := rel.length()
+	var desired := rel.angle()
+	s.in_rudder = clampf(angle_difference(s.rot, desired) * 3.0, -1.0, 1.0)
+	s.in_sail = 3 if absf(angle_difference(s.rot, desired)) < 1.6 else 1
+	if s.dive_t > 0.0:
+		return
+	var mhp: float = s.get_meta("max_hp", 1000.0)
+	# Slam: something sits where the tentacle would land.
+	var reach_pt := s.pos + Vector2.from_angle(s.rot) * C.KRAKEN_SLAM_REACH
+	var near := 0
+	for o in sim.ships.values():
+		if o == s or not o.alive:
+			continue
+		var d: float = o.pos.distance_to(s.pos)
+		if d < C.KRAKEN_WAVE_RADIUS * 0.8:
+			near += 1
+		if s.slam_cd <= 0.0 and o.pos.distance_to(reach_pt) < C.KRAKEN_SLAM_RADIUS * 0.9:
+			s.in_fire[0] += 1
+	if s.wave_cd <= 0.0 and near >= 2:
+		s.in_fire[1] += 1
+	# Dive: escape when it hurts, or travel fast to a far target.
+	if s.dive_cd <= 0.0:
+		var hurting := sim.time - s.last_hit_time < 1.0 and s.hp < mhp * 0.6
+		if hurting or dist > 1000.0 or (near >= 5 and rng.randf() < 0.01):
+			s.in_mine += 1

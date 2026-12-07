@@ -12,6 +12,33 @@ upgrades bought) wins.
 
 ![Combat](docs/combat.png)
 
+## Game modes
+
+The host picks the mode on the menu (or presses **G** in warm-up).
+
+| Mode | Who wins | Notes |
+|---|---|---|
+| **Plunder** (free-for-all) | The pirate worth the most when time runs out | The original game: trade, plunder, scavenge |
+| **Team Battle** | The side with more sinks: *Red Raiders* vs *Blue Barnacles* | Teams are shuffled and evened out each round. Sails turn red or blue, and each team respawns at its own port. No friendly fire: allies' cannonballs sail straight through you. Trading still earns gold for upgrades |
+| **Battle the Kraken** | The fleet if the Kraken dies; the Kraken if the fleet runs out of ships or time runs out | One huge sea monster against everyone. The host chooses whether **the computer** or **a random player** is the Kraken (**K** in warm-up) |
+
+![Battle the Kraken](docs/kraken.png)
+
+**The Kraken** has a big health bar that scales with the number of pirates (400 + 90 each) and
+slowly heals if nobody hits it for 4 seconds. It can't enter harbours. The fleet shares
+2 lives per pirate + 3, and each ship the Kraken drags under costs one. A Kraken player uses
+the normal keys:
+
+| Key | Ability |
+|---|---|
+| W/S, A/D | Swim (it turns on the spot) |
+| Q | **Tentacle slam**: a red target appears ahead, and 0.45 s later a tentacle smashes down (34 damage). Dodge it! |
+| E | **Tidal wave**: hurts and shoves every ship nearby (6 s cooldown) |
+| SPACE | **Dive**: 3 s underwater, fast and untouchable, then bursts up and damages everything around it |
+
+Pirates earn gold for every point of damage they do to the Kraken, and 250 for the killing blow.
+There's a *Kraken Wrangler* award for the most damage.
+
 | Projector view | End of round |
 |---|---|
 | ![Projector](docs/projector.png) | ![Podium](docs/podium.png) |
@@ -27,7 +54,7 @@ upgrades bought) wins.
    stays empty (some school networks block broadcasts), type the IP shown on the host's screen.
 4. While in **warm-up**, everyone sails around and practises with no damage. When everyone's in,
    the host presses **ENTER**. There's a 3-second countdown, then the round runs
-   (5/8/10/15 minutes; **R** cycles the length).
+   (5/8/10/15 minutes; **R** cycles the length, **G** the game mode, **K** who plays the Kraken).
 5. At the end there's a podium and awards (*Scourge of the Seas*, *Merchant Prince*,
    *Shipwright*, *Fish Food*). The host presses **ENTER** to go back to warm-up.
 
@@ -87,7 +114,7 @@ scripts/
   menu.gd        title screen, colour picker, host/join
   sfx.gd         autoload: retro sounds synthesised at startup
 shaders/water.gdshader   pixel-art sea in world space
-tools/sim_test.gd        headless balance test: a full round of 20 bots in about 15 s
+tools/sim_test.gd        headless balance test: a full round of 20 bots in about 20 s (any mode)
 ```
 
 - **Host-authoritative networking.** Clients send only their inputs. Firing uses *absolute press
@@ -106,6 +133,7 @@ tools/sim_test.gd        headless balance test: a full round of 20 bots in about
 
 ```bash
 godot --headless --path . -s tools/sim_test.gd                     # balance test, prints PASS/FAIL
+godot --headless --path . -s tools/sim_test.gd -- --mode=2         # ...for a mode (0 Plunder, 1 Teams, 2 Kraken)
 godot --headless --path . -- --host --bots=19 --autostart --log    # headless host
 godot --headless --path . -- --join=127.0.0.1 --randominput --log  # headless client
 ```
@@ -131,9 +159,13 @@ Each of these touches one or two systems, so they work well as assignment briefs
    good intro to thinking in voxel slices.
 4. **Weather:** a wind direction that speeds up ships sailing downwind (`Sim._update_ship()`),
    shown by drifting wave dashes in `water.gdshader`.
-5. **Kraken event:** every few minutes a tentacle zone appears mid-map and damages ships inside.
-   This means a new event type, a new effect, and a banner.
-6. **Team mode:** red ports vs blue ports, with deliveries counting for the team.
+5. **A new Kraken ability:** e.g. *Ink cloud*, a dark patch that hides ships inside it. Add an
+   event in `Sim._update_kraken()`, an effect in `View._apply_event()`, and a button in the HUD.
+   Then rebalance with `tools/sim_test.gd -- --mode=2`.
+6. **Capture the treasure:** a new mode where a chest spawns mid-map and teams race to bring it
+   home. Add it to `C.Mode`, then follow every `match mode:` in `sim.gd`.
+7. **Smarter bots:** the fleet bots circle the Kraken at cannon range (`BotBrain._engage()`).
+   Can you make them spread out so one tidal wave can't hit them all?
 
 ## Credits
 

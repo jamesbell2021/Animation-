@@ -61,6 +61,18 @@ class VShip:
 	func worth() -> int:
 		return (stats[1] + stats[2]) if stats.size() > 2 else 0
 
+	func is_kraken() -> bool:
+		return flag(Sim.FLAG_KRAKEN)
+
+	func dived() -> bool:
+		return flag(Sim.FLAG_DIVED)
+
+	## Team Battle side: 0 red, 1 blue, -1 none.
+	func side() -> int:
+		if not flag(Sim.FLAG_SIDE_SET):
+			return -1
+		return 1 if flag(Sim.FLAG_SIDE_BLUE) else 0
+
 
 class Fx:
 	var pos := Vector2.ZERO
@@ -91,8 +103,12 @@ var round_t := 0.0
 var results := {}
 var cam_rect := Rect2(0, 0, 1600, 900)
 var cam_zoom := 2.0
+var mode := C.Mode.PLUNDER
+var score_a := 0               # Team Battle: red sinks. Kraken: fleet lives left
+var score_b := 0               # Team Battle: blue sinks. Kraken: ships dragged under
 
 var _snaps: Array = []
+var _slams: Array = []         # incoming tentacle slams: {pos, hit_t, owner, from}
 var _pending: Array = []
 var _fx: Array[Fx] = []
 var _texts: Array = []         # {pos, text, color, t, life, size}
@@ -141,6 +157,7 @@ func apply_welcome(w: Dictionary) -> void:
 	state = w.state
 	round_t = w.round_t
 	results = w.get("results", {})
+	mode = w.get("mode", C.Mode.PLUNDER)
 
 
 func _add_ship(id: int, ship_name: String, team: int, is_bot: bool) -> void:
@@ -158,6 +175,26 @@ func me() -> VShip:
 
 func team_color(team: int) -> Color:
 	return C.TEAM_COLORS[team % C.TEAM_COLORS.size()]
+
+
+## The sail colour a ship shows: its own in free-for-all, red or blue in Team Battle.
+func look_team(v: VShip) -> int:
+	if mode == C.Mode.TEAMS and v.side() >= 0 and state != C.Round.WARMUP:
+		return v.side()   # TEAM_COLORS[0] is red, [1] is blue
+	return v.team
+
+
+func ship_color(v: VShip) -> Color:
+	if v.is_kraken():
+		return StackArt.KRAKEN_SKIN_LIGHT
+	return team_color(look_team(v))
+
+
+func kraken() -> VShip:
+	for v in ships.values():
+		if v.has_data and v.is_kraken():
+			return v
+	return null
 
 
 # =============================================================================================
@@ -229,6 +266,9 @@ func _interpolate() -> void:
 	var latest: Dictionary = b if k > 0.5 else a
 	state = latest.state
 	round_t = latest.round_t
+	mode = latest.get("mode", mode)
+	score_a = latest.get("score_a", 0)
+	score_b = latest.get("score_b", 0)
 	for id in ships:
 		var v: VShip = ships[id]
 		if not b.ships.has(id):
@@ -322,10 +362,21 @@ func _apply_event(ev: Array) -> void:
 					f.color = [C.HULL, C.HULL_LIGHT, C.DECK][i % 3]
 					_fx.append(f)
 				Sfx.play("sink", v.pos)
+				if v.is_kraken():
+					Sfx.play("roar", v.pos, 1.0, 0.0)
+					for i in 4:
+						_ring(v.pos, Color(C.FOAM, 0.9), 10.0, 60.0 + i * 30.0, 0.8 + i * 0.3)
+					for i in 30:
+						_pixel(v.pos, Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(20, 90), [StackArt.KRAKEN_SKIN, StackArt.KRAKEN_SKIN_LIGHT, C.FOAM][i % 3], _rng.randf_range(0.6, 1.3), 3.0, 6.0, _rng.randf_range(40, 130))
+					shake.emit(14.0)
 				var killer: VShip = ships.get(ev[3])
-				if v.id == my_id:
+				if v.id == my_id and v.is_kraken():
+					banner.emit("The Kraken is slain!", Color("ff5a4a"), true)
+				elif v.id == my_id:
 					shake.emit(8.0)
 					banner.emit("SUNK by %s!" % killer.name if killer else "SUNK!", Color("ff5a4a"), true)
+				elif ev[3] == my_id and v.is_kraken():
+					banner.emit("You slew the Kraken!  +%d gold" % ev[4], Color("ffd23f"), true)
 				elif ev[3] == my_id:
 					banner.emit("You sank %s!  +%d gold" % [v.name, ev[4]], Color("ffd23f"), true)
 					Sfx.play("coin")
@@ -391,6 +442,7 @@ func _apply_event(ev: Array) -> void:
 			match state:
 				C.Round.COUNTDOWN:
 					balls.clear()
+					_slams.clear()
 				C.Round.PLAYING:
 					Sfx.play("go")
 				C.Round.ENDED:
@@ -406,6 +458,34 @@ func _apply_event(ev: Array) -> void:
 			if v and v.flag(Sim.FLAG_SHIELD):
 				_ring(v.pos, Color(0.75, 0.6, 1.0, 0.8), 14.0, 24.0, 0.3)
 				Sfx.play("shield", v.pos, 0.5)
+		Sim.Ev.KRAKEN_SLAM:
+			var v: VShip = ships.get(ev[2])
+			_slams.append({"pos": Vector2(ev[3], ev[4]), "hit_t": ev[5], "start": ev[1], "owner": ev[2], "landed": false})
+			if v:
+				Sfx.play("whoosh", v.pos, 0.6)
+		Sim.Ev.KRAKEN_WAVE:
+			var p := Vector2(ev[3], ev[4])
+			for i in 3:
+				_ring(p, Color(C.FOAM, 0.95 - i * 0.2), 20.0, C.KRAKEN_WAVE_RADIUS + i * 12.0, 0.6 + i * 0.2)
+			for i in 40:
+				var a := i * TAU / 40.0
+				_pixel(p + Vector2.from_angle(a) * 24.0, Vector2.from_angle(a) * _rng.randf_range(120, 190), C.FOAM, 0.6, 2.0, 8.0, _rng.randf_range(30, 70))
+			Sfx.play("whoosh", p)
+			Sfx.play("roar", p, 0.7)
+			_shake_near(p, 9.0)
+		Sim.Ev.KRAKEN_DIVE:
+			var p := Vector2(ev[4], ev[5])
+			if ev[3]:
+				_splash(p, 3.0)
+				_ring(p, Color(C.FOAM, 0.8), 10.0, 50.0, 0.8)
+				Sfx.play("whoosh", p, 0.8)
+			else:
+				_splash(p, 4.0)
+				_ring(p, Color(1, 1, 1, 0.9), 10.0, C.KRAKEN_SURFACE_RADIUS, 0.4)
+				_ring(p, Color(C.FOAM, 0.8), 10.0, C.KRAKEN_SURFACE_RADIUS * 1.5, 0.9)
+				Sfx.play("roar", p)
+				Sfx.play("splash", p)
+				_shake_near(p, 10.0)
 
 
 # =============================================================================================
@@ -475,6 +555,12 @@ func _explosion(p: Vector2) -> void:
 		shake.emit(7.0 * (1.0 - d / 500.0))
 
 
+func _shake_near(p: Vector2, amount: float) -> void:
+	var d := p.distance_to(Sfx.listener)
+	if d < 600.0:
+		shake.emit(amount * (1.0 - d / 600.0))
+
+
 func _text(p: Vector2, s: String, col: Color, life: float, size: int) -> void:
 	_texts.append({"pos": p, "text": s, "color": col, "t": 0.0, "life": life, "size": size})
 
@@ -492,6 +578,9 @@ func _update_ships_fx(delta: float) -> void:
 				_pixel(v.pos + Vector2(_rng.randf_range(-12, 12), _rng.randf_range(-5, 5)), Vector2.ZERO, C.FOAM, 0.6, 2.0, -1.0, 10.0)
 			continue
 		if not cam_rect.grow(120).has_point(v.pos):
+			continue
+		if v.is_kraken():
+			_kraken_fx(v)
 			continue
 		var spd: float = v.f[S_SPEED]
 		var fwd := Vector2.from_angle(v.rot)
@@ -529,6 +618,36 @@ func _update_ships_fx(delta: float) -> void:
 			_puff(p + Vector2(0, -10), Vector2(_rng.randf_range(-4, 4), -8), Color(0.2, 0.2, 0.2, 0.55), 3.0, 1.2, 5.0)
 
 
+func _kraken_fx(v: VShip) -> void:
+	var spd: float = v.f[S_SPEED]
+	if v.dived():
+		# Only bubbles give it away.
+		if _rng.randf() < 0.5:
+			var f := Fx.new()
+			f.kind = 1
+			f.on_water = true
+			f.pos = v.pos + Vector2(_rng.randf_range(-14, 14), _rng.randf_range(-10, 10))
+			f.size = 1.0
+			f.grow = 6.0
+			f.life = 0.7
+			f.max_life = 0.7
+			f.color = Color(C.FOAM, 0.8)
+			_fx.append(f)
+		return
+	# A foamy churn all round the body, stronger when it moves.
+	if _rng.randf() < 0.35 + spd / 150.0:
+		var a := _rng.randf() * TAU
+		var f := Fx.new()
+		f.on_water = true
+		f.pos = v.pos + Vector2(cos(a) * 30.0, sin(a) * 22.0)
+		f.vel = Vector2.from_angle(a) * 8.0 - Vector2.from_angle(v.rot) * spd * 0.3
+		f.life = 0.8
+		f.max_life = 0.8
+		f.color = Color(C.FOAM, 0.7)
+		f.size = 2.0
+		_fx.append(f)
+
+
 func _update_fx(delta: float) -> void:
 	var i := 0
 	while i < _fx.size():
@@ -551,6 +670,19 @@ func _update_fx(delta: float) -> void:
 			if f.z < 0.0 and f.grav > 0.0:
 				f.life = 0.0   # hit the water
 		i += 1
+	var si := 0
+	while si < _slams.size():
+		var sl: Dictionary = _slams[si]
+		if not sl.landed and render_t >= sl.hit_t:
+			sl.landed = true
+			_splash(sl.pos, 3.0)
+			_ring(sl.pos, Color(1, 1, 1, 0.9), 6.0, C.KRAKEN_SLAM_RADIUS, 0.3)
+			Sfx.play("boom", sl.pos, 0.8)
+			_shake_near(sl.pos, 8.0)
+		if render_t > sl.hit_t + 0.6 or render_t < sl.start - 1.0:
+			_slams.remove_at(si)
+		else:
+			si += 1
 	var j := 0
 	while j < _texts.size():
 		_texts[j].t += delta
@@ -590,10 +722,31 @@ func _draw() -> void:
 					draw_set_transform_matrix(Transform2D.IDENTITY)
 				_:
 					draw_rect(Rect2(f.pos.floor(), Vector2(f.size, f.size * 0.5)), c)
+	# Tentacle slam warnings: a red target that fills in until the tentacle lands.
+	for sl in _slams:
+		if sl.landed:
+			continue
+		var span: float = maxf(0.05, sl.hit_t - sl.start)
+		var k := clampf((render_t - sl.start) / span, 0.0, 1.0)
+		var blink := 0.6 + 0.4 * sin(t * 30.0)
+		draw_circle(sl.pos, C.KRAKEN_SLAM_RADIUS * k, Color(1.0, 0.15, 0.1, 0.18))
+		draw_arc(sl.pos, C.KRAKEN_SLAM_RADIUS, 0.0, TAU, 32, Color(1.0, 0.25, 0.15, blink), 1.5)
+	# Team Battle: a coloured ring under every ship, so friend and foe read at a glance.
+	if mode == C.Mode.TEAMS and state != C.Round.WARMUP:
+		for v in ships.values():
+			if v.has_data and v.alive() and v.side() >= 0 and view.has_point(v.pos):
+				draw_arc(v.pos, 17.0, 0.0, TAU, 24, Color(C.SIDE_COLORS[v.side()], 0.55), 1.5)
 	# Ship shadows on the water.
 	for v in ships.values():
 		if v.has_data and v.alive() and view.has_point(v.pos):
-			_draw_stack_layer(StackArt.ship_atlas(v.team, v.flag(Sim.FLAG_CARGO)), StackArt.SHIP_CW, StackArt.SHIP_CH, 3, v.pos + Vector2(3, 3), v.rot, Color(0, 0, 0, 0.28))
+			if v.is_kraken():
+				var sh := 0.5 if v.dived() else 0.3
+				draw_set_transform(v.pos + Vector2(3, 4), v.rot, Vector2(1.0, 0.75))
+				draw_circle(Vector2.ZERO, 30.0, Color(0, 0, 0, sh * 0.6))
+				draw_circle(Vector2.ZERO, 22.0, Color(0.05, 0.0, 0.05, sh))
+				draw_set_transform_matrix(Transform2D.IDENTITY)
+				continue
+			_draw_stack_layer(StackArt.ship_atlas(look_team(v), v.flag(Sim.FLAG_CARGO)), StackArt.SHIP_CW, StackArt.SHIP_CH, 3, v.pos + Vector2(3, 3), v.rot, Color(0, 0, 0, 0.28))
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	# Ball shadows.
 	for b in balls.values():
@@ -619,6 +772,8 @@ func _draw() -> void:
 			items.append([m.pos.y, 2, id])
 	for v in ships.values():
 		if v.has_data and view.has_point(v.pos) and (v.alive() or v.f[S_SINK] < 4.0):
+			if v.is_kraken() and v.alive() and v.dived():
+				continue
 			items.append([v.pos.y, 3, v])
 	items.sort_custom(func(a, b): return a[0] < b[0])
 	for it in items:
@@ -630,7 +785,17 @@ func _draw() -> void:
 			2:
 				_draw_mine(it[2], t)
 			3:
-				_draw_ship(it[2], t)
+				if it[2].is_kraken():
+					_draw_kraken(it[2], t)
+				else:
+					_draw_ship(it[2], t)
+
+	# --- Slamming tentacles arc out of the sea onto their target ---
+	for sl in _slams:
+		var kv: VShip = ships.get(sl.owner)
+		if kv == null or not kv.has_data:
+			continue
+		_draw_slam(kv, sl, t)
 
 	# --- In the air: cannonballs and particles ---
 	for b in balls.values():
@@ -681,7 +846,7 @@ func _draw_stack_layer(atlas: Texture2D, cw: int, ch: int, layer: int, pos: Vect
 ## twice, half a pixel apart, so at 2x zoom there are no gaps between layers.
 func _draw_ship(v: VShip, t: float) -> void:
 	var cargo := v.flag(Sim.FLAG_CARGO)
-	var atlas := StackArt.ship_atlas(v.team, cargo, v.flash_t > 0.0)
+	var atlas := StackArt.ship_atlas(look_team(v), cargo, v.flash_t > 0.0)
 	var side := Vector2.from_angle(v.rot + PI * 0.5)
 	var sway := sin(t * 1.6 + v.id) * 0.035 + v.roll * 0.05
 	var bob := sin(t * 2.1 + v.id * 1.3) * 0.7
@@ -706,6 +871,81 @@ func _draw_ship(v: VShip, t: float) -> void:
 	var power: int = v.f[S_POWER]
 	if power == C.Pick.SPEED and _rng.randf() < 0.4:
 		_pixel(v.pos + Vector2(_rng.randf_range(-10, 10), -_rng.randf_range(10, 26)), -Vector2.from_angle(v.rot) * 50.0, Color(1, 1, 1, 0.7), 0.3, 1.0)
+
+
+## The Kraken: eight writhing tentacles under a stacked mantle. Tentacles are chains of
+## circles whose sideways wiggle travels from root to tip (a sine wave with a phase per segment).
+func _draw_kraken(v: VShip, t: float) -> void:
+	var sink: float = v.f[S_SINK] if not v.alive() else 0.0
+	var drop := sink * 8.0
+	var spd: float = v.f[S_SPEED]
+	var white := v.flash_t > 0.0
+	var skin := Color.WHITE if white else StackArt.KRAKEN_SKIN
+	var skin_l := Color.WHITE if white else StackArt.KRAKEN_SKIN_LIGHT
+	var skin_d := Color.WHITE if white else StackArt.KRAKEN_SKIN_DARK
+	# Tentacles: the four at the back trail behind when it swims.
+	if sink < 1.5:
+		for i in 8:
+			var base_a := v.rot + (i + 0.5) * TAU / 8.0
+			var trail := clampf(spd / C.KRAKEN_SPEED, 0.0, 1.0)
+			var back := absf(angle_difference(base_a, v.rot + PI)) < PI * 0.5
+			var p := v.pos + Vector2.from_angle(base_a) * 12.0
+			var dir := base_a
+			if back:
+				dir = lerp_angle(base_a, v.rot + PI, trail * 0.6)
+			for seg in 11:
+				var k := seg / 10.0
+				var wig := sin(t * 4.0 - seg * 0.7 + i * 1.7) * (0.25 + k * 0.5)
+				var a := dir + wig
+				p += Vector2.from_angle(a) * 3.6
+				var lift := sin(k * PI) * 5.0 + maxf(0.0, sin(t * 2.0 + i)) * k * 6.0 - drop
+				if lift < -2.0:
+					continue
+				var r := lerpf(4.2, 1.2, k)
+				var at := p - Vector2(0, lift)
+				draw_circle(at + Vector2(0, 1), r, skin_d)
+				draw_circle(at, r, skin if seg % 3 != 1 else skin_l)
+				if seg % 2 == 0 and r > 2.0:
+					draw_rect(Rect2((at + Vector2(0, r * 0.4)).floor(), Vector2(1, 1)), Color("f2c4cc"))
+	# The mantle stack.
+	var atlas := StackArt.kraken_atlas(white)
+	var bob := sin(t * 1.3 + v.id) * 1.2
+	var breathe := 1.0 + sin(t * 2.2) * 0.03
+	var first := int(drop)
+	for i in range(first, StackArt.KRAKEN_LAYERS):
+		var h := float(i) - drop
+		for half in [0.0, 0.5]:
+			draw_set_transform(v.pos + Vector2(0, -(h + half) + bob), v.rot, Vector2(breathe, breathe))
+			draw_texture_rect_region(atlas, Rect2(-StackArt.KRAKEN_C * 0.5, -StackArt.KRAKEN_C * 0.5, StackArt.KRAKEN_C, StackArt.KRAKEN_C),
+				Rect2(i * StackArt.KRAKEN_C, 0, StackArt.KRAKEN_C, StackArt.KRAKEN_C))
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+func _draw_slam(kv: VShip, sl: Dictionary, t: float) -> void:
+	var span: float = maxf(0.05, sl.hit_t - sl.start)
+	var k: float = (render_t - sl.start) / span
+	if k < 0.0:
+		return
+	# Rises (0..1), then lies on the water a moment and sinks back (1..2).
+	var reach := clampf(k, 0.0, 1.0)
+	var fade := clampf(1.0 - (render_t - sl.hit_t) / 0.6, 0.0, 1.0) if k > 1.0 else 1.0
+	var from: Vector2 = kv.pos
+	var to: Vector2 = sl.pos
+	var col := Color(StackArt.KRAKEN_SKIN, fade)
+	var col_l := Color(StackArt.KRAKEN_SKIN_LIGHT, fade)
+	var n := 16
+	for seg in n:
+		var u := float(seg) / (n - 1)
+		if u > reach:
+			break
+		var ground := from.lerp(to, u)
+		# Before landing the arm arches high; once it lands it lies flat.
+		var lift_k := 1.0 - smoothstep(0.7, 1.0, k)   # high arch while winding up, slaps down at the end
+		var arch := maxf(sin(u * PI) * 46.0 * lift_k, sin(u * PI) * 6.0)
+		var r := lerpf(6.0, 2.5, u)
+		var at := ground - Vector2(0, arch + 4.0)
+		draw_circle(at + Vector2(0, 1.5), r, Color(StackArt.KRAKEN_SKIN_DARK, fade))
+		draw_circle(at, r, col if seg % 3 else col_l)
 
 
 func _draw_pickup(id: int, t: float) -> void:
@@ -751,9 +991,11 @@ func _draw_overlay() -> void:
 	for v in ships.values():
 		if not v.has_data or not v.alive() or not cam_rect.grow(40).has_point(v.pos):
 			continue
-		var sp: Vector2 = xf * (v.pos + Vector2(0, -36))
-		var col := team_color(v.team)
-		var label: String = v.name
+		if v.is_kraken() and v.dived():
+			continue
+		var sp: Vector2 = xf * (v.pos + Vector2(0, -36 if not v.is_kraken() else -52))
+		var col := ship_color(v)
+		var label: String = v.name if not v.is_kraken() or v.name == "The Kraken" else "%s (KRAKEN)" % v.name
 		var wanted: bool = v.flag(Sim.FLAG_WANTED)
 		var fs := 15
 		var w := FONT.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
@@ -763,7 +1005,7 @@ func _draw_overlay() -> void:
 			_draw_skull(sp + Vector2(-w * 0.5 - 18, -12), 2.0)
 		# Health bar.
 		var frac := clampf(v.f[S_HP] / maxf(1.0, v.f[S_MAXHP]), 0.0, 1.0)
-		var bw := 44.0
+		var bw := 44.0 if not v.is_kraken() else 90.0
 		var bp: Vector2 = sp + Vector2(-bw * 0.5, 5)
 		_overlay.draw_rect(Rect2(bp - Vector2(1, 1), Vector2(bw + 2, 6)), Color(0, 0, 0, 0.7))
 		var hc := Color("5fd35f") if frac > 0.5 else (Color("f2d13a") if frac > 0.25 else Color("ff4b3b"))

@@ -29,3 +29,16 @@ HOW TO GET RICH
   Ports are safe: no damage and no firing inside the harbour ring.
   The richest pirate and anyone on a winning streak get a bounty (skull flag). Hunt them!
   When the timer runs out, the pirate worth the most (gold + upgrades bought) wins.
+
+GAME MODES (the host picks on the menu, or presses G in warm-up)
+  PLUNDER ......... every pirate for themselves. Richest pirate wins.
+  TEAM BATTLE ..... Red Raiders vs Blue Barnacles. No friendly fire. Most sinks wins.
+  BATTLE THE KRAKEN  everyone against a giant sea monster, played by the computer or by a
+                    random player (host presses K to choose). Sink it before the fleet runs
+                    out of ships! Watch for the red target: a tentacle is about to land there.
+
+  IF YOU ARE THE KRAKEN
+    W / S, A / D ... swim and turn
+    Q .............. tentacle slam (lands on the red target ahead of you)
+    E .............. tidal wave (hurts and shoves everything nearby)
+    SPACE .......... dive: fast and untouchable for 3 seconds, then burst up under them

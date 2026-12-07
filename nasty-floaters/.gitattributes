@@ -2,3 +2,5 @@
 # GitHub ZIP download contains the real font and runs as-is. All other art is generated in code.
 *.ttf -filter -diff -merge binary
 *.png -filter -diff -merge binary
+*.wav -filter -diff -merge binary
+*.mp3 -filter -diff -merge binary

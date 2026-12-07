@@ -86,16 +86,21 @@ func _draw() -> void:
 	_draw_leaders(sz)
 	_draw_minimap(sz)
 	if me and me.has_data:
-		_draw_ship_panel(me)
+		if me.is_kraken():
+			_draw_kraken_panel(me)
+		else:
+			_draw_ship_panel(me)
 		_draw_pointer(me, sz)
 		if me.alive() and int(me.f[View.S_DOCKED]) >= 0:
 			_draw_shop(me, sz)
-		if not me.alive():
+		if not me.alive() and not me.is_kraken():
 			_txt_c(sz.x * 0.5, sz.y * 0.5 + 70, "Respawning in %d..." % ceili(me.f[View.S_RESPAWN]), 26, Color("e8d8b0"))
+			if view.mode == C.Mode.KRAKEN and view.state == C.Round.PLAYING:
+				_txt_c(sz.x * 0.5, sz.y * 0.5 + 100, "The fleet has %d ships left" % view.score_a, 18, Color("ff9a8a"))
 	elif game.spectator:
 		var follow: View.VShip = view.ships.get(game.follow_id)
 		_txt(Vector2(20, 40), "PROJECTOR VIEW" + (("  -  following %s" % follow.name) if follow and not game.overview else ""), 20, Color("e8d8b0"))
-		_txt(Vector2(20, 64), "[SPACE] next ship   [M] whole map   [TAB] scores", 15, Color(1, 1, 1, 0.7))
+		_txt(Vector2(20, 64), "[SPACE] next ship   [M] whole map   [TAB] scores   [N] music", 15, Color(1, 1, 1, 0.7))
 	if game.is_host and view.state == C.Round.WARMUP:
 		_draw_host_panel(sz)
 	elif view.state == C.Round.WARMUP and not game.is_host:
@@ -111,9 +116,13 @@ func _draw() -> void:
 
 func _draw_round_header(sz: Vector2) -> void:
 	var cx := sz.x * 0.5
+	if view.state != C.Round.WARMUP:
+		_draw_mode_status(sz)
 	match view.state:
 		C.Round.WARMUP:
 			_txt_c(cx, 36, "WARM-UP", 26, Color(0.7, 1.0, 0.85))
+			if not game.is_host:
+				_txt_c(cx, 62, "Next round: " + C.MODE_SHORT[view.mode], 17, GOLD)
 		C.Round.COUNTDOWN:
 			var n := ceili(view.round_t)
 			_txt_c(cx, sz.y * 0.42, str(n) if n > 0 else "FIRE!", 110, Color("ffd23f"))
@@ -129,7 +138,7 @@ func _draw_round_header(sz: Vector2) -> void:
 func _draw_ship_panel(me: View.VShip) -> void:
 	var r := Rect2(16, 16, 330, 172)
 	_panel(r)
-	var col := view.team_color(me.team)
+	var col := view.ship_color(me)
 	draw_rect(Rect2(r.position + Vector2(12, 12), Vector2(14, 14)), col)
 	_txt(r.position + Vector2(34, 26), me.name, 18, Color.WHITE)
 	var f := me.f
@@ -178,6 +187,74 @@ func _draw_ship_panel(me: View.VShip) -> void:
 		_txt(Vector2(22, y), "Safe harbour: slow down inside the ring to dock", 15, Color(0.7, 1.0, 0.85))
 
 
+## Team scores or the Kraken's health, under the clock.
+func _draw_mode_status(sz: Vector2) -> void:
+	var cx := sz.x * 0.5
+	match view.mode:
+		C.Mode.TEAMS:
+			var w := 150.0
+			for side in 2:
+				var x := cx - 40 - w if side == 0 else cx + 40
+				var r := Rect2(x, 52, w, 34)
+				draw_rect(r, Color(C.SIDE_COLORS[side], 0.35))
+				draw_rect(r, C.SIDE_COLORS[side], false, 2.0)
+				var score := view.score_a if side == 0 else view.score_b
+				_txt_c(r.get_center().x, 79, str(score), 26, Color.WHITE)
+				_txt_c(r.get_center().x, 104, C.SIDE_NAMES[side], 13, C.SIDE_COLORS[side].lightened(0.3))
+			var me := view.me()
+			if me and me.side() >= 0:
+				_txt_c(cx, 130, "You sail for the %s" % C.SIDE_NAMES[me.side()], 14, C.SIDE_COLORS[me.side()].lightened(0.3))
+		C.Mode.KRAKEN:
+			var k := view.kraken()
+			var w := 520.0
+			var r := Rect2(cx - w * 0.5, 58, w, 16)
+			var frac := 0.0
+			if k:
+				frac = k.f[View.S_HP] / maxf(1.0, k.f[View.S_MAXHP])
+			_bar(r, frac, StackArt.KRAKEN_SKIN_LIGHT, 10)
+			var nm := "THE KRAKEN" if k == null or k.name == "The Kraken" else "THE KRAKEN  (%s)" % k.name
+			if k and k.dived():
+				nm += "  -  dived!"
+			_txt_c(cx, 98, nm, 16, Color("ff9ab0"))
+			# Fleet lives as little ship pips.
+			var lives := view.score_a
+			var shown := mini(lives, 40)
+			var px := cx - shown * 5.0
+			for i in shown:
+				draw_rect(Rect2(px + i * 10, 108, 7, 9), C.SAIL)
+				draw_rect(Rect2(px + i * 10, 114, 7, 3), C.HULL)
+			_txt_c(cx, 136, "Fleet ships left: %d" % lives, 14, Color(1, 1, 1, 0.75))
+
+
+## The Kraken player's panel: health and the three abilities.
+func _draw_kraken_panel(me: View.VShip) -> void:
+	var r := Rect2(16, 16, 330, 172)
+	_panel(r)
+	draw_rect(Rect2(r.position + Vector2(12, 12), Vector2(14, 14)), StackArt.KRAKEN_SKIN_LIGHT)
+	_txt(r.position + Vector2(34, 26), "YOU ARE THE KRAKEN", 18, Color("ff9ab0"))
+	var f := me.f
+	var hp: float = f[View.S_HP]
+	var mhp: float = f[View.S_MAXHP]
+	_txt(r.position + Vector2(12, 52), "BODY", 14, Color(1, 1, 1, 0.7))
+	_bar(Rect2(r.position + Vector2(62, 40), Vector2(200, 12)), hp / maxf(mhp, 1.0), StackArt.KRAKEN_SKIN_LIGHT, 10)
+	_txt(r.position + Vector2(270, 52), "%d" % ceili(hp), 14)
+	var abilities := [
+		["Q", "Tentacle slam", f[View.S_RL]],
+		["E", "Tidal wave", f[View.S_RR]],
+		["SPACE", "Dive", f[View.S_MINES] / 100.0],
+	]
+	for i in abilities.size():
+		var y := r.position.y + 76 + i * 30
+		var ready: bool = abilities[i][2] >= 0.999
+		_txt(Vector2(r.position.x + 12, y + 10), abilities[i][0], 15, GOLD if ready else Color(1, 1, 1, 0.5))
+		_txt(Vector2(r.position.x + 80, y + 10), abilities[i][1], 15, Color.WHITE if ready else Color(1, 1, 1, 0.5))
+		_bar(Rect2(r.position.x + 210, y, 100, 10), abilities[i][2], Color("ff9ab0") if ready else Color("8e2a4a"))
+	var y2 := r.end.y + 26
+	_txt(Vector2(22, y2), "W/S swim   A/D turn   Drag the whole fleet under!", 15, Color(1, 1, 1, 0.7))
+	if me.dived():
+		_txt(Vector2(22, y2 + 24), "UNDERWATER: fast and untouchable", 16, Color("9ad8ff"))
+
+
 ## An arrow at the screen edge pointing to where you should go next.
 func _draw_pointer(me: View.VShip, sz: Vector2) -> void:
 	if not me.alive() or int(me.f[View.S_DOCKED]) >= 0:
@@ -185,7 +262,14 @@ func _draw_pointer(me: View.VShip, sz: Vector2) -> void:
 	var target: Vector2
 	var label := ""
 	var col := Color("ffd23f")
-	if me.flag(Sim.FLAG_CARGO):
+	var k := view.kraken()
+	if me.is_kraken():
+		return
+	if k != null and k.alive() and not k.dived() and view.state == C.Round.PLAYING and not me.flag(Sim.FLAG_CARGO):
+		target = k.pos
+		label = "KRAKEN"
+		col = Color("ff9ab0")
+	elif me.flag(Sim.FLAG_CARGO):
 		var from: int = me.f[View.S_CARGO_FROM]
 		var idx := 1 - from if from >= 0 else (0 if me.pos.distance_to(view.map.docks[0]) < me.pos.distance_to(view.map.docks[1]) else 1)
 		target = view.map.docks[idx]
@@ -267,20 +351,28 @@ func _sorted_ships() -> Array:
 
 func _draw_leaders(sz: Vector2) -> void:
 	var list := _sorted_ships()
+	var hunters := view.mode == C.Mode.KRAKEN and view.state != C.Round.WARMUP
+	if hunters:
+		list = list.filter(func(v): return not v.is_kraken())
+		list.sort_custom(func(a, b): return _dmg(a) > _dmg(b))
 	var y := 200.0
-	_txt(Vector2(sz.x - 220, y), "RICHEST PIRATES", 14, Color(1, 1, 1, 0.55))
+	_txt(Vector2(sz.x - 220, y), "TOP KRAKEN HUNTERS" if hunters else "RICHEST PIRATES", 14, Color(1, 1, 1, 0.55))
 	y += 22
 	for i in mini(5, list.size()):
 		var v: View.VShip = list[i]
-		var col := view.team_color(v.team)
+		var col := view.ship_color(v)
 		draw_rect(Rect2(sz.x - 220, y - 11, 10, 10), col)
 		var nm: String = v.name
 		_txt(Vector2(sz.x - 204, y), "%d. %s" % [i + 1, nm.left(13)], 15, Color.WHITE if v.id != view.my_id else GOLD)
-		_txt(Vector2(sz.x - 64, y), str(v.worth()), 15, GOLD)
+		_txt(Vector2(sz.x - 64, y), str(_dmg(v) if hunters else v.worth()), 15, Color("ff9ab0") if hunters else GOLD)
 		y += 20
 	var my_rank := list.find(view.me())
 	if my_rank >= 5:
 		_txt(Vector2(sz.x - 204, y + 4), "%d. You" % (my_rank + 1), 15, GOLD)
+
+
+static func _dmg(v: View.VShip) -> int:
+	return v.stats[12] if v.stats.size() > 12 else 0
 
 
 func _draw_minimap(sz: Vector2) -> void:
@@ -305,6 +397,11 @@ func _draw_minimap(sz: Vector2) -> void:
 		if not v.has_data or not v.alive():
 			continue
 		var p: Vector2 = r.position + v.pos * k
+		if v.is_kraken():
+			var pulse := 5.0 + 1.5 * sin(t * 6.0)
+			draw_circle(p, pulse, Color(StackArt.KRAKEN_SKIN_LIGHT, 0.35 if v.dived() else 1.0))
+			draw_arc(p, pulse + 2.0, 0.0, TAU, 16, Color(1, 1, 1, 0.6), 1.0)
+			continue
 		if v.flag(Sim.FLAG_WANTED):
 			view._draw_skull(p - Vector2(5, 5), 2.0, self)
 			continue
@@ -312,7 +409,7 @@ func _draw_minimap(sz: Vector2) -> void:
 			var s := 4.0 if int(t * 4.0) % 2 == 0 else 3.0
 			draw_rect(Rect2(p - Vector2(s, s), Vector2(s * 2, s * 2)), Color.WHITE)
 		else:
-			draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 4)), view.team_color(v.team))
+			draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 4)), view.ship_color(v))
 	# The camera's view.
 	var cr := Rect2(r.position + view.cam_rect.position * k, view.cam_rect.size * k).intersection(r)
 	draw_rect(cr, Color(1, 1, 1, 0.35), false, 1.0)
@@ -323,19 +420,22 @@ func _draw_host_panel(sz: Vector2) -> void:
 	var lines := [
 		"YOU ARE THE HOST    Players join with IP:  %s" % (", ".join(ips) if not ips.is_empty() else "(no network found)"),
 		"Ships: %d / %d   (bots: %d)      [+] / [-] add or remove bots" % [view.ships.size(), C.MAX_SHIPS, game.bot_count()],
+		"Mode: %s   [G] to change%s" % [C.MODE_SHORT[view.mode],
+			("      Kraken: %s  [K]" % ("computer" if game.kraken_ai() else "random player")) if view.mode == C.Mode.KRAKEN else ""],
+		C.MODE_HELP[view.mode],
 		"Round length: %d min  [R] to change      Press [ENTER] to START THE ROUND" % game.round_minutes(),
 	]
-	var r := Rect2(sz.x * 0.5 - 420, 96, 840, 92)
+	var r := Rect2(sz.x * 0.5 - 440, 96, 880, 144)
 	_panel(r)
 	for i in lines.size():
-		_txt_c(sz.x * 0.5, r.position.y + 26 + i * 26, lines[i], 16, GOLD if i == 2 else Color.WHITE)
+		_txt_c(sz.x * 0.5, r.position.y + 26 + i * 26, lines[i], 16, GOLD if i == 4 else (Color("ff9ab0") if i == 2 else (Color(1, 1, 1, 0.65) if i == 3 else Color.WHITE)))
 
 
 func _draw_controls_help(sz: Vector2) -> void:
 	var lines := [
 		"W / S   raise / lower sail      A / D   steer",
 		"Q / left click   fire PORT (left) guns     E / right click   fire STARBOARD (right) guns",
-		"SPACE  drop powder keg      1-4  buy upgrades when docked      TAB  scores",
+		"SPACE  drop powder keg      1-4  buy upgrades when docked      TAB  scores      N  music on/off",
 		"Earn gold: carry cargo port to port, sink rivals, scoop up floating loot",
 	]
 	var y := sz.y - 24.0 - lines.size() * 22.0
@@ -367,7 +467,7 @@ func _draw_scoreboard(sz: Vector2) -> void:
 	for i in list.size():
 		var v: View.VShip = list[i]
 		var st := v.stats
-		draw_rect(Rect2(r.position.x + 24, y - 13, 14, 14), view.team_color(v.team))
+		draw_rect(Rect2(r.position.x + 24, y - 13, 14, 14), view.ship_color(v))
 		var nm: String = ("%d. %s" % [i + 1, v.name]) + ("  (bot)" if v.bot else "")
 		var c := GOLD if v.id == view.my_id else Color.WHITE
 		_txt(Vector2(r.position.x + 50, y), nm, 16, c)
@@ -388,6 +488,18 @@ func _draw_results(sz: Vector2) -> void:
 	var r := Rect2(sz.x * 0.5 - w * 0.5, sz.y * 0.5 - 230, w, 460)
 	draw_rect(r, Color(0.03, 0.06, 0.08, 0.95))
 	_panel(r)
+	var winner: String = res.get("winner", "")
+	if winner != "":
+		var ws: int = res.get("winner_side", -1)
+		var wcol := GOLD
+		if res.get("mode", 0) == C.Mode.TEAMS and ws >= 0:
+			wcol = C.SIDE_COLORS[ws].lightened(0.3)
+		elif res.get("mode", 0) == C.Mode.KRAKEN and ws == 1:
+			wcol = Color("ff9ab0")
+		_txt_c(sz.x * 0.5, r.position.y - 24, winner, 40, wcol)
+		var sc: Array = res.get("scores", [])
+		if res.get("mode", 0) == C.Mode.TEAMS and sc.size() == 2:
+			_txt_c(sz.x * 0.5, r.position.y - 66, "Red %d  -  %d Blue" % [sc[0], sc[1]], 22, Color.WHITE)
 	_txt_c(sz.x * 0.5, r.position.y + 48, "THE RICHEST PIRATES ON THE SEA", 30, GOLD)
 	var podium: Array = res.get("podium", [])
 	var heights := [150.0, 110.0, 80.0]

@@ -458,3 +458,62 @@ static func bake_port(east: bool) -> Dictionary:
 		lamp.x = w - lamp.x
 	var top_left := Vector2(0.0 if not east else C.MAP_W - w, C.MAP_H * 0.5 - h * 0.5 - zmax)
 	return {"tex": ImageTexture.create_from_image(img), "pos": top_left, "lamp": top_left + Vector2(lamp.x, lamp.y + zmax)}
+
+
+# =============================================================================================
+# The Kraken: a big stacked mantle (the tentacles are drawn live, so they can writhe)
+# =============================================================================================
+const KRAKEN_C := 48
+const KRAKEN_LAYERS := 26
+const KRAKEN_SKIN := Color("8e2a4a")
+const KRAKEN_SKIN_LIGHT := Color("c4506a")
+const KRAKEN_SKIN_DARK := Color("561a33")
+static var _kraken_cache := {}
+
+
+static func kraken_atlas(white := false) -> ImageTexture:
+	if _kraken_cache.has(white):
+		return _kraken_cache[white]
+	var img := Image.create(KRAKEN_C * KRAKEN_LAYERS, KRAKEN_C, false, Image.FORMAT_RGBA8)
+	var h := KRAKEN_C / 2
+	for z in KRAKEN_LAYERS:
+		for y in range(-h, h):
+			for x in range(-h, h):
+				var c := _kraken_voxel(x, y, z)
+				if c.a > 0.0:
+					img.set_pixel(z * KRAKEN_C + x + h, y + h, Color.WHITE if white else c)
+	var tex := ImageTexture.create_from_image(img)
+	_kraken_cache[white] = tex
+	return tex
+
+
+## A head that leans back as it rises (the mantle of an octopus), with big eyes at the front.
+static func _kraken_voxel(x: int, y: int, z: int) -> Color:
+	var zk := float(z) / (KRAKEN_LAYERS - 1)
+	var cx := -zk * 9.0                                   # the mantle sweeps backwards
+	var r := 15.5 * sqrt(maxf(0.0, 1.0 - zk * zk)) + (2.0 if z < 3 else 0.0)
+	var rx := r * (1.0 + zk * 0.35)                       # and stretches into a dome
+	var dx := (x + 0.5 - cx) / maxf(rx, 0.01)
+	var dy := (y + 0.5) / maxf(r, 0.01)
+	var d := dx * dx + dy * dy
+	if d > 1.0:
+		return Color(0, 0, 0, 0)
+	# Eyes: big yellow balls with a black slit, bulging out of the front of the head where the
+	# layers above have already swept back (so they're never hidden by the stack).
+	if z >= 8 and z <= 13:
+		var front := cx + rx
+		for side in [-1.0, 1.0]:
+			var e := Vector2(x + 0.5 - (front - 1.5), y + 0.5 - side * 6.5)
+			var ez := float(z) - 10.5
+			if e.length_squared() + ez * ez < 12.0:
+				if absf(e.y) < 0.9 and absf(ez) < 2.0:
+					return Color("111111")
+				return Color("ffd23f") if ez > -1.5 else Color("c79a20")
+	var edge := d > 0.82
+	# Pale spots on the skin, fixed by position so every frame matches.
+	var spot := posmod(x * 7 + y * 13 + z * 5, 23) == 0 or posmod(x * 11 - y * 3 + z * 7, 29) == 0
+	if z <= 2:
+		return KRAKEN_SKIN_DARK
+	if spot and not edge:
+		return KRAKEN_SKIN_LIGHT
+	return KRAKEN_SKIN_DARK if edge else (KRAKEN_SKIN if z < KRAKEN_LAYERS - 4 else KRAKEN_SKIN_LIGHT.darkened(0.15))

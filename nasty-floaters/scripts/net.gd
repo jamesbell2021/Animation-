@@ -270,11 +270,14 @@ static func encode_snapshot(snap: Dictionary) -> PackedByteArray:
 	b.put_double(snap.t)
 	b.put_u8(snap.state)
 	b.put_float(snap.round_t)
+	b.put_u8(snap.get("mode", 0))
+	b.put_16(snap.get("score_a", 0))
+	b.put_16(snap.get("score_b", 0))
 	b.put_u8(snap.ships.size())
 	for id in snap.ships:
 		var f: Array = snap.ships[id]
 		b.put_u8(id)
-		b.put_u8(f[6])
+		b.put_u16(f[6])
 		b.put_u16(clampi(int(f[0] * 10.0), 0, 65535))
 		b.put_u16(clampi(int(f[1] * 10.0), 0, 65535))
 		b.put_u16(int((wrapf(f[2], -PI, PI) + PI) / TAU * 65535.0))
@@ -299,10 +302,13 @@ static func decode_snapshot(bytes: PackedByteArray) -> Dictionary:
 	var b := StreamPeerBuffer.new()
 	b.data_array = bytes
 	var snap := {"t": b.get_double(), "state": b.get_u8(), "round_t": b.get_float(), "ships": {}}
+	snap.mode = b.get_u8()
+	snap.score_a = b.get_16()
+	snap.score_b = b.get_16()
 	var n := b.get_u8()
 	for i in n:
 		var id := b.get_u8()
-		var flags := b.get_u8()
+		var flags := b.get_u16()
 		var x := b.get_u16() / 10.0
 		var y := b.get_u16() / 10.0
 		var rot := b.get_u16() / 65535.0 * TAU - PI

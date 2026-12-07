@@ -32,6 +32,9 @@ func _ready() -> void:
 	_streams["go"] = _make(0.6, func(t, i): return _sq(t, 880.0) * 0.3 * exp(-t * 3.0))
 	_streams["fanfare"] = _make(1.6, func(t, i): return _sq(t, [523.0, 523.0, 659.0, 784.0, 659.0, 784.0, 1047.0, 1047.0][mini(int(t / 0.18), 7)]) * 0.28 * (1.0 - t / 1.6))
 	_streams["shield"] = _make(0.3, func(t, i): return sin(t * TAU * (300.0 + t * 1200.0)) * 0.3 * exp(-t * 5.0))
+	# The Kraken: a low growl with a wobble, and a deep watery whoosh for waves and dives.
+	_streams["roar"] = _make(1.6, func(t, i): return (_sq(t, 48.0 + sin(t * 23.0) * 9.0 - t * 10.0) * 0.35 + _lp_noise(0.1) * 0.6) * minf(1.0, t * 8.0) * exp(-t * 1.6))
+	_streams["whoosh"] = _make(1.2, func(t, i): return _lp_noise(0.04 + 0.2 * exp(-t * 3.0)) * 1.3 * minf(1.0, t * 10.0) * exp(-t * 2.4))
 	for v in VOICES:
 		var p := AudioStreamPlayer.new()
 		add_child(p)

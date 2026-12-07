@@ -18,6 +18,7 @@ boot_splash/show_image=false
 
 Net="*res://scripts/net.gd"
 Sfx="*res://scripts/sfx.gd"
+Music="*res://scripts/music.gd"
 
 [display]
 

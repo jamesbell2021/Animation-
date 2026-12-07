@@ -3,7 +3,7 @@ extends Control
 ## Title screen: pick a name and a colour, then host or join. Games on the LAN appear by
 ## themselves (UDP beacons); typing the host's IP works when a network blocks broadcasts.
 
-signal host_requested(player_name: String, team: int, spectate: bool, bots: int, minutes: int)
+signal host_requested(player_name: String, team: int, spectate: bool, bots: int, minutes: int, mode: int, kraken_ai: bool)
 signal join_requested(ip: String, player_name: String, team: int)
 
 const FONT := preload("res://fonts/DotGothic16-Regular.ttf")
@@ -13,6 +13,9 @@ var _name: LineEdit
 var _ip: LineEdit
 var _bots: SpinBox
 var _minutes: OptionButton
+var _mode: OptionButton
+var _kraken: OptionButton
+var _mode_help: Label
 var _hosts: ItemList
 var _status: Label
 var _team := 0
@@ -100,11 +103,32 @@ func _ready() -> void:
 		_minutes.add_item("%d minutes" % m)
 	_minutes.select(cfg.get_value("host", "minutes_idx", 1))
 	opts.add_child(_minutes)
+	var mrow := HBoxContainer.new()
+	mrow.add_theme_constant_override("separation", 12)
+	left.add_child(mrow)
+	mrow.add_child(_label("Mode", 16))
+	_mode = OptionButton.new()
+	for m in C.MODE_NAMES:
+		_mode.add_item(m)
+	_mode.select(clampi(cfg.get_value("host", "mode", 0), 0, C.MODE_NAMES.size() - 1))
+	mrow.add_child(_mode)
+	_kraken = OptionButton.new()
+	_kraken.add_item("Kraken: computer")
+	_kraken.add_item("Kraken: random player")
+	_kraken.select(cfg.get_value("host", "kraken_idx", 0))
+	mrow.add_child(_kraken)
+	_mode_help = _label("", 14, Color(1, 1, 1, 0.7))
+	left.add_child(_mode_help)
+	_mode.item_selected.connect(func(_i): _update_mode_help())
+	_update_mode_help()
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 12)
 	left.add_child(hb)
 	hb.add_child(_button("Host and play", func(): _host(false)))
 	hb.add_child(_button("Host on projector (watch only)", func(): _host(true)))
+	var music_btn := _button("Music: on" if Music.enabled else "Music: off", func(): pass)
+	music_btn.pressed.connect(func(): music_btn.text = "Music: on" if Music.toggle() else "Music: off")
+	left.add_child(music_btn)
 	left.add_child(_label("Bots fill empty places and leave when real players join. Max %d ships." % C.MAX_SHIPS, 14, Color(1, 1, 1, 0.6)))
 
 	# --- Right column: joining ---
@@ -199,19 +223,27 @@ func _refresh_hosts() -> void:
 		_hosts.set_item_metadata(i, "")
 
 
+func _update_mode_help() -> void:
+	_mode_help.text = C.MODE_HELP[_mode.selected]
+	_kraken.visible = _mode.selected == C.Mode.KRAKEN
+
+
 func _save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("player", "name", _name.text.strip_edges())
 	cfg.set_value("player", "team", _team)
 	cfg.set_value("host", "bots", int(_bots.value))
 	cfg.set_value("host", "minutes_idx", _minutes.selected)
+	cfg.set_value("host", "mode", _mode.selected)
+	cfg.set_value("host", "kraken_idx", _kraken.selected)
 	cfg.set_value("join", "ip", _ip.text.strip_edges())
 	cfg.save(SETTINGS)
 
 
 func _host(spectate: bool) -> void:
 	_save()
-	host_requested.emit(_name.text.strip_edges(), _team, spectate, int(_bots.value), C.ROUND_LENGTHS[maxi(0, _minutes.selected)])
+	host_requested.emit(_name.text.strip_edges(), _team, spectate, int(_bots.value), C.ROUND_LENGTHS[maxi(0, _minutes.selected)],
+		maxi(0, _mode.selected), _kraken.selected != 1)
 
 
 func _join(ip: String) -> void:

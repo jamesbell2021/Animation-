@@ -30,6 +30,15 @@ var cargo_from := -1      # port index it was loaded at; -2 = salvage (deliver t
 var docked := -1
 var harbor := -1
 
+# Game modes
+var side := -1            # Team Battle: 0 red, 1 blue. Kraken mode: 0 fleet, 1 kraken. -1 = none
+var kraken := false
+var dive_t := 0.0
+var dive_cd := 0.0
+var slam_cd := 0.0
+var wave_cd := 0.0
+var damage_dealt := 0.0   # to the Kraken (for the awards)
+
 # Economy and stats
 var gold := 0
 var spent := 0
@@ -90,3 +99,4 @@ func reset_round_stats() -> void:
 	power = -1
 	power_t = 0.0
 	mines = 0
+	damage_dealt = 0.0
