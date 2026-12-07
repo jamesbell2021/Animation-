@@ -1053,9 +1053,11 @@ func _draw() -> void:
 		draw_texture(p.tex, p.pos)
 
 	# --- Everything with height, sorted back to front ---
-	var items := []
+	# Island ground is flat, so it goes under everything (the Scorchasaur wades across islands and
+	# must not be sorted behind one); only trees, ships and the like are depth-sorted.
 	for isl in _islands:
-		items.append([isl.y, 0, isl])
+		draw_texture(isl.tex, isl.pos)
+	var items := []
 	for id in pickups:
 		var pk: Dictionary = pickups[id]
 		if view.has_point(pk.pos):
