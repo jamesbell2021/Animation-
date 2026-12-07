@@ -204,7 +204,7 @@ func _draw_mode_status(sz: Vector2) -> void:
 			var me := view.me()
 			if me and me.side() >= 0:
 				_txt_c(cx, 130, "You sail for the %s" % C.SIDE_NAMES[me.side()], 14, C.SIDE_COLORS[me.side()].lightened(0.3))
-		C.Mode.KRAKEN, C.Mode.GHOST, C.Mode.MONSTER:
+		_ when C.is_boss_mode(view.mode):
 			var bk := view.boss_kind()
 			var bcol: Color = C.BOSS_COLORS[bk]
 			var bname: String = C.BOSS_NAMES[bk].to_upper()

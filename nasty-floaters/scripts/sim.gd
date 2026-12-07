@@ -379,7 +379,7 @@ func _end_round(winner_side := -2, winner_text := "") -> void:
 				else:
 					winner_side = 0 if team_score[0] > team_score[1] else 1
 					winner_text = "The %s win!" % C.SIDE_NAMES[winner_side]
-			C.Mode.KRAKEN, C.Mode.GHOST, C.Mode.MONSTER:
+			_ when C.is_boss_mode(mode):
 				winner_side = 1
 				winner_text = "Time's up. %s rules the sea!" % C.BOSS_NAMES[boss_kind]
 	var list := ships.values()

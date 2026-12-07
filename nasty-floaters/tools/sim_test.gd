@@ -92,6 +92,9 @@ func _init() -> void:
 			print("boss abilities used: ", kraken_hits, "   fleet damage to boss: ", int(fleet_dmg),
 				"   boss hp: ", int(bs.hp) if bs else -1, "/", int(bs.get_meta("max_hp", 0)) if bs else -1)
 			ok = sim.round_state == C.Round.ENDED and kraken_hits > 10 and off_map == 0
+			if str(sim.results.get("winner", "")) == "":
+				print("no winner text at the end of a boss round")
+				ok = false
 	print("PASS" if ok else "FAIL")
 	quit(0 if ok else 1)
 
