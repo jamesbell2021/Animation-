@@ -1,0 +1,7 @@
+# Godot 4 generated folders
+.godot/
+*.import
+build/
+override.cfg
+# Godot 4.4+ writes a .uid next to each script; each machine keeps its own
+*.uid

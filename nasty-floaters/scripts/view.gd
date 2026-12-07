@@ -1,0 +1,793 @@
+class_name View
+extends Node2D
+## Draws the world and plays its effects. Runs on every machine, host included.
+##
+## It knows nothing about the rules: it is fed snapshots (where things are) and events (what just
+## happened). Clients draw slightly in the past (C.INTERP_DELAY) and interpolate between
+## snapshots, so ships glide smoothly even though updates arrive only 30 times a second.
+
+signal feed(text: String, color: Color)
+signal banner(text: String, color: Color, big: bool)
+signal shake(amount: float)
+signal round_changed(state: int, round_t: float, results: Dictionary)
+signal respawned(life: int)
+
+# Snapshot field indexes (see Sim.snapshot)
+const S_X := 0
+const S_Y := 1
+const S_ROT := 2
+const S_HP := 3
+const S_MAXHP := 4
+const S_SPEED := 5
+const S_FLAGS := 6
+const S_POWER := 7
+const S_POWER_T := 8
+const S_DOCKED := 9
+const S_RL := 10
+const S_RR := 11
+const S_SINK := 12
+const S_MINES := 13
+const S_GOLD := 14
+const S_LIFE := 15
+const S_CARGO_FROM := 16
+const S_RESPAWN := 17
+
+const FONT := preload("res://fonts/DotGothic16-Regular.ttf")
+const WATER_SHADER := preload("res://shaders/water.gdshader")
+
+
+class VShip:
+	var id := 0
+	var name := ""
+	var team := 0
+	var bot := false
+	var f: Array = []          # latest interpolated snapshot fields
+	var pos := Vector2.ZERO
+	var rot := 0.0
+	var has_data := false
+	var flash_t := 0.0
+	var roll := 0.0
+	var roll_v := 0.0
+	var wake_t := 0.0
+	var smoke_t := 0.0
+	var stats: Array = []      # from Sim.stats(): [id, gold, spent, kills, deaths, deliveries, up0..3, bounty, clean]
+
+	func flag(bit: int) -> bool:
+		return f.size() > S_FLAGS and (int(f[S_FLAGS]) & bit) != 0
+
+	func alive() -> bool:
+		return flag(Sim.FLAG_ALIVE)
+
+	func worth() -> int:
+		return (stats[1] + stats[2]) if stats.size() > 2 else 0
+
+
+class Fx:
+	var pos := Vector2.ZERO
+	var vel := Vector2.ZERO
+	var z := 0.0
+	var vz := 0.0
+	var grav := 0.0
+	var drag := 0.0
+	var life := 1.0
+	var max_life := 1.0
+	var color := Color.WHITE
+	var size := 1.0
+	var grow := 0.0
+	var kind := 0              # 0 pixel, 1 ring, 2 puff, 3 plank
+	var on_water := false
+
+
+var map := WorldMap.new()
+var ships := {}                # id -> VShip
+var balls := {}
+var pickups := {}
+var mines := {}
+var my_id := -1
+var local := false             # true on the host: no interpolation delay
+var render_t := 0.0
+var state := C.Round.WARMUP
+var round_t := 0.0
+var results := {}
+var cam_rect := Rect2(0, 0, 1600, 900)
+var cam_zoom := 2.0
+
+var _snaps: Array = []
+var _pending: Array = []
+var _fx: Array[Fx] = []
+var _texts: Array = []         # {pos, text, color, t, life, size}
+var _islands: Array = []       # {tex, pos}
+var _ports: Array = []
+var _offset := 0.0
+var _have_offset := false
+var _water: Node2D
+var _water_mat: ShaderMaterial
+var _overlay: Node2D
+var _rng := RandomNumberGenerator.new()
+
+
+func setup(seed_value: int, me: int, is_local: bool) -> void:
+	map.generate(seed_value)
+	my_id = me
+	local = is_local
+	_rng.seed = seed_value
+	for isl in map.islands:
+		var art := StackArt.bake_island(isl.r, isl.seed)
+		_islands.append({"tex": art.tex, "pos": isl.pos + art.offset, "y": isl.pos.y})
+	for east in [false, true]:
+		_ports.append(StackArt.bake_port(east))
+	_water = Node2D.new()
+	_water.z_index = -10
+	_water_mat = ShaderMaterial.new()
+	_water_mat.shader = WATER_SHADER
+	_water.material = _water_mat
+	_water.draw.connect(func(): _water.draw_rect(cam_rect.grow(64), Color.WHITE))
+	add_child(_water)
+	var layer := CanvasLayer.new()
+	layer.layer = 2
+	add_child(layer)
+	_overlay = Node2D.new()
+	_overlay.draw.connect(_draw_overlay)
+	layer.add_child(_overlay)
+
+
+func apply_welcome(w: Dictionary) -> void:
+	for r in w.roster:
+		_add_ship(r[0], r[1], r[2], r[3])
+	for p in w.pickups:
+		pickups[p[0]] = {"type": p[1], "pos": Vector2(p[2], p[3]), "amount": p[4], "born": -10.0}
+	for m in w.mines:
+		mines[m[0]] = {"pos": Vector2(m[1], m[2]), "owner": m[3], "born": -10.0}
+	state = w.state
+	round_t = w.round_t
+	results = w.get("results", {})
+
+
+func _add_ship(id: int, ship_name: String, team: int, is_bot: bool) -> void:
+	var v := VShip.new()
+	v.id = id
+	v.name = ship_name
+	v.team = team
+	v.bot = is_bot
+	ships[id] = v
+
+
+func me() -> VShip:
+	return ships.get(my_id)
+
+
+func team_color(team: int) -> Color:
+	return C.TEAM_COLORS[team % C.TEAM_COLORS.size()]
+
+
+# =============================================================================================
+# Feeding the view
+# =============================================================================================
+
+func push_snapshot(snap: Dictionary) -> void:
+	if local:
+		_snaps = [snap]
+		render_t = snap.t
+		return
+	var now := Time.get_ticks_usec() / 1000000.0
+	var sample: float = snap.t - now
+	# Track the lowest-latency packet: a late packet means the network was slow, not the clock.
+	if not _have_offset or sample > _offset:
+		_offset = sample
+		_have_offset = true
+	else:
+		_offset = lerpf(_offset, sample, 0.01)
+	_snaps.append(snap)
+	while _snaps.size() > 40:
+		_snaps.pop_front()
+
+
+func push_events(events: Array) -> void:
+	_pending.append_array(events)
+
+
+func push_stats(stats: Array) -> void:
+	for st in stats:
+		var v: VShip = ships.get(st[0])
+		if v:
+			v.stats = st
+
+
+# =============================================================================================
+# Per frame
+# =============================================================================================
+
+func _process(delta: float) -> void:
+	if not local and _have_offset:
+		render_t = Time.get_ticks_usec() / 1000000.0 + _offset - C.INTERP_DELAY
+	# Events wait until the (delayed) clock reaches them, so effects line up with the motion.
+	while not _pending.is_empty() and (local or _pending[0][1] <= render_t):
+		_apply_event(_pending.pop_front())
+	_interpolate()
+	_update_ships_fx(delta)
+	_update_fx(delta)
+	_water_mat.set_shader_parameter("time_s", Time.get_ticks_msec() / 1000.0)
+	_water.queue_redraw()
+	queue_redraw()
+	_overlay.queue_redraw()
+
+
+func _interpolate() -> void:
+	if _snaps.is_empty():
+		return
+	var a: Dictionary = _snaps[0]
+	var b: Dictionary = _snaps[0]
+	for i in _snaps.size():
+		if _snaps[i].t <= render_t:
+			a = _snaps[i]
+			b = _snaps[mini(i + 1, _snaps.size() - 1)]
+	# Drop snapshots we have moved past (keep one to interpolate from).
+	while _snaps.size() > 2 and _snaps[1].t <= render_t:
+		_snaps.pop_front()
+	var span: float = b.t - a.t
+	var k := clampf((render_t - a.t) / span, 0.0, 1.0) if span > 0.0001 else 1.0
+	var latest: Dictionary = b if k > 0.5 else a
+	state = latest.state
+	round_t = latest.round_t
+	for id in ships:
+		var v: VShip = ships[id]
+		if not b.ships.has(id):
+			v.has_data = a.ships.has(id)
+			if v.has_data:
+				v.f = a.ships[id]
+				v.pos = Vector2(v.f[S_X], v.f[S_Y])
+				v.rot = v.f[S_ROT]
+			continue
+		var fb: Array = b.ships[id]
+		var fa: Array = a.ships.get(id, fb)
+		var pa := Vector2(fa[S_X], fa[S_Y])
+		var pb := Vector2(fb[S_X], fb[S_Y])
+		if pa.distance_squared_to(pb) > 150.0 * 150.0:
+			pa = pb   # teleported (respawn): don't slide across the map
+		v.pos = pa.lerp(pb, k)
+		v.rot = lerp_angle(fa[S_ROT], fb[S_ROT], k)
+		v.f = (fb if k > 0.5 else fa).duplicate()
+		v.f[S_SINK] = lerpf(fa[S_SINK], fb[S_SINK], k)
+		v.has_data = true
+
+
+# =============================================================================================
+# Events -> effects
+# =============================================================================================
+
+func _apply_event(ev: Array) -> void:
+	var t: int = ev[0]
+	match t:
+		Sim.Ev.SHOT:
+			var v: VShip = ships.get(ev[2])
+			for bd in ev[4]:
+				balls[bd[0]] = {"o": Vector2(bd[1], bd[2]), "v": Vector2(bd[3], bd[4]), "t0": ev[1], "flight": bd[5], "fire": bd[6], "delay": bd[7]}
+				var o := Vector2(bd[1], bd[2])
+				var dir := Vector2(bd[3], bd[4]).normalized()
+				for i in 4:
+					_puff(o + dir * _rng.randf_range(2, 8), dir * _rng.randf_range(10, 40), Color(0.92, 0.92, 0.88, 0.9), 3.0, 0.9, 6.0)
+				_pixel(o + dir * 4.0, dir * 60.0, Color("ffe08a"), 0.12, 2.0, 2.0)
+			if v:
+				v.roll_v += (5.0 if ev[3] == 0 else -5.0)
+				Sfx.play("cannon", v.pos)
+				if v.id == my_id:
+					shake.emit(3.0)
+		Sim.Ev.BALL_END:
+			balls.erase(ev[2])
+			var p := Vector2(ev[3], ev[4])
+			match int(ev[5]):
+				Sim.BallEnd.SPLASH:
+					_splash(p, 1.0)
+					Sfx.play("splash", p, 0.5)
+				Sim.BallEnd.SHIP:
+					for i in 7:
+						_pixel(p, Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(20, 70), [C.HULL, C.HULL_LIGHT, C.DECK][i % 3], _rng.randf_range(0.5, 1.0), 2.0, 6.0, _rng.randf_range(30, 70))
+					_puff(p, Vector2(0, -10), Color(0.35, 0.33, 0.3, 0.8), 4.0, 1.0, 8.0)
+					Sfx.play("hit", p)
+				Sim.BallEnd.LAND:
+					for i in 5:
+						_pixel(p, Vector2.from_angle(_rng.randf() * TAU) * 30.0, Color("d4b673"), 0.5, 2.0, 4.0, 40.0)
+					Sfx.play("thud", p, 0.6)
+		Sim.Ev.PICK_ADD:
+			pickups[ev[2]] = {"type": ev[3], "pos": Vector2(ev[4], ev[5]), "amount": ev[6], "born": render_t}
+			_splash(Vector2(ev[4], ev[5]), 0.5)
+		Sim.Ev.PICK_DEL:
+			var pk: Dictionary = pickups.get(ev[2], {})
+			pickups.erase(ev[2])
+			if not pk.is_empty() and ev[3] >= 0:
+				for i in 10:
+					_pixel(pk.pos, Vector2.from_angle(i * TAU / 10.0) * 50.0, C.PICK_COLORS[pk.type], 0.5, 2.0, 4.0, 20.0)
+		Sim.Ev.MINE_ADD:
+			mines[ev[2]] = {"pos": Vector2(ev[3], ev[4]), "owner": ev[5], "born": render_t}
+			_splash(Vector2(ev[3], ev[4]), 0.4)
+		Sim.Ev.MINE_DEL:
+			mines.erase(ev[2])
+			if ev[3]:
+				_explosion(Vector2(ev[4], ev[5]))
+		Sim.Ev.SINK:
+			var v: VShip = ships.get(ev[2])
+			if v:
+				_splash(v.pos, 2.5)
+				for i in 8:
+					var f := Fx.new()
+					f.kind = 3
+					f.on_water = true
+					f.pos = v.pos + Vector2(_rng.randf_range(-14, 14), _rng.randf_range(-6, 6))
+					f.vel = Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(5, 25)
+					f.drag = 0.8
+					f.life = _rng.randf_range(5.0, 8.0)
+					f.max_life = f.life
+					f.size = _rng.randf_range(3, 6)
+					f.grow = _rng.randf() * TAU   # plank angle
+					f.color = [C.HULL, C.HULL_LIGHT, C.DECK][i % 3]
+					_fx.append(f)
+				Sfx.play("sink", v.pos)
+				var killer: VShip = ships.get(ev[3])
+				if v.id == my_id:
+					shake.emit(8.0)
+					banner.emit("SUNK by %s!" % killer.name if killer else "SUNK!", Color("ff5a4a"), true)
+				elif ev[3] == my_id:
+					banner.emit("You sank %s!  +%d gold" % [v.name, ev[4]], Color("ffd23f"), true)
+					Sfx.play("coin")
+		Sim.Ev.RESPAWN:
+			var v: VShip = ships.get(ev[2])
+			if v:
+				v.roll = 0.0
+				v.roll_v = 0.0
+			if ev[2] == my_id:
+				respawned.emit(ev[3])
+		Sim.Ev.HIT:
+			var v: VShip = ships.get(ev[2])
+			if v:
+				v.flash_t = 0.12
+				v.roll_v += _rng.randf_range(-3.0, 3.0)
+				_text(v.pos + Vector2(_rng.randf_range(-8, 8), -30), "-%d" % ev[3], Color("ff6a5a") if v.id == my_id else Color.WHITE, 0.9, 14)
+				if v.id == my_id:
+					shake.emit(2.0 + ev[3] * 0.15)
+		Sim.Ev.FEED:
+			feed.emit(ev[2], team_color(ev[3]))
+		Sim.Ev.BANNER:
+			if ev[2] == -1 or ev[2] == my_id:
+				banner.emit(ev[3], team_color(ev[4]), false)
+		Sim.Ev.DELIVER:
+			var v: VShip = ships.get(ev[2])
+			if v and ev[3] > 0:
+				for i in 16:
+					_pixel(v.pos + Vector2(0, -12), Vector2(_rng.randf_range(-40, 40), _rng.randf_range(-20, 10)), Color("ffd23f"), 1.0, 2.0, 2.0, _rng.randf_range(60, 110))
+				_text(v.pos + Vector2(0, -40), "+%d" % ev[3], Color("ffd23f"), 1.4, 18)
+				Sfx.play("bell", v.pos)
+				feed.emit("%s delivered cargo  +%d" % [v.name, ev[3]], team_color(v.team))
+				if v.id == my_id:
+					banner.emit("Cargo delivered!  +%d gold" % ev[3], Color("ffd23f"), true)
+		Sim.Ev.LOAD:
+			if ev[2] == my_id:
+				banner.emit("Cargo loaded. Sail it to %s!" % WorldMap.PORT_NAMES[ev[3]], Color("e8d8b0"), false)
+				Sfx.play("blip")
+		Sim.Ev.UPGRADE:
+			var v: VShip = ships.get(ev[2])
+			if v:
+				for i in 12:
+					_pixel(v.pos, Vector2(_rng.randf_range(-30, 30), 0), Color("9fffb0"), 0.8, 2.0, 0.0, _rng.randf_range(40, 90))
+				if v.id == my_id:
+					banner.emit("%s upgraded to level %d" % [C.UP_NAMES[ev[3]], ev[4]], Color("9fffb0"), false)
+					Sfx.play("upgrade")
+		Sim.Ev.POWER:
+			var v: VShip = ships.get(ev[2])
+			if v:
+				var kind: int = ev[3]
+				if kind == C.Pick.COIN:
+					_text(v.pos + Vector2(0, -34), "+%d" % ev[4], Color("ffd23f"), 1.0, 14)
+					Sfx.play("coin", v.pos)
+				else:
+					_text(v.pos + Vector2(0, -34), C.PICK_NAMES[kind], C.PICK_COLORS[kind] if kind != C.Pick.MINES else Color("dddddd"), 1.2, 14)
+					Sfx.play("power", v.pos)
+				if v.id == my_id and kind == C.Pick.CARGO:
+					banner.emit("Salvaged cargo! Deliver it to either port", Color("e8d8b0"), false)
+		Sim.Ev.ROUND:
+			state = ev[2]
+			round_t = ev[3]
+			if ev.size() > 4:
+				results = ev[4]
+			match state:
+				C.Round.COUNTDOWN:
+					balls.clear()
+				C.Round.PLAYING:
+					Sfx.play("go")
+				C.Round.ENDED:
+					Sfx.play("fanfare")
+			round_changed.emit(state, round_t, results)
+		Sim.Ev.SHIP_ADD:
+			if not ships.has(ev[2]):
+				_add_ship(ev[2], ev[3], ev[4], ev[5])
+		Sim.Ev.SHIP_DEL:
+			ships.erase(ev[2])
+		Sim.Ev.DEFLECT:
+			var v: VShip = ships.get(ev[2])
+			if v and v.flag(Sim.FLAG_SHIELD):
+				_ring(v.pos, Color(0.75, 0.6, 1.0, 0.8), 14.0, 24.0, 0.3)
+				Sfx.play("shield", v.pos, 0.5)
+
+
+# =============================================================================================
+# Effects
+# =============================================================================================
+
+func _pixel(p: Vector2, vel: Vector2, col: Color, life: float, size := 2.0, grav := 0.0, vz := 0.0) -> void:
+	var f := Fx.new()
+	f.pos = p
+	f.vel = vel
+	f.vz = vz
+	f.grav = grav * 20.0
+	f.life = life
+	f.max_life = life
+	f.color = col
+	f.size = size
+	f.drag = 1.5
+	_fx.append(f)
+
+
+func _puff(p: Vector2, vel: Vector2, col: Color, size: float, life: float, grow: float) -> void:
+	var f := Fx.new()
+	f.kind = 2
+	f.pos = p
+	f.vel = vel
+	f.z = 4.0
+	f.vz = 6.0
+	f.life = life
+	f.max_life = life
+	f.color = col
+	f.size = size
+	f.grow = grow
+	f.drag = 2.0
+	_fx.append(f)
+
+
+func _ring(p: Vector2, col: Color, r0: float, r1: float, life: float) -> void:
+	var f := Fx.new()
+	f.kind = 1
+	f.on_water = true
+	f.pos = p
+	f.size = r0
+	f.grow = (r1 - r0) / life
+	f.life = life
+	f.max_life = life
+	f.color = col
+	_fx.append(f)
+
+
+func _splash(p: Vector2, scale: float) -> void:
+	_ring(p, Color(C.FOAM, 0.9), 2.0, 10.0 * scale + 4.0, 0.6)
+	for i in int(6 * scale) + 2:
+		_pixel(p, Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(5, 25) * scale, C.FOAM, _rng.randf_range(0.4, 0.8), 2.0, 9.0, _rng.randf_range(40, 80) * sqrt(scale))
+
+
+func _explosion(p: Vector2) -> void:
+	_ring(p, Color(1, 0.9, 0.6, 0.9), 4.0, C.MINE_BLAST_RADIUS, 0.35)
+	_ring(p, Color(C.FOAM, 0.8), 2.0, C.MINE_BLAST_RADIUS * 0.7, 0.8)
+	for i in 22:
+		var c: Color = [Color("fff4a0"), Color("ffb02e"), Color("ff5a1e"), Color("6b4428")][i % 4]
+		_pixel(p, Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(20, 110), c, _rng.randf_range(0.4, 1.0), 3.0, 6.0, _rng.randf_range(30, 120))
+	for i in 6:
+		_puff(p + Vector2(_rng.randf_range(-10, 10), _rng.randf_range(-6, 6)), Vector2(0, -6), Color(0.25, 0.23, 0.22, 0.85), 6.0, 1.6, 10.0)
+	Sfx.play("boom", p)
+	var d := p.distance_to(Sfx.listener)
+	if d < 500.0:
+		shake.emit(7.0 * (1.0 - d / 500.0))
+
+
+func _text(p: Vector2, s: String, col: Color, life: float, size: int) -> void:
+	_texts.append({"pos": p, "text": s, "color": col, "t": 0.0, "life": life, "size": size})
+
+
+func _update_ships_fx(delta: float) -> void:
+	for v in ships.values():
+		if not v.has_data:
+			continue
+		v.flash_t = maxf(0.0, v.flash_t - delta)
+		# A springy roll: kicked by broadsides and hits, settles by itself.
+		v.roll_v += (-v.roll * 30.0 - v.roll_v * 5.0) * delta
+		v.roll += v.roll_v * delta
+		if not v.alive():
+			if _rng.randf() < 0.3 and v.f[S_SINK] < 3.5:
+				_pixel(v.pos + Vector2(_rng.randf_range(-12, 12), _rng.randf_range(-5, 5)), Vector2.ZERO, C.FOAM, 0.6, 2.0, -1.0, 10.0)
+			continue
+		if not cam_rect.grow(120).has_point(v.pos):
+			continue
+		var spd: float = v.f[S_SPEED]
+		var fwd := Vector2.from_angle(v.rot)
+		var side := Vector2(-fwd.y, fwd.x)
+		v.wake_t -= delta
+		if spd > 8.0 and v.wake_t <= 0.0:
+			v.wake_t = 0.05
+			for s in [-1.0, 1.0]:
+				var f := Fx.new()
+				f.on_water = true
+				f.pos = v.pos - fwd * 13.0 + side * s * 3.0
+				f.vel = side * s * 6.0 - fwd * 4.0
+				f.life = 0.6 + spd / 120.0
+				f.max_life = f.life
+				f.color = Color(C.FOAM, 0.75)
+				f.size = 2.0
+				_fx.append(f)
+			if spd > 60.0:
+				var f := Fx.new()
+				f.on_water = true
+				f.pos = v.pos + fwd * 14.0 + side * _rng.randf_range(-3, 3)
+				f.vel = side * _rng.randf_range(-20, 20)
+				f.life = 0.35
+				f.max_life = 0.35
+				f.color = Color(1, 1, 1, 0.8)
+				f.size = 2.0
+				_fx.append(f)
+		v.smoke_t -= delta
+		var hp_frac: float = v.f[S_HP] / maxf(1.0, v.f[S_MAXHP])
+		if v.smoke_t <= 0.0 and (hp_frac < 0.4 or v.flag(Sim.FLAG_BURNING)):
+			v.smoke_t = 0.12 if v.flag(Sim.FLAG_BURNING) else 0.25
+			var p: Vector2 = v.pos + fwd * _rng.randf_range(-8, 8)
+			if v.flag(Sim.FLAG_BURNING):
+				_pixel(p + Vector2(0, -8), Vector2(_rng.randf_range(-6, 6), 0), [Color("ffd23f"), Color("ff7a1e"), Color("ff3b1e")][_rng.randi() % 3], 0.5, 2.0, -2.0, 30.0)
+			_puff(p + Vector2(0, -10), Vector2(_rng.randf_range(-4, 4), -8), Color(0.2, 0.2, 0.2, 0.55), 3.0, 1.2, 5.0)
+
+
+func _update_fx(delta: float) -> void:
+	var i := 0
+	while i < _fx.size():
+		var f := _fx[i]
+		f.life -= delta
+		if f.life <= 0.0:
+			_fx[i] = _fx[_fx.size() - 1]
+			_fx.pop_back()
+			continue
+		f.pos += f.vel * delta
+		f.vel *= maxf(0.0, 1.0 - f.drag * delta)
+		if f.kind == 1:
+			f.size += f.grow * delta
+		elif f.kind == 2:
+			f.size += f.grow * delta / f.max_life * 0.5
+			f.z += f.vz * delta
+		elif not f.on_water:
+			f.vz -= f.grav * delta
+			f.z += f.vz * delta
+			if f.z < 0.0 and f.grav > 0.0:
+				f.life = 0.0   # hit the water
+		i += 1
+	var j := 0
+	while j < _texts.size():
+		_texts[j].t += delta
+		if _texts[j].t >= _texts[j].life:
+			_texts.remove_at(j)
+		else:
+			j += 1
+
+
+# =============================================================================================
+# Drawing
+# =============================================================================================
+
+func _draw() -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	var view := cam_rect.grow(160)
+	# --- Water layer: harbour markings, wakes, rings, shadows ---
+	var my := me()
+	for i in map.docks.size():
+		var d := map.docks[i]
+		var pulse := 0.5 + 0.5 * sin(t * 3.0)
+		var dest: bool = my != null and my.flag(Sim.FLAG_CARGO) and (my.f[S_CARGO_FROM] == -2 or my.f[S_CARGO_FROM] != i)
+		var ring_col := Color(1.0, 0.85, 0.3, 0.35 + 0.4 * pulse) if dest else Color(1, 1, 1, 0.18 + 0.1 * pulse)
+		_dashed_circle(d, C.DOCK_RADIUS, ring_col, 28, t * 0.3)
+		_dashed_circle(d, C.HARBOR_RADIUS, Color(0.6, 1.0, 0.8, 0.12), 48, -t * 0.1)
+	for f in _fx:
+		if f.on_water:
+			var a := f.life / f.max_life
+			var c := f.color
+			c.a *= a
+			match f.kind:
+				1:
+					draw_arc(f.pos, f.size, 0.0, TAU, 24, c, 1.0)
+				3:
+					draw_set_transform(f.pos, f.grow, Vector2.ONE)
+					draw_rect(Rect2(-f.size * 0.5, -1, f.size, 2), Color(f.color, minf(1.0, a * 2.0)))
+					draw_set_transform_matrix(Transform2D.IDENTITY)
+				_:
+					draw_rect(Rect2(f.pos.floor(), Vector2(f.size, f.size * 0.5)), c)
+	# Ship shadows on the water.
+	for v in ships.values():
+		if v.has_data and v.alive() and view.has_point(v.pos):
+			_draw_stack_layer(StackArt.ship_atlas(v.team, v.flag(Sim.FLAG_CARGO)), StackArt.SHIP_CW, StackArt.SHIP_CH, 3, v.pos + Vector2(3, 3), v.rot, Color(0, 0, 0, 0.28))
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+	# Ball shadows.
+	for b in balls.values():
+		var age: float = render_t - b.t0 - b.delay
+		if age >= 0.0:
+			draw_circle(b.o + b.v * age, 1.5, Color(0, 0, 0, 0.3))
+
+	# --- Ports always underneath (they sit at the map edges) ---
+	for p in _ports:
+		draw_texture(p.tex, p.pos)
+
+	# --- Everything with height, sorted back to front ---
+	var items := []
+	for isl in _islands:
+		items.append([isl.y, 0, isl])
+	for id in pickups:
+		var pk: Dictionary = pickups[id]
+		if view.has_point(pk.pos):
+			items.append([pk.pos.y, 1, id])
+	for id in mines:
+		var m: Dictionary = mines[id]
+		if view.has_point(m.pos):
+			items.append([m.pos.y, 2, id])
+	for v in ships.values():
+		if v.has_data and view.has_point(v.pos) and (v.alive() or v.f[S_SINK] < 4.0):
+			items.append([v.pos.y, 3, v])
+	items.sort_custom(func(a, b): return a[0] < b[0])
+	for it in items:
+		match it[1]:
+			0:
+				draw_texture(it[2].tex, it[2].pos)
+			1:
+				_draw_pickup(it[2], t)
+			2:
+				_draw_mine(it[2], t)
+			3:
+				_draw_ship(it[2], t)
+
+	# --- In the air: cannonballs and particles ---
+	for b in balls.values():
+		var age: float = render_t - b.t0 - b.delay
+		if age < 0.0:
+			continue
+		var k := clampf(age / b.flight, 0.0, 1.0)
+		var h := 64.0 * k * (1.0 - k) * 0.35 + 6.0 * (1.0 - k)
+		var p: Vector2 = b.o + b.v * age - Vector2(0, h)
+		if b.fire:
+			draw_circle(p, 2.2, Color("ff7a1e"))
+			draw_rect(Rect2(p.floor() - Vector2(1, 1), Vector2(2, 2)), Color("ffe08a"))
+			if _rng.randf() < 0.5:
+				_pixel(p + Vector2(0, h), Vector2.ZERO, Color("ff5a1e"), 0.25, 2.0, 0.0, h)
+		else:
+			draw_circle(p, 1.8, Color("151515"))
+			draw_rect(Rect2(p.floor() - Vector2(1, 1), Vector2(1, 1)), Color("8a8a8a"))
+	for f in _fx:
+		if f.on_water:
+			continue
+		var a := f.life / f.max_life
+		var c := f.color
+		if f.kind == 2:
+			c.a *= a
+			draw_circle(f.pos - Vector2(0, f.z), f.size, c)
+		else:
+			c.a *= minf(1.0, a * 2.0)
+			draw_rect(Rect2((f.pos - Vector2(0, f.z)).floor(), Vector2(f.size, f.size)), c)
+	# Lighthouse lamps.
+	for p in _ports:
+		var glow := 0.5 + 0.5 * sin(t * 2.0)
+		draw_circle(p.lamp, 6.0 + glow * 3.0, Color(1.0, 0.9, 0.5, 0.15 + glow * 0.15))
+		draw_rect(Rect2(p.lamp - Vector2(2, 2), Vector2(4, 3)), Color(1.0, 0.95, 0.6))
+
+
+func _dashed_circle(c: Vector2, r: float, col: Color, segments: int, phase: float) -> void:
+	for i in segments:
+		var a0 := phase + i * TAU / segments
+		draw_arc(c, r, a0, a0 + TAU / segments * 0.5, 4, col, 1.0)
+
+
+func _draw_stack_layer(atlas: Texture2D, cw: int, ch: int, layer: int, pos: Vector2, rot: float, mod: Color) -> void:
+	draw_set_transform(pos, rot, Vector2.ONE)
+	draw_texture_rect_region(atlas, Rect2(-cw * 0.5, -ch * 0.5, cw, ch), Rect2(layer * cw, 0, cw, ch), mod)
+
+
+## The sprite stack: each slice drawn rotated, one pixel higher than the last. Each slice is drawn
+## twice, half a pixel apart, so at 2x zoom there are no gaps between layers.
+func _draw_ship(v: VShip, t: float) -> void:
+	var cargo := v.flag(Sim.FLAG_CARGO)
+	var atlas := StackArt.ship_atlas(v.team, cargo, v.flash_t > 0.0)
+	var side := Vector2.from_angle(v.rot + PI * 0.5)
+	var sway := sin(t * 1.6 + v.id) * 0.035 + v.roll * 0.05
+	var bob := sin(t * 2.1 + v.id * 1.3) * 0.7
+	var sink: float = v.f[S_SINK] if not v.alive() else 0.0
+	var drop := sink * 7.0                 # layers that have slipped under
+	var tilt := sink * 0.15 * (1.0 if v.id % 2 == 0 else -1.0)
+	var mod := Color.WHITE
+	if v.flag(Sim.FLAG_SHIELD) and int(t * 10.0) % 2 == 0:
+		mod.a = 0.55
+	var first := int(drop)
+	for i in range(first, StackArt.SHIP_LAYERS):
+		var h := float(i) - drop
+		for half in [0.0, 0.5]:
+			var p: Vector2 = v.pos + Vector2(0, -(h + half) + bob) + side * sway * (h + half)
+			_draw_stack_layer(atlas, StackArt.SHIP_CW, StackArt.SHIP_CH, i, p, v.rot + tilt * (h / 28.0), mod)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+	if not v.alive():
+		return
+	if v.flag(Sim.FLAG_SHIELD):
+		var pulse := 0.5 + 0.5 * sin(t * 8.0)
+		draw_arc(v.pos + Vector2(0, -8), 22.0, 0.0, TAU, 32, Color(0.75, 0.6, 1.0, 0.25 + 0.3 * pulse), 1.0)
+	var power: int = v.f[S_POWER]
+	if power == C.Pick.SPEED and _rng.randf() < 0.4:
+		_pixel(v.pos + Vector2(_rng.randf_range(-10, 10), -_rng.randf_range(10, 26)), -Vector2.from_angle(v.rot) * 50.0, Color(1, 1, 1, 0.7), 0.3, 1.0)
+
+
+func _draw_pickup(id: int, t: float) -> void:
+	var pk: Dictionary = pickups[id]
+	var atlas := StackArt.small_atlas(pk.type)
+	var age: float = render_t - pk.born
+	var pop := clampf(age * 3.0, 0.0, 1.0)   # rises out of the water when spawned
+	var bob := sin(t * 3.0 + id) * 1.2
+	var rot := t * 1.4 + id
+	var col: Color = C.PICK_COLORS[pk.type]
+	var pulse := 0.5 + 0.5 * sin(t * 5.0 + id)
+	draw_arc(pk.pos, 9.0 + pulse * 2.0, 0.0, TAU, 20, Color(col, 0.25 + 0.25 * pulse), 1.0)
+	var layers := StackArt.SMALL_LAYERS
+	for i in layers:
+		var h := (float(i) - 2.0) * pop
+		if h < -1.0:
+			continue
+		_draw_stack_layer(atlas, StackArt.SMALL_C, StackArt.SMALL_C, i, pk.pos + Vector2(0, -h + bob), rot, Color.WHITE)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+	if pk.type == C.Pick.COIN and int(t * 6.0 + id) % 5 == 0:
+		draw_rect(Rect2(pk.pos + Vector2(_rng.randi_range(-4, 3), -6 + bob), Vector2(1, 1)), Color.WHITE)
+
+
+func _draw_mine(id: int, t: float) -> void:
+	var m: Dictionary = mines[id]
+	var atlas := StackArt.small_atlas(-1)
+	var bob := sin(t * 2.4 + id * 0.7) * 1.0
+	var rot := sin(t * 0.5 + id) * 0.6
+	for i in StackArt.SMALL_LAYERS:
+		_draw_stack_layer(atlas, StackArt.SMALL_C, StackArt.SMALL_C, i, m.pos + Vector2(0, -(i - 2) + bob), rot, Color.WHITE)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+	# The fuse spark: blinks faster on kegs players dropped.
+	var rate := 8.0 if m.owner >= 0 else 3.0
+	if int(t * rate + id) % 2 == 0:
+		draw_rect(Rect2(m.pos + Vector2(-1, -9 + bob), Vector2(2, 2)), Color("ff3b2e"))
+		draw_circle(m.pos + Vector2(0, -8 + bob), 4.0, Color(1, 0.3, 0.2, 0.25))
+
+
+# --- Screen-space overlay: names, health bars, popup numbers (crisp text at any zoom) ---------
+
+func _draw_overlay() -> void:
+	var xf := get_global_transform_with_canvas()
+	for v in ships.values():
+		if not v.has_data or not v.alive() or not cam_rect.grow(40).has_point(v.pos):
+			continue
+		var sp: Vector2 = xf * (v.pos + Vector2(0, -36))
+		var col := team_color(v.team)
+		var label: String = v.name
+		var wanted: bool = v.flag(Sim.FLAG_WANTED)
+		var fs := 15
+		var w := FONT.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		_overlay.draw_string_outline(FONT, sp + Vector2(-w * 0.5, 0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(0, 0, 0, 0.8))
+		_overlay.draw_string(FONT, sp + Vector2(-w * 0.5, 0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col.lightened(0.15) if col.get_luminance() < 0.25 else col)
+		if wanted:
+			_draw_skull(sp + Vector2(-w * 0.5 - 18, -12), 2.0)
+		# Health bar.
+		var frac := clampf(v.f[S_HP] / maxf(1.0, v.f[S_MAXHP]), 0.0, 1.0)
+		var bw := 44.0
+		var bp: Vector2 = sp + Vector2(-bw * 0.5, 5)
+		_overlay.draw_rect(Rect2(bp - Vector2(1, 1), Vector2(bw + 2, 6)), Color(0, 0, 0, 0.7))
+		var hc := Color("5fd35f") if frac > 0.5 else (Color("f2d13a") if frac > 0.25 else Color("ff4b3b"))
+		_overlay.draw_rect(Rect2(bp, Vector2(bw * frac, 4)), hc)
+		if v.flag(Sim.FLAG_CARGO):
+			_overlay.draw_rect(Rect2(bp + Vector2(bw + 4, -2), Vector2(7, 7)), Color("c89552"))
+			_overlay.draw_rect(Rect2(bp + Vector2(bw + 4, -2), Vector2(7, 7)), Color("5a3a1a"), false, 1.0)
+	for tx in _texts:
+		var k: float = tx.t / tx.life
+		var p: Vector2 = xf * (tx.pos + Vector2(0, -k * 20.0))
+		var c: Color = tx.color
+		c.a = 1.0 - k * k
+		var w := FONT.get_string_size(tx.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tx.size).x
+		_overlay.draw_string_outline(FONT, p - Vector2(w * 0.5, 0), tx.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tx.size, 4, Color(0, 0, 0, c.a * 0.8))
+		_overlay.draw_string(FONT, p - Vector2(w * 0.5, 0), tx.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tx.size, c)
+
+
+## A tiny pixel skull for wanted pirates, drawn from a bitmap.
+func _draw_skull(at: Vector2, px: float, target: CanvasItem = null) -> void:
+	var ci := target if target else _overlay
+	var rows := ["01110", "11111", "10101", "11111", "01010"]
+	for y in rows.size():
+		for x in 5:
+			if rows[y][x] == "1":
+				ci.draw_rect(Rect2(at + Vector2(x, y) * px, Vector2(px, px)), Color("f4f0e0"))
+			elif y == 2 or y == 4:
+				ci.draw_rect(Rect2(at + Vector2(x, y) * px, Vector2(px, px)), Color("c42a2a"))

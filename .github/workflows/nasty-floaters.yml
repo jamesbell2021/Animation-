@@ -1,0 +1,80 @@
+# Tests and builds Nasty Floaters (Windows and Linux) whenever the game changes.
+# Download the builds from the run's "Artifacts" section (Actions tab -> latest run), unzip,
+# and copy the folder to every classroom PC.
+name: Nasty Floaters builds
+
+on:
+  push:
+    branches:
+      - "**"
+    paths:
+      - "nasty-floaters/**"
+      - ".github/workflows/nasty-floaters.yml"
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: "4.3"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Godot and the export templates
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          wget -q "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q "Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" godot
+          wget -q "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          templates=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$templates"
+          unzip -q -j "Godot_v${GODOT_VERSION}-stable_export_templates.tpz" \
+            "templates/windows_release_x86_64.exe" "templates/windows_debug_x86_64.exe" \
+            "templates/linux_release.x86_64" "templates/linux_debug.x86_64" \
+            "templates/version.txt" -d "$templates"
+          rm "Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+
+      - name: Import and run the balance test (a full round of 20 bots)
+        working-directory: nasty-floaters
+        run: |
+          ../godot --headless --import --path . || true
+          timeout 600 ../godot --headless --path . -s tools/sim_test.gd | tee sim.log
+          grep -q "^PASS" sim.log
+
+      - name: Network test (host + 6 headless clients)
+        working-directory: nasty-floaters
+        run: |
+          ../godot --headless --path . -- --host --spectate --bots=4 --autostart --log --quit-after=30 > host.log 2>&1 &
+          sleep 4
+          for i in 1 2 3 4 5 6; do
+            ../godot --headless --max-fps 30 --path . -- --join=127.0.0.1 --name=Test$i --randominput --log --quit-after=20 > client$i.log 2>&1 &
+          done
+          wait
+          cat host.log
+          grep -q "peers=6" host.log
+          for i in 1 2 3 4 5 6; do grep -q "has_data=true" client$i.log; done
+
+      - name: Export Windows and Linux
+        working-directory: nasty-floaters
+        run: |
+          mkdir -p build/windows build/linux
+          ../godot --headless --path . --export-release "Windows" build/windows/NastyFloaters.exe
+          ../godot --headless --path . --export-release "Linux" build/linux/NastyFloaters.x86_64
+          test -s build/windows/NastyFloaters.exe
+          test -s build/linux/NastyFloaters.x86_64
+          cp HOW_TO_PLAY.txt build/windows/
+          cp HOW_TO_PLAY.txt build/linux/
+          (cd build/windows && zip -q -r ../nasty-floaters-windows.zip .)
+          (cd build/linux && zip -q -r ../nasty-floaters-linux.zip .)
+          ls -la build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nasty-floaters-windows
+          path: nasty-floaters/build/nasty-floaters-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nasty-floaters-linux
+          path: nasty-floaters/build/nasty-floaters-linux.zip

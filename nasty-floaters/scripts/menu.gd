@@ -1,0 +1,254 @@
+class_name Menu
+extends Control
+## Title screen: pick a name and a colour, then host or join. Games on the LAN appear by
+## themselves (UDP beacons); typing the host's IP works when a network blocks broadcasts.
+
+signal host_requested(player_name: String, team: int, spectate: bool, bots: int, minutes: int)
+signal join_requested(ip: String, player_name: String, team: int)
+
+const FONT := preload("res://fonts/DotGothic16-Regular.ttf")
+const SETTINGS := "user://settings.cfg"
+
+var _name: LineEdit
+var _ip: LineEdit
+var _bots: SpinBox
+var _minutes: OptionButton
+var _hosts: ItemList
+var _status: Label
+var _team := 0
+var _swatches: Array[Button] = []
+var _preview: Control
+var _t := 0.0
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS)
+	_team = cfg.get_value("player", "team", randi() % C.TEAM_COLORS.size())
+
+	size = get_viewport_rect().size
+	var bg := ColorRect.new()
+	bg.color = C.WATER
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var water := ShaderMaterial.new()
+	water.shader = preload("res://shaders/water.gdshader")
+	bg.material = water
+	add_child(bg)
+	_preview = Control.new()
+	_preview.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_preview.draw.connect(_draw_preview)
+	add_child(_preview)
+
+	var root := HBoxContainer.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.offset_left = 80
+	root.offset_top = 210
+	root.offset_right = -80
+	root.offset_bottom = -40
+	root.add_theme_constant_override("separation", 60)
+	add_child(root)
+
+	# --- Left column: who you are, hosting ---
+	var left := VBoxContainer.new()
+	left.custom_minimum_size = Vector2(560, 0)
+	left.add_theme_constant_override("separation", 10)
+	root.add_child(left)
+	left.add_child(_label("Your pirate name", 18))
+	_name = LineEdit.new()
+	_name.max_length = 16
+	_name.text = cfg.get_value("player", "name", C.BOT_NAMES[randi() % C.BOT_NAMES.size()])
+	_name.add_theme_font_size_override("font_size", 22)
+	left.add_child(_name)
+	left.add_child(_label("Sail colour", 18))
+	var grid := GridContainer.new()
+	grid.columns = 10
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	left.add_child(grid)
+	for i in C.TEAM_COLORS.size():
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(44, 34)
+		b.tooltip_text = C.TEAM_COLOR_NAMES[i]
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = C.TEAM_COLORS[i]
+		sb.set_border_width_all(3)
+		sb.border_color = Color(0, 0, 0, 0.4)
+		b.add_theme_stylebox_override("normal", sb)
+		b.add_theme_stylebox_override("hover", sb)
+		b.add_theme_stylebox_override("pressed", sb)
+		b.pressed.connect(_pick_team.bind(i))
+		grid.add_child(b)
+		_swatches.append(b)
+	_pick_team(_team)
+
+	left.add_child(_spacer(16))
+	left.add_child(_label("HOST A GAME (the teacher's PC, or anyone)", 18, Color("ffd23f")))
+	var opts := HBoxContainer.new()
+	opts.add_theme_constant_override("separation", 12)
+	left.add_child(opts)
+	opts.add_child(_label("Bots", 16))
+	_bots = SpinBox.new()
+	_bots.min_value = 0
+	_bots.max_value = C.MAX_SHIPS - 1
+	_bots.value = cfg.get_value("host", "bots", 5)
+	opts.add_child(_bots)
+	opts.add_child(_label("   Round", 16))
+	_minutes = OptionButton.new()
+	for m in C.ROUND_LENGTHS:
+		_minutes.add_item("%d minutes" % m)
+	_minutes.select(cfg.get_value("host", "minutes_idx", 1))
+	opts.add_child(_minutes)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	left.add_child(hb)
+	hb.add_child(_button("Host and play", func(): _host(false)))
+	hb.add_child(_button("Host on projector (watch only)", func(): _host(true)))
+	left.add_child(_label("Bots fill empty places and leave when real players join. Max %d ships." % C.MAX_SHIPS, 14, Color(1, 1, 1, 0.6)))
+
+	# --- Right column: joining ---
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 10)
+	root.add_child(right)
+	right.add_child(_label("JOIN A GAME ON THIS NETWORK", 18, Color("ffd23f")))
+	_hosts = ItemList.new()
+	_hosts.custom_minimum_size = Vector2(0, 200)
+	_hosts.add_theme_font_size_override("font_size", 18)
+	_hosts.item_activated.connect(func(i): _join(_hosts.get_item_metadata(i)))
+	right.add_child(_hosts)
+	right.add_child(_button("Join selected game", func():
+		var sel := _hosts.get_selected_items()
+		if not sel.is_empty():
+			_join(_hosts.get_item_metadata(sel[0]))))
+	right.add_child(_spacer(8))
+	right.add_child(_label("...or type the IP shown on the host's screen", 16))
+	var jb := HBoxContainer.new()
+	jb.add_theme_constant_override("separation", 12)
+	right.add_child(jb)
+	_ip = LineEdit.new()
+	_ip.placeholder_text = "e.g. 192.168.1.20"
+	_ip.text = cfg.get_value("join", "ip", "")
+	_ip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ip.add_theme_font_size_override("font_size", 20)
+	_ip.text_submitted.connect(func(t): _join(t))
+	jb.add_child(_ip)
+	jb.add_child(_button("Join", func(): _join(_ip.text)))
+	right.add_child(_spacer(8))
+	_status = _label("", 17, Color("ffb0a0"))
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	right.add_child(_status)
+
+	Net.start_discovery()
+	Net.hosts_changed.connect(_refresh_hosts)
+	_refresh_hosts()
+
+
+func _exit_tree() -> void:
+	Net.stop_discovery()
+
+
+func status(text: String) -> void:
+	if _status:
+		_status.text = text
+
+
+func _label(text: String, size: int, col := Color.WHITE) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	l.add_theme_constant_override("outline_size", 4)
+	return l
+
+
+func _button(text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(0, 48)
+	b.add_theme_font_size_override("font_size", 19)
+	b.pressed.connect(cb)
+	b.pressed.connect(func(): Sfx.play("blip"))
+	return b
+
+
+func _spacer(h: int) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(0, h)
+	return c
+
+
+func _pick_team(i: int) -> void:
+	_team = i
+	for k in _swatches.size():
+		var sb: StyleBoxFlat = _swatches[k].get_theme_stylebox("normal")
+		sb.border_color = Color.WHITE if k == i else Color(0, 0, 0, 0.4)
+
+
+func _refresh_hosts() -> void:
+	_hosts.clear()
+	for ip in Net.hosts:
+		var h: Dictionary = Net.hosts[ip]
+		var i := _hosts.add_item("%s's game   (%s)   %s" % [h.name, h.info, ip])
+		_hosts.set_item_metadata(i, ip)
+	if Net.hosts.is_empty():
+		var i := _hosts.add_item("Looking for games...")
+		_hosts.set_item_disabled(i, true)
+		_hosts.set_item_metadata(i, "")
+
+
+func _save() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("player", "name", _name.text.strip_edges())
+	cfg.set_value("player", "team", _team)
+	cfg.set_value("host", "bots", int(_bots.value))
+	cfg.set_value("host", "minutes_idx", _minutes.selected)
+	cfg.set_value("join", "ip", _ip.text.strip_edges())
+	cfg.save(SETTINGS)
+
+
+func _host(spectate: bool) -> void:
+	_save()
+	host_requested.emit(_name.text.strip_edges(), _team, spectate, int(_bots.value), C.ROUND_LENGTHS[maxi(0, _minutes.selected)])
+
+
+func _join(ip: String) -> void:
+	if ip.strip_edges() == "":
+		status("Pick a game from the list or type the host's IP.")
+		return
+	_save()
+	join_requested.emit(ip.strip_edges(), _name.text.strip_edges(), _team)
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	size = get_viewport_rect().size   # the menu's parent isn't a Control, so size it by hand
+	(get_child(0).material as ShaderMaterial).set_shader_parameter("time_s", _t)
+	_preview.queue_redraw()
+
+
+## Title and a big spinning stacked-sprite ship in your colour.
+func _draw_preview() -> void:
+	var sz := size
+	var title := "NASTY FLOATERS"
+	var fs := 92
+	var w := FONT.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	_preview.draw_string_outline(FONT, Vector2(sz.x * 0.5 - w * 0.5, 118), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 14, Color("1a0e08"))
+	_preview.draw_string(FONT, Vector2(sz.x * 0.5 - w * 0.5, 118), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("ffd23f"))
+	var sub := "a %d-pirate LAN battle   -   trade cargo, sink rivals, grab the loot" % C.MAX_SHIPS
+	var sw := FONT.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+	_preview.draw_string_outline(FONT, Vector2(sz.x * 0.5 - sw * 0.5, 158), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 5, Color(0, 0, 0, 0.6))
+	_preview.draw_string(FONT, Vector2(sz.x * 0.5 - sw * 0.5, 158), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("e8d8b0"))
+	# The ship, stacked at 5x.
+	var atlas := StackArt.ship_atlas(_team, true)
+	var centre := Vector2(sz.x - 150, 178)
+	var scale := 4.0
+	var rot := _t * 0.6
+	for i in StackArt.SHIP_LAYERS:
+		for half in [0.0, 0.5]:
+			_preview.draw_set_transform(centre + Vector2(0, -(i + half) * scale + sin(_t * 2.0) * 3.0), rot, Vector2(scale, scale))
+			_preview.draw_texture_rect_region(atlas, Rect2(-StackArt.SHIP_CW * 0.5, -StackArt.SHIP_CH * 0.5, StackArt.SHIP_CW, StackArt.SHIP_CH),
+				Rect2(i * StackArt.SHIP_CW, 0, StackArt.SHIP_CW, StackArt.SHIP_CH))
+	_preview.draw_set_transform_matrix(Transform2D.IDENTITY)

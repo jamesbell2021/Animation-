@@ -1,0 +1,460 @@
+class_name StackArt
+extends RefCounted
+## All the game's art, made in code from little voxel models: no image files to manage.
+##
+## SPRITE STACKING: a model is cut into horizontal slices (one per voxel layer). To draw it, every
+## slice is drawn rotated to the ship's heading, each one nudged a pixel further up the screen.
+## The stack reads as a chunky 3D object seen from above at an angle, and it can turn smoothly
+## to any heading without drawing 8 or 16 separate rotation frames by hand.
+##
+## Moving things (ships, crates, kegs) keep their slices in an atlas: one row, one cell per layer.
+## Things that never rotate (islands, ports) are baked down into a single picture once.
+
+# --- Ship model --------------------------------------------------------------------------------
+const SHIP_CW := 40      # slice cell size; the model points along +x
+const SHIP_CH := 20
+const SHIP_LAYERS := 28
+# --- Pickup / keg models -----------------------------------------------------------------------
+const SMALL_C := 12
+const SMALL_LAYERS := 10
+# --- Baked scenery -----------------------------------------------------------------------------
+const ISLAND_ZMAX := 22
+const PORT_ZMAX := 34
+const PORT_W := 240
+const PORT_H := 420
+
+static var _ship_cache := {}
+static var _small_cache := {}
+
+
+# =============================================================================================
+# Ships
+# =============================================================================================
+
+## Slices for one ship look. cargo = crates on deck; white = a flat white silhouette (hit flash).
+static func ship_atlas(team: int, cargo: bool, white := false) -> ImageTexture:
+	var key := "%d_%s_%s" % [team if not white else -1, cargo, white]
+	if _ship_cache.has(key):
+		return _ship_cache[key]
+	var col: Color = C.TEAM_COLORS[team % C.TEAM_COLORS.size()]
+	var img := Image.create(SHIP_CW * SHIP_LAYERS, SHIP_CH, false, Image.FORMAT_RGBA8)
+	for z in SHIP_LAYERS:
+		for y in range(-SHIP_CH / 2, SHIP_CH / 2):
+			for x in range(-SHIP_CW / 2, SHIP_CW / 2):
+				var c := _ship_voxel(x, y, z, col, cargo)
+				if c.a > 0.0:
+					img.set_pixel(z * SHIP_CW + x + SHIP_CW / 2, y + SHIP_CH / 2, Color.WHITE if white else c)
+	var tex := ImageTexture.create_from_image(img)
+	_ship_cache[key] = tex
+	return tex
+
+
+## Half-width of the hull at length position x on layer z (negative = no hull there).
+static func _hull_hw(x: float, z: int) -> float:
+	var zc := mini(z, 6)
+	var w: float = [1.6, 2.6, 3.6, 4.4, 5.0, 5.5, 5.6][zc]
+	var bow := 13.0 - (6 - zc) * 0.7      # lower layers are shorter: the hull curves under
+	var stern := -13.0 + (6 - zc) * 0.45
+	if x > bow or x < stern:
+		return -1.0
+	if x > 2.0:
+		var k := (x - 2.0) / (bow - 2.0)
+		return w * (1.0 - pow(k, 1.7))
+	if x < -8.0:
+		var k := (-8.0 - x) / (-8.0 - stern)
+		return w * (1.0 - 0.35 * k * k)
+	return w
+
+
+static func _in_hull(x: int, y: int, z: int) -> bool:
+	return absf(y + 0.5) < _hull_hw(x, z)
+
+
+static func _hull_edge(x: int, y: int, z: int) -> bool:
+	return _in_hull(x, y, z) and not (_in_hull(x + 1, y, z) and _in_hull(x - 1, y, z) and _in_hull(x, y + 1, z) and _in_hull(x, y - 1, z))
+
+
+static func _ship_voxel(x: int, y: int, z: int, team: Color, cargo: bool) -> Color:
+	var dy := absf(y + 0.5)   # distance from the centre line (the hull is 2n pixels wide)
+	var clear := Color(0, 0, 0, 0)
+	# --- Hull and deck ---
+	if z <= 6 and _in_hull(x, y, z):
+		var edge := _hull_edge(x, y, z)
+		match z:
+			0, 1:
+				return C.HULL_DARK
+			2:
+				return C.HULL_DARK if edge else C.HULL
+			3:
+				return C.HULL if edge else C.HULL_LIGHT
+			4:
+				return C.HULL_LIGHT if edge else C.HULL
+			5:
+				return team.darkened(0.25) if edge else C.HULL   # the coloured wale stripe
+			6:
+				if edge:
+					return C.HULL_DARK
+				return C.DECK_LINE if posmod(y, 3) == 0 else C.DECK
+	# Rail around the deck.
+	if z == 7 and _hull_edge(x, y, 6):
+		return C.HULL_LIGHT
+	# --- Stern cabin ---
+	if x >= -13 and x <= -8 and dy < 4.6 and _in_hull(x, y, 6):
+		if z >= 7 and z <= 9:
+			if z == 8 and x == -13 and (y == -3 or y == 2):
+				return Color("ffd27a")   # lit stern windows
+			return C.HULL if (x == -13 or x == -8 or dy > 3.6) else C.HULL_LIGHT
+		if z == 10:
+			return Color("4a2620") if (x == -13 or x == -8 or dy > 3.6) else Color("6a3428")
+	# --- Cargo crates ---
+	if cargo and z >= 7:
+		for b in [[-6, -2, -4, -1, 9], [-6, -2, 0, 3, 8], [5, 8, -2, 1, 9]]:
+			if x >= b[0] and x <= b[1] and y >= b[2] and y <= b[3] and z <= b[4]:
+				var e: bool = x == b[0] or x == b[1] or y == b[2] or y == b[3] or z == b[4]
+				return Color("7a4f25") if e else Color("c89552")
+	# --- Bowsprit ---
+	if dy < 1.0 and ((z == 6 and x >= 12 and x <= 14) or (z == 7 and x >= 14 and x <= 17)):
+		return C.HULL_DARK
+	# --- Main mast and sail ---
+	if (x == 0 or x == 1) and dy < 1.0 and z >= 7 and z <= 26:
+		return C.MAST
+	if (z == 10 or z == 23) and (x == 2 or x == 3) and dy < 7.5 - (1.0 if z == 23 else 0.0):
+		return C.MAST   # the yards the sail hangs from
+	if z >= 11 and z <= 22:
+		var half := 7.0 - (z - 11) * 0.09
+		if dy < half:
+			var bulge := 3 + int(round(1.8 * (1.0 - pow(dy / 7.0, 2.0))))
+			if x == bulge or (x == bulge - 1 and dy < half - 1.5):
+				if z == 16 or z == 17:
+					return team
+				if dy > half - 1.0 or z == 11 or z == 22:
+					return C.SAIL_SHADE
+				return C.SAIL
+	# --- Jib (the triangular foresail) ---
+	if dy < 1.0 and x >= 6 and x <= 15 and z >= 8:
+		var top := 8 + int((15 - x) * 1.35)
+		if z <= mini(top, 20):
+			return C.SAIL_SHADE if z == top or x == 15 else C.SAIL
+	# --- Mizzen mast and sail (behind the main mast, above the cabin) ---
+	if x == -10 and dy < 1.0 and z >= 11 and z <= 21:
+		return C.MAST
+	if z >= 13 and z <= 19:
+		var mh := 4.6
+		if dy < mh:
+			var mb := -9 + int(round(1.2 * (1.0 - pow(dy / 4.6, 2.0))))
+			if x == mb:
+				if z == 16:
+					return team
+				return C.SAIL_SHADE if dy > mh - 1.0 or z == 13 or z == 19 else C.SAIL
+	# --- Flag, streaming aft from the masthead ---
+	if (z == 25 or z == 26) and dy < 1.0 and x <= -1 and x >= -6:
+		return team if (x + z) % 5 != 0 else team.darkened(0.2)
+	return clear
+
+
+# =============================================================================================
+# Pickups and powder kegs (small spinning stacks)
+# =============================================================================================
+
+## kind: a C.Pick value, or -1 for a live powder keg (a floating mine).
+static func small_atlas(kind: int) -> ImageTexture:
+	if _small_cache.has(kind):
+		return _small_cache[kind]
+	var img := Image.create(SMALL_C * SMALL_LAYERS, SMALL_C, false, Image.FORMAT_RGBA8)
+	for z in SMALL_LAYERS:
+		for y in range(-SMALL_C / 2, SMALL_C / 2):
+			for x in range(-SMALL_C / 2, SMALL_C / 2):
+				var c := _small_voxel(kind, x, y, z)
+				if c.a > 0.0:
+					img.set_pixel(z * SMALL_C + x + SMALL_C / 2, y + SMALL_C / 2, c)
+	var tex := ImageTexture.create_from_image(img)
+	_small_cache[kind] = tex
+	return tex
+
+
+static func _small_voxel(kind: int, x: int, y: int, z: int) -> Color:
+	var clear := Color(0, 0, 0, 0)
+	var fx := x + 0.5
+	var fy := y + 0.5
+	var r := sqrt(fx * fx + fy * fy)
+	if kind == -1 or kind == C.Pick.MINES:
+		# A barrel: hoops, a band, a lid with a fuse.
+		if z > 7:
+			return Color("e8e0c0") if (kind == -1 and z == 8 and x == 0 and y == 0) else clear
+		if r < 4.2 - (0.6 if z == 0 or z == 7 else 0.0):
+			if z == 7:
+				return Color("4a3020") if r > 3.0 else Color("6b4428")
+			if z == 2 or z == 5:
+				return Color("2a2a2a")
+			if z == 3 or z == 4:
+				return Color("c42a2a") if kind == -1 else Color("101010")
+			return C.HULL if r > 3.2 else C.HULL_LIGHT
+		return clear
+	if kind == C.Pick.COIN:
+		var rad := [4.6, 3.8, 2.9, 1.9, 0.9]
+		if z < rad.size() and r < rad[z]:
+			if (x + y + z) % 4 == 0:
+				return Color("fff3a0")
+			return Color("ffd23f") if r < rad[z] - 1.0 else Color("c99a18")
+		return clear
+	# Crates: wood with a coloured band and a symbol on the lid.
+	var half := 4 if kind != C.Pick.CARGO else 5
+	var top := 6 if kind != C.Pick.CARGO else 7
+	if x < -half or x >= half or y < -half or y >= half or z > top:
+		return clear
+	var edge := x == -half or x == half - 1 or y == -half or y == half - 1
+	var band: Color = C.PICK_COLORS[kind]
+	if kind == C.Pick.CARGO:
+		if z == 3 or (z == top and (x == 0 or y == 0)):
+			return Color("5a3a1a")   # rope
+		return Color("7a4f25") if edge or z == top and (x == -half or y == -half) else Color("c89552")
+	if z == 3 or z == 4:
+		return band if not edge or z == 3 else band.darkened(0.3)
+	if z == top:
+		if (x == 0 or x == -1) and absi(y) < 3 or (y == 0 or y == -1) and absi(x) < 3:
+			return band.lightened(0.2)
+		return Color("7a4f25") if edge else Color("a87547")
+	return Color("6b4428") if edge else Color("8c5a33")
+
+
+# =============================================================================================
+# Baked scenery (heightmap columns)
+# =============================================================================================
+# A heightmap is drawn as one column per pixel: the column's top colour at its height, and its
+# side colour below that, back to front so nearer columns cover farther ones.
+
+const SIDE_TERRAIN := 0
+const SIDE_WALL := 1
+const SIDE_LIGHTHOUSE := 2
+const SIDE_WOOD := 3
+
+
+static func _side_color(kind: int, z: int, x: int, base: Color) -> Color:
+	match kind:
+		SIDE_TERRAIN:
+			return Color("b5965a") if z <= 1 else Color("3d6e2f").lerp(Color("2f5a26"), float(z % 2) * 0.4)
+		SIDE_WALL:
+			if z == 3 and x % 4 == 1:
+				return Color("2b3a55")   # windows
+			return base
+		SIDE_LIGHTHOUSE:
+			return Color("e0e0e0") if (z / 4) % 2 == 0 else Color("c43030")
+		SIDE_WOOD:
+			return C.HULL_DARK if z < 2 else C.HULL
+	return base
+
+
+static func _raster(img: Image, w: int, h: int, zmax: int, hm: PackedInt32Array, tops: PackedColorArray, sides: PackedInt32Array, side_base: PackedColorArray) -> void:
+	for y in h:
+		for x in w:
+			var i := y * w + x
+			var ch := hm[i]
+			if ch <= 0:
+				continue
+			var row := y + zmax - ch
+			if row >= 0 and row < img.get_height():
+				img.set_pixel(x, row, tops[i])
+			for z in range(ch - 1, -1, -1):
+				var r := y + zmax - z
+				if r >= 0 and r < img.get_height():
+					img.set_pixel(x, r, _side_color(sides[i], z, x, side_base[i]))
+
+
+static func _shore(img: Image, w: int, h: int, zmax: int, depth: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+	for y in h:
+		for x in w:
+			var d := depth[y * w + x]
+			if d <= 0.0 and d > -12.0:
+				var c := C.WATER_LIGHT
+				c.a = 0.45 + 0.04 * d
+				if d > -2.5 or (d > -5.0 and rng.randf() < 0.35):
+					c = C.FOAM
+					c.a = 0.85
+				img.set_pixel(x, y + zmax, c)
+
+
+static func _palm(img: Image, px: int, py: int, base_h: int, zmax: int, rng: RandomNumberGenerator) -> void:
+	var th := rng.randi_range(9, 13)
+	var lean := rng.randf_range(-0.25, 0.25)
+	for z in th:
+		var x := px + int(round(lean * z))
+		var r := py + zmax - base_h - z
+		if x >= 0 and x < img.get_width() and r >= 0:
+			img.set_pixel(x, r, Color("8a6440") if z % 3 else Color("5e4128"))
+	var tx := px + int(round(lean * th))
+	var ty := py + zmax - base_h - th
+	var leaf_dark := Color("2f6e2c")
+	var leaf := Color("3f8f3a")
+	var leaf_light := Color("6fbf4a")
+	for a in 6:
+		var ang := a * TAU / 6.0 + rng.randf_range(-0.2, 0.2)
+		var dir := Vector2(cos(ang), sin(ang) * 0.6)
+		for s in 6:
+			var p := Vector2(tx, ty) + dir * s + Vector2(0, s * s * 0.12)   # fronds droop
+			var c := leaf_light if s < 2 else (leaf if s < 4 else leaf_dark)
+			_px(img, int(p.x), int(p.y), c)
+			_px(img, int(p.x), int(p.y) + 1, leaf_dark)
+	_px(img, tx, ty, Color("6b4a2a"))
+	_px(img, tx + 1, ty + 1, Color("6b4a2a"))
+
+
+static func _px(img: Image, x: int, y: int, c: Color) -> void:
+	if x >= 0 and y >= 0 and x < img.get_width() and y < img.get_height():
+		img.set_pixel(x, y, c)
+
+
+## Returns {"tex": ImageTexture, "offset": Vector2} where offset is where to draw the image
+## relative to the island's centre.
+static func bake_island(r: float, seed_value: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var noise := FastNoiseLite.new()
+	noise.seed = seed_value
+	noise.frequency = 0.05
+	var pad := 16
+	var s := int(r * 2.0) + pad * 2
+	var img := Image.create(s, s + ISLAND_ZMAX, false, Image.FORMAT_RGBA8)
+	var n := s * s
+	var hm := PackedInt32Array(); hm.resize(n)
+	var tops := PackedColorArray(); tops.resize(n)
+	var sides := PackedInt32Array(); sides.resize(n)
+	var base := PackedColorArray(); base.resize(n)
+	var depth := PackedFloat32Array(); depth.resize(n)
+	var c := Vector2(s * 0.5, s * 0.5)
+	for y in s:
+		for x in s:
+			var d := Vector2(x + 0.5, y + 0.5) - c
+			var ang := d.angle()
+			var edge := r * (1.0 + 0.13 * noise.get_noise_2d(cos(ang) * 30.0, sin(ang) * 30.0))
+			var dep := edge - d.length()
+			var i := y * s + x
+			depth[i] = dep
+			if dep <= 0.0:
+				continue
+			var hgt := 1 + int(clampf(dep / 5.0, 0.0, 1.0))
+			var top := Color("e3c886") if (x + y) % 7 else Color("d4b673")
+			if dep > 9.0:
+				var nn := noise.get_noise_2d(x * 3.0, y * 3.0)
+				hgt = 3 + int(clampf((dep - 9.0) / 13.0 + nn * 1.5, 0.0, 3.0))
+				top = Color("5fa043") if nn > 0.0 else Color("4f8f3a")
+				if (x * 7 + y * 13) % 23 == 0:
+					top = Color("78b850")
+			hm[i] = hgt
+			tops[i] = top
+			sides[i] = SIDE_TERRAIN
+	_shore(img, s, s, ISLAND_ZMAX, depth, rng)
+	# A few boulders on the beach.
+	for k in rng.randi_range(1, 3):
+		var a := rng.randf() * TAU
+		var p := c + Vector2.from_angle(a) * (r - 6.0)
+		for y in range(int(p.y) - 2, int(p.y) + 2):
+			for x in range(int(p.x) - 3, int(p.x) + 3):
+				if x >= 0 and y >= 0 and x < s and y < s:
+					var i := y * s + x
+					hm[i] = maxi(hm[i], 3)
+					tops[i] = Color("9a9aa0")
+					sides[i] = SIDE_WALL
+					base[i] = Color("6a6a72")
+	_raster(img, s, s, ISLAND_ZMAX, hm, tops, sides, base)
+	# Palm trees, back to front.
+	var palms := []
+	for k in int(r / 16.0):
+		for t in 20:
+			var p := c + Vector2(rng.randf_range(-r, r), rng.randf_range(-r, r))
+			var i := int(p.y) * s + int(p.x)
+			if i >= 0 and i < n and depth[i] > 14.0:
+				palms.append(p)
+				break
+	palms.sort_custom(func(a, b): return a.y < b.y)
+	for p in palms:
+		_palm(img, int(p.x), int(p.y), hm[int(p.y) * s + int(p.x)], ISLAND_ZMAX, rng)
+	return {"tex": ImageTexture.create_from_image(img), "offset": Vector2(-s * 0.5, -s * 0.5 - ISLAND_ZMAX)}
+
+
+## A port town at the map edge. east = mirrored with blue roofs. Returns {"tex", "pos", "lamp"}
+## with pos the world position of the image's top-left and lamp the lighthouse lamp position.
+static func bake_port(east: bool) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7 if east else 3
+	var w := PORT_W
+	var h := PORT_H
+	var zmax := PORT_ZMAX
+	var img := Image.create(w, h + zmax, false, Image.FORMAT_RGBA8)
+	var n := w * h
+	var hm := PackedInt32Array(); hm.resize(n)
+	var tops := PackedColorArray(); tops.resize(n)
+	var sides := PackedInt32Array(); sides.resize(n)
+	var base := PackedColorArray(); base.resize(n)
+	var depth := PackedFloat32Array(); depth.resize(n)
+	var centre := Vector2(WorldMap.PORT_LAND_OFFSET, h * 0.5)
+	var roof := Color("4a6fb0") if east else Color("b0452f")
+	var roof_dark := roof.darkened(0.3)
+	for y in h:
+		for x in w:
+			var i := y * w + x
+			var dep := WorldMap.PORT_LAND_RADIUS - Vector2(x + 0.5, y + 0.5).distance_to(centre)
+			depth[i] = dep
+			if dep > 0.0:
+				hm[i] = 1 if dep < 8.0 else 3
+				tops[i] = Color("e3c886") if dep < 8.0 else (Color("a59882") if (x / 6 + y / 6) % 2 == 0 else Color("ab9e88"))
+				sides[i] = SIDE_TERRAIN
+	# Buildings: [x, y, width, depth, height]
+	var houses := [[8, 120, 18, 12, 9], [34, 134, 14, 11, 8], [6, 270, 20, 13, 10], [40, 258, 15, 13, 8],
+		[58, 168, 13, 10, 7], [60, 226, 13, 11, 7], [14, 160, 16, 12, 12], [16, 214, 18, 12, 11], [78, 196, 9, 8, 5]]
+	for hs in houses:
+		for y in range(hs[1], hs[1] + hs[3]):
+			for x in range(hs[0], hs[0] + hs[2]):
+				var i := y * w + x
+				if depth[i] < 4.0:
+					continue
+				var ridge: bool = y == hs[1] + hs[3] / 2
+				hm[i] = hs[4] + (1 if ridge else 0)
+				tops[i] = roof_dark if ridge or x == hs[0] or x == hs[0] + hs[2] - 1 else roof
+				sides[i] = SIDE_WALL
+				base[i] = Color("dccca6")
+	# Lighthouse.
+	var lh := Vector2(78, 112)
+	for y in range(int(lh.y) - 6, int(lh.y) + 6):
+		for x in range(int(lh.x) - 6, int(lh.x) + 6):
+			if Vector2(x + 0.5, y + 0.5).distance_to(lh) < 5.5:
+				var i := y * w + x
+				hm[i] = 28
+				tops[i] = Color("303030")
+				sides[i] = SIDE_LIGHTHOUSE
+	# The pier, out over the water to the dock.
+	var mid := h / 2
+	for y in range(mid - 7, mid + 7):
+		for x in range(96, 168):
+			var i := y * w + x
+			var post: bool = (x % 10 == 0) and (y == mid - 7 or y == mid + 6)
+			hm[i] = 4 if post else 2
+			tops[i] = C.HULL_DARK if post else (C.DECK_LINE if x % 3 == 0 else C.DECK)
+			sides[i] = SIDE_WOOD
+	# Crates waiting on the quay.
+	for b in [[100, mid + 9, 6, 6, 5], [107, mid + 10, 5, 5, 4], [100, mid - 16, 6, 6, 4]]:
+		for y in range(b[1], b[1] + b[3]):
+			for x in range(b[0], b[0] + b[2]):
+				var i := y * w + x
+				var e: bool = x == b[0] or x == b[0] + b[2] - 1 or y == b[1] or y == b[1] + b[3] - 1
+				hm[i] = b[4]
+				tops[i] = Color("7a4f25") if e else Color("c89552")
+				sides[i] = SIDE_WOOD
+	_shore(img, w, h, zmax, depth, rng)
+	_raster(img, w, h, zmax, hm, tops, sides, base)
+	for k in 5:
+		var p := Vector2(rng.randf_range(10, 70), rng.randf_range(60, 360))
+		var i := int(p.y) * w + int(p.x)
+		if depth[i] > 12.0 and hm[i] == 3:
+			_palm(img, int(p.x), int(p.y), 3, zmax, rng)
+	# A tall flagpole by the pier in the port's colour.
+	for z in 20:
+		_px(img, 92, mid - 10 + zmax - 3 - z, C.MAST)
+	for fy in 4:
+		for fx in 7:
+			_px(img, 93 + fx, mid - 10 + zmax - 22 + fy, roof.lightened(0.15) if (fx + fy) % 3 else roof)
+	var lamp := Vector2(lh.x, lh.y - 28.0)
+	if east:
+		img.flip_x()
+		lamp.x = w - lamp.x
+	var top_left := Vector2(0.0 if not east else C.MAP_W - w, C.MAP_H * 0.5 - h * 0.5 - zmax)
+	return {"tex": ImageTexture.create_from_image(img), "pos": top_left, "lamp": top_left + Vector2(lamp.x, lamp.y + zmax)}

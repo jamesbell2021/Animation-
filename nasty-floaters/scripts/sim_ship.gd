@@ -1,0 +1,92 @@
+class_name SimShip
+extends RefCounted
+## One ship as the host simulates it. Plain data; Sim owns all the rules.
+
+var id := 0
+var peer := 0             # network peer id; 0 for bots
+var name := ""
+var team := 0
+var bot: BotBrain = null
+
+var pos := Vector2.ZERO
+var rot := 0.0
+var speed := 0.0
+var hp := 100.0
+var alive := true
+var life := 0             # bumps on every respawn so stale client input is ignored
+var respawn_t := 0.0
+var sink_t := 0.0
+var shield_t := 0.0
+var power := -1
+var power_t := 0.0
+var mines := 0
+var burn_t := 0.0
+var burn_by := -1
+var burn_tick := 0.0
+var reload: Array[float] = [0.0, 0.0]
+var ram_cd := 0.0
+var cargo := false
+var cargo_from := -1      # port index it was loaded at; -2 = salvage (deliver to either port)
+var docked := -1
+var harbor := -1
+
+# Economy and stats
+var gold := 0
+var spent := 0
+var up: Array[int] = [0, 0, 0, 0]
+var kills := 0
+var deaths := 0
+var deliveries := 0
+var streak := 0
+var clean_runs := 0
+var last_hit_by := -1
+var last_hit_time := -100.0
+
+# Latest input (from the network, the local keyboard, or a bot brain)
+var in_sail := 0          # 0..3: furled, a third, two thirds, full sail
+var in_rudder := 0.0      # -1..1
+var in_fire: Array[int] = [0, 0]   # absolute press counters, so a lost packet never loses a shot
+var in_mine := 0
+var done_fire: Array[int] = [0, 0]
+var done_mine := 0
+
+
+func max_hp() -> float:
+	return C.max_hp(up[C.Up.HULL])
+
+
+func top_speed() -> float:
+	var s := C.max_speed(up[C.Up.SAILS])
+	if cargo:
+		s *= C.CARGO_SPEED_MULT
+	if power == C.Pick.SPEED:
+		s *= 1.5
+	return s
+
+
+func worth() -> int:
+	return gold + spent
+
+
+func bow() -> Vector2:
+	return pos + Vector2.from_angle(rot) * C.SHIP_HALF_LEN
+
+
+func stern() -> Vector2:
+	return pos - Vector2.from_angle(rot) * C.SHIP_HALF_LEN
+
+
+func reset_round_stats() -> void:
+	gold = 0
+	spent = 0
+	up = [0, 0, 0, 0]
+	kills = 0
+	deaths = 0
+	deliveries = 0
+	streak = 0
+	clean_runs = 0
+	cargo = false
+	cargo_from = -1
+	power = -1
+	power_t = 0.0
+	mines = 0

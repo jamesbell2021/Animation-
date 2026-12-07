@@ -1,0 +1,31 @@
+NASTY FLOATERS - a 20-pirate LAN battle
+=======================================
+
+ONE PC HOSTS (usually the teacher):  "Host and play"  or  "Host on projector (watch only)".
+EVERYONE ELSE: pick a name and colour, then pick the game from the list (or type the host's IP).
+All PCs must be on the same network. If Windows asks about the firewall, tick "Private networks"
+and click Allow.
+
+CONTROLS
+  W / S ............ raise / lower sail (3 levels)
+  A / D ............ steer
+  Q or left click .. fire the PORT (left side) guns
+  E or right click . fire the STARBOARD (right side) guns
+  SPACE ............ drop a powder keg behind you (when you have some)
+  1 2 3 4 .......... buy upgrades while docked (Hull, Cannons, Reload, Sails)
+  TAB .............. scoreboard          ESC twice ... leave
+  Gamepad: left stick steers, A/B sails, bumpers fire, X drops a keg
+
+HOW TO GET RICH
+  * TRADE: slow down inside a port's ring to dock. You load cargo automatically.
+    Sail it to the OTHER port for 120 gold (more for each delivery in a row without sinking).
+    A full hold makes you slower, and everyone can see the crates on your deck...
+  * PLUNDER: sink ships for 60 gold plus their bounty. Sunk ships spill gold, cargo and crates.
+  * SCAVENGE: coloured crates float around the middle of the map:
+      green = repair   orange = double shot   red = fire shot   white = fair wind (speed)
+      purple = ghost hull (no damage)   black = powder kegs   gold = coins
+  * BEWARE the "nasty floaters": powder kegs with a red fuse. They blow up when touched or shot.
+
+  Ports are safe: no damage and no firing inside the harbour ring.
+  The richest pirate and anyone on a winning streak get a bounty (skull flag). Hunt them!
+  When the timer runs out, the pirate worth the most (gold + upgrades bought) wins.

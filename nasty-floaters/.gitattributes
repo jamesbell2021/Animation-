@@ -1,0 +1,4 @@
+# This Godot project stays out of Git LFS (used by the repo's Unreal assets) so a plain clone or
+# GitHub ZIP download contains the real font and runs as-is. All other art is generated in code.
+*.ttf -filter -diff -merge binary
+*.png -filter -diff -merge binary

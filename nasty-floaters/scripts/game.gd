@@ -1,0 +1,359 @@
+class_name Game
+extends Node2D
+## One play session. Wires together: the Sim (host only), the View, the HUD, the camera,
+## local input and the network.
+
+signal quit_to_menu(reason: String)
+
+var is_host := false
+var spectator := false
+var sim: Sim
+var view: View
+var hud: Hud
+var camera: Camera2D
+var my_id := -1
+var ip_list: Array[String] = []
+
+# Local controls (also read by the HUD)
+var sail := 0
+var follow_id := -1
+var overview := false
+
+var _life := -1
+var _fire := [0, 0]
+var _hold_t := [0.0, 0.0]
+var _mine := 0
+var _input_t := 0.0
+var _snap_t := 0.0
+var _stats_t := 0.0
+var _shake := 0.0
+var _zoom := 2.0
+var _minutes_idx := 1
+var _esc_t := 0.0
+var _rng := RandomNumberGenerator.new()
+## Headless testing: drive this player with random inputs.
+var random_input := false
+
+
+func _build(seed_value: int, local: bool) -> void:
+	view = View.new()
+	add_child(view)
+	view.setup(seed_value, my_id, local)
+	camera = Camera2D.new()
+	camera.zoom = Vector2(_zoom, _zoom)
+	add_child(camera)
+	camera.make_current()
+	var layer := CanvasLayer.new()
+	layer.layer = 5
+	add_child(layer)
+	hud = Hud.new()
+	hud.view = view
+	hud.game = self
+	layer.add_child(hud)
+	view.feed.connect(hud.add_feed)
+	view.banner.connect(hud.show_banner)
+	view.shake.connect(func(a): _shake = maxf(_shake, a))
+	view.round_changed.connect(_on_round_changed)
+	view.respawned.connect(func(_l): sail = 0)
+	ip_list = Net.local_ips()
+
+
+# =============================================================================================
+# Starting
+# =============================================================================================
+
+func start_host(player_name: String, team: int, spectate: bool, bots: int, minutes: int, seed_value: int) -> void:
+	is_host = true
+	spectator = spectate
+	sim = Sim.new()
+	sim.round_minutes = minutes
+	_minutes_idx = maxi(0, C.ROUND_LENGTHS.find(minutes))
+	sim.setup(seed_value)
+	if not spectate:
+		var s := sim.add_ship(player_name, team, 1, false)
+		my_id = s.id
+	for i in bots:
+		sim.add_bot()
+	_build(seed_value, true)
+	view.apply_welcome(sim.welcome_state())
+	sim.take_events()   # the welcome state already contains everything those events described
+	Net.player_hello.connect(_on_hello)
+	Net.player_left.connect(_on_left)
+	Net.player_input.connect(_on_remote_input)
+	Net.player_buy.connect(_on_remote_buy)
+	if spectate:
+		_zoom = 1.5
+
+
+func start_client(you_id: int, state: Dictionary) -> void:
+	is_host = false
+	my_id = you_id
+	_build(state.seed, false)
+	view.apply_welcome(state)
+	Net.got_snapshot.connect(view.push_snapshot)
+	Net.got_events.connect(view.push_events)
+	Net.got_stats.connect(view.push_stats)
+	Net.host_lost.connect(func(): quit_to_menu.emit("The host closed the game."))
+
+
+func _exit_tree() -> void:
+	for sig in [Net.player_hello, Net.player_left, Net.player_input, Net.player_buy, Net.got_snapshot, Net.got_events, Net.got_stats, Net.host_lost]:
+		for c in sig.get_connections():
+			if c.callable.get_object() == self or c.callable.get_object() == view:
+				sig.disconnect(c.callable)
+
+
+# =============================================================================================
+# Host: network callbacks
+# =============================================================================================
+
+func _on_hello(peer: int, player_name: String, team: int) -> void:
+	if sim.ship_for_peer(peer) != null:
+		return
+	if sim.human_count() >= C.MAX_SHIPS:
+		Net.reject(peer, "This game is full (%d ships)." % C.MAX_SHIPS)
+		return
+	var s := sim.add_ship(player_name, team, peer, false)
+	if s == null:
+		Net.reject(peer, "This game is full.")
+		return
+	_flush_events()   # everyone else hears about the new ship first...
+	Net.welcome(peer, s.id, sim.welcome_state())   # ...then the newcomer gets the whole world
+
+
+func _on_left(peer: int) -> void:
+	var s := sim.ship_for_peer(peer)
+	if s:
+		sim.remove_ship(s.id)
+
+
+func _on_remote_input(peer: int, life: int, sail_lv: int, rudder: float, fl: int, fr: int, mine: int) -> void:
+	var s := sim.ship_for_peer(peer)
+	if s:
+		sim.set_input(s.id, life, sail_lv, rudder, fl, fr, mine)
+
+
+func _on_remote_buy(peer: int, kind: int) -> void:
+	var s := sim.ship_for_peer(peer)
+	if s:
+		sim.buy(s.id, kind)
+
+
+func bot_count() -> int:
+	return sim.ships.size() - sim.human_count() if sim else 0
+
+
+func round_minutes() -> int:
+	return C.ROUND_LENGTHS[_minutes_idx]
+
+
+func _flush_events() -> void:
+	var events := sim.take_events()
+	if events.is_empty():
+		return
+	view.push_events(events)
+	Net.broadcast_events(events)
+
+
+# =============================================================================================
+# The loop
+# =============================================================================================
+
+func _physics_process(delta: float) -> void:
+	if is_host:
+		_read_local_input(delta)
+		if my_id >= 0:
+			sim.set_input(my_id, _life, sail, _rudder(), _fire[0], _fire[1], _mine)
+		sim.tick(delta)
+		_flush_events()
+		var snap := sim.snapshot()
+		view.push_snapshot(snap)
+		_snap_t -= delta
+		if _snap_t <= 0.0:
+			_snap_t += 1.0 / C.SNAP_RATE
+			Net.broadcast_snapshot(snap)
+		_stats_t -= delta
+		if _stats_t <= 0.0:
+			_stats_t = 0.5
+			var st := sim.stats()
+			view.push_stats(st)
+			Net.broadcast_stats(st)
+			Net.host_info = "%d/%d ships, %s" % [sim.ships.size(), C.MAX_SHIPS, ["warm-up", "starting", "round on", "round over"][sim.round_state]]
+	else:
+		_read_local_input(delta)
+		_input_t -= delta
+		if _input_t <= 0.0:
+			_input_t += 1.0 / C.INPUT_RATE
+			Net.send_input(_life, sail, _rudder(), _fire[0], _fire[1], _mine)
+
+
+func _process(delta: float) -> void:
+	var me := view.me()
+	# Track our ship's life number: on a respawn the sails are furled again.
+	if me and me.has_data:
+		var life: int = me.f[View.S_LIFE]
+		if life != _life:
+			_life = life
+			sail = 0
+	_update_camera(delta)
+	_esc_t = maxf(0.0, _esc_t - delta)
+
+
+func _rudder() -> float:
+	if random_input:
+		return sin(Time.get_ticks_msec() / 1000.0 * 0.7 + my_id)
+	return Input.get_axis("steer_left", "steer_right")
+
+
+func _read_local_input(delta: float) -> void:
+	if random_input:
+		sail = 3
+		if _rng.randf() < delta * 0.8:
+			_fire[_rng.randi() % 2] += 1
+		return
+	if not get_window().has_focus():
+		return
+	for side in 2:
+		var action := "fire_port" if side == 0 else "fire_starboard"
+		if Input.is_action_pressed(action):
+			_hold_t[side] -= delta
+			if _hold_t[side] <= 0.0:
+				_hold_t[side] = 0.25   # holding the button keeps firing whenever the guns are ready
+				_fire[side] += 1
+		else:
+			_hold_t[side] = 0.0
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("sail_up"):
+		sail = mini(sail + 1, 3)
+		Sfx.play("blip", null, 0.4)
+	elif event.is_action_pressed("sail_down"):
+		sail = maxi(sail - 1, 0)
+		Sfx.play("blip", null, 0.3)
+	elif event.is_action_pressed("drop_mine"):
+		if spectator:
+			_next_follow()
+		else:
+			_mine += 1
+	elif event.is_action_pressed("scores"):
+		hud.show_scores = true
+	elif event.is_action_released("scores"):
+		hud.show_scores = false
+	elif event.is_action_pressed("zoom_in"):
+		_zoom = clampf(_zoom + 0.25, 1.0, 3.0)
+	elif event.is_action_pressed("zoom_out"):
+		_zoom = clampf(_zoom - 0.25, 1.0, 3.0)
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var k := hud.shop_hit(event.position)
+		if k >= 0:
+			_buy(k)
+			get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo:
+		var key: int = event.physical_keycode
+		if key >= KEY_1 and key <= KEY_4:
+			_buy(key - KEY_1)
+		elif key == KEY_ESCAPE:
+			if _esc_t > 0.0:
+				quit_to_menu.emit("")
+			else:
+				_esc_t = 2.0
+				hud.show_banner("Press ESC again to leave", Color.WHITE, false)
+		elif key == KEY_M and spectator:
+			overview = not overview
+		elif is_host:
+			_host_key(key)
+
+
+func _host_key(key: int) -> void:
+	match key:
+		KEY_ENTER, KEY_KP_ENTER:
+			if sim.round_state == C.Round.WARMUP:
+				sim.round_minutes = round_minutes()
+				sim.start_countdown()
+			elif sim.round_state == C.Round.ENDED:
+				sim.back_to_warmup()
+		KEY_EQUAL, KEY_KP_ADD:
+			if sim.round_state == C.Round.WARMUP and sim.ships.size() < C.MAX_SHIPS:
+				sim.add_bot()
+		KEY_MINUS, KEY_KP_SUBTRACT:
+			if sim.round_state == C.Round.WARMUP:
+				sim.remove_one_bot()
+		KEY_R:
+			if sim.round_state == C.Round.WARMUP:
+				_minutes_idx = (_minutes_idx + 1) % C.ROUND_LENGTHS.size()
+				sim.round_minutes = round_minutes()
+
+
+func _buy(kind: int) -> void:
+	if spectator:
+		return
+	if is_host:
+		sim.buy(my_id, kind)
+	else:
+		Net.send_buy(kind)
+
+
+func _on_round_changed(state: int, _t: float, _results: Dictionary) -> void:
+	match state:
+		C.Round.COUNTDOWN:
+			hud.show_banner("Round starting! Gold and upgrades reset.", Color("ffd23f"), true)
+			for i in 3:
+				get_tree().create_timer(float(i)).timeout.connect(func(): Sfx.play("count"))
+		C.Round.PLAYING:
+			hud.show_banner("Trade, plunder, and be the richest pirate!", Color("ffd23f"), true)
+
+
+func _next_follow() -> void:
+	var ids := view.ships.keys()
+	if ids.is_empty():
+		return
+	ids.sort()
+	var i := ids.find(follow_id)
+	follow_id = ids[(i + 1) % ids.size()]
+	overview = false
+
+
+func _update_camera(delta: float) -> void:
+	var vp := get_viewport().get_visible_rect().size
+	var target := camera.position
+	var zoom := _zoom
+	var me := view.me()
+	if me and me.has_data:
+		target = me.pos + Vector2.from_angle(me.rot) * float(me.f[View.S_SPEED]) * 0.5
+	elif spectator:
+		if overview:
+			target = Vector2(C.MAP_W, C.MAP_H) * 0.5
+			zoom = minf(vp.x / C.MAP_W, vp.y / C.MAP_H)
+		else:
+			var v: View.VShip = view.ships.get(follow_id)
+			if v == null or not v.has_data:
+				# Follow the richest pirate by default: the projector shows the hottest action.
+				var best: View.VShip = null
+				for s in view.ships.values():
+					if s.has_data and (best == null or s.worth() > best.worth()):
+						best = s
+				if best:
+					follow_id = best.id
+					v = best
+			if v and v.has_data:
+				target = v.pos
+	var first := camera.position == Vector2.ZERO
+	camera.position = target if first else camera.position.lerp(target, 1.0 - exp(-delta * 4.0))
+	var z := lerpf(camera.zoom.x, zoom, 1.0 - exp(-delta * 6.0))
+	camera.zoom = Vector2(z, z)
+	_shake = maxf(0.0, _shake - delta * 18.0)
+	camera.offset = Vector2(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1)) * _shake
+	var half := vp / z * 0.5
+	# Keep the camera inside the map (it can only see past the edges when zoomed out to fit).
+	if half.x * 2.0 < C.MAP_W:
+		camera.position.x = clampf(camera.position.x, half.x, C.MAP_W - half.x)
+	else:
+		camera.position.x = C.MAP_W * 0.5
+	if half.y * 2.0 < C.MAP_H:
+		camera.position.y = clampf(camera.position.y, half.y, C.MAP_H - half.y)
+	else:
+		camera.position.y = C.MAP_H * 0.5
+	view.cam_rect = Rect2(camera.position - half, half * 2.0)
+	Sfx.listener = camera.position
+	Sfx.hear_radius = maxf(700.0, half.x * 1.4)
