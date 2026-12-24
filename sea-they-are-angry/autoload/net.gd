@@ -430,10 +430,16 @@ func _send_input() -> void:
 		elif move.length() > 0.3:
 			aim = Vector3(move.x, 0.0, move.y).normalized()
 		cam = null
+	if CameraDirector.looking:
+		# From the ground, where they look is where they aim.
+		aim = CameraDirector.eye.forward()
+		var ray := CameraDirector.sight(get_viewport().get_camera_3d())
+		point = Player._ground_hit(ray[0], ray[1])
+		cam = null
 	if cam != null:
-		var mp := get_viewport().get_mouse_position()
-		var from := cam.project_ray_origin(mp)
-		var dir := cam.project_ray_normal(mp)
+		var ray := CameraDirector.sight(cam)
+		var from: Vector3 = ray[0]
+		var dir: Vector3 = ray[1]
 		if absf(dir.y) > 0.0001:
 			var t := (me.global_position.y - from.y) / dir.y
 			if t > 0.0:

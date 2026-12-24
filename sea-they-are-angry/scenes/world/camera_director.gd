@@ -87,6 +87,17 @@ func _ready() -> void:
 		cam.current = true
 		_subs.append(sv)
 		_sub_cams.append(cam)
+	eye = EyeView.new()
+	looking = false
+	through = false
+	_dot = Control.new()
+	_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dot.draw.connect(func() -> void:
+		_dot.draw_arc(Vector2.ZERO, 7.0, 0.0, TAU, 24, Color(0.0, 0.0, 0.0, 0.45), 3.0, true)
+		_dot.draw_arc(Vector2.ZERO, 7.0, 0.0, TAU, 24, Color(1.0, 0.95, 0.85, 0.8), 1.4, true)
+		_dot.draw_circle(Vector2.ZERO, 1.5, Color(1.0, 0.95, 0.85, 0.9)))
+	_dot.visible = false
+	_layer.add_child(_dot)
 	_mat.set_shader_parameter("view1", _subs[0].get_texture())
 	_mat.set_shader_parameter("view2", _subs[1].get_texture())
 
@@ -141,6 +152,16 @@ const CLOSE_TILT := 10.0
 ## and whether the person can move it now. Static: input reads them.
 static var yaw := 0.0
 static var free_on := false
+## Playing alone, V goes round the views: overhead, over the keeper's shoulder, through
+## their eyes (EyeView). `looking`: on the ground now, so the view is the aim. `through`:
+## it's in the keeper's own head.
+static var looking := false
+static var through := false
+static var eye: EyeView = null
+var _view := EyeView.OVER
+var _over_yaw := 0.0
+var _step_at := -1000
+var _dot: Control
 ## The one person this screen follows, while there's one (Interior's cutaway).
 static var person: Node3D = null
 var yaw_target := 0.0
@@ -152,16 +173,110 @@ var _near_at := Vector3.INF
 const TALK_ZOOM := 0.40
 var _lean := 0.0
 
+func _exit_tree() -> void:
+	let_go()
+
+## Something else has the camera now (the boat sailing, the sky at the end): stop, and
+## give back the mouse and the keeper's body.
+func let_go() -> void:
+	process_mode = Node.PROCESS_MODE_DISABLED
+	_overlay.visible = false
+	_dot.visible = false
+	if looking:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	looking = false
+	through = false
+	if eye != null:
+		eye.let_go()
+	if main_camera != null and is_instance_valid(main_camera):
+		main_camera.cull_mask = 0xFFFFF
+
+## A line out from the view: under the mouse, or from the middle of it when it's on the
+## ground. [from, the way it goes]
+static func sight(cam: Camera3D) -> Array:
+	if looking:
+		return [cam.global_position, -cam.global_basis.z]
+	var mp := cam.get_viewport().get_mouse_position()
+	return [cam.project_ray_origin(mp), cam.project_ray_normal(mp)]
+
+## On to a view, or the next one round.
+func set_view(v: int) -> void:
+	if v == _view:
+		return
+	_view = v
+	Events.message.emit(EyeView.NAMES[v] + (" · %s for the next view" % Settings.key_name("cam_view") if v != EyeView.OVER else ""))
+
+# Zooming in past the closest goes down to the ground, and in again to their eyes; and out.
+func _zoom_through(inward: bool) -> bool:
+	var now := Time.get_ticks_msec()
+	if _view == EyeView.OVER and not (inward and zoom_target <= ZOOM_MIN + 0.01):
+		_step_at = now
+		return false
+	# (A fresh turn of the wheel each time, so one long spin stops at the closest.)
+	if now - _step_at > 350:
+		set_view(clampi(_view + (1 if inward else -1), EyeView.OVER, EyeView.FIRST))
+	_step_at = now
+	return true
+
+# Which view it can be in just now: overhead while they work a light (the beam's aimed
+# from there) or a menu's open; no nearer than their shoulder in a boat.
+func _allowed() -> int:
+	if not free_on or person == null or not is_instance_valid(person) or not person.visible \
+			or bool(person.get("operating")) or person.get("manning") != null:
+		return EyeView.OVER
+	if person.get("riding") != null:
+		return mini(_view, EyeView.THIRD)
+	return _view
+
+func _run_view(delta: float) -> void:
+	if not free_on:
+		_view = EyeView.OVER
+	elif not get_tree().paused and ChoiceMenu.current == null and InputMap.has_action("cam_view") and Input.is_action_just_pressed("cam_view"):
+		set_view((_view + 1) % 3)
+	var want := _allowed()
+	if want != eye.mode:
+		if eye.mode == EyeView.OVER:
+			_over_yaw = yaw_target
+		var a: Vector3 = person.aim_dir() if person != null and person.has_method("facing_dir") else Vector3.ZERO
+		if person != null and person.has_method("facing_dir"):
+			a = person.facing_dir()
+		eye.go(want, a)
+		if want == EyeView.OVER:
+			yaw = wrapf(eye.yaw, -PI, PI)
+			yaw_target = _over_yaw
+	looking = eye.looking()
+	through = eye.inside() and looking
+	var busy := ChoiceMenu.current != null or get_tree().paused
+	if looking:
+		if InputSetup.pad_active and not busy:
+			eye.stick(InputSetup.pad_stick(), delta)
+		if not busy:
+			eye.yaw -= (Input.get_axis("cam_left", "cam_right") if not InputSetup.pad_active else 0.0) * TURN_KEYS * delta
+		yaw = eye.yaw
+		yaw_target = eye.yaw
+	var hold := looking and not busy and not InputSetup.pad_active
+	if hold:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif _held:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_held = hold
+
+var _held := false
+
 func _input(ev: InputEvent) -> void:
 	if not free_on:
 		_dragging = false
+		return
+	if looking and ev is InputEventMouseMotion:
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			eye.mouse(ev.relative)
 		return
 	if ev is InputEventMouseButton:
 		match ev.button_index:
 			MOUSE_BUTTON_MIDDLE:
 				_dragging = ev.pressed
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
-				if ev.pressed:
+				if ev.pressed and not _zoom_through(ev.button_index == MOUSE_BUTTON_WHEEL_UP):
 					var step: float = ZOOM_STEP * (ev.factor if ev.factor > 0.0 else 1.0)
 					zoom_target = clampf(zoom_target + (step if ev.button_index == MOUSE_BUTTON_WHEEL_DOWN else -step), ZOOM_MIN, ZOOM_MAX)
 	elif ev is InputEventMouseMotion and _dragging:
@@ -192,13 +307,20 @@ func _free_camera(delta: float, people: Array) -> void:
 		yaw_target = 0.0
 		zoom_target = 1.0
 		_dragging = false
+	elif looking:
+		for a: String in ["cam_zoom_in", "cam_zoom_out"]:
+			if InputMap.has_action(a) and Input.is_action_just_pressed(a):
+				_zoom_through(a == "cam_zoom_in")
 	elif not get_tree().paused and ChoiceMenu.current == null:
+		if Input.is_action_just_pressed("cam_zoom_in"):
+			_zoom_through(true)
 		var turn := Input.get_axis("cam_left", "cam_right") if InputMap.has_action("cam_left") else 0.0
 		yaw_target -= turn * TURN_KEYS * delta
 		var push := Input.get_axis("cam_zoom_in", "cam_zoom_out") if InputMap.has_action("cam_zoom_in") else 0.0
 		zoom_target = clampf(zoom_target + push * ZOOM_KEYS * delta, ZOOM_MIN, ZOOM_MAX)
 		if InputMap.has_action("cam_reset") and Input.is_action_just_pressed("cam_reset"):
 			reset_view()
+	_run_view(delta)
 	var k := 1.0 - exp(-delta * EASE)
 	yaw = lerpf(yaw, yaw_target, k)
 	zoom = lerpf(zoom, zoom_target, k)
@@ -343,7 +465,8 @@ func _place(delta: float) -> void:
 			f = f.lerp(_near_at, smoothstep(0.0, 1.0, close))
 		else:
 			_near_at = Vector3.INF
-		_pose(main_camera, f, Vector2.ZERO, (_group_zoom(_groups[0]) if n == 1 else 1.0) * z, yaw, close)
+		_pose(main_camera, f, Vector2.ZERO, (_group_zoom(_groups[0]) if n == 1 else 1.0) * z, _over_yaw if looking else yaw, close)
+		_ground_view(delta, f)
 		_overlay.visible = false
 		for sv in _subs:
 			sv.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -380,6 +503,38 @@ func _place(delta: float) -> void:
 	_mat.set_shader_parameter("anchor2", anchors[2] if n > 2 else Vector2(-1e6, -1e6))
 	_mat.set_shader_parameter("line_px", LINE_PX)
 	_mat.set_shader_parameter("line_alpha", k)
+
+# Down from the overhead framing to the ground, when that's the view.
+func _ground_view(delta: float, over_look: Vector3) -> void:
+	var on := eye.looking() or eye.blend > 0.0
+	_dot.visible = false
+	if on != _was_down:
+		_was_down = on
+		if on:
+			_over_fov = main_camera.fov
+	if not on or person == null or not is_instance_valid(person):
+		main_camera.cull_mask = 0xFFFFF
+		return
+	var rig: CharacterRig = person.get("rig")
+	var v: Vector3 = person.get("velocity")
+	var up: bool = not bool(person.get("downed")) and (rig == null or not rig.is_ragdoll())
+	eye.place(main_camera, person, rig, v, main_camera.global_position, over_look, _over_fov, delta, up)
+	main_camera.cull_mask = eye.mask()
+	if not is_equal_approx(_sheen, eye.blend):
+		_sheen = eye.blend
+		for l in get_tree().get_nodes_in_group("street_lamps"):
+			l.set_sheen(_sheen)
+	if looking and up and eye.blend > 0.9:
+		_dot.visible = true
+		_dot.position = get_viewport().get_visible_rect().size * 0.5
+		if not eye.inside():
+			var p: Vector3 = person.global_position + Vector3(0.0, 1.2, 0.0) + eye.forward() * eye.reach()
+			if not main_camera.is_position_behind(p):
+				_dot.position = main_camera.unproject_position(p)
+
+var _was_down := false
+var _over_fov := 40.0
+var _sheen := 0.0
 
 # Put a camera on its framing of `focus`, then slide it so the focus sits `off` pixels
 # from the middle of the screen (the middle of its side of a split).

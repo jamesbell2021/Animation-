@@ -169,7 +169,11 @@ func _go() -> void:
 		if v.id == "rennie":
 			rennie = v
 	stock.set_amount("driftwood", 1)
-	check(rennie.interact_prompt().contains("wants") and not rennie.interact(main.player), "without the driftwood, she waits: " + rennie.interact_prompt())
+	rennie.interact(main.player)
+	check(rennie.interact_prompt().contains("wants") and not run.favours.has("rennie") and stock.get_amount("driftwood") == 1 and main.player.talking != null,
+		"without the driftwood, she waits (and talks): " + rennie.interact_prompt())
+	main.player.talking.shut()
+	main.player.talking = null
 	check(days.request_line().contains("Isla Rennie"), "the note says what she asked: " + days.request_line())
 	stock.set_amount("driftwood", 4)
 	check(rennie.interact_prompt().begins_with("[E] Give"), "with it: " + rennie.interact_prompt())

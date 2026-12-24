@@ -553,8 +553,10 @@ func _show_seat(i: int, delta: float, _size: Vector2) -> void:
 	for n in 5:
 		((d["bombs"] as Array)[n] as Control).visible = n < f.bombs
 	var dot: Control = d["dot"]
-	dot.visible = game.cam.third[i] and not f.down and not f.building and _end == null
-	if dot.visible:
+	dot.visible = game.cam.looking(i) and not f.down and not f.building and _end == null
+	if dot.visible and f.eyes != null:
+		dot.position = r.get_center()
+	elif dot.visible:
 		dot.position = game.cam.to_screen(i, f.muzzle() + f.aim * game.cam.reach(i))
 	d["toast_t"] = maxf(0.0, float(d["toast_t"]) - delta)
 	(d["toast"] as Label).modulate.a = clampf(float(d["toast_t"]) / 0.4, 0.0, 1.0)

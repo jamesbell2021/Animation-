@@ -8,12 +8,12 @@ extends RefCounted
 ##   keyboard and mouse: WASD move, the mouse aims, left button fires, right button
 ##     sweeps the boathook, Space rolls, B builds (wheel or Q/E choose, left places,
 ##     right puts it away), Tab changes guns, F throws a petrol bomb, R mends, E takes
-##     the harbour light when it's charged, V goes between overhead and third person,
+##     the harbour light when it's charged, V goes round overhead, third person and first person,
 ##     Q (or the middle button) kicks, T talks to one of the seven (or shouts at them to run)
 ##   gamepad: left stick moves, right stick aims (and fires when pushed right over, or
 ##     the right trigger), LB sweeps, A rolls, Y builds (d-pad chooses, RT places,
 ##     B puts it away), X changes guns, LT throws, d-pad down mends, B takes the light, a click of
-##     the right stick goes between overhead and third person, RB kicks,
+##     the right stick goes round the views, RB kicks,
 ##     d-pad up talks
 
 const KEYBOARD := -1

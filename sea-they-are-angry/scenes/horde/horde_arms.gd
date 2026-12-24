@@ -66,16 +66,20 @@ static func fire(f: Fighter, game: Node, real: bool) -> void:
 			end = float(h[1])
 		if got.size() < int(g["pierce"]) + int(f.mod("pierce")):
 			end = reach
-		game.fx.tracer(from, from + d * end, g["tracer"], 0.09 if pellets == 1 else 0.05)
+		var to := from + d * end
+		to.y = maxf(to.y - f.drop() * end, f.global_position.y + 0.15)
+		game.fx.tracer(from, to, g["tracer"], 0.09 if pellets == 1 else 0.05)
 		if end >= reach and reach < float(g["reach"]) - 0.5 and struck < 3:
 			struck += 1
-			game.fx.strike(from + d * reach, d)
+			game.fx.strike(to, d)
 	if real:
 		for m: Mob in hits:
 			swarm.hurt(m, hits[m], dirs[m], f.slot, float(g["push"]) * f.mod("push"))
 	game.fx.flash(from, aim, float(g.get("flash", 1.0)))
 	if g.has("brass"):
-		game.fx.eject(f.global_position + Vector3(0.0, 1.25, 0.0) + aim * 0.35, aim.cross(Vector3.UP).normalized(), int(g["brass"]) == 2)
+		var side := aim.cross(Vector3.UP).normalized()
+		var at := f.global_position + Vector3(0.0, 1.25, 0.0) + aim * 0.35
+		game.fx.eject(at if f.eyes == null else from - aim * 0.35 + side * 0.12, side, int(g["brass"]) == 2, 1.0 if f.eyes == null else 0.4)
 	Audio.sfx(String(g["sound"]), from, float(g["db"]), 0.07)
 	f.kick(float(g["kick"]))
 	if f.local:

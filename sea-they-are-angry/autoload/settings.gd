@@ -24,7 +24,7 @@ const REBINDABLE := [
 	["beam_mode", "Beam: wide or narrow"], ["sprint", "Sprint"], ["jump", "Jump"], ["flare", "Flare gun"],
 	["use_dirty", "Pour dirty fuel"], ["weapon_next", "Next weapon"], ["weapon_prev", "Previous weapon"],
 	["skip", "Skip the day"], ["hud_mode", "Show more or less on screen"],
-	["cam_left", "Turn the camera left"], ["cam_right", "Turn the camera right"], ["cam_reset", "Camera back to the usual view"],
+	["cam_left", "Turn the camera left"], ["cam_right", "Turn the camera right"], ["cam_reset", "Camera back to the usual view"], ["cam_view", "Overhead, third person or first person"],
 	["cam_zoom_in", "Zoom in"], ["cam_zoom_out", "Zoom out"],
 ]
 ## Keys that can't be given to anything else: the weapons' numbers and pause.

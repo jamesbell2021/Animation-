@@ -335,8 +335,7 @@ func _on_kraken_dead() -> void:
 # the lighthouse, the sea going calm, the sky clearing behind it.
 func _look_up() -> void:
 	if main.director != null:
-		main.director.process_mode = Node.PROCESS_MODE_DISABLED
-		main.director._overlay.visible = false
+		main.director.let_go()
 	_cine = Camera3D.new()
 	_cine.fov = 48.0
 	main.add_child(_cine)

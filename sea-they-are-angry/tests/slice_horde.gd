@@ -323,5 +323,14 @@ func _go() -> void:
 	check(g.phase == "won", "and once they're aboard they're away")
 	var dn = load("res://scenes/horde/horde.gd")
 	check(dn != null and g.has_method("to_crossing"), "with the crossing to follow")
+	# The views: overhead, third person, first person, and round.
+	var said: Array = []
+	for i in 3:
+		said.append(g.cam.toggle(0))
+		await _wait(60)
+		if i == 1:
+			check(g.cam.views[0].inside() and f.eyes != null, "first person: looking out of their own eyes")
+			check(f._ring.layers & g.cam.cams[0].cull_mask == 0, "with no ring round their feet in it")
+	check(said == ["Third person", "First person", "Overhead"] and f.eyes == null, "V goes round the three views: %s" % ", ".join(said))
 	print("ALL PASS" if fails == 0 else "FAILED %d" % fails)
 	quit(1 if fails > 0 else 0)

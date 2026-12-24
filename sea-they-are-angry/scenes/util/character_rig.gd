@@ -808,6 +808,130 @@ func attach_at(bone: String, node: Node3D, rig_point: Vector3) -> BoneAttachment
 	var bone_rig := to_skel * skeleton.get_bone_global_rest(i)
 	return attach_aligned(bone, node, rig_point - bone_rig.origin)
 
+# ---- through their own eyes ----
+
+## The parts a person sees of their own keeper in first person.
+const OWN_PARTS := ["upper_arm", "forearm", "hand", "fingers", "thumb", "thigh", "shin", "foot"]
+var _arms: Array[MeshInstance3D] = []
+var _own := false
+
+## The render layers first person uses, for each of the two seats a screen can have: the
+## keeper's whole body (left out of their own view), the arms and legs on their own (only
+## in their own view), and the ring and name that go with them (EyeView.mask).
+static func body_bit(seat: int) -> int:
+	return 1 << (12 + clampi(seat, 0, 1))
+
+static func arms_bit(seat: int) -> int:
+	return 1 << (14 + clampi(seat, 0, 1))
+
+static func marks_bit(seat: int) -> int:
+	return 1 << (16 + clampi(seat, 0, 1))
+
+## First person on or off: whoever's looking out of this keeper's eyes sees only their
+## arms and legs, and what's in their hands; everyone else still sees all of them.
+func own_view(on: bool, seat: int = 0) -> void:
+	if on == _own or skeleton == null:
+		return
+	_own = on
+	if on and _arms.is_empty():
+		for m in find_children("*", "MeshInstance3D", true, false):
+			var mi := m as MeshInstance3D
+			if mi.skin == null or mi.mesh == null:
+				continue
+			var cut := _own_parts(mi)
+			if cut == null:
+				continue
+			var arms := MeshInstance3D.new()
+			arms.name = "OwnArms"
+			arms.mesh = cut
+			arms.skin = mi.skin
+			arms.material_override = mi.material_override
+			arms.extra_cull_margin = 8.0
+			arms.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.get_parent().add_child(arms)
+			arms.transform = mi.transform
+			arms.skeleton = mi.skeleton
+			_arms.append(arms)
+	for a in _arms:
+		a.visible = on
+		a.layers = arms_bit(seat)
+	for g in find_children("*", "GeometryInstance3D", true, false):
+		if g in _arms:
+			continue
+		# What's in the hands is theirs to see.
+		var held := false
+		var up: Node = g
+		while up != self and up != null:
+			if up is BoneAttachment3D:
+				held = (up as BoneAttachment3D).bone_name.begins_with("hand")
+				break
+			up = up.get_parent()
+		if not held:
+			(g as GeometryInstance3D).layers = body_bit(seat) if on else 1
+
+# Seen from a hand's breadth away, the facets of a sleeve and a knuckle are rounded off:
+# each corner's normal is shared with the faces round it that aren't at a sharp angle.
+static func _soft_normals(verts: PackedVector3Array, normals: PackedVector3Array, idx: PackedInt32Array) -> PackedVector3Array:
+	var round_it := {}
+	var used := {}
+	for i in idx:
+		if used.has(i):
+			continue
+		used[i] = true
+		var key := Vector3i((verts[i] * 4000.0).round())
+		if not round_it.has(key):
+			round_it[key] = PackedVector3Array()
+		round_it[key].append(normals[i])
+	var out := normals.duplicate()
+	for i: int in used:
+		var n := normals[i]
+		var sum := Vector3.ZERO
+		for o: Vector3 in round_it[Vector3i((verts[i] * 4000.0).round())]:
+			if o.dot(n) > 0.2:
+				sum += o
+		if sum.length() > 0.01:
+			out[i] = sum.normalized()
+	return out
+
+# The arms and legs cut out of a skinned mesh: the triangles that hang on their bones.
+func _own_parts(mi: MeshInstance3D) -> ArrayMesh:
+	var mine := {}
+	for i in mi.skin.get_bind_count():
+		var bone := String(mi.skin.get_bind_name(i))
+		if bone == "" and mi.skin.get_bind_bone(i) >= 0:
+			bone = skeleton.get_bone_name(mi.skin.get_bind_bone(i))
+		for part: String in OWN_PARTS:
+			if bone.begins_with(part):
+				mine[i] = true
+	var out := ArrayMesh.new()
+	for s in mi.mesh.get_surface_count():
+		var arrays := mi.mesh.surface_get_arrays(s)
+		if arrays[Mesh.ARRAY_BONES] == null or arrays[Mesh.ARRAY_INDEX] == null:
+			continue
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		var n := (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		var per := bones.size() / maxi(n, 1)
+		var keep := PackedByteArray()
+		keep.resize(n)
+		for v in n:
+			var w := 0.0
+			for j in per:
+				if mine.has(bones[v * per + j]):
+					w += weights[v * per + j]
+			keep[v] = 1 if w > 0.5 else 0
+		var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var left := PackedInt32Array()
+		for t in idx.size() / 3:
+			if keep[idx[t * 3]] + keep[idx[t * 3 + 1]] + keep[idx[t * 3 + 2]] == 3:
+				left.append_array([idx[t * 3], idx[t * 3 + 1], idx[t * 3 + 2]])
+		if left.is_empty():
+			continue
+		arrays[Mesh.ARRAY_INDEX] = left
+		arrays[Mesh.ARRAY_NORMAL] = _soft_normals(arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], left)
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if per == 8 else 0)
+	return out if out.get_surface_count() > 0 else null
+
 ## How fast the ragdoll's hips are moving (settled when small).
 func ragdoll_speed() -> float:
 	var b: PhysicalBone3D = _bodies.get("hips")

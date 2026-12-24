@@ -45,7 +45,7 @@ static func anywhere(tree: SceneTree, p: Vector3) -> bool:
 
 ## Whether this screen cuts buildings away (one person playing on it, not on the LAN).
 static func cutaway_mode() -> bool:
-	return CameraDirector.free_on and not Net.online()
+	return CameraDirector.free_on and not CameraDirector.looking and not Net.online()
 
 func contains(p: Vector3, margin: float = 0.0) -> bool:
 	var l := to_local(p)

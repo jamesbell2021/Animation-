@@ -246,20 +246,18 @@ func _spawn_fighters() -> void:
 		f.game = self
 		f.field = field
 		var s: Vector2 = START[i % START.size()]
+		f.local = i == HordeNet.my_slot if HordeNet.online() else true
+		f.seat = i if not HordeNet.online() else (0 if f.local else -1)
 		add_child(f)
 		f.global_position = Vector3(s.x, field.height(s.x, s.y), s.y)
 		f._net_pos = f.global_position
 		f.died.connect(_on_fighter_down)
 		fighters.append(f)
 		if HordeNet.online():
-			f.local = i == HordeNet.my_slot
-			f.seat = 0 if f.local else -1
 			f.set_tag(HordeNet.name_of(i))
 			if f.local:
 				seats.append(f)
 		else:
-			f.local = true
-			f.seat = i
 			seats.append(f)
 	swarm.fighters = fighters
 	loot.fighters = fighters
@@ -329,7 +327,7 @@ func _physics_process(delta: float) -> void:
 	_read_controls()
 	var hold := false
 	for i in seats.size():
-		if cam.third[i] and not HordeInput.on_pad(i):
+		if cam.looking(i) and not HordeInput.on_pad(i):
 			hold = true
 	cam.capture(hold and phase != "won" and phase != "lost" and not picking())
 	if phase == "won" or phase == "lost":
@@ -379,10 +377,9 @@ func _read_controls() -> void:
 		var mouse := cam.mouse_ground(i, f.global_position.y + 1.0) if not HordeInput.on_pad(i) else Vector3.INF
 		var c := HordeInput.read(i, f.global_position, mouse)
 		if c["view"]:
-			cam.toggle(i)
-			say(f, "Third person" if cam.third[i] else "Overhead")
-		if cam.third[i]:
-			# From behind the shoulder: the view is the aim, and "up" is away from the camera.
+			say(f, cam.toggle(i))
+		if cam.looking(i):
+			# From behind the shoulder or their own eyes: the view is the aim, and "up" is away from the camera.
 			var trigger: bool = Input.is_action_pressed(HordeInput.act(1 if i == 0 and HordeInput.on_pad(0) and seats.size() == 1 else i, "fire"))
 			cam.turn(i, c["stick"], get_physics_process_delta_time())
 			var fwd := cam.forward(i)

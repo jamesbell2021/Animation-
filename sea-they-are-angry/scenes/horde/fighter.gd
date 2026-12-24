@@ -25,6 +25,9 @@ const GUN_AT := Vector3(0.17, 1.12, -0.34)
 ## A long gun is held lower and closer, the butt under the arm, the body a little side-on.
 const LONG_GUN_AT := Vector3(0.11, 1.25, -0.27)
 const LONG_GUN_TURN := -0.25
+## The same from the eye, in first person.
+const EYE_GUN := Vector3(0.13, -0.17, -0.42)
+const EYE_LONG := Vector3(0.12, -0.19, -0.24)
 const REVIVE_TIME := 2.5
 const REVIVE_RANGE := 1.9
 const TWIST_MAX := 1.75
@@ -170,6 +173,10 @@ func _build_marks() -> void:
 	_tag.position.y = 2.15
 	_tag.text = Players.NAMES[slot % Players.NAMES.size()]
 	add_child(_tag)
+	# (Left out of their own view from the ground: EyeView.mask.)
+	if local and seat >= 0:
+		_ring.layers = CharacterRig.marks_bit(seat)
+		_tag.layers = CharacterRig.marks_bit(seat)
 	# A lantern's worth of light, so the keeper and what's at their feet read at night.
 	var l := OmniLight3D.new()
 	l.light_color = Color(1.0, 0.9, 0.76)
@@ -193,12 +200,22 @@ func _build_flame() -> void:
 	_flame_sound.unit_size = 9.0
 	add_child(_flame_sound)
 
-## The ring at their feet and the name over their head (off in their own third person).
-var marks := true
+## The view of whoever's looking out of this keeper's eyes on this machine (null while
+## nobody is: HordeCam).
+var eyes: EyeView = null
+var _bring := 0.0
+var _stride_t := 0.0
+var _kick_up := false
+var _sight := Vector2.ZERO
 
-func show_marks(on: bool) -> void:
-	marks = on
-	_tag.visible = on
+## How far the head is down in a roll (0 to 1).
+func tuck() -> float:
+	return sin(clampf(rolling / ROLL_TIME, 0.0, 1.0) * PI) if rolling > 0.0 else 0.0
+
+## How far the shot drops for each metre it goes, as it's drawn: down (or up) the way
+## they're looking in first person. What it hits is worked out on the flat either way.
+func drop() -> float:
+	return clampf(tan(eyes.pitch), -0.25, 1.5) if eyes != null else 0.0
 
 func set_tag(text: String) -> void:
 	_tag.text = text
@@ -498,7 +515,7 @@ func _see_through(delta: float) -> void:
 func _show(delta: float, speed: float) -> void:
 	_see_through(delta)
 	_tag.modulate.a = 1.0
-	_ring.visible = not down and marks
+	_ring.visible = not down
 	if down:
 		return
 	if rig != null and rig.is_ragdoll():
@@ -550,7 +567,13 @@ func _show(delta: float, speed: float) -> void:
 			rig.layer("thigh.R", Vector3(-1.5 * kk, 0.0, 0.0))
 			rig.layer("shin.R", Vector3(0.35 * kk, 0.0, 0.0))
 			rig.layer("hips", Vector3(0.3 * kk, 0.0, 0.0))
-		elif not rig.has_clip("kick"):
+		elif eyes != null:
+			# From their own eyes: high enough to see the boot go in.
+			var kk := sin((1.0 - _kick_t / HordeArms.KICK_TIME) * PI) if _kick_t > 0.0 else 0.0
+			rig.layer("thigh.R", Vector3(-0.55 * kk, 0.0, 0.0))
+			_kick_up = true
+		elif _kick_up or not rig.has_clip("kick"):
+			_kick_up = false
 			rig.layer("thigh.R", Vector3.ZERO)
 			rig.layer("shin.R", Vector3.ZERO)
 			rig.layer("hips", Vector3.ZERO)
@@ -581,6 +604,7 @@ func _show(delta: float, speed: float) -> void:
 			_gun_follow = _gun_follow.lerp(follow, 1.0 - exp(-delta * 18.0))
 	gm.position = (LONG_GUN_AT if long else GUN_AT) + _gun_follow + Vector3(0.0, 0.0, _kick)
 	gm.rotation.x = _kick * 0.9
+	_first_person(delta, gm, long, speed)
 	if rig != null and not hide:
 		if sweeping:
 			rig.reach_free()
@@ -588,9 +612,9 @@ func _show(delta: float, speed: float) -> void:
 			# The trigger hand closes on the grip: knuckles forward, palm to the gun. The
 			# other hand cradles a long gun's fore-end from below (the Sten's magazine
 			# from the side).
-			var fwd := -_gun_pivot.global_basis.z
+			var fwd := -gm.global_basis.z.normalized() if eyes != null else -_gun_pivot.global_basis.z
 			var right := _gun_pivot.global_basis.x
-			var up := Vector3.UP
+			var up := gm.global_basis.y.normalized() if eyes != null else Vector3.UP
 			var gscale := HordeArms.GUN_SCALE
 			rig.hold("R", gm.global_position + right * 0.02 * gscale, (fwd * 0.9 + up * 0.12).normalized(), -right, Vector3.DOWN + right * 0.7, 1.25)
 			if gm.get_meta("two_handed", false):
@@ -598,7 +622,9 @@ func _show(delta: float, speed: float) -> void:
 				if gun == "sten":
 					rig.hold("L", fore - right * 0.03, (fwd * 0.5 + right * 0.5 + up * 0.1).normalized(), (right * 0.7 + up * 0.5).normalized(), Vector3.DOWN - right * 0.6, 1.0)
 				else:
-					rig.hold("L", fore - up * 0.028 * gscale, (fwd * 0.75 + right * 0.45).normalized(), up, Vector3.DOWN - right * 0.5, 1.25 if gun == "flamer" else 1.05)
+					# (Seen from the eye, the hand goes right across under it.)
+					var across := (fwd * 0.4 + right * 0.9 if eyes != null else fwd * 0.75 + right * 0.45).normalized()
+					rig.hold("L", fore - up * 0.028 * gscale, across, up, Vector3.DOWN - right * 0.5, 1.25 if gun == "flamer" else 1.05)
 			else:
 				rig.reach_free("L")
 	elif rig != null:
@@ -609,6 +635,27 @@ func _show(delta: float, speed: float) -> void:
 		if _step_t <= 0.0:
 			_step_t = 0.3
 			Audio.sfx("step", global_position, -16.0, 0.2)
+
+# In first person the gun comes up beside the eye and points where they look, with a
+# little weight to it: it lags a turn, rides the stride, and dips as it's changed.
+func _first_person(delta: float, gm: Node3D, long: bool, speed: float) -> void:
+	_bring = move_toward(_bring, 1.0 if eyes != null and rolling <= 0.0 and _sweep_t <= 0.0 else 0.0, delta * 6.0)
+	_hook.position.y = 0.95 if eyes == null else EyeView.eye_height(rig) - 0.3
+	if eyes == null:
+		_sight = Vector2.ZERO
+		return
+	var now := Vector2(eyes.yaw, eyes.pitch)
+	var turned := Vector2(wrapf(now.x - _sight.x, -PI, PI), now.y - _sight.y)
+	_sight = now if absf(turned.x) > 1.0 else _sight + Vector2(turned.x, turned.y) * (1.0 - exp(-delta * 22.0))
+	_stride_t += delta * speed * 1.7
+	var k := _bring * _bring * (3.0 - 2.0 * _bring)
+	var bob := clampf(speed / SPEED, 0.0, 1.0)
+	var at := EYE_LONG if long else EYE_GUN
+	at += Vector3(sin(_stride_t) * 0.012 * bob, -absf(cos(_stride_t)) * 0.014 * bob, _kick * 0.45)
+	at += Vector3(clampf(turned.x * 0.25, -0.05, 0.05), clampf(turned.y * 0.2, -0.04, 0.04) - 0.22 * (1.0 - k), 0.0)
+	var up_down := Basis(Vector3.RIGHT, -eyes.pitch)
+	gm.position = gm.position.lerp(Vector3(0.0, EyeView.eye_height(rig), 0.0) + up_down * at, k)
+	gm.rotation.x = lerpf(gm.rotation.x, -eyes.pitch + _kick * 0.7 - 0.5 * (1.0 - k), k)
 
 # ---- the LAN ----
 

@@ -618,7 +618,8 @@ var _indoors_t := 0.0
 func _process(delta: float) -> void:
 	# A person's keeper shows through whatever hides them. Alone, the room's roof lifts
 	# instead while they're inside it (Interior), so no outline there.
-	var want := Run.active and not ai and visible and not (Interior.cutaway_mode() and indoors)
+	var want := Run.active and not ai and visible and not (Interior.cutaway_mode() and indoors) \
+		and not (CameraDirector.looking and CameraDirector.person == self)
 	if want:
 		_outline_t -= delta
 		if _outline_t <= 0.0:
@@ -832,6 +833,10 @@ func _physics_process(delta: float) -> void:
 			_target.interact(self)
 
 # Face where the keeper walks; face the cursor while swinging or working the lamp.
+## Whether the person playing them is looking out of their eyes (CameraDirector).
+func own_eyes() -> bool:
+	return CameraDirector.through and CameraDirector.person == self
+
 func _update_facing(delta: float) -> void:
 	var flat := Vector2(velocity.x, velocity.z)
 	var want := facing
@@ -839,6 +844,10 @@ func _update_facing(delta: float) -> void:
 		want = aim_yaw()
 	elif flat.length() > 0.3:
 		want = atan2(-flat.x, -flat.y)
+	if own_eyes():
+		facing = aim_yaw()
+		rotation.y = facing
+		return
 	facing = lerp_angle(facing, want, 1.0 - exp(-delta * TURN_SPEED))
 	rotation.y = facing
 
@@ -903,7 +912,46 @@ func _drive_clips(speed: float) -> void:
 		rig.activity("revive")
 	else:
 		rig.activity("")
+	if own_eyes() and rig.strafes():
+		# (Their feet, if they look down: the way they're going, not always forward.)
+		var v := Vector3(velocity.x, 0.0, velocity.z)
+		var f := facing_dir()
+		rig.move_dir = Vector2(v.dot(Vector3(-f.z, 0.0, f.x)), v.dot(f)).normalized() if v.length() > 0.5 else Vector2(0.0, 1.0)
+	elif rig.strafes():
+		rig.move_dir = Vector2(0.0, 1.0)
 	rig.locomote(speed)
+	_own_hands(get_physics_process_delta_time())
+
+## In first person the hands come up where they can be seen: what they're carrying in the
+## right, the lantern (when it's lit) in the left. A blow, a throw or a job has them back.
+const HAND_AT := {"hook": Vector3(0.27, -0.26, -0.34), "bow": Vector3(0.12, -0.16, -0.5), "shotgun": Vector3(0.15, -0.21, -0.3),
+	"flamer": Vector3(0.17, -0.24, -0.34), "bombs": Vector3(0.24, -0.24, -0.42)}
+const LAMP_HAND := Vector3(-0.34, -0.2, -0.5)
+var _hands_up := 0.0
+var _hands_on := false
+
+func _own_hands(delta: float) -> void:
+	var busy := _swing_t > 0.0 or _job_tool != "" or _reviving or _climb_t >= 0.0 or _stagger_t > 0.0 or indoors or riding != null
+	_hands_up = move_toward(_hands_up, 1.0 if own_eyes() and not busy else 0.0, delta * (14.0 if busy else 5.0))
+	if _hands_up <= 0.0:
+		if _hands_on:
+			_hands_on = false
+			rig.reach_free()
+		return
+	_hands_on = true
+	var e := CameraDirector.eye
+	var look := Basis(Vector3.UP, facing) * Basis(Vector3.RIGHT, -e.pitch * 0.9)
+	var at := global_position + Vector3(0.0, EyeView.eye_height(rig), 0.0)
+	var speed := Vector2(velocity.x, velocity.z).length()
+	var bob := clampf(speed / SPEED, 0.0, 1.2)
+	var ride := Vector3(sin(_walk_phase) * 0.012, -absf(cos(_walk_phase)) * 0.014, 0.0) * bob
+	var hand: Vector3 = HAND_AT.get(arsenal.weapon, HAND_AT["hook"])
+	# The fist upright round what it holds, so the tool in it points where they look.
+	rig.hold("R", at + look * (hand + ride), look * Vector3(-0.05, -0.9, -0.42).normalized(), look * Vector3.LEFT, Vector3.DOWN + look.x * 0.7, 1.25, _hands_up)
+	if _lantern_light.visible:
+		rig.hold("L", at + look * (LAMP_HAND - ride), look * Vector3(0.1, -0.8, -0.5).normalized(), look * Vector3.RIGHT, Vector3.DOWN - look.x * 0.7, 1.3, _hands_up)
+	else:
+		rig.reach_free("L")
 
 const LOOK_RANGE := 7.0
 
@@ -973,6 +1021,10 @@ func _update_aim() -> void:
 			_aim = Vector3(flat.x, 0.0, flat.y).normalized()
 		return
 	_lamp_point = Vector3.INF
+	if CameraDirector.looking and CameraDirector.person == self:
+		# From the ground, where they look is where they aim.
+		_aim = CameraDirector.eye.forward()
+		return
 	if InputSetup.pad_active:
 		# Keeper one on a pad (playing alone, or on the LAN): the right stick aims.
 		var pad := InputSetup.pad_stick()
@@ -1514,8 +1566,8 @@ func flare_point() -> Vector3:
 	elif ai:
 		to = ai_point
 	elif camera != null and idx == 0 and not InputSetup.pad_active and (Players.devices.size() <= idx or Players.devices[idx] == Players.KEYBOARD_MOUSE):
-		var mp := get_viewport().get_mouse_position()
-		to = _ground_hit(camera.project_ray_origin(mp), camera.project_ray_normal(mp))
+		var ray := CameraDirector.sight(camera)
+		to = _ground_hit(ray[0], ray[1])
 	if to == Vector3.INF:
 		to = global_position + _aim * FLARE_PAD_DIST
 	var d := to - global_position

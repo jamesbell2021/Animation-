@@ -71,10 +71,13 @@ The point of it is the seven villagers (`HordeFolk`), not the ground.
 - Between waves the tide slackens for eighteen seconds: build, mend, and anyone down
   gets up. During a wave a keeper who is down is got up by a mate standing over them.
 
-- **V** (a click of the right stick) goes between the overhead view and one from behind
-  the keeper's shoulder. In third person the mouse (or right stick) turns the view,
-  the keeper aims where it looks, and looking down brings the aim (and the light)
-  nearer.
+- **Three views:** V (or a click of the right stick) goes round overhead, over the
+  keeper's shoulder, and first person, each seat its own. From the ground the mouse (or
+  right stick) turns the view, what's in the middle is the aim, and up is away from the
+  camera. In first person the keeper's arms, legs and gun are drawn and the rest of them
+  isn't (`CharacterRig.own_view`); everyone else still sees all of them. What a shot hits
+  is still worked out on the flat, so looking a little high or low doesn't miss.
+  (`scenes/world/eye_view.gd`; the story, played alone, has the same three on V.)
 - **It is meant to be a mess.** What's shot sprays; what's blown apart (a shotgun close
   up, a harpoon, a blast, the light) leaves only a stain, a smear thrown on from it and
   bits lying about, and those stay. A Bloated or a crab going up near you slimes the

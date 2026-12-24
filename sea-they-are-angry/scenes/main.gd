@@ -517,8 +517,7 @@ func _sail() -> void:
 
 # The camera lets go of the keepers and watches the boat away.
 func _follow_boat() -> void:
-	director.process_mode = Node.PROCESS_MODE_DISABLED
-	director._overlay.visible = false
+	director.let_go()
 	_cine = Camera3D.new()
 	_cine.fov = 46.0
 	add_child(_cine)

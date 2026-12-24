@@ -172,11 +172,11 @@ func strike(at: Vector3, dir: Vector3) -> void:
 	_next_spark = (_next_spark + 1) % _sparks.size()
 
 ## A spent case out of the gun's right side.
-func eject(at: Vector3, right: Vector3, big: bool) -> void:
+func eject(at: Vector3, right: Vector3, big: bool, size: float = 1.0) -> void:
 	var i := _next_brass
 	_next_brass = (_next_brass + 1) % BRASS
 	_brass_at[i] = [at, right * randf_range(1.4, 2.6) + Vector3(randf_range(-0.4, 0.4), randf_range(1.6, 2.8), randf_range(-0.4, 0.4)),
-		Vector3(randf_range(-14.0, 14.0), randf_range(-14.0, 14.0), randf_range(-14.0, 14.0)), Vector3.ZERO, 0, 1.5 if big else 1.0]
+		Vector3(randf_range(-14.0, 14.0), randf_range(-14.0, 14.0), randf_range(-14.0, 14.0)), Vector3.ZERO, 0, (1.5 if big else 1.0) * size]
 	_brass.set_instance_color(i, Color(0.75, 0.16, 0.12) if big else Color(0.95, 0.74, 0.32))
 
 func _run_brass(delta: float) -> void:

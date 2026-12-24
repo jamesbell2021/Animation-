@@ -44,6 +44,8 @@ func _ready() -> void:
 	_key("cam_left", KEY_Q)
 	_key("cam_right", KEY_E)
 	_key("cam_reset", KEY_X)
+	# Round the views: overhead, third person, first person.
+	_key("cam_view", KEY_V)
 	# Zoom by keys too, for a trackpad with no wheel.
 	_key("cam_zoom_in", KEY_EQUAL)
 	_key("cam_zoom_out", KEY_MINUS)

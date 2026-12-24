@@ -120,6 +120,45 @@ func _go() -> void:
 	await _wait(90)
 	check(absf(CameraDirector.yaw) < 0.02 and absf(d.zoom - 1.0) < 0.02, "X: back to the usual view")
 
+	# V goes down to the ground: over the shoulder, then through their eyes, then back up.
+	var tap := func() -> void:
+		Input.action_press("cam_view")
+		await _wait(2)
+		Input.action_release("cam_view")
+		await _wait(90)
+	await tap.call()
+	check(CameraDirector.looking and not CameraDirector.through and cam.global_position.distance_to(p.global_position) < 7.0,
+		"V: third person (%.1f m off)" % cam.global_position.distance_to(p.global_position))
+	check(not Interior.cutaway_mode(), "from the ground the roofs stay on")
+	await tap.call()
+	var eye_h := cam.global_position.y - p.global_position.y
+	check(CameraDirector.through and Vector2(cam.global_position.x - p.global_position.x, cam.global_position.z - p.global_position.z).length() < 0.3 and eye_h > 1.2 and eye_h < 1.9,
+		"V again: first person, eyes %.2f m up" % eye_h)
+	var arms := p.rig.find_children("OwnArms*", "MeshInstance3D", true, false)
+	check(arms.size() > 0 and arms[0].visible and cam.cull_mask & CharacterRig.arms_bit(0) != 0 and cam.cull_mask & CharacterRig.body_bit(0) == 0,
+		"their own arms are drawn and the rest of them isn't")
+	check((p._hook_holder.find_children("*", "GeometryInstance3D", true, false)[0] as GeometryInstance3D).layers == 1, "and what's in their hands is")
+	CameraDirector.eye.mouse(Vector2(-500, 200))
+	await _wait(10)
+	var gaze := -cam.global_basis.z
+	check(p.aim_dir().dot(CameraDirector.eye.forward()) > 0.99 and gaze.y < -0.05, "looking about turns the view, and the aim with it")
+	from = p.global_position
+	Input.action_press("move_up")
+	await _wait(20)
+	Input.action_release("move_up")
+	went = p.global_position - from
+	went.y = 0.0
+	check(went.length() > 0.2 and went.normalized().dot(CameraDirector.eye.forward()) > 0.85, "W walks where they look")
+	p.operating = true
+	await _wait(90)
+	check(not CameraDirector.looking and cam.global_position.y - p.global_position.y > 20.0, "working a light, the view goes up to where the beam can be aimed")
+	p.operating = false
+	await _wait(90)
+	check(CameraDirector.through, "and comes back down after")
+	await tap.call()
+	check(not CameraDirector.looking and cam.cull_mask == 0xFFFFF and not arms[0].visible and p.rig.mesh.layers == 1, "V once more: overhead, and all of them there to see")
+	check(cam.global_position.distance_to(p.global_position) > 30.0, "as high as it was (%.0f m)" % cam.global_position.distance_to(p.global_position))
+
 	# Two people on one screen: the camera is the director's again.
 	d.yaw_target = 1.0
 	var other := Node3D.new()
