@@ -114,12 +114,66 @@ func _build() -> void:
 	roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var ball := Geo.sphere(self, 0.13, IRON, Vector3(0.0, 10.05, 0.0))
 	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_build_detail()
 	_build_fittings()
 	Geo.cyl_shape(self, RADIUS, 8.0, Vector3(0.0, 4.0, 0.0))
 	lamp = Lamp.new()
 	lamp.lighthouse = self
 	lamp.position = Vector3(0.0, 8.6, 0.0)
 	add_child(lamp)
+
+# What shows from the foot of the tower (looks only, one mesh for each material): a
+# dressed-stone door case and step, a surround and sill to each window and more
+# windows round the back, a cope on the plinth, a cornice and brackets under the
+# gallery, a second rail, astragals on the lantern, a vent and a lightning rod.
+func _build_detail() -> void:
+	var b := HarbourProps.Batch.new()
+	var stone := Color(0.74, 0.71, 0.65)
+	var iron := IRON
+	b.cyl("dressed", 2.2, 2.17, 0.09, Vector3(0.0, 0.73, 0.0), stone.darkened(0.1), 12)
+	# The door case: jambs, a lintel with a keystone, two steps down to the rock.
+	var dz := 1.5
+	for sx: float in [-1.0, 1.0]:
+		b.box("dressed", Vector3(0.16, 1.45, 0.34), Vector3(sx * 0.46, 1.28, dz), stone)
+	b.box("dressed", Vector3(1.2, 0.2, 0.38), Vector3(0.0, 2.1, dz), stone.lightened(0.04))
+	b.box("dressed", Vector3(0.22, 0.28, 0.4), Vector3(0.0, 2.12, dz), stone.darkened(0.08))
+	b.box("dressed", Vector3(1.3, 0.14, 0.5), Vector3(0.0, 0.5, dz + 0.42), stone.darkened(0.14))
+	b.box("dressed", Vector3(1.6, 0.14, 0.5), Vector3(0.0, 0.36, dz + 0.8), stone.darkened(0.2))
+	b.box("iron", Vector3(0.6, 0.05, 0.03), Vector3(0.0, 1.0, dz + 0.105), iron)
+	b.box("iron", Vector3(0.6, 0.05, 0.03), Vector3(0.0, 1.6, dz + 0.105), iron)
+	b.ball("iron", Vector3(0.04, 0.04, 0.04), Vector3(0.26, 1.25, dz + 0.13), Color(0.7, 0.56, 0.24), 6, 4)
+	# Windows: [height, bearing]. The two at bearing 0 were there already, bare.
+	for w: Array in [[4.6, 0.0], [7.2, 0.0], [3.3, 2.2], [6.0, 2.2], [3.9, -2.0], [6.7, -2.0], [5.2, PI]]:
+		var y: float = w[0]
+		var r := _radius_at(y)
+		b.xf = Transform3D(Basis(Vector3.UP, float(w[1])), Vector3.ZERO)
+		if float(w[1]) != 0.0:
+			b.box("glass_off", Vector3(0.32, 0.5, 0.06), Vector3(0.0, y, r - 0.01))
+		for sx: float in [-1.0, 1.0]:
+			b.box("dressed", Vector3(0.09, 0.56, 0.12), Vector3(sx * 0.205, y, r + 0.01), stone)
+		b.box("dressed", Vector3(0.56, 0.1, 0.14), Vector3(0.0, y + 0.32, r + 0.015), stone.lightened(0.04))
+		b.box("dressed", Vector3(0.6, 0.08, 0.2), Vector3(0.0, y - 0.3, r + 0.03), stone.darkened(0.06))
+		b.box("paint", Vector3(0.32, 0.03, 0.03), Vector3(0.0, y, r + 0.035), Color(0.86, 0.85, 0.8))
+		b.box("paint", Vector3(0.03, 0.5, 0.03), Vector3(0.0, y, r + 0.035), Color(0.86, 0.85, 0.8))
+	b.xf = Transform3D.IDENTITY
+	# Under the gallery: a cornice, and a bracket under every other stanchion.
+	var rt := _radius_at(8.1)
+	b.cyl("iron", rt + 0.05, rt + 0.3, 0.16, Vector3(0.0, 8.1, 0.0), iron.lightened(0.05), 14)
+	for i in 12:
+		b.xf = Transform3D(Basis(Vector3.UP, TAU * float(i) / 12.0), Vector3.ZERO)
+		b.rod("iron", Vector3(0.0, 7.75, rt + 0.02), Vector3(0.0, 8.18, 1.5), 0.03, iron, 4)
+		b.rod("iron", Vector3(0.0, 8.42, 1.51), Vector3(0.0, 8.6, 1.51), 0.012, iron, 3)
+	b.xf = Transform3D.IDENTITY
+	b.torus("iron", 1.51, 0.018, Vector3(0.0, 8.6, 0.0), iron, Basis.IDENTITY, 20, 4)
+	# The lantern: a glazing bar round it, a sill ring, a vent on the dome, a rod.
+	b.torus("iron", 0.87, 0.02, Vector3(0.0, 8.86, 0.0), iron, Basis.IDENTITY, 14, 4)
+	b.cyl("iron", 0.95, 0.9, 0.1, Vector3(0.0, 8.4, 0.0), iron.lightened(0.04), 12)
+	b.cyl("iron", 1.02, 1.0, 0.06, Vector3(0.0, 9.37, 0.0), iron.lightened(0.04), 12)
+	b.cyl("iron", 0.1, 0.14, 0.16, Vector3(0.0, 9.98, 0.0), iron, 8)
+	b.rod("iron", Vector3(0.0, 10.1, 0.0), Vector3(0.0, 10.75, 0.0), 0.012, iron, 3)
+	var made := b.build(self)
+	for key: String in made:
+		(made[key] as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 # Level 2: brass hoops round the tower and a brass gallery rail. Level 3: a copper
 # dome and iron storm shutters braced against the wall.

@@ -168,110 +168,84 @@ func _lay_plank() -> void:
 # ---- her looks: along local +X bow to stern -X, port -Z ----
 
 func _build() -> void:
-	var hull := Look.flat_mat(HULL, 0.6)
-	var red := Look.flat_mat(RED_LEAD, 0.7)
-	var deck := Look.wood(Color(0.45, 0.4, 0.32), 0.6)
-	var white := Look.flat_mat(Color(0.82, 0.8, 0.74), 0.6)
-	# Hull: a long box, a raked bow and a rounded stern; red lead below the waterline.
-	var body := Geo.box(self, Vector3(LEN * 0.72, 1.1, BEAM), Color.WHITE, Vector3(-LEN * 0.06, 0.45, 0.0))
-	body.material_override = hull
-	var under := Geo.box(self, Vector3(LEN * 0.7, 0.5, BEAM * 0.86), Color.WHITE, Vector3(-LEN * 0.06, -0.2, 0.0))
-	under.material_override = red
-	var bow := Geo.cyl(self, BEAM * 0.5, 1.1, Color.WHITE, Vector3(LEN * 0.3, 0.45, 0.0))
-	(bow.mesh as CylinderMesh).radial_segments = 3
-	bow.scale = Vector3(1.9, 1.0, 1.0)
-	bow.material_override = hull
-	var stern := Geo.cyl(self, BEAM * 0.5, 1.1, Color.WHITE, Vector3(-LEN * 0.42, 0.45, 0.0))
-	stern.material_override = hull
-	var planking := Geo.box(self, Vector3(LEN * 0.9, 0.06, BEAM - 0.12), Color.WHITE, Vector3(-0.1, 0.98, 0.0))
-	planking.material_override = deck
-	# Bulwarks along both sides, a white capping rail on them, a white strake below, and
-	# old tyres hung over as fenders.
-	for sz in [-1.0, 1.0]:
-		var bulwark := Geo.box(self, Vector3(LEN * 0.88, 0.42, 0.08), Color.WHITE, Vector3(-0.1, 1.2, sz * (BEAM * 0.5 - 0.04)))
-		bulwark.material_override = hull
-		var cap := Geo.box(self, Vector3(LEN * 0.88, 0.05, 0.14), Color.WHITE, Vector3(-0.1, 1.43, sz * (BEAM * 0.5 - 0.04)))
-		cap.material_override = white
-		var strake := Geo.box(self, Vector3(LEN * 0.9, 0.08, 0.04), Color.WHITE, Vector3(-0.1, 0.8, sz * (BEAM * 0.5 + 0.01)))
-		strake.material_override = white
-		for k in 3:
-			var tyre := MeshInstance3D.new()
-			var tm := TorusMesh.new()
-			tm.inner_radius = 0.12
-			tm.outer_radius = 0.24
-			tyre.mesh = tm
-			tyre.material_override = Look.flat_mat(Color(0.05, 0.05, 0.05), 0.9)
-			tyre.position = Vector3(-1.8 + 1.6 * float(k), 0.95, sz * (BEAM * 0.5 + 0.08))
-			tyre.rotation.x = PI * 0.5
-			add_child(tyre)
-	# Fish boxes stacked forward, a coil of rope, a hatch.
-	for k in (0 if escape_fit else 3):
-		var box := Geo.box(self, Vector3(0.6, 0.25, 0.4), Color.WHITE, Vector3(1.1 + 0.05 * float(k % 2), 1.14 + 0.25 * float(k), 0.4 - 0.1 * float(k)))
-		box.material_override = Look.wood(Color(0.55, 0.42, 0.3), 0.5)
-	var coil := MeshInstance3D.new()
-	var cm := TorusMesh.new()
-	cm.inner_radius = 0.12
-	cm.outer_radius = 0.3
-	coil.mesh = cm
-	coil.material_override = Look.flat_mat(Color(0.55, 0.46, 0.3), 1.0)
-	coil.position = Vector3(2.1, 1.06, -0.5)
-	add_child(coil)
-	if not escape_fit:
-		var hatch := Geo.box(self, Vector3(0.9, 0.18, 0.9), Color.WHITE, Vector3(0.3, 1.08, 0.0))
-		hatch.material_override = hull
-	# Wheelhouse aft of midships, windows lit.
+	# One mesh for each material (BoatKit, HarbourProps.Batch): a carvel hull with a
+	# cruiser stern, black over red lead with a white strake and rail; then her gear.
+	var b := HarbourProps.Batch.new()
+	var deck_y := 1.01
+	var white := Color(0.82, 0.8, 0.74)
+	var info := BoatKit.hull(b, {"aft": -4.4, "fore": 4.3, "half": BEAM * 0.5, "deck": deck_y, "wl": 0.25, "keel": -0.5,
+		"sheer": 1.46, "sheer_bow": 1.98, "sheer_stern": 1.62, "bow_from": 1.7, "bow_pow": 3.0, "stern_from": -3.15, "rake": 0.2,
+		"bottom": RED_LEAD, "boot": white, "topside": HULL, "strake": white, "rail": white, "inside": Color(0.36, 0.42, 0.44),
+		"deck_tint": Color(0.52, 0.48, 0.41), "stations": 26})
+	# The wheelhouse aft of midships, her lamp burning inside.
 	var hw := 1.0 if escape_fit else 1.7
-	var house := Geo.box(self, Vector3(1.8, 1.4, hw), Color.WHITE, Vector3(-0.9, 1.7, 0.0))
-	house.material_override = Look.wood(Color(0.62, 0.6, 0.52), 0.8)
-	var roof := Geo.box(self, Vector3(2.0, 0.08, hw + 0.2), Color.WHITE, Vector3(-0.9, 2.44, 0.0))
-	roof.material_override = hull
-	var glass := Look.glow_mat(Color(1.0, 0.85, 0.55), 1.2)
-	for sz in [-hw * 0.5 - 0.01, hw * 0.5 + 0.01]:
-		for k in 2:
-			var w := Geo.box(self, Vector3(0.45, 0.4, 0.03), Color.WHITE, Vector3(-0.55 - 0.65 * float(k), 1.95, sz))
-			w.material_override = glass
-	var fwin := Geo.box(self, Vector3(0.03, 0.4, hw - 0.5), Color.WHITE, Vector3(0.01, 1.95, 0.0))
-	fwin.material_override = glass
-	# Funnel, black with a red band, and the mast forward with her lights.
+	BoatKit.wheelhouse(b, Vector3(-0.9, deck_y, 0.0), Vector3(1.8, 1.4, hw), Color(0.8, 0.78, 0.7), Color(0.3, 0.2, 0.13), HULL.lightened(0.06), "cabin_glass", 0.0 if escape_fit else 1.0)
+	# The funnel: black with a red band. Through the wheelhouse roof for the Escape,
+	# else on the engine casing abaft it.
 	var fx := -1.3 if escape_fit else -2.1
-	var funnel := Geo.cyl(self, 0.28, 1.4, Color.WHITE, Vector3(fx, 2.2 + (0.5 if escape_fit else 0.0), 0.0))
-	funnel.material_override = hull
-	var band := Geo.cyl(self, 0.29, 0.25, Color.WHITE, Vector3(fx, 2.6 + (0.5 if escape_fit else 0.0), 0.0))
-	band.material_override = red
-	var mast := Geo.cyl(self, 0.06, 4.2, Color.WHITE, Vector3(1.8, 3.1, 0.0))
-	mast.material_override = deck
+	var top := 3.4 if escape_fit else 2.9
+	if escape_fit:
+		BoatKit.funnel(b, Vector3(fx, deck_y + 1.48, 0.0), top - deck_y - 1.48, 0.26, HULL, RED_LEAD)
+	else:
+		b.box("planking", Vector3(0.9, 0.55, 1.1), Vector3(fx - 0.05, deck_y + 0.275, 0.0), Color(0.8, 0.78, 0.7))
+		b.box("paint", Vector3(1.0, 0.04, 1.2), Vector3(fx - 0.05, deck_y + 0.57, 0.0), Color(0.3, 0.2, 0.13))
+		BoatKit.funnel(b, Vector3(fx, deck_y + 0.59, 0.0), top - deck_y - 0.59, 0.27, HULL, RED_LEAD)
+	# The mast forward with her derrick, and her lights.
+	BoatKit.mast(b, Vector3(1.8, deck_y, 0.0), 4.15, BoatKit.half_at(info, 1.8), 0.0 if escape_fit else 1.7, false, BoatKit.sheer_at(info, 1.8) - deck_y)
+	b.rod("iron", Vector3(1.8, deck_y + 4.0, 0.0), Vector3(4.6, BoatKit.sheer_at(info, 4.3) + 0.12, 0.0), 0.01, HarbourProps.IRON, 3)
+	b.rod("iron", Vector3(1.8, deck_y + 4.0, 0.0), Vector3(-0.2, deck_y + 1.5, 0.0), 0.01, HarbourProps.IRON, 3)
+	for sz: float in [-1.0, 1.0]:
+		BoatKit.sidelight(b, Vector3(-0.25, deck_y + 1.2, sz * (hw * 0.5 + 0.08)), sz)
+		BoatKit.lifebelt(b, Vector3(-0.9, deck_y + 0.42, sz * hw * 0.5), sz)
+		for fender_x: float in [-2.6, -0.9, 0.8, 2.3]:
+			BoatKit.fender(b, Vector3(fender_x, deck_y - 0.2, sz * BoatKit.rail_at(info, fender_x)), sz, BoatKit.sheer_at(info, fender_x))
+		BoatKit.bitts(b, Vector3(-3.75, deck_y, sz * 0.55), false)
+	BoatKit.bitts(b, Vector3(3.5, deck_y, 0.0))
+	# An anchor catted on the bow, its chain down through the rail.
+	b.rod("iron", Vector3(3.7, deck_y + 0.06, 0.3), Vector3(3.2, deck_y + 0.06, 0.3), 0.03, HarbourProps.IRON.lerp(Look.RUST, 0.4), 5)
+	b.rod("iron", Vector3(3.25, deck_y + 0.06, 0.08), Vector3(3.25, deck_y + 0.06, 0.52), 0.025, HarbourProps.IRON.lerp(Look.RUST, 0.4), 5)
+	b.rod("iron", Vector3(3.68, deck_y + 0.06, 0.12), Vector3(3.68, deck_y + 0.06, 0.48), 0.02, HarbourProps.IRON.lerp(Look.RUST, 0.4), 4)
+	b.torus("paint", 0.26, 0.05, Vector3(2.3 if escape_fit else 2.1, deck_y + 0.05, -0.55), BoatKit.ROPE, Basis.IDENTITY, 10, 5)
+	if not escape_fit:
+		# Fish boxes stacked forward, a hatch, a winch for the trawl warps.
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 47
+		BoatKit.boxes(b, Vector3(1.15, deck_y, 0.5), 3, rng)
+		BoatKit.boxes(b, Vector3(1.2, deck_y, -0.45), 1, rng)
+		BoatKit.hatch(b, Vector3(0.45, deck_y, 0.0), Vector3(0.8, 0.2, 0.9))
+		BoatKit.winch(b, Vector3(2.75, deck_y, 0.0))
+	b.build(self, {"cabin_glass": BoatKit.cabin_glass(1.2)})
 	var masthead := OmniLight3D.new()
 	masthead.light_color = Color(1.0, 0.95, 0.8)
 	masthead.light_energy = 1.4
 	masthead.omni_range = 6.0
 	masthead.position = Vector3(1.8, 5.1, 0.0)
 	add_child(masthead)
-	Look.glint(self, Vector3(1.8, 5.1, 0.0), Color(1.0, 0.95, 0.8), 0.35)
-	Look.glint(self, Vector3(0.2, 1.4, -BEAM * 0.52), Color(1.0, 0.15, 0.1), 0.25)
-	Look.glint(self, Vector3(0.2, 1.4, BEAM * 0.52), Color(0.15, 1.0, 0.3), 0.25)
-	# Lifebelts on the wheelhouse, and her name on the stern.
-	for sz in [-hw * 0.5 - 0.03, hw * 0.5 + 0.03]:
-		var belt := MeshInstance3D.new()
-		var tm := TorusMesh.new()
-		tm.inner_radius = 0.16
-		tm.outer_radius = 0.25
-		belt.mesh = tm
-		belt.material_override = Look.flat_mat(Color(0.85, 0.35, 0.15), 0.6)
-		belt.position = Vector3(-1.5, 1.7, sz)
-		belt.rotation.x = PI * 0.5
-		add_child(belt)
+	Look.glint(self, Vector3(1.8, 5.2, 0.0), Color(1.0, 0.95, 0.8), 0.35)
+	Look.glint(self, Vector3(-0.2, deck_y + 1.2, -hw * 0.5 - 0.14), Color(1.0, 0.15, 0.1), 0.25)
+	Look.glint(self, Vector3(-0.2, deck_y + 1.2, hw * 0.5 + 0.14), Color(0.15, 1.0, 0.3), 0.25)
+	# Her name and number on each bow, her name and port across the stern.
+	for sz: float in [-1.0, 1.0]:
+		var p0 := Vector3(2.3, deck_y + 0.3, sz * (BoatKit.rail_at(info, 2.3) + 0.012))
+		var p1 := Vector3(3.5, deck_y + 0.5, sz * (BoatKit.rail_at(info, 3.5) + 0.012))
+		var x_axis := (p1 - p0).normalized() * sz
+		var z_axis := x_axis.cross(Vector3.UP).normalized()
+		var bow_name := HarbourProps.lettering(NAME + "   KVN 47", 1.4, 0.2, Color(0.9, 0.88, 0.8), false)
+		bow_name.transform = Transform3D(Basis(x_axis, z_axis.cross(x_axis), z_axis), (p0 + p1) * 0.5 + z_axis * 0.01)
+		add_child(bow_name)
 	var label := Label3D.new()
 	label.text = NAME + "\nKIRKHAVEN"
 	label.font_size = 40
-	label.pixel_size = 0.005
+	label.pixel_size = 0.004
 	label.modulate = Color(0.85, 0.8, 0.6)
 	label.outline_size = 0
-	label.position = Vector3(-LEN * 0.5 - 0.06, 0.7, 0.0)
+	label.shaded = true
+	label.position = Vector3(-4.43, 1.3, 0.0)
 	label.rotation.y = -PI * 0.5
 	add_child(label)
-	_smoke = FX.smoke(self, to_global(Vector3(fx, 3.0 + (0.5 if escape_fit else 0.0), 0.0)), Color(0.25, 0.25, 0.26, 0.5), 18, 3.0, Vector3(-0.3, 1.0, 0.0).normalized(), 15.0, 0.6, 1.2, 0.15, 0.4, 1.0)
+	_smoke = FX.smoke(self, to_global(Vector3(fx, top + 0.1, 0.0)), Color(0.25, 0.25, 0.26, 0.5), 18, 3.0, Vector3(-0.3, 1.0, 0.0).normalized(), 15.0, 0.6, 1.2, 0.15, 0.4, 1.0)
 	# The plank (laid when she's in).
 	_plank = Node3D.new()
 	add_child(_plank)
 	var board := Geo.box(_plank, Vector3(0.5, 0.06, 1.0), Color.WHITE, Vector3.ZERO)
-	board.material_override = deck
+	board.material_override = Look.wood(Color(0.45, 0.4, 0.32), 0.6)

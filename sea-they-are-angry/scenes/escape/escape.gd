@@ -215,6 +215,8 @@ func _build_escape_sea() -> void:
 	_sea.position = Vector3(12.0, Terrain.SEA_LEVEL, -8.0)
 	_sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_sea)
+	# And the sea beyond that, out to the horizon.
+	Backdrop.far_sea(self, Vector3(12.0, 0.0, -8.0))
 
 func _build_boat() -> void:
 	boat = ReliefBoat.new()

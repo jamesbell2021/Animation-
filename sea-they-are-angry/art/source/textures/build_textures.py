@@ -16,6 +16,7 @@ the same cells so the light and the paint agree.
     rubble   coursed rubble stonework with lime mortar              1 to 1.5 m (7 courses)
     ashlar   big dressed blocks: quay walls, copings, quoins        2 m (4 courses)
     dressed  one face of droved sandstone: sills, copings, steps    1.4 m
+    hullpaint  a painted plank hull, near white (the boats tint it)  1.4 m (10 planks)
     pantile  red clay pantiles                                      1.3 m (5 rolls, 4 courses)
     planks   weathered vertical boards                              1 m (6 boards)
 
@@ -352,6 +353,48 @@ def dressed():
     return save("dressed", col, h, 0.008)
 
 
+def hullpaint():
+    # A painted wooden hull, near white so the boat's own colours tint it: carvel planks
+    # with their seams showing through the paint, butts here and there, the paint
+    # flaked off in patches down to grey wood and old primer, rust weeping from the
+    # fastenings, grime in the seams.
+    planks = 10
+    v = YY * planks
+    row = np.floor(v)
+    fv = v - row
+    seam = np.clip(1.0 - np.minimum(fv, 1 - fv) / 0.06, 0, 1)
+    rnd = np.random.default_rng(111).random((planks, 3))
+    shift = rnd[row.astype(int) % planks, 0]
+    u = (XX + shift) % 1.0
+    butt = np.clip(1.0 - np.abs(u - 0.5) / 0.004, 0, 1) * (rnd[row.astype(int) % planks, 1] > 0.3)
+    grain = stretched(0.35, 5.0, 112, 1.3)
+    flake_n = fbm(2.3, 113, lo=3.0) + 0.12 * fbm(0.8, 114, lo=14.0) + seam * 0.1
+    flake = np.clip((flake_n - 0.4) / 0.03, 0, 1)
+    edge = np.clip(1.0 - np.abs(flake_n - 0.4) / 0.05, 0, 1)
+    h = (rnd[row.astype(int) % planks, 2] - 0.5) * 0.12 - seam * 0.55 - butt * 0.4 - flake * 0.18 + grain * 0.05 + fbm(0.6, 115, lo=20.0) * 0.04
+    paint = 0.93 + 0.06 * fbm(2.4, 116)
+    col = np.stack([paint, paint, paint], axis=-1)
+    wood = ramp(0.5 + grain * 0.5, (0.0, (0.34, 0.31, 0.27)), (1.0, (0.56, 0.52, 0.45)))
+    col = col * (1 - flake[..., None]) + wood * flake[..., None]
+    col = col * (1.0 + 0.06 * edge)[..., None] * (1.0 - 0.45 * seam * (0.5 + 0.5 * fbm(1.0, 117)))[..., None] * (1.0 - 0.4 * butt)[..., None]
+    # Rust: streaks down from a scatter of fastenings.
+    r = np.random.default_rng(118)
+    rust = np.zeros((N, N))
+    for k in range(26):
+        x0, y0 = r.integers(0, N), r.integers(0, N)
+        length = int(r.integers(30, 150))
+        width = r.uniform(1.5, 4.0)
+        ys = (np.arange(N) - y0) % N
+        along = np.clip(1.0 - ys / length, 0.0, 1.0) ** 1.5
+        dx = np.minimum(np.abs(np.arange(N) - x0), N - np.abs(np.arange(N) - x0))
+        rust = np.maximum(rust, along[:, None] * np.exp(-(dx[None, :] / width) ** 2) * r.uniform(0.4, 1.0))
+    rust = rust * (0.6 + 0.4 * fbm(0.8, 119, lo=10.0))
+    col = col * (1 - rust[..., None] * 0.9) + np.array([0.42, 0.19, 0.08]) * rust[..., None] * 0.9
+    grime = np.clip(stretched(6.0, 0.6, 120, 1.7) - 0.25, 0, 1)
+    col = col * (1.0 - grime[..., None] * 0.22)
+    return save("hullpaint", col, h, 0.012)
+
+
 def pantile():
     # Red clay pantiles: S-section rolls running down the slope, each course lapped
     # over the next, fired unevenly, sooty and lichened in places.
@@ -531,7 +574,7 @@ def hessian():
 
 
 CAMP = (corrugated, concrete, brick, tarfelt, rust, timber, hessian)
-TOWN = (slate, harl, rubble, ashlar, dressed, pantile)
+TOWN = (slate, harl, rubble, ashlar, dressed, pantile, hullpaint)
 
 if __name__ == "__main__":
     if len(sys.argv) > 2 and sys.argv[2] == "camp":
@@ -546,7 +589,7 @@ if __name__ == "__main__":
         print("WROTE", os.path.abspath(OUT))
         sys.exit(0)
     means = {"grass": grass(), "dirt": dirt(), "shingle": shingle(), "rock": rock()}
-    for f in (slate, harl, rubble, ashlar, dressed, pantile, planks) + CAMP:
+    for f in (slate, harl, rubble, ashlar, dressed, pantile, hullpaint, planks) + CAMP:
         f()
     with open(os.path.join(OUT, "terrain.json"), "w") as fh:
         json.dump(means, fh, indent=1)

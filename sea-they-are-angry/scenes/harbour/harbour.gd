@@ -384,6 +384,19 @@ func _build_dressing() -> void:
 			craft.rotation.z = deg_to_rad(9.0 if i % 2 == 1 else -11.0)
 			_solid_hull(craft)
 		add_child(craft)
+		if bool(bt[5]):
+			# Made fast: a bow line and a stern line to the nearest bollards.
+			var lines := HarbourProps.Batch.new()
+			for end: Vector3 in [Vector3(0.0, 1.05, -HarbourProps.BOAT_LEN * 0.5 + 0.75), Vector3(0.55, 1.0, HarbourProps.BOAT_LEN * 0.5 - 0.3)]:
+				var from := craft.to_global(end)
+				var best := Vector3.INF
+				for post: Vector2 in [Vector2(-8.0, edge), Vector2(-5.0, edge), Vector2(5.0, edge), Vector2(8.0, edge),
+						Vector2(-HarbourMap.PIER_HALF + 0.55, 10.0), Vector2(-HarbourMap.PIER_HALF + 0.55, 14.0), Vector2(HarbourMap.PIER_HALF - 0.55, 10.0), Vector2(HarbourMap.PIER_HALF - 0.55, 14.0)]:
+					var top := Vector3(post.x, HarbourMap.QUAY_H + 0.42, post.y)
+					if top.distance_to(from) < best.distance_to(from):
+						best = top
+				BoatKit.rope(lines, end, craft.to_local(best), 0.45, BoatKit.ROPE.darkened(0.25), 0.02)
+			lines.build(craft)
 	# The Mary Ann herself lies beside the pier head, plank in, till the last night.
 	boat = ReliefBoat.new()
 	boat.add_to_group("relief_boat")
