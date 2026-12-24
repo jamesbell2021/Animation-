@@ -66,13 +66,13 @@ void fragment() {
 	vec3 c = texture(albedo_tex, vec2(0.12 + UV.y * 0.22, 0.03 + 0.13 * abs(UV.x - 0.5) * 2.0)).rgb;
 	float vein = pow(abs(sin(UV.x * 12.56 + sin(UV.y * 9.0) * 0.7)), 14.0);
 	c = mix(c, c * vec3(1.5, 0.95, 0.85), vein * 0.5);
-	c = mix(c, vec3(0.42, 0.30, 0.26), smoothstep(0.86, 1.0, UV.y) * 0.45);
+	c = mix(c, vec3(0.26, 0.17, 0.15), smoothstep(0.86, 1.0, UV.y) * 0.4);
 	ALBEDO = c * pale;
 	vec3 n = normalize(upward);
 	float over = dot(n, VIEW);
 	NORMAL = over < 0.0 ? -n : n;
 	if (over < 0.0) {
-		ALBEDO = mix(c, vec3(0.45, 0.33, 0.29), 0.6) * pale;
+		ALBEDO = mix(c, vec3(0.20, 0.13, 0.11), 0.6) * pale;
 	}
 	ROUGHNESS = 0.42;
 	SPECULAR = 0.45;

@@ -50,13 +50,14 @@ void fragment() {
 	NORMAL = normalize(mix(NORMAL, own, step(0.5, m.a)));
 	vec3 up = normalize((vec4(NORMAL, 0.0) * VIEW_MATRIX).xyz);
 	// Water runs down it in sheets and strings.
-	float across = (at.x - at.z) * 7.0;
+	float across = (at.x - at.z) * 5.0 + 2.2 * grain(at.xz * 0.9 + at.y * 0.6);
 	float run = grain(vec2(across, at.y * 0.4 + clock * 2.6)) * 0.65 + grain(vec2(across * 2.7, at.y * 0.9 + clock * 4.1)) * 0.35;
-	run = smoothstep(0.52, 0.8, run) * wet * smoothstep(0.95, 0.5, abs(up.y));
-	ALBEDO = mix(t.rgb * pale, vec3(0.55, 0.64, 0.68), run * 0.22);
+	run = smoothstep(0.6, 0.86, run) * wet * smoothstep(0.95, 0.5, abs(up.y));
+	ALBEDO = mix(t.rgb * pale, vec3(0.55, 0.64, 0.68), run * 0.2);
 	ROUGHNESS = mix(t.a, 0.14, max(run, wet * 0.3));
 	SPECULAR = 0.45;
 	RIM = 0.35;
 	RIM_TINT = 0.5;
-	EMISSION = vec3(1.0, 0.95, 0.85) * flash * 0.5;
+	// (Its own colours lit up, so the shape of it still shows.)
+	EMISSION = (t.rgb * 0.9 + vec3(0.05, 0.047, 0.04)) * flash;
 }

@@ -49,6 +49,8 @@ void vertex() {
 	up = cross(side, along);
 	// Slow waves of muscle travel down it.
 	float swell = girth * (1.0 + 0.045 * sin(s * 21.0 - clock * 1.7)) * close;
+	// It comes to a rounded point.
+	swell *= 1.0 - 0.8 * pow(smoothstep(0.93, 1.0, s), 2.0);
 	vec3 o = (side * VERTEX.x + up * VERTEX.y) * swell;
 	// On the inside of a tight bend the flesh is squeezed, never folded through itself.
 	int j = clamp(int(f + 0.5), 1, POINTS - 2);

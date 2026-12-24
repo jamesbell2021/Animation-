@@ -221,7 +221,7 @@ def head_field(p, fine=True):
     for a in ARM_ANGLES:
         r = math.radians(a)
         o = np.array([math.sin(r), 0.0, -math.cos(r)])
-        d = melt(d, bone(q, o * 2.2 + [0, -0.1, 0], o * 3.9 + [0, -0.75, 0], 1.45, 1.35), 0.55)
+        d = melt(d, bone(q, o * 2.2 + [0, -0.55, 0], o * 3.7 + [0, -1.05, 0], 1.2, 1.0), 0.6)
     # The eyes stand on turrets, under a hood of brow that slants down to the middle.
     R, U, B = eye_axes(1.0)
 
