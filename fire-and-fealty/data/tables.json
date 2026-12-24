@@ -1,0 +1,83 @@
+{
+ "missile_mounted": [
+  "BBBCCDDEEFFF",
+  "AABBBCCDEEFF",
+  ".AABBCCDDEEF",
+  "..AABBCCDDEE",
+  "...AABBCCDDE",
+  "....AABBCCDD",
+  ".....AABBCCD",
+  "......AABBCC",
+  ".......AABBC",
+  "........AABB"
+ ],
+ "missile_foot": [
+  "BBBCCCCCCCCC",
+  "AABBCCCCCCCC",
+  ".AABBCCCCCCC",
+  "..AABBCCCCCC",
+  "...AABBCCCCC",
+  "....AABBCCCC",
+  ".....AABBCCC",
+  "......AABBCC",
+  ".......AABBC",
+  "........AABB"
+ ],
+ "combat_mounted": [
+  "CCDDEEFFGGHH",
+  "BCCDDEEFFGGH",
+  "BBCCDDEEFFGG",
+  "ABBCCDDEEFFG",
+  "AAABCCDDEEFF",
+  "...ABCCDDEEF",
+  "....ABCCDDEE",
+  ".....ABCCDDE",
+  "......ABCCDD",
+  ".......ABCCD"
+ ],
+ "combat_foot": [
+  "CDEEFFFFFFFF",
+  "BCDEEFFFFFFF",
+  "BCDEEFFFFFFF",
+  "ABCDDEEFFFFF",
+  "ABCDDEEFFFFF",
+  ".ABCCDDEEFFF",
+  "..ABCCDDEEFF",
+  "...ABCCDDEEF",
+  "....ABCCDDEE",
+  ".....ABCCDDE"
+ ],
+ "keys": {
+  "missile_mounted": {
+   "A": "defender retreats 4 hexes",
+   "B": "horse killed, rider stunned and dismounted",
+   "C": "rider wounded and dismounted",
+   "D": "horse killed, rider wounded and dismounted",
+   "E": "rider killed",
+   "F": "horse and rider killed"
+  },
+  "missile_foot": {
+   "A": "defender retreats 2 hexes",
+   "B": "wounded",
+   "C": "killed"
+  },
+  "combat_mounted": {
+   "A": "attacker wounded",
+   "B": "attacker retreats 1 hex",
+   "C": "defender retreats 1 hex",
+   "D": "horse killed, rider stunned and dismounted",
+   "E": "rider wounded",
+   "F": "horse killed, rider wounded and dismounted",
+   "G": "rider killed",
+   "H": "horse and rider killed"
+  },
+  "combat_foot": {
+   "A": "attacker wounded",
+   "B": "attacker retreats 1 hex",
+   "C": "defender retreats 1 hex",
+   "D": "defender stunned",
+   "E": "defender wounded",
+   "F": "defender killed"
+  }
+ }
+}

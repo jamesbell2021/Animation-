@@ -1,0 +1,112 @@
+{
+ "knights": [
+  {"name":"Sir Gaston","type":"knight","mounted":{"a":26,"d":13,"m":12,"wa":13,"wd":6},"foot":{"a":13,"d":11,"m":4,"wa":6,"wd":5,"wm":2}},
+  {"name":"Sir Roland","type":"knight","mounted":{"a":30,"d":13,"m":12,"wa":15,"wd":6},"foot":{"a":15,"d":11,"m":4,"wa":7,"wd":5,"wm":2}},
+  {"name":"Sir Clugney","type":"knight","mounted":{"a":26,"d":12,"m":12,"wa":13,"wd":6},"foot":{"a":13,"d":10,"m":4,"wa":6,"wd":5,"wm":2}},
+  {"name":"Sir Conrad","type":"knight","mounted":{"a":26,"d":12,"m":12,"wa":13,"wd":6},"foot":{"a":13,"d":10,"m":4,"wa":6,"wd":5,"wm":2}},
+  {"name":"Sir Richard","type":"knight","mounted":{"a":30,"d":14,"m":12,"wa":15,"wd":7},"foot":{"a":15,"d":12,"m":4,"wa":7,"wd":6,"wm":2}},
+  {"name":"Sir Gilbert","type":"knight","mounted":{"a":28,"d":12,"m":12,"wa":14,"wd":6},"foot":{"a":14,"d":10,"m":4,"wa":7,"wd":5,"wm":2}}
+ ],
+ "squires": [
+  {"name":"Sir Alain","type":"squire","mounted":{"a":22,"d":11,"m":12,"wa":11,"wd":5},"foot":{"a":11,"d":9,"m":6,"wa":5,"wd":4,"wm":3}},
+  {"name":"Sir Gunter","type":"squire","mounted":{"a":20,"d":8,"m":12,"wa":10,"wd":4},"foot":{"a":10,"d":7,"m":6,"wa":5,"wd":3,"wm":3}},
+  {"name":"Sir Jacques","type":"squire","mounted":{"a":24,"d":12,"m":12,"wa":12,"wd":6},"foot":{"a":12,"d":9,"m":6,"wa":6,"wd":4,"wm":3}},
+  {"name":"Sir James","type":"squire","mounted":{"a":20,"d":9,"m":12,"wa":10,"wd":4},"foot":{"a":10,"d":8,"m":6,"wa":5,"wd":4,"wm":3}},
+  {"name":"Sir John","type":"squire","mounted":{"a":21,"d":10,"m":12,"wa":10,"wd":5},"foot":{"a":10,"d":8,"m":6,"wa":5,"wd":4,"wm":3}},
+  {"name":"Sir Peter","type":"squire","mounted":{"a":24,"d":11,"m":12,"wa":12,"wd":5},"foot":{"a":12,"d":9,"m":6,"wa":6,"wd":4,"wm":3}},
+  {"name":"Sir Piers","type":"squire","mounted":{"a":22,"d":9,"m":12,"wa":11,"wd":4},"foot":{"a":11,"d":8,"m":6,"wa":5,"wd":4,"wm":3}},
+  {"name":"Sir Roger","type":"squire","mounted":{"a":24,"d":11,"m":12,"wa":12,"wd":5},"foot":{"a":12,"d":9,"m":6,"wa":6,"wd":4,"wm":3}},
+  {"name":"Sir Thomas","type":"squire","mounted":{"a":24,"d":10,"m":12,"wa":12,"wd":5},"foot":{"a":12,"d":9,"m":6,"wa":6,"wd":4,"wm":3}},
+  {"name":"Sir William","type":"squire","mounted":{"a":22,"d":11,"m":12,"wa":11,"wd":5},"foot":{"a":11,"d":9,"m":6,"wa":5,"wd":4,"wm":3}}
+ ],
+ "sergeants": [
+  {"name":"Sgt Arnim","type":"sergeant","foot":{"a":10,"d":9,"m":6,"wa":5,"wd":4,"wm":3}},
+  {"name":"Sgt Martin","type":"sergeant","foot":{"a":10,"d":9,"m":6,"wa":5,"wd":4,"wm":3}},
+  {"name":"Sgt Tyler","type":"sergeant","foot":{"a":12,"d":8,"m":6,"wa":6,"wd":4,"wm":3}},
+  {"name":"Sgt a'Wood","type":"sergeant","foot":{"a":11,"d":8,"m":6,"wa":5,"wd":4,"wm":3}}
+ ],
+ "halberdiers": [
+  {"name":"Ben","type":"halberdier","foot":{"a":11,"d":8,"m":6,"wa":5,"wd":4,"wm":3}},
+  {"name":"Frederick","type":"halberdier","foot":{"a":12,"d":8,"m":6,"wa":6,"wd":4,"wm":3}},
+  {"name":"Geoffrey","type":"halberdier","foot":{"a":11,"d":6,"m":6,"wa":5,"wd":3,"wm":3}},
+  {"name":"Hubert","type":"halberdier","foot":{"a":10,"d":7,"m":6,"wa":5,"wd":3,"wm":3}},
+  {"name":"Naymes","type":"halberdier","foot":{"a":11,"d":7,"m":6,"wa":5,"wd":3,"wm":3}},
+  {"name":"Otto","type":"halberdier","foot":{"a":11,"d":7,"m":6,"wa":5,"wd":3,"wm":3}},
+  {"name":"Tom","type":"halberdier","foot":{"a":10,"d":7,"m":6,"wa":5,"wd":3,"wm":3}},
+  {"name":"Watkin","type":"halberdier","foot":{"a":11,"d":6,"m":6,"wa":5,"wd":3,"wm":3}},
+  {"name":"Wynken","type":"halberdier","foot":{"a":12,"d":8,"m":6,"wa":6,"wd":4,"wm":3}}
+ ],
+ "billmen": [
+  {"name":"Guy","type":"billman","foot":{"a":10,"d":6,"m":8,"wa":5,"wd":3,"wm":4}},
+  {"name":"Jean","type":"billman","foot":{"a":9,"d":7,"m":8,"wa":4,"wd":3,"wm":4}},
+  {"name":"Rees","type":"billman","foot":{"a":10,"d":7,"m":8,"wa":5,"wd":3,"wm":4}},
+  {"name":"Robin","type":"billman","foot":{"a":10,"d":7,"m":8,"wa":5,"wd":3,"wm":4}},
+  {"name":"Tybalt","type":"billman","foot":{"a":11,"d":6,"m":8,"wa":5,"wd":3,"wm":4}}
+ ],
+ "spearmen": [
+  {"name":"Ben","type":"spearman","foot":{"a":7,"d":6,"m":8,"wa":3,"wd":3,"wm":4}},
+  {"name":"Bertin","type":"spearman","foot":{"a":9,"d":7,"m":8,"wa":4,"wd":3,"wm":4}},
+  {"name":"Crispin","type":"spearman","foot":{"a":8,"d":6,"m":8,"wa":4,"wd":3,"wm":4}},
+  {"name":"Hal","type":"spearman","foot":{"a":8,"d":6,"m":8,"wa":4,"wd":3,"wm":4}},
+  {"name":"Mark","type":"spearman","foot":{"a":7,"d":6,"m":8,"wa":3,"wd":3,"wm":4}},
+  {"name":"Odo","type":"spearman","foot":{"a":8,"d":5,"m":8,"wa":4,"wd":2,"wm":4}},
+  {"name":"Perkin","type":"spearman","foot":{"a":7,"d":6,"m":8,"wa":3,"wd":3,"wm":4}},
+  {"name":"Wat","type":"spearman","foot":{"a":7,"d":6,"m":8,"wa":3,"wd":3,"wm":4}}
+ ],
+ "crossbowmen": [
+  {"name":"Arbalester","type":"crossbowman","weapon":"crossbow","foot":{"a":7,"d":5,"m":6,"wa":3,"wd":2,"wm":3}},
+  {"name":"Codemar","type":"crossbowman","weapon":"crossbow","foot":{"a":7,"d":6,"m":6,"wa":3,"wd":3,"wm":3}},
+  {"name":"Denys","type":"crossbowman","weapon":"crossbow","foot":{"a":5,"d":6,"m":6,"wa":2,"wd":3,"wm":3}},
+  {"name":"Francisco","type":"crossbowman","weapon":"crossbow","foot":{"a":6,"d":7,"m":6,"wa":3,"wd":3,"wm":3}},
+  {"name":"Giles","type":"crossbowman","weapon":"crossbow","foot":{"a":6,"d":6,"m":6,"wa":3,"wd":3,"wm":3}},
+  {"name":"Jacopa","type":"crossbowman","weapon":"crossbow","foot":{"a":7,"d":7,"m":6,"wa":3,"wd":3,"wm":3}},
+  {"name":"Nicholas","type":"crossbowman","weapon":"crossbow","foot":{"a":6,"d":7,"m":6,"wa":3,"wd":3,"wm":3}},
+  {"name":"Bertrand","type":"crossbowman","weapon":"crossbow","foot":{"a":5,"d":4,"m":8,"wa":2,"wd":2,"wm":4}},
+  {"name":"Forester","type":"crossbowman","weapon":"crossbow","foot":{"a":4,"d":5,"m":8,"wa":2,"wd":2,"wm":4}},
+  {"name":"Gaston","type":"crossbowman","weapon":"crossbow","foot":{"a":5,"d":4,"m":8,"wa":2,"wd":2,"wm":4}},
+  {"name":"Jacques","type":"crossbowman","weapon":"crossbow","foot":{"a":4,"d":4,"m":8,"wa":2,"wd":2,"wm":4}},
+  {"name":"Roland","type":"crossbowman","weapon":"crossbow","foot":{"a":4,"d":5,"m":8,"wa":2,"wd":2,"wm":4}}
+ ],
+ "shortbowmen": [
+  {"name":"Aylward","type":"shortbowman","weapon":"shortbow","foot":{"a":7,"d":6,"m":8,"wa":3,"wd":3,"wm":4}},
+  {"name":"Bowyer","type":"shortbowman","weapon":"shortbow","foot":{"a":6,"d":5,"m":8,"wa":3,"wd":2,"wm":4}},
+  {"name":"Chretien","type":"shortbowman","weapon":"shortbow","foot":{"a":5,"d":4,"m":8,"wa":2,"wd":2,"wm":4}},
+  {"name":"Engerrand","type":"shortbowman","weapon":"shortbow","foot":{"a":5,"d":5,"m":8,"wa":2,"wd":2,"wm":4}},
+  {"name":"Fletcher","type":"shortbowman","weapon":"shortbow","foot":{"a":6,"d":5,"m":8,"wa":3,"wd":2,"wm":4}},
+  {"name":"Mathias","type":"shortbowman","weapon":"shortbow","foot":{"a":5,"d":5,"m":8,"wa":2,"wd":2,"wm":4}}
+ ],
+ "peasants": [
+  {"name":"Baker","type":"peasant","foot":{"a":5,"d":4,"m":8,"wa":2,"wd":2,"wm":4}},
+  {"name":"Carpenter","type":"peasant","foot":{"a":6,"d":3,"m":8,"wa":3,"wd":1,"wm":4}},
+  {"name":"Cedric","type":"peasant","foot":{"a":6,"d":3,"m":8,"wa":3,"wd":1,"wm":4}},
+  {"name":"Farmer","type":"peasant","foot":{"a":3,"d":3,"m":8,"wa":1,"wd":1,"wm":4}},
+  {"name":"Gam","type":"peasant","foot":{"a":7,"d":5,"m":8,"wa":3,"wd":2,"wm":4}},
+  {"name":"Giles","type":"peasant","foot":{"a":6,"d":4,"m":8,"wa":3,"wd":2,"wm":4}},
+  {"name":"Gobin","type":"peasant","foot":{"a":5,"d":4,"m":8,"wa":2,"wd":2,"wm":4}},
+  {"name":"Radult","type":"peasant","foot":{"a":6,"d":4,"m":8,"wa":3,"wd":2,"wm":4}},
+  {"name":"Salter","type":"peasant","foot":{"a":5,"d":4,"m":8,"wa":2,"wd":2,"wm":4}},
+  {"name":"Smith","type":"peasant","foot":{"a":6,"d":5,"m":8,"wa":3,"wd":2,"wm":4}},
+  {"name":"Wulf","type":"peasant","foot":{"a":5,"d":5,"m":8,"wa":2,"wd":2,"wm":4}}
+ ],
+ "gunners": [
+  {"name":"Black Will","type":"gunner","weapon":"handgun","foot":{"a":5,"d":5,"m":6,"wa":2,"wd":2,"wm":3}},
+  {"name":"Hob Gunner","type":"gunner","weapon":"handgun","foot":{"a":5,"d":4,"m":6,"wa":2,"wd":2,"wm":3}},
+  {"name":"Smoky Jack","type":"gunner","weapon":"handgun","foot":{"a":4,"d":5,"m":6,"wa":2,"wd":2,"wm":3}},
+  {"name":"Peg Powder","type":"gunner","weapon":"handgun","foot":{"a":5,"d":5,"m":6,"wa":2,"wd":2,"wm":3}}
+ ],
+ "engines": [
+  {"name":"Ironhead","type":"ram","weapon":"ram","foot":{"a":0,"d":14,"m":3,"wa":0,"wd":7,"wm":1}},
+  {"name":"Thunderer","type":"bombard","weapon":"bombard","foot":{"a":0,"d":6,"m":2,"wa":0,"wd":3,"wm":1}},
+  {"name":"Old Nick","type":"trebuchet","weapon":"trebuchet","foot":{"a":0,"d":6,"m":0,"wa":0,"wd":3,"wm":0}},
+  {"name":"Roaring Meg","type":"bombard","weapon":"bombard","foot":{"a":0,"d":6,"m":2,"wa":0,"wd":3,"wm":1}},
+  {"name":"War Wolf","type":"trebuchet","weapon":"trebuchet","foot":{"a":0,"d":6,"m":0,"wa":0,"wd":3,"wm":0}}
+ ],
+ "dogs": [
+  {"name":"Grip","type":"dog","foot":{"a":6,"d":3,"m":12,"wa":3,"wd":1,"wm":6}},
+  {"name":"Fang","type":"dog","foot":{"a":7,"d":3,"m":12,"wa":3,"wd":1,"wm":6}},
+  {"name":"Brutus","type":"dog","foot":{"a":7,"d":4,"m":12,"wa":3,"wd":2,"wm":6}},
+  {"name":"Tray","type":"dog","foot":{"a":6,"d":3,"m":12,"wa":3,"wd":1,"wm":6}},
+  {"name":"Bess","type":"dog","foot":{"a":6,"d":3,"m":12,"wa":3,"wd":1,"wm":6}},
+  {"name":"Wolf","type":"dog","foot":{"a":7,"d":3,"m":12,"wa":3,"wd":1,"wm":6}}
+ ]
+}

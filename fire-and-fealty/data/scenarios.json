@@ -1,0 +1,769 @@
+{
+ "tax": {
+  "map": "village",
+  "title": "Tax Day",
+  "limit": 8,
+  "timeout": "blue",
+  "text": "The reeve's men have come for the tithe with hounds and a hand cannon, and the whole harvest is hidden in the great barn. Red wins by holding the barn at the end of turn 8 with no villager inside it. Blue wins if the barn is still theirs when time runs out.",
+  "red": {
+   "zone": [
+    5,
+    21,
+    0,
+    1
+   ],
+   "goal": {
+    "hold": {
+     "region": "barn",
+     "turn": 8
+    },
+    "text": "the barn and the harvest are taken"
+   },
+   "units": [
+    "sergeant:Sgt Tyler",
+    "halberdier:Ben",
+    "halberdier:Frederick",
+    "halberdier:Otto",
+    "halberdier:Hubert",
+    "crossbowman:Giles",
+    "crossbowman:Jacopa",
+    "spearman:Bertin",
+    "spearman:Crispin",
+    "spearman:Hal",
+    "gunner:Black Will",
+    "dog:Grip",
+    "dog:Fang"
+   ]
+  },
+  "blue": {
+   "zone": [
+    7,
+    22,
+    3,
+    12
+   ],
+   "prefer": "I",
+   "goal": {
+    "text": "the harvest stays hidden"
+   },
+   "units": [
+    "sergeant:Sgt a'Wood",
+    "shortbowman:Aylward",
+    "shortbowman:Bowyer",
+    "billman:Guy",
+    "peasant:Baker",
+    "peasant:Carpenter",
+    "peasant:Cedric",
+    "peasant:Farmer",
+    "peasant:Gam",
+    "peasant:Gobin",
+    "peasant:Radult",
+    "peasant:Salter",
+    "peasant:Smith",
+    "peasant:Wulf"
+   ]
+  }
+ },
+ "gilbert": {
+  "map": "village",
+  "title": "Sir Gilbert's Bad Day",
+  "limit": 12,
+  "timeout": null,
+  "text": "Sir Gilbert rode into the wrong village with three squires and a hangover. The houses are full of outlaws, and one of them has a hand cannon. Red wins by killing the outlaw sergeant. Blue wins by killing Sir Gilbert. Twelve turns, then everyone goes home.",
+  "red": {
+   "zone": [
+    1,
+    4,
+    2,
+    9
+   ],
+   "goal": {
+    "kill": [
+     "Sgt a'Wood"
+    ],
+    "text": "the outlaw captain is dead"
+   },
+   "units": [
+    "knight:Sir Gilbert",
+    "squire:Sir Piers",
+    "squire:Sir Roger",
+    "squire:Sir Thomas"
+   ]
+  },
+  "blue": {
+   "zone": [
+    9,
+    22,
+    3,
+    12
+   ],
+   "prefer": "I",
+   "goal": {
+    "kill": [
+     "Sir Gilbert"
+    ],
+    "text": "Sir Gilbert will not be riding home"
+   },
+   "units": [
+    "sergeant:Sgt a'Wood",
+    "crossbowman:Arbalester",
+    "crossbowman:Codemar",
+    "crossbowman:Forester",
+    "crossbowman:Bertrand",
+    "billman:Rees",
+    "billman:Robin",
+    "billman:Tybalt",
+    "spearman:Odo",
+    "spearman:Perkin",
+    "spearman:Wat",
+    "peasant:Gam",
+    "peasant:Smith",
+    "gunner:Smoky Jack"
+   ]
+  }
+ },
+ "ambush": {
+  "map": "forest",
+  "title": "Ambush at the Copse",
+  "limit": 10,
+  "timeout": "red",
+  "text": "A Red escort is crossing the forest with Sir Richard. Blue outlaws wait among the trees with bows. Outlaws win by killing Sir Richard. The escort wins by killing six outlaws, or by surviving ten turns.",
+  "red": {
+   "zone": [
+    14,
+    23,
+    6,
+    13
+   ],
+   "goal": {
+    "killCount": 6,
+    "text": "the outlaws are broken"
+   },
+   "units": [
+    "knight:Sir Richard",
+    "squire:Sir Peter",
+    "squire:Sir Thomas",
+    "sergeant:Sgt Martin",
+    "halberdier:Hubert",
+    "halberdier:Naymes",
+    "spearman:Hal",
+    "spearman:Mark",
+    "spearman:Odo",
+    "dog:Brutus",
+    "dog:Tray"
+   ]
+  },
+  "blue": {
+   "zone": [
+    2,
+    10,
+    1,
+    7
+   ],
+   "prefer": "T",
+   "goal": {
+    "kill": [
+     "Sir Richard"
+    ],
+    "text": "Sir Richard lies dead in the leaves"
+   },
+   "units": [
+    "shortbowman:Aylward",
+    "shortbowman:Bowyer",
+    "shortbowman:Chretien",
+    "shortbowman:Engerrand",
+    "shortbowman:Fletcher",
+    "shortbowman:Mathias",
+    "crossbowman:Forester",
+    "crossbowman:Bertrand",
+    "billman:Jean",
+    "billman:Robin",
+    "peasant:Wulf",
+    "peasant:Gobin"
+   ]
+  }
+ },
+ "poacher": {
+  "map": "forest",
+  "title": "The Poacher's Run",
+  "limit": 10,
+  "timeout": "red",
+  "text": "Three poachers were caught with the lord's deer and bolted into the forest with two archer friends. Blue wins if two poachers reach the eastern edge (the three rightmost columns). Red foresters and their hounds win by killing all three poachers, or if time runs out.",
+  "red": {
+   "zone": [
+    11,
+    18,
+    3,
+    12
+   ],
+   "goal": {
+    "kill": [
+     "Cedric",
+     "Farmer",
+     "Salter"
+    ],
+    "text": "every poacher is caught"
+   },
+   "units": [
+    "sergeant:Sgt Arnim",
+    "crossbowman:Forester",
+    "crossbowman:Roland",
+    "crossbowman:Jacques",
+    "crossbowman:Gaston",
+    "halberdier:Tom",
+    "halberdier:Watkin",
+    "spearman:Ben",
+    "spearman:Perkin",
+    "dog:Bess",
+    "dog:Wolf"
+   ]
+  },
+  "blue": {
+   "zone": [
+    1,
+    4,
+    4,
+    10
+   ],
+   "goal": {
+    "exit": {
+     "names": [
+      "Cedric",
+      "Farmer",
+      "Salter"
+     ],
+     "count": 2,
+     "cols": [
+      23,
+      25
+     ]
+    },
+    "text": "the poachers are away"
+   },
+   "units": [
+    "peasant:Cedric",
+    "peasant:Farmer",
+    "peasant:Salter",
+    "shortbowman:Fletcher",
+    "shortbowman:Mathias",
+    "billman:Guy"
+   ]
+  }
+ },
+ "pool": {
+  "map": "crossroads",
+  "title": "Meeting at the Pool",
+  "limit": 8,
+  "timeout": null,
+  "text": "Two patrols meet in open ground. The only water for miles is the pool. Win by killing the enemy knight, or by being the only side with figures on the pool bank at the end of turn 8.",
+  "red": {
+   "zone": [
+    1,
+    5,
+    3,
+    13
+   ],
+   "goal": {
+    "kill": [
+     "Sir Conrad"
+    ],
+    "hold": {
+     "region": "pool",
+     "turn": 8
+    },
+    "text": "the pool is Red's"
+   },
+   "units": [
+    "knight:Sir Clugney",
+    "squire:Sir Jacques",
+    "squire:Sir James",
+    "sergeant:Sgt Arnim",
+    "halberdier:Geoffrey",
+    "halberdier:Tom",
+    "crossbowman:Nicholas",
+    "crossbowman:Gaston",
+    "spearman:Ben",
+    "spearman:Perkin",
+    "gunner:Hob Gunner"
+   ]
+  },
+  "blue": {
+   "zone": [
+    20,
+    24,
+    3,
+    13
+   ],
+   "goal": {
+    "kill": [
+     "Sir Clugney"
+    ],
+    "hold": {
+     "region": "pool",
+     "turn": 8
+    },
+    "text": "the pool is Blue's"
+   },
+   "units": [
+    "knight:Sir Conrad",
+    "squire:Sir Roger",
+    "squire:Sir William",
+    "sergeant:Sgt Tyler",
+    "halberdier:Watkin",
+    "halberdier:Wynken",
+    "crossbowman:Francisco",
+    "crossbowman:Roland",
+    "spearman:Wat",
+    "spearman:Crispin",
+    "gunner:Peg Powder"
+   ]
+  }
+ },
+ "brothers": {
+  "map": "crossroads",
+  "title": "The Brothers' Quarrel",
+  "limit": 15,
+  "timeout": null,
+  "text": "Sir Roland and Sir Richard are brothers, and their father left the manor to whichever of them is still standing. Each side wins by killing the other brother. Everyone else is just there to help.",
+  "red": {
+   "zone": [
+    1,
+    5,
+    2,
+    13
+   ],
+   "goal": {
+    "kill": [
+     "Sir Richard"
+    ],
+    "text": "Sir Roland inherits"
+   },
+   "units": [
+    "knight:Sir Roland",
+    "squire:Sir Alain",
+    "squire:Sir Gunter",
+    "sergeant:Sgt Martin",
+    "halberdier:Ben",
+    "halberdier:Frederick",
+    "crossbowman:Giles",
+    "crossbowman:Jacopa",
+    "spearman:Bertin",
+    "spearman:Crispin",
+    "dog:Grip",
+    "dog:Fang"
+   ]
+  },
+  "blue": {
+   "zone": [
+    20,
+    24,
+    2,
+    13
+   ],
+   "goal": {
+    "kill": [
+     "Sir Roland"
+    ],
+    "text": "Sir Richard inherits"
+   },
+   "units": [
+    "knight:Sir Richard",
+    "squire:Sir Peter",
+    "squire:Sir John",
+    "sergeant:Sgt Arnim",
+    "billman:Guy",
+    "billman:Rees",
+    "shortbowman:Aylward",
+    "shortbowman:Fletcher",
+    "spearman:Hal",
+    "spearman:Mark",
+    "gunner:Black Will"
+   ]
+  }
+ },
+ "siege": {
+  "map": "castle",
+  "title": "The Siege of Blackthorn",
+  "limit": 14,
+  "timeout": "blue",
+  "text": "Sir Roland has come with a ram, a bombard and a trebuchet to take Blackthorn from Sir Gilbert. Red wins by killing Sir Gilbert, or by being the only side in the keep at the end of a turn. Blue wins if the castle holds for fourteen turns.",
+  "red": {
+   "zone": [
+    2,
+    23,
+    12,
+    15
+   ],
+   "afoot": [
+    "Sir Roland",
+    "Sir Alain",
+    "Sir Peter"
+   ],
+   "ladders": [
+    "Bertin",
+    "Crispin",
+    "Hal",
+    "Mark"
+   ],
+   "fixed": {
+    "Thunderer": [
+     12,
+     14
+    ],
+    "Old Nick": [
+     7,
+     14
+    ],
+    "Ironhead": [
+     11,
+     13
+    ]
+   },
+   "goal": {
+    "kill": [
+     "Sir Gilbert"
+    ],
+    "hold": {
+     "region": "keep",
+     "turn": 1
+    },
+    "text": "Blackthorn falls"
+   },
+   "units": [
+    "ram:Ironhead",
+    "bombard:Thunderer",
+    "trebuchet:Old Nick",
+    "knight:Sir Roland",
+    "squire:Sir Alain",
+    "squire:Sir Peter",
+    "sergeant:Sgt Martin",
+    "halberdier:Ben",
+    "halberdier:Frederick",
+    "halberdier:Otto",
+    "spearman:Bertin",
+    "spearman:Crispin",
+    "spearman:Hal",
+    "spearman:Mark",
+    "billman:Guy",
+    "billman:Rees",
+    "billman:Robin",
+    "billman:Tybalt",
+    "crossbowman:Giles",
+    "crossbowman:Jacopa",
+    "crossbowman:Denys",
+    "crossbowman:Gaston",
+    "shortbowman:Chretien",
+    "shortbowman:Engerrand",
+    "gunner:Black Will",
+    "dog:Grip",
+    "dog:Fang"
+   ]
+  },
+  "blue": {
+   "zone": [
+    5,
+    21,
+    1,
+    10
+   ],
+   "prefer": "P",
+   "afoot": [
+    "Sir Gilbert"
+   ],
+   "fixed": {
+    "Sir Gilbert": [
+     12,
+     5
+    ]
+   },
+   "goal": {
+    "text": "Blackthorn holds"
+   },
+   "guard": {
+    "Sir Gilbert": "keep"
+   },
+   "units": [
+    "knight:Sir Gilbert",
+    "sergeant:Sgt Tyler",
+    "sergeant:Sgt a'Wood",
+    "shortbowman:Aylward",
+    "shortbowman:Bowyer",
+    "shortbowman:Fletcher",
+    "crossbowman:Arbalester",
+    "crossbowman:Codemar",
+    "crossbowman:Francisco",
+    "crossbowman:Nicholas",
+    "halberdier:Hubert",
+    "halberdier:Naymes",
+    "spearman:Odo",
+    "spearman:Perkin",
+    "peasant:Smith",
+    "peasant:Gam"
+   ]
+  }
+ },
+ "escalade": {
+  "map": "castle",
+  "title": "Escalade at Dawn",
+  "limit": 10,
+  "timeout": "blue",
+  "surprise": "blue",
+  "text": "Before first light, Red creeps out of the western woods with six ladders. The garrison is thin and asleep: it does nothing in its first turn. Red wins by killing eight defenders, or by being the only side in the keep at the end of a turn. Blue wins if they hold out for ten turns.",
+  "red": {
+   "zone": [
+    1,
+    4,
+    1,
+    14
+   ],
+   "afoot": [
+    "Sir James"
+   ],
+   "ladders": [
+    "Ben",
+    "Crispin",
+    "Hal",
+    "Odo",
+    "Perkin",
+    "Wat"
+   ],
+   "goal": {
+    "killCount": 8,
+    "hold": {
+     "region": "keep",
+     "turn": 1
+    },
+    "text": "the walls are taken"
+   },
+   "units": [
+    "squire:Sir James",
+    "squire:Sir John",
+    "sergeant:Sgt Arnim",
+    "spearman:Ben",
+    "spearman:Crispin",
+    "spearman:Hal",
+    "spearman:Odo",
+    "spearman:Perkin",
+    "spearman:Wat",
+    "billman:Jean",
+    "billman:Robin",
+    "billman:Tybalt",
+    "dog:Brutus",
+    "dog:Bess",
+    "shortbowman:Chretien",
+    "shortbowman:Engerrand"
+   ]
+  },
+  "blue": {
+   "zone": [
+    5,
+    21,
+    1,
+    10
+   ],
+   "prefer": "P",
+   "afoot": [
+    "Sir Gilbert"
+   ],
+   "fixed": {
+    "Sir Gilbert": [
+     12,
+     5
+    ],
+    "Sgt Tyler": [
+     12,
+     6
+    ]
+   },
+   "goal": {
+    "text": "Blackthorn holds"
+   },
+   "guard": {
+    "Sir Gilbert": "keep",
+    "Sgt Tyler": "keep"
+   },
+   "units": [
+    "knight:Sir Gilbert",
+    "sergeant:Sgt Tyler",
+    "shortbowman:Aylward",
+    "shortbowman:Fletcher",
+    "shortbowman:Mathias",
+    "crossbowman:Arbalester",
+    "crossbowman:Nicholas",
+    "spearman:Mark",
+    "spearman:Hal",
+    "peasant:Gam",
+    "peasant:Smith"
+   ]
+  }
+ },
+ "assault": {
+  "map": "castle",
+  "title": "The Great Assault",
+  "limit": 16,
+  "timeout": "blue",
+  "holdLine": {
+   "side": "red",
+   "row": 13,
+   "until": 5
+  },
+  "wallHp": {
+   "gate": 8,
+   "stone": 6,
+   "timber": 3
+  },
+  "text": "The full weight of Sir Roland's army falls on Blackthorn. For four turns his two bombards and two trebuchets batter the walls while the army waits behind its mantlets. Then the horns sound (on turn 5, or as soon as a wall or the gate gives way) and the army storms with ram and ladders. Red wins by killing Sir Gilbert, or by being the only side in the keep at the end of a turn. Blue wins if Blackthorn holds for sixteen turns.",
+  "red": {
+   "zone": [
+    2,
+    23,
+    13,
+    15
+   ],
+   "prefer": "M",
+   "afoot": [
+    "Sir Roland",
+    "Sir Richard",
+    "Sir Alain",
+    "Sir Peter",
+    "Sir John"
+   ],
+   "ladders": [
+    "Bertin",
+    "Crispin",
+    "Hal",
+    "Mark",
+    "Wat",
+    "Perkin"
+   ],
+   "fixed": {
+    "Thunderer": [
+     10,
+     14
+    ],
+    "Roaring Meg": [
+     14,
+     14
+    ],
+    "Old Nick": [
+     6,
+     15
+    ],
+    "War Wolf": [
+     18,
+     15
+    ],
+    "Ironhead": [
+     12,
+     13
+    ]
+   },
+   "goal": {
+    "kill": [
+     "Sir Gilbert"
+    ],
+    "hold": {
+     "region": "keep",
+     "turn": 1
+    },
+    "text": "Blackthorn falls"
+   },
+   "units": [
+    "ram:Ironhead",
+    "bombard:Thunderer",
+    "bombard:Roaring Meg",
+    "trebuchet:Old Nick",
+    "trebuchet:War Wolf",
+    "knight:Sir Roland",
+    "knight:Sir Richard",
+    "squire:Sir Alain",
+    "squire:Sir Peter",
+    "squire:Sir John",
+    "sergeant:Sgt Martin",
+    "sergeant:Sgt Arnim",
+    "halberdier:Ben",
+    "halberdier:Frederick",
+    "halberdier:Otto",
+    "halberdier:Geoffrey",
+    "halberdier:Tom",
+    "spearman:Bertin",
+    "spearman:Crispin",
+    "spearman:Hal",
+    "spearman:Mark",
+    "spearman:Wat",
+    "spearman:Perkin",
+    "billman:Guy",
+    "billman:Rees",
+    "billman:Robin",
+    "billman:Tybalt",
+    "crossbowman:Giles",
+    "crossbowman:Jacopa",
+    "crossbowman:Denys",
+    "crossbowman:Gaston",
+    "shortbowman:Chretien",
+    "shortbowman:Engerrand",
+    "gunner:Black Will",
+    "gunner:Hob Gunner",
+    "dog:Grip",
+    "dog:Fang"
+   ]
+  },
+  "blue": {
+   "zone": [
+    5,
+    21,
+    1,
+    10
+   ],
+   "prefer": "P",
+   "afoot": [
+    "Sir Gilbert",
+    "Sir William"
+   ],
+   "fixed": {
+    "Sir Gilbert": [
+     12,
+     5
+    ],
+    "Sir William": [
+     12,
+     6
+    ]
+   },
+   "guard": {
+    "Sir Gilbert": "keep",
+    "Sir William": "keep"
+   },
+   "goal": {
+    "text": "Blackthorn holds"
+   },
+   "units": [
+    "knight:Sir Gilbert",
+    "squire:Sir William",
+    "sergeant:Sgt Tyler",
+    "sergeant:Sgt a'Wood",
+    "shortbowman:Aylward",
+    "shortbowman:Bowyer",
+    "shortbowman:Fletcher",
+    "shortbowman:Mathias",
+    "crossbowman:Arbalester",
+    "crossbowman:Codemar",
+    "crossbowman:Francisco",
+    "crossbowman:Nicholas",
+    "crossbowman:Forester",
+    "halberdier:Hubert",
+    "halberdier:Naymes",
+    "halberdier:Watkin",
+    "halberdier:Wynken",
+    "spearman:Odo",
+    "peasant:Smith",
+    "peasant:Gam",
+    "peasant:Wulf",
+    "peasant:Baker",
+    "peasant:Salter",
+    "gunner:Peg Powder",
+    "gunner:Smoky Jack"
+   ]
+  }
+ }
+}

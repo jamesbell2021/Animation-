@@ -1,0 +1,72 @@
+; Engine configuration file.
+config_version=5
+
+[application]
+
+config/name="Fire & Fealty: Tabletop"
+config/description="A medieval hex skirmish fought with painted lead figures on a war-table, drawn the way a 1997 console would have drawn it."
+config/version="0.2.0"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.3", "GL Compatibility")
+config/icon="res://icon.svg"
+boot_splash/bg_color=Color(0.03, 0.02, 0.02, 1)
+boot_splash/show_image=false
+
+[autoload]
+
+Settings="*res://autoload/settings.gd"
+Sound="*res://autoload/sound.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[gui]
+
+theme/custom_font="res://fonts/jersey-15.woff2"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=false
+textures/canvas_textures/default_texture_filter=0
+environment/defaults/default_clear_color=Color(0.03, 0.02, 0.02, 1)
+
+[shader_globals]
+
+snap_res={
+"type": "vec2",
+"value": Vector2(480, 270)
+}
+lamp_pos={
+"type": "vec3",
+"value": Vector3(16, 26, 6)
+}
+lamp_col={
+"type": "color",
+"value": Color(1, 0.93, 0.78, 1)
+}
+ambient_col={
+"type": "color",
+"value": Color(0.34, 0.35, 0.46, 1)
+}
+fire_a={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+fire_b={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+fire_c={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+fire_d={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
