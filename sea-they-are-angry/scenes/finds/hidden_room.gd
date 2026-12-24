@@ -643,5 +643,6 @@ static func open_secret(key: String) -> void:
 static func heard_secret(key: String) -> void:
 	if not Run.secrets.has(key):
 		Run.secrets.append(key)
+		Events.secret_found.emit(key)
 	for n in Engine.get_main_loop().get_nodes_in_group("secrets"):
 		n.on_secret(key)

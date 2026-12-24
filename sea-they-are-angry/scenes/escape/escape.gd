@@ -118,6 +118,8 @@ var _cliffs: Array = []
 var _next_cliff := -30.0
 var _rock_meshes: Array[ArrayMesh] = []
 var _autopilot := {}
+## What there is to find on the way (SeaFinds).
+var finds: SeaFinds
 var _claims := {}
 
 func _ready() -> void:
@@ -627,6 +629,7 @@ func _process(delta: float) -> void:
 		boat.rotation.y = -lateral_v * 0.02
 		boat.position.y = EscapeMap.ROOT_Y + sin(_t * 1.1) * 0.07 * sea
 	if _sea_mat != null:
+		_sea_mat.set_shader_parameter("clock", _t)
 		_sea_mat.set_shader_parameter("scroll", Vector2(travelled, lateral))
 		_sea_mat.set_shader_parameter("speed", speed)
 		_sea_mat.set_shader_parameter("swell", 0.4 + 0.08 * float(Difficulty.level()))
@@ -663,6 +666,11 @@ func _physics_process(delta: float) -> void:
 	_claims.clear()
 	if not Run.active:
 		return
+	if finds == null:
+		finds = SeaFinds.new()
+		finds.escape = self
+		add_child(finds)
+	finds.step(delta, k)
 	_hazards(k)
 	_rocks_step()
 	_cliffs_step()
@@ -709,6 +717,8 @@ func _hazards(k: float) -> void:
 		if k < HAZARDS_FROM:
 			_next_hazard = maxf(_next_hazard, travelled + SPAWN_AHEAD)
 		return
+	if finds != null and finds.hush():
+		_next_hazard = maxf(_next_hazard, travelled + SPAWN_AHEAD + 6.0)
 	var lvl := Difficulty.level()
 	while _next_hazard < travelled + SPAWN_AHEAD:
 		var at := _next_hazard
@@ -739,6 +749,26 @@ func _spawn_arm(at: float) -> SeaArm:
 	arm.landed.connect(_on_arm_landed)
 	arms.append(arm)
 	return arm
+
+## How high the sea stands here (m, from its middle), in her frame: the swell the shader
+## draws (escape_sea.gdshader: train, waves and height, less what her bow and the rocks do
+## to it). Change one, change both.
+func sea_height(x: float, z: float) -> float:
+	var storm: float = [0.2, 0.35, 0.55][Difficulty.level()]
+	var sp := 1.0 + storm * 0.4
+	var w := Vector2(x + travelled, z + lateral)
+	w += Vector2(sin(w.y * 0.13 + 1.7), sin(w.x * 0.11)) * 1.6
+	var h := _train(w, Vector2(-0.86, 0.51), 0.31, 1.25 * sp, 0.0)
+	h += _train(w, Vector2(-0.97, -0.24), 0.55, 1.7 * sp, 2.1) * 0.42
+	h += _train(w, Vector2(0.28, 0.96), 0.83, 2.1 * sp, 4.0) * 0.2
+	h += sin(w.dot(Vector2(1.32, -1.05)) + _t * 2.9 * sp) * 0.09
+	var half := Vector2((EscapeMap.BOW_X - EscapeMap.STERN_X) * 0.5, EscapeMap.HALF_BEAM)
+	var off := Vector2(maxf(absf(x - (EscapeMap.BOW_X + EscapeMap.STERN_X) * 0.5) - half.x, 0.0), maxf(absf(z) - half.y, 0.0))
+	var near := smoothstep(0.0, 6.0, off.length())
+	return h * (0.4 + 0.08 * float(Difficulty.level())) * (0.3 * maxf(near, 0.35) + 0.7 * near)
+
+func _train(w: Vector2, dir: Vector2, k: float, rate: float, phase: float) -> float:
+	return pow(maxf(0.0, 0.5 + 0.5 * sin(w.dot(dir) * k - _t * rate + phase)), 1.7) * 2.0 - 0.85
 
 ## Where an arm lurking ahead means to come down (the world's z): where she is going.
 func aim_lateral(_arm: SeaArm) -> float:
@@ -882,6 +912,9 @@ func _boarders(delta: float, k: float) -> void:
 	if _surge < SURGES.size() and k >= float(SURGES[_surge]):
 		_surge += 1
 		surge(SURGE_SIZE[lvl] + Players.humans() - 1)
+	if finds != null and finds.hush():
+		_board_t = maxf(_board_t, 2.5)
+		return
 	_board_t -= delta
 	if _board_t > 0.0:
 		return
@@ -1052,14 +1085,16 @@ func _safest(look: float) -> float:
 			var p := (a as SeaArm).impact_point()
 			if p.x < look:
 				seen.append([p.x, p.z + lateral, (a as SeaArm).radius])
+	var wants := finds.helm_wants() if finds != null else NAN
 	if seen.is_empty():
-		# Nothing ahead: back toward the middle, slowly.
-		return lateral * 0.7
+		# Nothing ahead: back toward the middle, slowly (or in beside what's been sighted).
+		return lateral * 0.7 if is_nan(wants) else wants
+	var home := lateral if is_nan(wants) else wants
 	var best := lateral
 	var best_cost := INF
 	var c := -CHANNEL
 	while c <= CHANNEL + 0.01:
-		var cost := absf(c - lateral) * 0.35 + absf(c) * 0.05
+		var cost := absf(c - home) * 0.35 + absf(c) * 0.05
 		for h in seen:
 			var clear: float = EscapeMap.HALF_BEAM + float(h[2]) + 0.6
 			if absf(float(h[1]) - c) < clear:

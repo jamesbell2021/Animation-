@@ -14,6 +14,7 @@ extends RefCounted
 ##   talk_do_patch(keeper)              the nurse sees to them
 ##   talk_last() -> bool                the last day before the last night
 ##   talk_lost() -> Array               the ids of those lost so far, in order
+##   talk_finds() -> Array              the places (Finds.PLACES) they might have noticed things in
 ## Run.heard keeps what has been said: how many parts of each one's story (id), that
 ## they've met ("id:met"), and how many of the lost they've spoken of ("id:lost").
 
@@ -73,6 +74,9 @@ func choices() -> Array:
 			out.append(["patch", TalkWords.PATCH_ASK])
 		if place.talk_news(id) != "" and not _news_given:
 			out.append(["news", TalkWords.NEWS_ASK])
+		# (Not on top of a story and the news: never more to choose from than that.)
+		if out.size() < 2 and not _odd_told and _odd() != "":
+			out.append(["odd", TalkWords.ODD_ASK])
 	for o: String in place.talk_orders(id):
 		if out.size() < 5:
 			out.append([o, TalkWords.ORDERS[o]])
@@ -80,6 +84,17 @@ func choices() -> Array:
 
 var _news_given := false
 var _patch_asked := false
+var _odd_told := false
+
+# Something they've noticed that nobody's found yet, if they've noticed anything.
+func _odd() -> String:
+	if not place.has_method("talk_finds"):
+		return ""
+	for p: String in place.talk_finds():
+		for f: String in Finds.missing_at(p):
+			if (TalkWords.ODD.get(f, {}) as Dictionary).has(id):
+				return String(TalkWords.ODD[f][id])
+	return ""
 
 ## The keeper says it: what they answer, a line at a time.
 func say(key: String) -> Array:
@@ -94,6 +109,10 @@ func say(key: String) -> Array:
 			if _heard(id) >= (TalkWords.STORY[id] as Array).size():
 				Events.villager_heard_out.emit(id)
 			return lines
+		"odd":
+			_odd_told = true
+			var what := _odd()
+			return [what] if what != "" else []
 		"news":
 			_news_given = true
 			return [place.talk_news(id)]

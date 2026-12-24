@@ -32,6 +32,122 @@ static func town(main: Node3D) -> void:
 	Find.lay(main, "kept_town", _on(-1.6, 28.9), -0.5)
 	_smugglers_hole(main)
 
+# ---- Hold the Town ----
+
+## The fast game's four: walked onto, not asked for (nobody has a key to spare).
+static func hold(game: Node3D) -> void:
+	var store := KegStore.new()
+	store.game = game
+	store.position = Vector3(3.6, Terrain.height_at(3.6, -9.1) - 0.10, -8.1)
+	store.rotation.y = PI
+	game.add_child(store)
+	# Dougie's tin, behind a stone in the pier's wall that anyone can lean on.
+	var stone := LooseStone.new()
+	stone.position = Vector3(-4.56, QuayWorks.cope_top(), 23.3)
+	stone.rotation.y = PI * 0.5
+	game.add_child(stone)
+	# The hare, on the flat stone behind the kirk, and what the bairns left with it.
+	var at := _on(-1.2, -35.95)
+	var k := MeshKit.new()
+	k.xf = Transform3D(Basis(Vector3.UP, 0.05), at)
+	for x: float in [-0.52, 0.52]:
+		k.bevelled("stone", Vector3(0.20, 0.44, 0.42), Vector3(x, 0.20, 0.0), Color(0.58, 0.58, 0.56), Basis.IDENTITY, 0.02)
+	k.bevelled("dressed", Vector3(1.45, 0.11, 0.62), Vector3(0.0, 0.47, 0.0), Color(0.56, 0.57, 0.54), Basis(Vector3.BACK, 0.02), 0.025)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 43
+	for i in 9:
+		var p := Vector3(rng.randf_range(-0.62, 0.62), 0.535, rng.randf_range(-0.20, 0.20))
+		if absf(p.x - 0.05) < 0.2:
+			p.x += 0.32
+		if i < 5:
+			k.ball("dressed", Vector3.ONE * rng.randf_range(0.016, 0.030), p, [Color(0.9, 0.86, 0.76), Color(0.55, 0.62, 0.70), Color(0.86, 0.62, 0.50)][i % 3], 8, 5)
+		else:
+			k.cyl("tin", 0.018, 0.018, 0.006, p, Color(0.7, 0.6, 0.35).darkened(0.1 * float(i % 3)), 10)
+	# (A jam jar, with what's left of some flowers in it.)
+	k.cyl("glass", 0.035, 0.035, 0.10, Vector3(-0.42, 0.575, 0.04), Color(0.5, 0.6, 0.56), 12)
+	for i in 5:
+		var a := TAU * float(i) / 5.0
+		k.rod("cloth", Vector3(-0.42, 0.56, 0.04), Vector3(-0.42 + cos(a) * 0.05, 0.72 + 0.02 * float(i % 3), 0.04 + sin(a) * 0.05), 0.003, Color(0.30, 0.32, 0.16), 5)
+		k.ball("cloth", Vector3.ONE * 0.014, Vector3(-0.42 + cos(a) * 0.05, 0.725 + 0.02 * float(i % 3), 0.04 + sin(a) * 0.05), Color(0.52, 0.42, 0.24), 6, 4)
+	k.finish(game)
+	_touch(Find.lay(game, "carved_hold", at + Vector3(0.05, 0.535, 0.0), 0.6))
+	# And the scissors, on the harbour light's doorstep, where the laddie put them down.
+	_touch(Find.lay(game, "kept_hold", _on(1.75, 26.7) + Vector3(0.0, 0.02, 0.0), 0.9))
+
+static func _touch(f: Find) -> void:
+	if f != null:
+		f.by_touch = true
+
+# A stone in the pier's wall that was never mortared back. Whoever comes up to it leans on
+# it, and out it comes, and what was behind it. Its own +Z is out of the wall.
+class LooseStone extends Node3D:
+	const NEAR := 1.25
+	var find: Find
+	var _stone := Node3D.new()
+	var _out := false
+	var _t := 0.0
+	func _ready() -> void:
+		name = "LooseStone"
+		var hole := QuadMesh.new()
+		hole.size = Vector2(0.47, 0.29)
+		var h := MeshInstance3D.new()
+		h.mesh = hole
+		h.material_override = HarbourProps.void_mat()
+		h.position = Vector3(0.0, 0.40, 0.006)
+		h.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(h)
+		add_child(_stone)
+		_stone.position = Vector3(0.0, 0.40, 0.03)
+		_stone.rotation = Vector3(0.03, 0.05, 0.045)
+		var k := MeshKit.new()
+		k.bevelled("stone", Vector3(0.42, 0.24, 0.22), Vector3(0.0, 0.0, -0.05), Color(0.86, 0.85, 0.80), Basis.IDENTITY, 0.022)
+		k.finish(_stone)
+		find = Find.lay(self, "star_hold", Vector3(-0.10, 0.36, -0.08), 0.3)
+		if find == null:
+			# Somebody's been here already: it's lying where they left it.
+			_out = true
+			_t = 9.0
+			_lie()
+			return
+		find.by_touch = true
+		find.shut = true
+		find.visible = false
+	func _process(delta: float) -> void:
+		if _out:
+			if _t < 9.0:
+				_t += delta
+				_tumble()
+			return
+		for p in Find.people(get_tree()):
+			if Geo.flat_dist(p.global_position, global_position) < NEAR:
+				_out = true
+				Audio.sfx("creak", global_position, -5.0, 0.1)
+				find.visible = true
+				return
+	func _lie() -> void:
+		_stone.position = Vector3(0.34, 0.11, 0.62)
+		_stone.rotation = Vector3(0.10, 0.75, 0.0)
+	func _tumble() -> void:
+		# Out, over the edge, down on the flags; the tin comes after it.
+		var k := clampf(_t / 0.55, 0.0, 1.0)
+		var from := Vector3(0.0, 0.40, 0.03)
+		var to := Vector3(0.34, 0.11, 0.62)
+		_stone.position = from.lerp(to, k)
+		_stone.position.y = 0.40 - 0.29 * k * k
+		_stone.rotation = Vector3(0.03, 0.05, 0.045).lerp(Vector3(-PI * 2.0 + 0.10, 0.75, 0.0), k)
+		var j := clampf((_t - 0.18) / 0.45, 0.0, 1.0)
+		if is_instance_valid(find) and not find.taken:
+			find.position = Vector3(-0.10, 0.36, -0.08).lerp(Vector3(-0.22, 0.0, 0.46), j)
+			find.position.y = 0.36 * (1.0 - j * j) + 0.012
+			find.rotation = Vector3(-TAU * j, 0.3 + 0.8 * j, 0.0)
+		if _t > 0.55 and _t - get_process_delta_time() <= 0.55:
+			Audio.sfx("thunk", global_position, 0.0, 0.1)
+		if _t > 0.95:
+			_t = 9.0
+			_lie()
+			if is_instance_valid(find):
+				find.shut = false
+
 static func _smugglers_hole(main: Node3D) -> void:
 	var door_at := _on(38.35, 4.7)
 	var r := HiddenRoom.new("smugglers")
@@ -957,7 +1073,7 @@ class Hum extends Node:
 		var here := false
 		if find != null and is_instance_valid(find) and not find.taken:
 			for p in get_tree().get_nodes_in_group("player"):
-				if p is Node3D and not bool(p.get("ai")) and HiddenRoom.holding(p.global_position) == room:
+				if p is Node3D and p.get("ai") != true and HiddenRoom.holding(p.global_position) == room:
 					here = true
 		if here != _on_now:
 			_on_now = here

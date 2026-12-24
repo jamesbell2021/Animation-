@@ -17,3 +17,5 @@ signal villager_heard_out(id: String)
 signal find_taken(id: String, by: Node)
 ## The same, on every machine, for the person at it: `first` if they hadn't found it before.
 signal find_shown(id: String, first: bool)
+## A hidden place broken into or a cache opened, on every machine, by its key.
+signal secret_found(key: String)

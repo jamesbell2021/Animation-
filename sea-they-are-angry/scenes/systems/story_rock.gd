@@ -71,6 +71,9 @@ func talk_hurried(_id: String) -> bool:
 func talk_stage() -> int:
 	return 4
 
+func talk_finds() -> Array:
+	return ["rock", "camp", "gull"]
+
 func talk_last() -> bool:
 	return Rescue.is_last_night()
 

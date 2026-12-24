@@ -80,6 +80,7 @@ const SOUNDS := {
 	"generator": ["_s_generator", true],
 	"searchlight": ["_s_searchlight", false],
 	"camp_bell": ["_s_camp_bell", false],
+	"ship_bell": ["_s_ship_bell", false],
 	"shotgun": ["_s_shotgun", false],
 	"bow": ["_s_bow", false],
 	"arrow_hit": ["_s_arrow_hit", false],
@@ -958,6 +959,17 @@ func _s_glass() -> PackedFloat32Array:
 
 # The camp's alarm bell on the gate wire, swung hard: four clangs, each a struck iron
 # bell's out-of-tune partials ringing on under the next.
+func _s_ship_bell() -> PackedFloat32Array:
+	# One stroke of a small bronze bell with the sea in it: a hard, sour strike and a long
+	# hum under it that beats.
+	var n := _n(5.0)
+	var b := PackedFloat32Array()
+	b.resize(n)
+	for p in [[331.0, 0.75, 0.75], [332.6, 0.55, 0.8], [662.0, 0.9, 1.3], [787.0, 0.6, 1.7], [991.0, 0.45, 2.4], [1324.0, 0.5, 3.0], [1779.0, 0.22, 4.6], [2650.0, 0.14, 7.5]]:
+		_mix(b, _env(_tone(n, float(p[0]), float(p[0]) * 0.9995), 0.001, float(p[2])), float(p[1]))
+	_mix(b, _env(_highpass(_noise(_n(0.03), 611), 2200.0), 0.0004, 160.0), 0.55)
+	return _gain(_lowpass(b, 4200.0), 0.21)
+
 func _s_camp_bell() -> PackedFloat32Array:
 	var n := _n(2.6)
 	var out := PackedFloat32Array()

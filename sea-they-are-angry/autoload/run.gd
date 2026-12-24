@@ -93,7 +93,23 @@ var star_nights := 0
 ## oil a quarter faster, and a night the light never went out earns a fourth star.
 var hard_light := false
 
+## The sets of finds (Finds.SETS) whose prizes this run plays with: whoever's in charge of
+## it has all six of. On the LAN the host's come with the word to begin.
+var prizes: Array = []
+
+func has_prize(set_id: String) -> bool:
+	return prizes.has(set_id)
+
+## What a fence, the wire or a barricade can take, with Giuseppe's way of doing it.
+func sturdy(n: int) -> int:
+	return roundi(float(n) * Finds.STURDY) if has_prize("carved") else n
+
+func _take_prizes() -> void:
+	if not Net.is_client():
+		prizes = Finds.prizes()
+
 func start_new() -> void:
+	_take_prizes()
 	night = 1
 	story = false
 	diary_read = false
@@ -135,9 +151,12 @@ func start_new() -> void:
 	Stock.reset()
 	Stock.set_amount("shells", Difficulty.SHELLS[Difficulty.level()])
 	Stock.set_amount("poison", Difficulty.POISON[Difficulty.level()])
+	if has_prize("bottle"):
+		Stock.set_amount("bombs", Finds.BOMBS)
 	active = true
 
 func start_loaded(d: Dictionary) -> void:
+	_take_prizes()
 	night = int(d.get("night", 1))
 	lamps_on = []
 	for l in d.get("lamps_on", []):

@@ -1679,16 +1679,11 @@ func _wash_up_shells() -> void:
 	_shells_at = sp.position
 	add_child(sp)
 
-## The keeper's oilskin (unlocked on an angry sea, chosen in Settings): the keepers
-## people play wear it, a tint over the model's own colours.
-const OILSKIN := Color(1.12, 1.0, 0.62)
-
+## The coat chosen in Settings (Outfits.COATS), on the keepers people play here.
 func _dress_keepers() -> void:
-	if not SaveSys.unlocked("coat") or int(SaveSys.choice("coat", 0)) != 1:
-		return
 	for p in players:
-		if is_instance_valid(p) and not p.ai and p.rig != null:
-			p.rig.tint(OILSKIN)
+		if is_instance_valid(p) and not p.ai and p.rig != null and not (Net.online() and p.idx != Net.my_slot):
+			Outfits.wear_choice(p.rig, Players.MODELS[p.idx % Players.MODELS.size()])
 
 # ---- the dawn rating (NightRating) ----
 

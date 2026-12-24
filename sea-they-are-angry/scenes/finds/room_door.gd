@@ -35,7 +35,7 @@ func _process(_delta: float) -> void:
 	if hollow and is_shut():
 		var on := false
 		for p in get_tree().get_nodes_in_group("player"):
-			if p is Node3D and not bool(p.get("ai")) and Geo.flat_dist(p.global_position, global_position) < reach + 0.35 and absf(p.global_position.y - global_position.y) < 1.5:
+			if p is Node3D and p.get("ai") != true and Geo.flat_dist(p.global_position, global_position) < reach + 0.35 and absf(p.global_position.y - global_position.y) < 1.5:
 				on = true
 		if on and not _over:
 			Audio.ambient_sfx("knock", global_position, -4.0, 0.12)

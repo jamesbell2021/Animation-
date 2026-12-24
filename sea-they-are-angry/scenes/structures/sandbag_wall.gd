@@ -18,7 +18,7 @@ var _mat: StandardMaterial3D
 
 func _init() -> void:
 	id = "sandbags"
-	max_hp = HP
+	max_hp = Run.sturdy(HP)
 
 func _ready() -> void:
 	super._ready()

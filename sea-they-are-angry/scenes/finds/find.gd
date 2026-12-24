@@ -16,6 +16,8 @@ var by_touch := false
 ## Out of reach until this says otherwise (behind boards not broken yet).
 var shut := false
 var taken := false
+## How much further than most things it can be taken from (over a boat's rail).
+var reach := 0.0
 var _model: Node3D
 var _glint: MeshInstance3D
 var _t := randf() * 5.0
@@ -45,6 +47,9 @@ func _ready() -> void:
 	var b := FindPicture.bounds(_model)
 	_glint = Look.sparkle(self, Vector3(0.0, b.size.y * _model.scale.y * 0.7, 0.0), GOLD, 0.7)
 	_glint.visible = false
+
+func surface_distance(p: Vector3) -> float:
+	return maxf(0.0, Geo.flat_dist(p, global_position) - reach)
 
 func interact_prompt() -> String:
 	return "" if taken or shut or by_touch else "[E] %s" % String(Finds.ALL[id]["take"])
@@ -104,12 +109,16 @@ func _nearest() -> float:
 	return d
 
 func _people() -> Array:
-	return get_tree().get_nodes_in_group("player").filter(func(p) -> bool: return p is Node3D and not bool(p.get("ai")))
+	return people(get_tree())
+
+## Every keeper somebody's playing, in either game.
+static func people(tree: SceneTree) -> Array:
+	return (tree.get_nodes_in_group("player") + tree.get_nodes_in_group("fighters")).filter(func(p) -> bool: return p is Node3D and p.get("ai") != true)
 
 func _touch() -> void:
 	if Net.is_client() or HordeNet.is_client():
 		return
 	for p in _people():
-		if not bool(p.get("down")) and Geo.flat_dist(p.global_position, global_position) < TOUCH and absf(p.global_position.y - global_position.y) < 1.6:
+		if p.get("down") != true and Geo.flat_dist(p.global_position, global_position) < TOUCH and absf(p.global_position.y - global_position.y) < 1.6:
 			take(p)
 			return

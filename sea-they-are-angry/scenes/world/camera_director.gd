@@ -113,7 +113,7 @@ func _ready() -> void:
 static func focus_for(p: Vector3) -> Vector3:
 	if Terrain.chapter == 3:
 		# The Escape: everyone is aboard the Mary Ann, framed together.
-		return EscapeMap.FOCUS
+		return EscapeMap.FOCUS + EscapeMap.lean
 	if Terrain.chapter == 2:
 		# Kirkhaven is too deep for one framing: the view follows the keeper up the town
 		# and out along the pier, and leans a little their way along the quay.
@@ -146,7 +146,7 @@ static func zoom_for_keeper(k: Node3D) -> float:
 	if boat != null and is_instance_valid(boat):
 		return lerpf(1.0, ISLET_ZOOM, smoothstep(0.35, 0.95, boat.progress()))
 	if Terrain.chapter == 3:
-		return EscapeMap.ZOOM
+		return EscapeMap.ZOOM + EscapeMap.lean_zoom
 	return ISLET_ZOOM if Terrain.island_of(k.global_position.x, k.global_position.z) == 2 else 1.0
 
 var _zooms := {}

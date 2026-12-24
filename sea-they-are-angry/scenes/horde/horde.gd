@@ -107,6 +107,7 @@ func _ready() -> void:
 	Run.chapter = 2
 	Terrain.chapter = 2
 	Run.active = false
+	Run.prizes = Finds.prizes()
 	HarbourMap.extra_solids = []
 	HarbourMap.reset_nav()
 	_rng.randomize()
@@ -161,6 +162,7 @@ func _ready() -> void:
 	_build_ambience(true)
 	_bank = atmosphere._bank_mat.density
 
+	FindPlaces.hold(self)
 	field = HordeField.new()
 	fx = HordeFx.new()
 	fx.field = field
@@ -251,6 +253,8 @@ func _spawn_fighters() -> void:
 		add_child(f)
 		f.global_position = Vector3(s.x, field.height(s.x, s.y), s.y)
 		f._net_pos = f.global_position
+		if Run.has_prize("bottle"):
+			f.bombs += Finds.BOMBS
 		f.died.connect(_on_fighter_down)
 		fighters.append(f)
 		if HordeNet.online():
@@ -933,7 +937,7 @@ func place(f: Fighter, kind: String, cells: Array, turned: bool) -> bool:
 	if build.why_not(kind, cells, scrap, f.mod("cost")) != "":
 		return false
 	scrap -= HordeBuild.cost(kind, f.mod("cost"))
-	build.place(kind, cells, turned, f.slot, f.mod("built"))
+	build.place(kind, cells, turned, f.slot, f.mod("built") * (Finds.STURDY if kind == "barricade" and Run.has_prize("carved") else 1.0))
 	return true
 
 func _set_ghost(seat: int, kind: String, turned: bool = false) -> void:

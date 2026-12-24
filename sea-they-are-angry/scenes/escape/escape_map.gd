@@ -45,6 +45,10 @@ const RAIL_IN := 1.3
 ## time, and closer than an island's framing.
 const FOCUS := Vector3(5.0, DECK_Y, 0.8)
 const ZOOM := 0.58
+## Leaning over to see something off her side (the Guiding Star): how far the overhead
+## view shifts, and how much further out it goes. Back to nothing with every crossing.
+static var lean := Vector3.ZERO
+static var lean_zoom := 0.0
 ## Under the water, everywhere off her: deep.
 const SEA_FLOOR := Terrain.SEA_LEVEL - 6.0
 

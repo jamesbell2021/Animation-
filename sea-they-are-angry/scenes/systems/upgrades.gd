@@ -81,8 +81,12 @@ static func apply(tree: SceneTree) -> void:
 			if s.lamp:
 				s.lamp._apply_mode()
 		elif s is Fence:
-			_set_max_hp(s, pick("defences", FENCE_HP))
+			_set_max_hp(s, Run.sturdy(pick("defences", FENCE_HP)))
 			s.set_level(level("defences"))
+		elif s is CampWire:
+			_set_max_hp(s, Run.sturdy(CampWire.HP))
+		elif s is SandbagWall:
+			_set_max_hp(s, Run.sturdy(SandbagWall.HP))
 		elif s is Garden:
 			s.set_plots(pick("garden", PLOTS))
 	for slot in tree.get_nodes_in_group("trap_slots"):

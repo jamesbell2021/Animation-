@@ -271,7 +271,7 @@ func start_game(continue_save: bool) -> void:
 		return
 	started = true
 	_peer.refuse_new_connections = true
-	var cfg := {"humans": lobby.size(), "difficulty": Run.next_difficulty, "cont": continue_save, "names": _names()}
+	var cfg := {"humans": lobby.size(), "difficulty": Run.next_difficulty, "cont": continue_save, "names": _names(), "prizes": Finds.prizes()}
 	_begin.rpc(cfg)
 	_begin_here(cfg)
 
@@ -288,6 +288,8 @@ func _begin(cfg: Dictionary) -> void:
 
 func _begin_here(cfg: Dictionary) -> void:
 	Run.next_difficulty = int(cfg.get("difficulty", 1))
+	if is_client():
+		Run.prizes = cfg.get("prizes", [])
 	var main := get_tree().current_scene
 	if _reloading or main == null or not main.has_method("begin_lan") or not main.is_node_ready():
 		_pending_begin = cfg
@@ -929,7 +931,7 @@ func _restart_here(cont: bool = false) -> void:
 	_reloading = true
 	_unhook()
 	if is_host():
-		_pending_begin = {"humans": lobby.size(), "difficulty": Run.difficulty, "cont": cont, "names": _names()}
+		_pending_begin = {"humans": lobby.size(), "difficulty": Run.difficulty, "cont": cont, "names": _names(), "prizes": Run.prizes}
 		get_tree().reload_current_scene()
 		_begin.rpc.call_deferred(_pending_begin)
 	else:

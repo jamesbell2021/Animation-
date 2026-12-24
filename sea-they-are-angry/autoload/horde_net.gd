@@ -187,6 +187,9 @@ func _event(kind: String, a: Array) -> void:
 			g.show_bomb(a[0], a[1], int(a[2]), false)
 		"find":
 			Finds.got(String(a[0]))
+		"boards":
+			for b in get_tree().get_nodes_in_group("boarded"):
+				b.set_left(float(a[0]))
 		"finish":
 			g.phase = "won" if a[0] else "lost"
 			g.lost_to = String(a[1])

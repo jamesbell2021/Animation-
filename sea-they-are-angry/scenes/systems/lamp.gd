@@ -133,6 +133,8 @@ func burn_rate() -> float:
 	# Hard Light (an unlock, Run.hard_light): the rock's lamp burns a quarter faster.
 	if Run.hard_light and Run.chapter == 1:
 		rate *= HARD_LIGHT
+	if Run.has_prize("kept"):
+		rate *= Finds.THRIFT
 	return rate * Upgrades.pick("lighthouse", Upgrades.BURN_MULT)
 
 func _apply_mode() -> void:

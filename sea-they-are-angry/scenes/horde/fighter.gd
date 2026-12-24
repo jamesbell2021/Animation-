@@ -107,6 +107,8 @@ func _ready() -> void:
 	rig = CharacterRig.create(Players.MODELS[slot % Players.MODELS.size()])
 	if rig != null:
 		rig.scale = Vector3.ONE * MODEL_SCALE
+		if local:
+			Outfits.wear_choice(rig, Players.MODELS[slot % Players.MODELS.size()])
 		# Moonlight along their edge, so they stand off a dark street.
 		if rig.material != null:
 			var rim := ShaderMaterial.new()

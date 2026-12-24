@@ -48,6 +48,7 @@ static func fire(f: Fighter, game: Node, real: bool) -> void:
 	var swarm: Swarm = game.swarm
 	var hits := {}
 	var dirs := {}
+	var wood := {}
 	var struck := 0
 	for i in pellets:
 		var a := 0.0
@@ -72,9 +73,15 @@ static func fire(f: Fighter, game: Node, real: bool) -> void:
 		if end >= reach and reach < float(g["reach"]) - 0.5 and struck < 3:
 			struck += 1
 			game.fx.strike(to, d)
+		if real and end >= reach:
+			for b in f.get_tree().get_nodes_in_group("boarded"):
+				if b.in_line(from, d, reach + 1.2):
+					wood[b] = float(wood.get(b, 0.0)) + float(g["dmg"]) * f.mod("dmg")
 	if real:
 		for m: Mob in hits:
 			swarm.hurt(m, hits[m], dirs[m], f.slot, float(g["push"]) * f.mod("push"))
+		for b in wood:
+			b.hurt(wood[b])
 	game.fx.flash(from, aim, float(g.get("flash", 1.0)))
 	if g.has("brass"):
 		var side := aim.cross(Vector3.UP).normalized()
@@ -100,6 +107,16 @@ static func flame(f: Fighter, game: Node, real: bool, delta: float) -> void:
 	for m: Mob in swarm.in_cone(f.global_position, f.aim, reach, float(g["half"])):
 		swarm.hurt(m, n, f.aim, f.slot, 0.15, true)
 		swarm.set_alight(m, float(g["burn"]), f.slot)
+	_boards(f, float(g["reach"]) * 0.6, float(g["half"]), float(n) * 0.6)
+
+# Whatever's boarded up in the way of a blow (KegStore).
+static func _boards(f: Fighter, reach: float, half_deg: float, dmg: float) -> bool:
+	var hit := false
+	for b in f.get_tree().get_nodes_in_group("boarded"):
+		if b.in_reach(f.global_position, f.aim, reach, half_deg):
+			b.hurt(dmg)
+			hit = true
+	return hit
 
 ## The boathook's sweep.
 static func sweep(f: Fighter, game: Node, real: bool) -> void:
@@ -109,6 +126,8 @@ static func sweep(f: Fighter, game: Node, real: bool) -> void:
 		return
 	var swarm: Swarm = game.swarm
 	var hit := 0
+	if _boards(f, SWEEP_REACH * f.mod("sweep") * 0.75, 60.0, SWEEP_DMG * f.mod("dmg") * f.mod("hook")):
+		hit += 1
 	for m: Mob in swarm.in_cone(f.global_position, f.aim, SWEEP_REACH * f.mod("sweep"), SWEEP_ARC):
 		var d := m.pos - f.global_position
 		swarm.hurt(m, roundi(SWEEP_DMG * f.mod("dmg") * f.mod("hook")), d, f.slot, SWEEP_PUSH * f.mod("push"))
@@ -123,6 +142,8 @@ static func sweep(f: Fighter, game: Node, real: bool) -> void:
 const KICK_REACH := 2.4
 const KICK_ARC := 40.0
 const KICK_MOST := 3
+## What a boot does to boards.
+const KICK_BOARDS := 40.0
 const KICK_CD := 0.9
 const KICK_TIME := 0.28
 
@@ -137,7 +158,7 @@ static func kick(f: Fighter, game: Node, real: bool) -> void:
 	if not real:
 		return
 	got.sort_custom(func(a: Mob, b: Mob) -> bool: return Geo.flat_dist(a.pos, f.global_position) < Geo.flat_dist(b.pos, f.global_position))
-	var n := 0
+	var n := 1 if _boards(f, KICK_REACH * 0.8, KICK_ARC, KICK_BOARDS) else 0
 	for m: Mob in got:
 		if n >= KICK_MOST:
 			break

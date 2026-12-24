@@ -133,6 +133,7 @@ var _breath := 0.0
 var facing := 0.0
 var _pose: Node3D
 var _lantern_light: OmniLight3D
+var _lantern_power := 1.5
 var _lantern_glass: StandardMaterial3D
 var _ring: MeshInstance3D
 var _tag: Label3D
@@ -336,6 +337,10 @@ func _build_lantern() -> void:
 	_lantern_light = OmniLight3D.new()
 	_lantern_light.light_color = LANTERN_COLOR
 	_lantern_light.omni_range = 6.5
+	# (All twenty-four finds: a light kept.)
+	if Finds.everything():
+		_lantern_light.omni_range *= Finds.LANTERN_FAR
+		_lantern_power *= Finds.LANTERN_BRIGHT
 	_lantern_light.omni_attenuation = 1.4
 	_lantern_light.light_volumetric_fog_energy = 0.6
 	lantern.add_child(_lantern_light)
@@ -724,7 +729,7 @@ func _physics_process(delta: float) -> void:
 			_needs(delta)
 	_flicker += delta
 	if _lantern_light.visible:
-		_lantern_light.light_energy = 1.5 + 0.12 * sin(_flicker * 11.0) * sin(_flicker * 7.3)
+		_lantern_light.light_energy = _lantern_power * (1.0 + 0.08 * sin(_flicker * 11.0) * sin(_flicker * 7.3))
 	if riding != null:
 		_ride_step(delta)
 		return
@@ -2147,7 +2152,7 @@ func _puppet_step(delta: float) -> void:
 	_update_tag()
 	_flicker += delta
 	if _lantern_light.visible:
-		_lantern_light.light_energy = 1.5 + 0.12 * sin(_flicker * 11.0) * sin(_flicker * 7.3)
+		_lantern_light.light_energy = _lantern_power * (1.0 + 0.08 * sin(_flicker * 11.0) * sin(_flicker * 7.3))
 	if _net.is_empty():
 		return
 	var ragdolled := rig != null and rig.is_ragdoll()

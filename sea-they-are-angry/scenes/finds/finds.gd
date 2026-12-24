@@ -114,7 +114,7 @@ const ALL := {
 		"hint": "Somebody lived on Gull Rock once. In at the low door."},
 	"kept_hold": {"name": "The wick scissors", "take": "Take the scissors",
 		"card": "Brass. They hung on the same nail for a hundred and twenty-eight years.",
-		"text": "Brass, with a wee box on the one blade to catch the burnt end. They hung on the same nail in the harbour light from 1859 until the laddie came to fit the clock. He took the nail out. He said there was nothing left for it to hold.",
+		"text": "Brass, with a wee box on the one blade to catch the burnt end. They hung on the same nail in the harbour light from 1859 until the week the clock went in. The laddie with the clipboard took the nail out. He said there was nothing left for it to hold.",
 		"hint": "Out at the harbour light."},
 	# ---- letters in bottles ----
 	"bottle_town": {"name": "The letter of 1858", "take": "Take the bottle",
@@ -245,6 +245,18 @@ static func about(id: String) -> Dictionary:
 		a.merge(LAST_LETTER, true)
 	return a
 
+## The sets they've all six of. A run plays with whoever's in charge of it's (Run.prizes).
+static func prizes() -> Array:
+	return SET_ORDER.filter(func(s: String) -> bool: return prize(s))
+
+## What each prize does, in numbers (its words are in SETS).
+const STURDY := 1.25
+const THRIFT := 0.9
+const QUICK := 1.2
+const BOMBS := 2
+const LANTERN_FAR := 1.5
+const LANTERN_BRIGHT := 1.35
+
 ## This person has found it. True the first time.
 static func mark(id: String) -> bool:
 	_load()
@@ -290,6 +302,10 @@ static func take(id: String, by: Node = null) -> void:
 ## Record it for the person at this machine, and show them (FindCard).
 static func got(id: String) -> void:
 	var first := mark(id)
+	if first and prize(set_of(id)) and Run.active and not Net.started:
+		# The last of its set: what it brings begins now.
+		Run.prizes = prizes()
+		Upgrades.apply(Engine.get_main_loop())
 	for f in Engine.get_main_loop().get_nodes_in_group("finds"):
 		if f.id == id:
 			f.gone()

@@ -16,6 +16,8 @@ uniform float boat_x = 0.25;
 uniform float swell = 0.4;
 uniform float speed = 4.5;
 uniform float night_glow = 1.0;
+// The swell's own clock (s): escape.gd keeps it, so that what floats rides the waves drawn.
+uniform float clock = 0.0;
 // What the sea breaks on: where it is now (world x, z), how wide, how hard (0 for none).
 uniform vec4 reefs[10];
 // Where a great arm means to come down (world x, z): the water over it lies strangely
@@ -72,7 +74,7 @@ float sq(float v) {
 
 // One train of waves: broad troughs, narrow crests. -1 to 1.
 float train(vec2 w, vec2 dir, float k, float rate, float phase) {
-	float v = max(0.0, 0.5 + 0.5 * sin(dot(w, dir) * k - TIME * rate + phase));
+	float v = max(0.0, 0.5 + 0.5 * sin(dot(w, dir) * k - clock * rate + phase));
 	return pow(v, 1.7) * 2.0 - 0.85;
 }
 
@@ -83,7 +85,7 @@ float waves(vec2 w) {
 	float h = train(w, vec2(-0.86, 0.51), 0.31, 1.25 * sp, 0.0);
 	h += train(w, vec2(-0.97, -0.24), 0.55, 1.7 * sp, 2.1) * 0.42;
 	h += train(w, vec2(0.28, 0.96), 0.83, 2.1 * sp, 4.0) * 0.2;
-	h += sin(dot(w, vec2(1.32, -1.05)) + TIME * 2.9 * sp) * 0.09;
+	h += sin(dot(w, vec2(1.32, -1.05)) + clock * 2.9 * sp) * 0.09;
 	return h;
 }
 

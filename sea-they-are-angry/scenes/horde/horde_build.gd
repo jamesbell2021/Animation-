@@ -190,6 +190,9 @@ func blast(at: Vector3, by: int, radius: float = BLAST_RADIUS, dmg: int = BLAST_
 	for f in get_tree().get_nodes_in_group("fighters"):
 		if Geo.flat_dist(f.global_position, at) < radius * 0.75:
 			f.take_hit(BLAST_KEEPER, at)
+	for w in get_tree().get_nodes_in_group("boarded"):
+		if Geo.flat_dist(w.global_position, at) < radius + 1.2:
+			w.hurt(dmg * 2.0)
 	# Other drums go up with it; tar takes light.
 	for b: Built in built.duplicate():
 		if Geo.flat_dist(b.at, at) < radius + 1.0:

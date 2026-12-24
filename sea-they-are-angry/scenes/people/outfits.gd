@@ -202,6 +202,61 @@ static func dress(rig: CharacterRig, id: String) -> void:
 	_add_cloak(rig, key, look.get("cloak", {}))
 	_add_props(rig, key, look.get("props", []))
 
+## What a keeper somebody's playing can put on over what they came in (Settings), as a look
+## of its own on whichever model they are. "knit": the parts with a pattern worked in them.
+const WORN := {
+	# Dougie Duthie's: navy wool, close knitted, no buttons to catch in a net.
+	"gansey": {
+		"paint": {"coat": [Color(0.13, 0.20, 0.44), 0.75], "trim": [Color(0.13, 0.20, 0.44), 0.75], "tails": [Color(0.12, 0.18, 0.40), 0.75],
+			"hem": [Color(0.11, 0.17, 0.38), 0.75], "cuffs": [Color(0.11, 0.17, 0.38), 0.75], "collar": [Color(0.11, 0.17, 0.38), 0.75]},
+		"hide": ["buttons"],
+		"knit": ["coat", "trim", "tails", "hem", "cuffs", "collar"],
+	},
+}
+
+static func wear(rig: CharacterRig, what: String, model: String) -> void:
+	if rig == null or rig.mesh == null or rig.material == null or not WORN.has(what):
+		return
+	var look: Dictionary = WORN[what]
+	var key := "worn_" + what + "/" + model
+	var base := _base(model, rig)
+	if base.is_empty():
+		return
+	if not _textures.has(key):
+		_textures[key] = _repaint(base, look.get("paint", {}), look.get("knit", []))
+		_meshes[key] = _cut(base, look.get("hide", []))
+	var next := rig.material.next_pass
+	var mat := rig.material.duplicate() as StandardMaterial3D
+	mat.albedo_texture = _textures[key]
+	mat.next_pass = next
+	rig.material = mat
+	rig.mesh.material_override = mat
+	if _meshes[key] != null:
+		rig.mesh.mesh = _meshes[key]
+
+## The coats somebody can choose between, by the number kept with the profile ("coat"):
+## the Board's blue, the oilskin a hard sea earns, and Dougie Duthie's gansey.
+const COATS := ["The Board's blue", "Oilskin", "Dougie's gansey"]
+const OILSKIN := Color(1.12, 1.0, 0.62)
+
+static func coats() -> Array:
+	var out := [0]
+	if SaveSys.unlocked("coat"):
+		out.append(1)
+	if Finds.prize("star"):
+		out.append(2)
+	return out
+
+## Put on whichever they've chosen (if it's still theirs to wear).
+static func wear_choice(rig: CharacterRig, model: String) -> void:
+	var c := int(SaveSys.choice("coat", 0))
+	if rig == null or not coats().has(c):
+		return
+	if c == 1:
+		rig.tint(OILSKIN)
+	elif c == 2:
+		wear(rig, "gansey", model)
+
 ## The tint for a villager's name: a pale shade of what they wear.
 static func label_colour(id: String) -> Color:
 	var c: Color = (LOOKS.get(id, {}) as Dictionary).get("label", Color(0.95, 0.9, 0.75))
@@ -330,7 +385,7 @@ static func _raster(uvs: PackedVector2Array, idx: PackedInt32Array, tri_part: Pa
 
 # A copy of the model's texture with the named parts in new colours. Each texel keeps
 # its shade: how bright it was against the rest of its part.
-static func _repaint(base: Dictionary, paint: Dictionary) -> ImageTexture:
+static func _repaint(base: Dictionary, paint: Dictionary, knit: Array = []) -> ImageTexture:
 	var map: PackedByteArray = base["map"]
 	var bright: PackedFloat32Array = base["bright"]
 	var pixels: PackedByteArray = (base["pixels"] as PackedByteArray).duplicate()
@@ -342,6 +397,10 @@ static func _repaint(base: Dictionary, paint: Dictionary) -> ImageTexture:
 	on.resize(PARTS.size())
 	gain.resize(PARTS.size())
 	flat.resize(PARTS.size())
+	var wool := PackedByteArray()
+	wool.resize(PARTS.size())
+	for part: String in knit:
+		wool[PARTS.find(part)] = 1
 	for part: String in paint:
 		var p := PARTS.find(part)
 		if p < 1 or bright[p] <= 0.0:
@@ -359,12 +418,21 @@ static func _repaint(base: Dictionary, paint: Dictionary) -> ImageTexture:
 			continue
 		var o := k * 3
 		var c := gain[p] * float(maxi(pixels[o], maxi(pixels[o + 1], pixels[o + 2]))) + flat[p]
+		if wool[p] == 1:
+			c *= _knit(k % RES, k / RES)
 		pixels[o] = mini(255, int(c.x))
 		pixels[o + 1] = mini(255, int(c.y))
 		pixels[o + 2] = mini(255, int(c.z))
 	var img := Image.create_from_data(RES, RES, false, Image.FORMAT_RGB8, pixels)
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
+
+# How light the wool is at a texel: ribs, and a net of diamonds worked over them.
+static func _knit(x: int, y: int) -> float:
+	var rib := 0.10 * cos(float(x) * TAU / 6.0) * (0.6 + 0.4 * cos(float(y) * TAU / 4.0))
+	var a := absf(fposmod(float(x + y) / 30.0, 1.0) - 0.5) * 2.0
+	var b := absf(fposmod(float(x - y) / 30.0, 1.0) - 0.5) * 2.0
+	return 0.96 + rib + 0.42 * smoothstep(0.80, 0.95, maxf(a, b))
 
 # The model's mesh without the named parts (the same vertices, fewer triangles).
 static func _cut(base: Dictionary, hide: Array) -> ArrayMesh:

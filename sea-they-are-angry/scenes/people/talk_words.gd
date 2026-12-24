@@ -198,6 +198,76 @@ const PATCH_DONE := "I've seen to you once today. The rest is up to you."
 ## "What do you make of it?" opens what they know of how things stand (Talk.news).
 const NEWS_ASK := "How do things stand?"
 
+## "Seen anything odd?": what each of them has noticed and not gone to look at, by the find
+## it's a word about (Finds), said only until somebody's found it.
+const ODD_ASK := "Seen anything odd lying about?"
+const ODD := {
+	# Kirkhaven
+	"star_town": {
+		"duthie": "Peter has a fish box round the side of the net loft that he sits on. He'll not say what it is. He goes red if you look at it.",
+		"baird": "There's a box by the net loft with a boat's number on it. I know the number. I've read it out."},
+	"carved_town": {
+		"geddes": "I had a wee boat once, that a man on the holm made for me. It's behind the office. I don't know why I'm telling you.",
+		"main": "Geddes keeps something behind his office. He goes and looks at it when he thinks there's nobody about."},
+	"kept_town": {
+		"coull": "The Board's clock is lying round the back of the harbour light, where it was thrown. I can't go and look at it. You could.",
+		"buchan": "There's a clock lying out at the back of the light. I nearly broke my neck on it. Somebody ought to shift it."},
+	"bottle_town": {
+		"rennie": "There's a hole in the rock at the end of the strand, with boards over it. My grandfather said it was for fishing gear. He didn't say whose.",
+		"baird": "The bairns dare each other to knock on the boards at the far end of the strand. One of them swears that something knocked back."},
+	# the crossing
+	"star_sea": {
+		"main": "If you're ever out there in the fog, and you hear a bell, steer for it. I would. I'd want to know.",
+		"duthie": "I've heard a bell these last two nights, out past the pier. There's no bell out there."},
+	"carved_sea": {
+		"geddes": "He carved a seal as well, my Italian. He put it in the water off the end of the wire. It might be anywhere by now."},
+	"kept_sea": {
+		"coull": "There's things in that channel I've steamed past and never gone back for. If you see something yellow, have the boathook ready."},
+	"bottle_sea": {
+		"rennie": "You get bottles in that channel. A Navy one came in, before my time, and my grandfather threw it back. He said it wasn't addressed to him."},
+	# the rock
+	"star_rock": {
+		"main": "There's blue in the weed, round the back of the crag, down at the water. I saw it from the boat. I know that blue."},
+	"carved_rock": {
+		"geddes": "He sent a carving over to the keeper of this rock, the Christmas of 1942. I carried it across myself. It'll be up beside the light yet, if they'd any sense."},
+	"kept_rock": {
+		"coull": "There's an iron door in the back of that crag. Oil store, for the old lamp. Take a lantern in. Don't take a match."},
+	"bottle_rock": {
+		"rennie": "There's a glint in a crack by the path, under the ladder. I'm not going down for it. My knees are in the book as well."},
+	# the holm
+	"star_camp": {
+		"duthie": "There's bits of a boat come ashore at the far end, outside the wire. I got as far as the gate. I didn't go on."},
+	"carved_camp": {
+		"buchan": "The floor in the quarters is wrong. Twenty-six years I've walked on ward floors. That one's got nothing under it.",
+		"coull": "Walk across the quarters in your boots, and listen. Hear that? That's not a floor. That's a lid."},
+	"kept_camp": {
+		"baird": "Somebody's left a chess piece in the mess hut. It's made of bread. I said grace over it before I noticed."},
+	"bottle_camp": {
+		"buchan": "There's something up one of those towers that catches the sun. I don't do ladders. I do folk who've fallen off them."},
+	# Gull Rock
+	"star_gull": {
+		"main": "The gulls have something bright over there, in among the nests. You can see it if the sun's low. They'll sit on anything."},
+	"carved_gull": {
+		"geddes": "They let six of them row over to Gull Rock for eggs, the once. The Italian came back without whatever it was he'd taken. He said it had the better view."},
+	"kept_gull": {
+		"baird": "There was a hermit on Gull Rock, twelve hundred years ago. It's in the parish history. Look for a low door. They liked you to come in with your head down."},
+	"bottle_gull": {
+		"rennie": "There's a Rennie in the oldest book who was put out on Gull Rock for the birds. He came home and never spoke of it. I've always wondered if he wrote it down."},
+	# Hold the Town
+	"star_hold": {
+		"duthie": "Dougie used to come in off that pier smelling of smoke, and swear it was the engine. There's a loose stone in the wall out there. I never let on that I knew.",
+		"main": "There's a stone in the pier wall that isn't mortared. Dougie showed me, the week before. I've never touched it."},
+	"carved_hold": {
+		"baird": "The bairns leave things on the flat stone behind the kirk. Buttons and shells. There's a hare there that's older than any of them."},
+	"kept_hold": {
+		"coull": "The laddie with the clipboard took down the old wick scissors, and left them lying out at the harbour light. I stepped over them. I've thought about that since.",
+		"buchan": "Somebody's left scissors lying at the foot of the harbour light. Brass ones. If you'll not pick them up for me, do it for the next person in their bare feet."},
+	"bottle_hold": {
+		"duthie": "I boarded up the keg store at the back of The Creel. If you're fit to break it down you're welcome to it. There's a gun in there as well.",
+		"coull": "There's a sign at the back of The Creel with my name on it. I never touched those kegs. Well, the once. Put your boathook through it for me.",
+		"rennie": "Morag's boarded up the back of The Creel. I know what she paid for the nails, and it wasn't enough."},
+}
+
 ## Somebody with a keeper on a job (they work a third faster with a pair of hands beside them).
 const HELPING := {
 	"baird": "I have it. Strike when you're ready.", "rennie": "Four nails. Make them count.", "coull": "Not there. There.",

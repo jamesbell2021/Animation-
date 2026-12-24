@@ -119,7 +119,7 @@ func active() -> bool:
 func on_kill(crew: int) -> void:
 	if left <= 0.0:
 		var was := charge
-		charge = minf(1.0, charge + 1.0 / (KILLS_TO_FILL * (1.0 + 0.5 * float(crew - 1))))
+		charge = minf(1.0, charge + (Finds.QUICK if Run.has_prize("kept") else 1.0) / (KILLS_TO_FILL * (1.0 + 0.5 * float(crew - 1))))
 		if charge >= 1.0 and was < 1.0:
 			Audio.sfx("bell", Vector3.INF, -4.0, 0.0)
 			if game != null:

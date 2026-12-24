@@ -115,6 +115,9 @@ func talk_hurried(_id: String) -> bool:
 func talk_stage() -> int:
 	return clampi(1 + game.wave / 2, 1, 3)
 
+func talk_finds() -> Array:
+	return ["hold"]
+
 func talk_last() -> bool:
 	return false
 

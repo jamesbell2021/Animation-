@@ -377,10 +377,17 @@ func _build_dressing() -> void:
 	_put(HarbourProps.lifebelt_stand(), 4.4, 30.0, 0.0)
 	for at in [[-27.5, 1.6], [-27.9, 0.8], [12.6, -1.0], [-1.6, -0.8]]:
 		_put(HarbourProps.barrel(), float(at[0]), float(at[1]))
+	# (The pier's parapet is Paving's; this is what stops anyone walking through it.)
+	var parapet := StaticBody3D.new()
+	parapet.collision_layer = HarbourProps.SOLID_LAYER
+	parapet.collision_mask = 0
+	add_child(parapet)
+	Geo.box_shape(parapet, Vector3(0.44, 1.6, 12.6), Vector3(-4.78, HarbourMap.QUAY_H + 0.6, 24.5))
+	Geo.box_shape(parapet, Vector3(3.8, 1.6, 0.44), Vector3(-2.88, HarbourMap.QUAY_H + 0.6, 30.58))
 	# Boats: two at moorings, two hauled up the strand.
 	var boats := [
 		[Color(0.55, 0.16, 0.12), "ROSEHEARTY LASS", -7.6, 11.5, 82.0, true],
-		[Color(0.14, 0.34, 0.28), "GUIDING STAR", 7.7, 12.5, 96.0, true],
+		[Color(0.14, 0.34, 0.28), "FRUITFUL BOUGH", 7.7, 12.5, 96.0, true],
 		[Color(0.70, 0.62, 0.30), "BRAW LAD", 29.0, 6.4, 14.0, false],
 		[Color(0.20, 0.22, 0.26), "FULMAR", 33.2, 4.4, -22.0, false],
 	]
@@ -518,7 +525,7 @@ func begin_run(continue_save: bool, n: int) -> void:
 		d = {}
 		Run.start_new()
 		for k in KIT:
-			Stock.set_amount(k, int(KIT[k]))
+			Stock.set_amount(k, int(KIT[k]) + (Finds.BOMBS if k == "bombs" and Run.has_prize("bottle") else 0))
 		Run.camp_fuel = GENERATOR_START
 		# Each keeper has a longbow; the first carries the shotgun too.
 		for i in Run.arms.size():
@@ -881,6 +888,9 @@ func talk_hurried(_id: String) -> bool:
 
 func talk_stage() -> int:
 	return clampi(Run.night, 1, 3)
+
+func talk_finds() -> Array:
+	return ["town", "sea"]
 
 func talk_last() -> bool:
 	return false

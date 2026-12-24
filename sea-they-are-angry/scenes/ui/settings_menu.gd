@@ -120,16 +120,17 @@ func _ready() -> void:
 # What finishing the story on a harder sea has unlocked (SaveSys.UNLOCKS), kept with
 # the profile, not the settings file. Nothing shows until something is unlocked.
 func _unlocks() -> void:
-	var coat := SaveSys.unlocked("coat")
+	var coats := Outfits.coats()
 	var hard := SaveSys.unlocked("hard_light")
-	if not coat and not hard:
+	if coats.size() < 2 and not hard:
 		return
 	_heading("Unlocked")
-	if coat:
-		_cycler("Keeper's coat", func() -> String: return ["The Board's blue", "Oilskin"][clampi(int(SaveSys.choice("coat", 0)), 0, 1)],
-			func(_d: int) -> void:
-				SaveSys.set_choice("coat", 1 - clampi(int(SaveSys.choice("coat", 0)), 0, 1)))
-		_label(_box, String(SaveSys.UNLOCKS["coat"]["note"]).trim_suffix(" (Settings).") + ". From the next run.", 16, DIM)
+	if coats.size() > 1:
+		_cycler("Keeper's coat", func() -> String: return Outfits.COATS[maxi(0, int(SaveSys.choice("coat", 0)) if coats.has(int(SaveSys.choice("coat", 0))) else 0)],
+			func(d: int) -> void:
+				var at := maxi(0, coats.find(int(SaveSys.choice("coat", 0))))
+				SaveSys.set_choice("coat", int(coats[posmod(at + (d if d != 0 else 1), coats.size())])))
+		_label(_box, "What the keepers people play have on. From the next run.", 16, DIM)
 	if hard:
 		_cycler("Hard Light", func() -> String: return _on_off(bool(SaveSys.choice("hard_light", false))),
 			func(_d: int) -> void:

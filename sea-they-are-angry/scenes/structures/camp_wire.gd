@@ -12,6 +12,7 @@ var height := 2.3
 ## The strands Camp strung for this run: for each bay between two posts, low, middle and
 ## top. They go as it's torn, and a bay goes with the posts at its ends.
 var bays: Array = []
+const HP := 120
 ## The posts it hangs on: the camp's row, and which of them are this run's, in order.
 var posts: PostRow
 var post_ids: Array[int] = []
@@ -22,7 +23,7 @@ func _init(p_length: float = 4.0, p_height: float = 2.3) -> void:
 	length = p_length
 	height = p_height
 	id = "wire"
-	max_hp = 120
+	max_hp = HP
 
 func _ready() -> void:
 	super._ready()
