@@ -76,7 +76,7 @@ func _ready() -> void:
 	# boat, a little to one side, the land it is coming for between it and the lens.
 	# (The shore itself is all huts and wire: there is no clear sight of it from there.)
 	var kp := kraken.global_position
-	var at := Vector2(kp.x, kp.z) + (Vector2(-6.5, 26.0) if not dying else Vector2(-5.5, 25.0))
+	var at := Vector2(kp.x, kp.z) + (Vector2(-9.0, 33.0) if not dying else Vector2(-5.5, 25.0))
 	_from = Vector3(at.x, maxf(Terrain.height_at(at.x, at.y), Terrain.SEA_LEVEL) + 1.5, at.y)
 	_cam = Camera3D.new()
 	_cam.fov = 40.0
@@ -192,9 +192,9 @@ func _frame(delta: float) -> void:
 	var toward := (Vector3(kp.x, _from.y, kp.z) - _from).normalized()
 	var tremble := Vector3(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-1.0, 1.0), 0.0) * (0.03 + 0.05 * _flash_a)
 	_cam.global_position = _from + toward * 4.5 * k + tremble
-	var look_y := lerpf(2.5, 12.5, smoothstep(0.0, 1.0, risen)) if not dying else lerpf(2.0, 9.0, smoothstep(0.0, 1.0, risen))
+	var look_y := lerpf(1.5, 8.5, smoothstep(0.35, 1.0, risen)) if not dying else lerpf(2.0, 9.0, smoothstep(0.0, 1.0, risen))
 	_cam.look_at(Vector3(kp.x, kp.y + look_y, kp.z), Vector3.UP)
-	_cam.fov = lerpf(42.0, 36.0, k)
+	_cam.fov = lerpf(46.0, 40.0, k)
 
 # Back to the keepers.
 func _end() -> void:
