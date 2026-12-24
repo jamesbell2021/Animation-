@@ -18,6 +18,9 @@ func check(cond: bool, what: String) -> void:
 func frames(n: int) -> void:
 	for i in n:
 		await physics_frame
+	# (The HUD writes itself a frame at a time, and a busy machine takes several of these to one.)
+	await process_frame
+	await process_frame
 
 func wait_until(cond: Callable, max_frames: int) -> bool:
 	for i in max_frames:

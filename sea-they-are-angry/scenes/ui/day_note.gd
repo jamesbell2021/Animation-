@@ -67,6 +67,19 @@ func _process(_delta: float) -> void:
 	_asked.text = a
 	_asked.visible = a != ""
 	_panel.visible = show and (t != "" or a != "")
+	if _panel.visible:
+		_clear_of(hud.get("_store_panel"))
+
+# The store, top right, is as wide as what's in it: once it reaches the middle, under it.
+func _clear_of(store: Control) -> void:
+	var top := 10.0
+	if store != null and store.is_visible_in_tree():
+		var r := store.get_global_rect()
+		var mid := _panel.get_viewport_rect().size.x * 0.5
+		if r.position.x < mid + _panel.size.x * 0.5 + 8.0:
+			top = r.end.y + 6.0
+	_panel.offset_top = top
+	_panel.offset_bottom = top
 
 # The day's line, cut at its first colon or full stop to stay short.
 static func _short(s: String) -> String:

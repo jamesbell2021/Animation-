@@ -17,6 +17,7 @@ const TALL := 1.62
 const BOARDS := 5
 const OLD := Color(0.62, 0.56, 0.48)
 const WHAT := "shotgun"
+const LAMP := 22.0
 
 var game: Node
 var left := HP
@@ -122,15 +123,16 @@ func _light() -> void:
 	# Through the gaps in the boards and out over the setts.
 	_lamp = SpotLight3D.new()
 	_lamp.light_color = Color(1.0, 0.70, 0.36)
-	_lamp.light_energy = 9.0
-	_lamp.spot_range = 9.0
-	_lamp.spot_angle = 50.0
-	_lamp.spot_attenuation = 0.8
+	_lamp.light_energy = LAMP
+	_lamp.spot_range = 12.0
+	_lamp.spot_angle = 48.0
+	_lamp.spot_attenuation = 0.6
 	_lamp.shadow_enabled = true
 	_lamp.shadow_blur = 0.6
 	_lamp.light_volumetric_fog_energy = 2.5
 	_lamp.position = Vector3(0.08, 1.32, 0.30)
-	_lamp.rotation = Vector3(-0.30, PI, 0.0)
+	# (Nearly level: the stripes have to reach past the roof to be seen from overhead.)
+	_lamp.rotation = Vector3(-0.14, PI, 0.0)
 	add_child(_lamp)
 	# The lamp itself, on a nail.
 	var k := MeshKit.new()
@@ -157,7 +159,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	var flick := 1.0 + 0.07 * sin(_t * 9.0) + 0.05 * sin(_t * 23.0 + 1.0)
 	_glow.light_energy = 1.7 * flick
-	_lamp.light_energy = 9.0 * flick
+	_lamp.light_energy = LAMP * flick
 	_shake = maxf(0.0, _shake - delta * 4.0)
 	for i in _boards.size():
 		var n: Node3D = _boards[i]

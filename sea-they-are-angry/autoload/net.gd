@@ -188,9 +188,15 @@ func browse(on: bool) -> void:
 		_listen = null
 		found_hosts.clear()
 
+# A slow machine stops answering for a while as it builds the town or the rock. ENet
+# gives up on somebody after five seconds of that by itself; this waits far longer.
+const PATIENCE := [64, 45000, 90000]
+
 func _on_peer_connected(id: int) -> void:
-	if is_client() and id == 1:
-		return
+	if _peer != null:
+		var p := _peer.get_peer(id)
+		if p != null:
+			p.set_timeout(PATIENCE[0], PATIENCE[1], PATIENCE[2])
 
 func _on_peer_disconnected(id: int) -> void:
 	if not is_host():

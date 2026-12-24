@@ -76,6 +76,7 @@ func pages() -> Array:
 			["T  ·  d-pad up", "Between waves, talk to one of the seven: hear them out, send them to the kirk early, or keep one by you. In a wave, shout at the slow ones to run"],
 			["1 2 3  ·  X Y B", "Take a knack when the crew gains a level"],
 			["", "The dead leave sea-glass (the crew's levels) and scrap (to build with). Crates bring better guns. Keep the seven villagers out of the sea: whatever carries one off drops them if it's killed or kicked. Lose all seven, or have every keeper down, and it's over; but on the last night the town falls, and you run for the boat."],
+			["", "There are four things to find here too: walk over them. And somebody's boarded up the back of the pub."],
 		]],
 		["Controls", "The story: keeper one's keys", [
 			["%s %s %s %s" % [k.call("move_up"), k.call("move_left"), k.call("move_down"), k.call("move_right")], "Walk"],
@@ -108,6 +109,7 @@ func pages() -> Array:
 			"At the cottage: meals, flares, dirty fuel and upgrades. At the shed: the shotgun, a flamer, longbows, arrows, petrol bombs and rat poison for the trap cairns.",
 			"Walk into the cottage, the shed and the camp's huts by their doors. Playing alone, the roof lifts away to show you inside; with friends, you see each other as outlines through the walls.",
 			"The first days' jobs, down the right of the screen, walk you through it.",
+			"Look round the back of things. Every place has things to find and somewhere hidden, and the seven will tell you what they've noticed if you ask. The logbook, on the title screen, keeps what you find, and a full set of six gives you something for every run after.",
 		]],
 		["At night", "At night: keep the light", [
 			"At dusk the foghorn sounds and the fog comes in. Things walk up out of the sea toward the light, and the horn names the beach they land on.",

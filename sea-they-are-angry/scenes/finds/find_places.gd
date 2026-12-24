@@ -88,8 +88,16 @@ class LooseStone extends Node3D:
 	var _t := 0.0
 	func _ready() -> void:
 		name = "LooseStone"
+		# The gap: dark, with a lip of the stones round it, so it goes in and isn't painted on.
+		var lip := MeshKit.new()
+		var c := Color(0.55, 0.55, 0.55)
+		lip.bevelled("stone", Vector3(0.44, 0.045, 0.05), Vector3(0.0, 0.40 - 0.135, 0.012), c.lightened(0.15), Basis.IDENTITY, 0.012)
+		lip.bevelled("stone", Vector3(0.05, 0.27, 0.05), Vector3(-0.215, 0.40, 0.010), c, Basis(Vector3.BACK, 0.03), 0.012)
+		lip.bevelled("stone", Vector3(0.05, 0.26, 0.05), Vector3(0.215, 0.40, 0.010), c.darkened(0.1), Basis(Vector3.BACK, -0.04), 0.012)
+		lip.bevelled("stone", Vector3(0.44, 0.04, 0.06), Vector3(0.0, 0.40 + 0.135, 0.014), c.darkened(0.25), Basis.IDENTITY, 0.012)
+		lip.finish(self)
 		var hole := QuadMesh.new()
-		hole.size = Vector2(0.47, 0.29)
+		hole.size = Vector2(0.40, 0.25)
 		var h := MeshInstance3D.new()
 		h.mesh = hole
 		h.material_override = HarbourProps.void_mat()
@@ -100,7 +108,7 @@ class LooseStone extends Node3D:
 		_stone.position = Vector3(0.0, 0.40, 0.03)
 		_stone.rotation = Vector3(0.03, 0.05, 0.045)
 		var k := MeshKit.new()
-		k.bevelled("stone", Vector3(0.42, 0.24, 0.22), Vector3(0.0, 0.0, -0.05), Color(0.86, 0.85, 0.80), Basis.IDENTITY, 0.022)
+		k.bevelled("stone", Vector3(0.38, 0.225, 0.22), Vector3(0.0, 0.0, -0.05), Color(0.86, 0.85, 0.80), Basis.IDENTITY, 0.022)
 		k.finish(_stone)
 		find = Find.lay(self, "star_hold", Vector3(-0.10, 0.36, -0.08), 0.3)
 		if find == null:

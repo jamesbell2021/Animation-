@@ -118,6 +118,42 @@ The words are in `scenes/people/talk_words.gd`; the facts are here.
   Two hundred and six went out; a hundred and sixty-one came back in May 1945. The Navy
   took his book, but he had copied it, and he read the names out on the holm.
 
+## What the sea left
+
+(Added 2026-12-24 at the owner's request: secrets and things to find in every place.)
+Twenty-four things, four sets of six, one of each set in Kirkhaven, on the crossing, on
+the rock, on the holm, on Gull Rock and in Hold the Town. The words are in
+`scenes/finds/finds.gd`; the facts they rest on are here.
+
+- **It comes every forty-three years.** 1772, 1815, 1858, 1901, 1944, 1987; the next is
+  2030. Each time, somebody wrote down that it cannot abide a light and put the letter in
+  a bottle, and nobody had read the one before. 1772: Wm. Rennie, put out on Gull Rock
+  with his brother for the birds, kept by their fire. 1815: the sloop *Merganser*, whose
+  master's mate, Thomas Pirie, lashed himself beside the stern lantern. 1858: Janet
+  Duthie of Kirkhaven; forty sail were out, and it took the ones without a lamp. 1901: A. Main, principal keeper of the rock, who turned the
+  lens by hand with his wife for nineteen hours. 1944: Herr K. Brandt, engineer, held on
+  the holm, who had the dates copied off the kirkyard's stones by the bread boy. The sixth
+  is the keepers' own.
+- **The lights.** Kirkhaven's harbour light was built in 1859, because of Janet Duthie's
+  letter; the rock's in 1862. Every keeper of the rock cut a name in the old oil store at
+  the back of the crag. Twelve hundred years before any of them, a hermit on Gull Rock
+  kept a stone lamp lit for whoever was on the water.
+- **The *Guiding Star***, K 214, built 1958, blue with a white line. Lost on 3 November
+  1971. Something brings her up out of the fog on the crossing with her bell ringing, and
+  takes her down again when the bell is off her.
+- **Dougie Duthie** told Morag he had given up smoking. He had not.
+- **Giuseppe**, held on the holm from 1940 to May 1945: he grew cabbages, hung the bell on
+  the gate, and carved. He made Tam Geddes the toy boat, sent a gull to the keeper of the
+  rock for the Christmas of 1942, and in the last week of November 1944 carved the thing
+  that came, and hid it under the quarters with the boat they had dug for and never used.
+- **Brandt** played chess with the keeper of the rock all through the winter of 1942, a
+  move a night, by lamp. When they went home it was his move.
+
+**The hidden rooms.** The smugglers' hole at the end of Kirkhaven's strand (Isla Rennie's
+grandfather knew whose it was, and would not say); the old oil store in the back of the crag; the internees' tunnel
+under the quarters; the hermit's cell on Gull Rock. In Hold the Town, Morag Duthie's keg
+store behind The Creel, boarded up against Sandy Coull.
+
 ## The keeper's log (the sketch pages)
 
 Pencil on a ruled notebook, one drawing and one or two lines a page, in the first

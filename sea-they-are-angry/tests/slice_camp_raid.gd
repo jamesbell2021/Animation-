@@ -19,6 +19,9 @@ func _init() -> void:
 func _wait(frames: int) -> void:
 	for i in frames:
 		await physics_frame
+	# (The HUD writes itself a frame at a time, and a busy machine takes several of these to one.)
+	await process_frame
+	await process_frame
 
 func _load(helpers: bool):
 	if FileAccess.file_exists("user://run.json"):
