@@ -80,6 +80,19 @@ static func stone(color: Color, tile: float = 1.3, roughness: float = 0.9) -> St
 	return textured("rubble", color * 3.1, tile, roughness, 1.2)
 
 static var _terrain_mat: ShaderMaterial
+static var _crag_mat: ShaderMaterial
+
+## The ground of the lighthouse rock, the holm and Gull Rock: the terrain's material with
+## the rock drawn in beds and joints, torn turf over its edge, and the tide's dark band.
+static func crag_mat() -> Material:
+	if _crag_mat == null:
+		var m := terrain_mat() as ShaderMaterial
+		if m == null:
+			return terrain_mat()
+		_crag_mat = m.duplicate() as ShaderMaterial
+		_crag_mat.set_shader_parameter("strata", 1.0)
+		_crag_mat.set_shader_parameter("sea_y", Terrain.SEA_LEVEL)
+	return _crag_mat
 
 ## The ground's material: shaders/terrain.gdshader with the four ground textures.
 static func terrain_mat() -> Material:
@@ -177,41 +190,12 @@ static func _hash3(p: Vector3, salt: int) -> float:
 	h = (h ^ (h >> 13)) * 1274126177
 	return float(h & 0xFFFF) / 65535.0
 
-## A lumpy, flat-shaded rock. Upward faces get moss when moss > 0.
-static func rock_mesh(seed: int, size: Vector3, base: Color = STONE, moss: float = 0.6) -> ArrayMesh:
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.5
-	sphere.height = 1.0
-	sphere.radial_segments = 7
-	sphere.rings = 4
-	var arrays := sphere.get_mesh_arrays()
-	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	var moved := PackedVector3Array()
-	for v in verts:
-		var k := 0.75 + _hash3(v, seed) * 0.5
-		var w := Vector3(v.x * size.x, v.y * size.y, v.z * size.z) * k
-		if w.y < -size.y * 0.25:
-			w.y = -size.y * 0.25
-		moved.append(w)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_smooth_group(-1)
-	var t := 0
-	while t + 2 < idx.size():
-		var a := moved[idx[t]]
-		var b := moved[idx[t + 1]]
-		var c := moved[idx[t + 2]]
-		var col := base * (0.85 + _hash3(a + b + c, seed + 3) * 0.25)
-		if moss > 0.0 and (a.y + b.y + c.y) / 3.0 > size.y * 0.14:
-			col = col.lerp(MOSS, moss)
-		col.a = 1.0
-		for p in [a, b, c]:
-			st.set_color(col)
-			st.add_vertex(p)
-		t += 3
-	st.generate_normals()
-	return st.commit()
+## A rock cut in beds (RockKit). Upward faces get moss when moss > 0. `tide` is the sea's
+## height in the rock's own frame, for one standing in it: dark, wet and weedy below.
+static func rock_mesh(seed: int, size: Vector3, base: Color = STONE, moss: float = 0.6, tide: float = INF) -> ArrayMesh:
+	var k := RockKit.new()
+	k.stone(Transform3D.IDENTITY, seed, size, base, moss, tide)
+	return k.mesh()
 
 static var _rock_m: StandardMaterial3D
 

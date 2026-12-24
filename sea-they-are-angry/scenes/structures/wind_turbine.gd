@@ -141,40 +141,53 @@ func _refresh() -> void:
 	nacelle.rotation.x = -0.12 if wrecked else 0.0
 
 func _build() -> void:
-	var steel := Look.flat_mat(STEEL, 0.55)
-	steel.metallic = 0.6
-	# Concrete pads under the four legs.
-	var pad_mat := Look.camp("concrete", 1.0, true, 0.92)
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			var pad := Geo.box(self, Vector3(0.5, 0.3, 0.5), Color.WHITE, Vector3(sx * BASE, 0.05, sz * BASE))
-			pad.material_override = pad_mat
-	# The lattice: four legs tapering in, cross-braced in each section.
+	# The lattice, the pads, the ladder and the cabinet are one mesh for each surface.
+	var k := MeshKit.new()
+	var c := STEEL
+	# Concrete pads under the four legs, a flange and its bolts on each.
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			var p := Vector3(sx * BASE, 0.05, sz * BASE)
+			k.bevelled("concrete", Vector3(0.56, 0.36, 0.56), p, Color.WHITE, Basis.IDENTITY, 0.03)
+			k.bevelled("wire", Vector3(0.26, 0.03, 0.26), p + Vector3(0.0, 0.195, 0.0), c, Basis.IDENTITY, 0.006)
+			for bx: float in [-0.09, 0.09]:
+				for bz: float in [-0.09, 0.09]:
+					k.cyl("wire", 0.016, 0.016, 0.035, p + Vector3(bx, 0.225, bz), Color(0.4, 0.3, 0.22), 6)
+	# Four angle-iron legs tapering in, cross-braced in each section with a gusset where
+	# the braces meet the leg.
 	var corners := func(y: float) -> Array:
-		var k := lerpf(BASE, TOP, y / TOWER_H)
-		return [Vector3(-k, y, -k), Vector3(k, y, -k), Vector3(k, y, k), Vector3(-k, y, k)]
+		var r := lerpf(BASE, TOP, y / TOWER_H)
+		return [Vector3(-r, y, -r), Vector3(r, y, -r), Vector3(r, y, r), Vector3(-r, y, r)]
 	for i in 4:
-		var a: Vector3 = corners.call(0.0)[i]
-		var b: Vector3 = corners.call(TOWER_H)[i]
-		_bar(a, b, 0.07, steel)
+		var foot: Vector3 = corners.call(0.0)[i]
+		var head: Vector3 = corners.call(TOWER_H)[i]
+		var ix := Vector3(-signf(foot.x), 0.0, 0.0)
+		var iz := Vector3(0.0, 0.0, -signf(foot.z))
+		k.timber("wire", foot + ix * 0.045 + Vector3(0.0, 0.2, 0.0), head + ix * 0.045, 0.012, 0.09, c, ix, 0.0)
+		k.timber("wire", foot + iz * 0.045 + Vector3(0.0, 0.2, 0.0), head + iz * 0.045, 0.012, 0.09, c.darkened(0.08), iz, 0.0)
 	for s in SECTIONS:
-		var y0 := TOWER_H * float(s) / float(SECTIONS)
-		var y1 := TOWER_H * float(s + 1) / float(SECTIONS)
-		var lo: Array = corners.call(y0)
-		var hi: Array = corners.call(y1)
+		var lo: Array = corners.call(TOWER_H * float(s) / float(SECTIONS))
+		var hi: Array = corners.call(TOWER_H * float(s + 1) / float(SECTIONS))
 		for i in 4:
 			var j := (i + 1) % 4
-			_bar(lo[i], hi[j], 0.035, steel)
-			_bar(lo[j], hi[i], 0.035, steel)
-			_bar(hi[i], hi[j], 0.04, steel)
-	# A ladder up one face.
-	for r in 18:
-		var y := 0.5 + float(r) * 0.48
-		var k := lerpf(BASE, TOP, y / TOWER_H)
-		_bar(Vector3(-0.18, y, -k - 0.02), Vector3(0.18, y, -k - 0.02), 0.02, steel)
-	# The yaw platform, and the nacelle on it.
-	var deck := Geo.box(self, Vector3(TOP * 2.0 + 0.5, 0.08, TOP * 2.0 + 0.5), Color.WHITE, Vector3(0.0, TOWER_H + 0.04, 0.0))
-	deck.material_override = steel
+			var up_by := Vector3(0.0, 0.24, 0.0) if s == 0 else Vector3.ZERO
+			k.rod("wire", (lo[i] as Vector3) + up_by, hi[j], 0.016, c, 5)
+			k.rod("wire", (lo[j] as Vector3) + up_by, hi[i], 0.016, c.darkened(0.06), 5)
+			k.rod("wire", hi[i], hi[j], 0.018, c, 5)
+			k.box("wire", Vector3(0.13, 0.13, 0.13), hi[i], c.darkened(0.12), Basis(Vector3.UP, PI * 0.25))
+	# A ladder up one face: stiles, rungs and a safety line.
+	for sx: float in [-0.18, 0.18]:
+		k.rod("wire", Vector3(sx, 0.3, -BASE - 0.02), Vector3(sx, TOWER_H + 0.1, -TOP - 0.05), 0.015, c, 5)
+	for r in 24:
+		var y := 0.5 + float(r) * 0.36
+		var z := -lerpf(BASE, TOP, y / TOWER_H) - 0.03
+		k.rod("wire", Vector3(-0.18, y, z), Vector3(0.18, y, z), 0.011, c.lightened(0.08), 5)
+	# The yaw platform, its toe board, and the yaw ring the head turns on.
+	k.bevelled("wire", Vector3(TOP * 2.0 + 0.5, 0.06, TOP * 2.0 + 0.5), Vector3(0.0, TOWER_H + 0.03, 0.0), c, Basis.IDENTITY, 0.01)
+	k.cyl("wire", 0.26, 0.22, 0.2, Vector3(0.0, TOWER_H + 0.16, 0.0), c.darkened(0.2), 16)
+	_cabinet(k)
+	k.finish(self)
+	var steel := MeshKit.surface("wire")
 	nacelle = Node3D.new()
 	nacelle.position = Vector3(0.0, HUB_H, 0.0)
 	add_child(nacelle)
@@ -183,22 +196,34 @@ func _build() -> void:
 	var cap := CapsuleMesh.new()
 	cap.radius = 0.36
 	cap.height = 2.0
-	cap.radial_segments = 12
-	cap.rings = 4
+	cap.radial_segments = 20
+	cap.rings = 7
 	body.mesh = cap
 	body.material_override = glass
 	body.rotation.x = PI * 0.5
 	body.position = Vector3(0.0, 0.0, 0.25)
 	body.scale = Vector3(1.0, 1.0, 0.9)
 	nacelle.add_child(body)
-	# Cooling louvres down the side, and the maker's stripe.
-	for sgn in [-1.0, 1.0]:
-		var vent := Geo.box(nacelle, Vector3(0.02, 0.18, 0.5), Color(0.25, 0.27, 0.28), Vector3(sgn * 0.355, 0.05, 0.6))
-		vent.material_override = Look.flat_mat(Color(0.25, 0.27, 0.28), 0.7)
-		var stripe := Geo.box(nacelle, Vector3(0.02, 0.06, 1.3), Color.WHITE, Vector3(sgn * 0.36, -0.15, 0.25))
-		stripe.material_override = Look.flat_mat(Color(0.70, 0.16, 0.12), 0.6)
-	var anemo := Geo.cyl(nacelle, 0.015, 0.4, Color.WHITE, Vector3(0.0, 0.5, 1.0))
-	anemo.material_override = steel
+	# Cooling louvres down the side, the maker's stripe, a hatch and its handles on top,
+	# the wind vane and the cups that tell it which way to look.
+	var trim := MeshKit.new()
+	for sgn: float in [-1.0, 1.0]:
+		trim.box("paint", Vector3(0.01, 0.2, 0.52), Vector3(sgn * 0.353, 0.05, 0.6), Color(0.12, 0.13, 0.14))
+		for i in 5:
+			trim.box("paint", Vector3(0.03, 0.012, 0.5), Vector3(sgn * 0.362, -0.03 + 0.04 * float(i), 0.6), CREAM.darkened(0.25), Basis(Vector3.BACK, sgn * -0.5))
+		trim.box("paint", Vector3(0.012, 0.06, 1.3), Vector3(sgn * 0.357, -0.15, 0.25), Color(0.70, 0.16, 0.12))
+	trim.bevelled("paint", Vector3(0.36, 0.05, 0.6), Vector3(0.0, 0.345, 0.35), CREAM.darkened(0.06), Basis.IDENTITY, 0.02)
+	for z: float in [0.12, 0.58]:
+		trim.rod("iron", Vector3(-0.08, 0.39, z), Vector3(0.08, 0.39, z), 0.01, STEEL, 5)
+	trim.cyl("paint", 0.2, 0.33, 0.12, Vector3(0.0, -0.36, 0.0), CREAM.darkened(0.12), 14)
+	trim.rod("wire", Vector3(0.0, 0.3, 1.0), Vector3(0.0, 0.72, 1.0), 0.013, STEEL, 5)
+	trim.rod("wire", Vector3(-0.16, 0.6, 1.0), Vector3(0.16, 0.6, 1.0), 0.01, STEEL, 5)
+	trim.box("paint", Vector3(0.008, 0.1, 0.16), Vector3(-0.16, 0.66, 1.07), Color(0.15, 0.15, 0.16))
+	for i in 3:
+		var a := TAU * float(i) / 3.0
+		trim.rod("wire", Vector3(0.16, 0.68, 1.0), Vector3(0.16 + cos(a) * 0.08, 0.68, 1.0 + sin(a) * 0.08), 0.005, STEEL, 3)
+		trim.ball("paint", Vector3(0.022, 0.022, 0.022), Vector3(0.16 + cos(a) * 0.08, 0.68, 1.0 + sin(a) * 0.08), Color(0.12, 0.12, 0.13), 6, 4)
+	trim.finish(nacelle)
 	# The rotor, upwind of the tower: a spinner and three blades.
 	rotor = Node3D.new()
 	rotor.position = Vector3(0.0, 0.0, -0.95)
@@ -208,7 +233,7 @@ func _build() -> void:
 	cone.top_radius = 0.02
 	cone.bottom_radius = 0.3
 	cone.height = 0.55
-	cone.radial_segments = 12
+	cone.radial_segments = 18
 	spinner.mesh = cone
 	spinner.material_override = glass
 	spinner.rotation.x = -PI * 0.5
@@ -228,36 +253,38 @@ func _build() -> void:
 		bm.material_override = blade_mat
 		holder.add_child(bm)
 		_blades.append(holder)
-	# The control cabinet at its foot, and the cable away to the camp.
-	var cab := Geo.box(self, Vector3(0.7, 1.2, 0.45), Color.WHITE, Vector3(1.4, 0.6, 0.6))
-	cab.material_override = Look.flat_mat(CABINET, 0.6)
-	var door := Geo.box(cab, Vector3(0.5, 0.9, 0.02), Color.WHITE, Vector3(0.0, 0.05, 0.235))
-	door.material_override = Look.flat_mat(CABINET.darkened(0.15), 0.6)
-	var warn := Geo.box(cab, Vector3(0.18, 0.16, 0.01), Color.WHITE, Vector3(0.0, 0.25, 0.25))
-	warn.material_override = Look.flat_mat(Color(0.95, 0.8, 0.1), 0.5)
-	_bar(Vector3(1.4, 0.0, 0.4), Vector3(BASE - 0.1, 0.0, 0.4), 0.04, Look.flat_mat(Color(0.1, 0.1, 0.1), 0.7))
 	Geo.box_shape(self, Vector3(BASE * 2.0, 2.0, BASE * 2.0), Vector3(0.0, 1.0, 0.0))
+
+# The control cabinet at its foot on its plinth, and the cable away to the camp.
+func _cabinet(k: MeshKit) -> void:
+	var at := Vector3(1.4, 0.6, 0.6)
+	k.bevelled("concrete", Vector3(0.86, 0.2, 0.6), at - Vector3(0.0, 0.6, 0.0), Color.WHITE, Basis.IDENTITY, 0.02)
+	k.bevelled("iron", Vector3(0.7, 1.14, 0.45), at + Vector3(0.0, 0.05, 0.0), CABINET, Basis.IDENTITY, 0.018)
+	k.bevelled("iron", Vector3(0.8, 0.05, 0.56), at + Vector3(0.0, 0.64, 0.01), CABINET.lightened(0.08), Basis(Vector3.RIGHT, 0.08), 0.012)
+	k.bevelled("iron", Vector3(0.56, 0.94, 0.03), at + Vector3(0.0, 0.03, 0.23), CABINET.darkened(0.15), Basis.IDENTITY, 0.01)
+	k.bevelled("paint", Vector3(0.2, 0.17, 0.012), at + Vector3(0.0, 0.26, 0.25), Color(0.92, 0.76, 0.1), Basis.IDENTITY, 0.003)
+	k.poly("paint", PackedVector3Array([at + Vector3(-0.055, 0.2, 0.258), at + Vector3(0.055, 0.2, 0.258), at + Vector3(0.0, 0.32, 0.258)]), Color(0.06, 0.05, 0.04), Vector3.BACK)
+	k.box("iron", Vector3(0.03, 0.12, 0.04), at + Vector3(0.21, 0.02, 0.26), Color(0.12, 0.12, 0.12))
+	for i in 5:
+		k.box("paint", Vector3(0.34, 0.012, 0.012), at + Vector3(0.0, -0.32 + 0.035 * float(i), 0.248), Color(0.1, 0.11, 0.1))
+	for y: float in [-0.3, 0.36]:
+		k.cyl("iron", 0.018, 0.018, 0.1, at + Vector3(-0.29, y, 0.24), Color(0.3, 0.32, 0.3), 6)
+	# Conduit up the side to the cable, and armoured cable along to the tower's leg.
+	k.rod("iron", at + Vector3(0.0, 0.6, 0.0), Vector3(1.4, 1.32, 0.6), 0.03, Color(0.12, 0.12, 0.12), 8)
+	k.cyl("paint", 0.06, 0.04, 0.08, Vector3(1.4, 1.3, 0.6), Color(0.75, 0.72, 0.64), 10)
+	k.hang("iron", at + Vector3(-0.3, -0.45, -0.1), Vector3(BASE - 0.05, 0.28, BASE - 0.05), 0.12, 0.022, Color(0.07, 0.07, 0.07), 6, 6)
+	k.rod("iron", Vector3(BASE - 0.05, 0.28, BASE - 0.05), Vector3(TOP, TOWER_H, TOP) - Vector3(0.05, 0.0, 0.05), 0.02, Color(0.07, 0.07, 0.07), 5)
 
 ## Where the cable leaves the cabinet, for the poles to the camp.
 func cable_point() -> Vector3:
 	return to_global(Vector3(1.4, 1.3, 0.6))
-
-func _bar(a: Vector3, b: Vector3, thick: float, mat: Material) -> void:
-	var d := b - a
-	if d.length() < 0.01:
-		return
-	var m := Geo.box(self, Vector3(thick, thick, d.length()), Color.WHITE, Vector3.ZERO)
-	m.material_override = mat
-	# Laid along a to b in the turbine's own frame (it may not be in the tree yet).
-	var up := Vector3.FORWARD if absf(d.normalized().dot(Vector3.UP)) > 0.99 else Vector3.UP
-	m.transform = Transform3D(Basis.looking_at(d, up), (a + b) * 0.5)
 
 # A glass-fibre blade along +y: wide near the root, tapering to the tip, a thin
 # lens-shaped section that twists flatter toward the tip.
 static func _blade_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var stations := 9
+	var stations := 14
 	var rows := []
 	for i in stations:
 		var t := float(i) / float(stations - 1)

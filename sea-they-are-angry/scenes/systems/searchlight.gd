@@ -21,6 +21,7 @@ const DRAW_FOCUSED := 0.2
 const ENERGY := 10.0
 const CONE_INTENSITY := 0.07
 const TIN := Color(0.27, 0.31, 0.27)
+const DARK := Color(0.1, 0.1, 0.1)
 ## Research: silvered reflectors reach further and burn harder.
 const REFLECT_RANGE := 5.0
 const REFLECT_BURN := 1.6
@@ -52,14 +53,29 @@ func _ready() -> void:
 	add_to_group("searchlights")
 	add_to_group("interactable")
 	_t = randf() * 20.0
-	var tin := Look.flat_mat(TIN, 0.55)
-	tin.metallic = 0.5
-	Geo.cyl(self, 0.08, 0.5, Color.WHITE, Vector3(0.0, -0.25, 0.0)).material_override = tin
+	# A pedestal and yoke, a riveted drum with cooling fins, a rim, hand wheel and grips.
+	var foot := MeshKit.new()
+	foot.cyl("iron", 0.2, 0.16, 0.06, Vector3(0.0, -0.69, 0.0), TIN.darkened(0.2), 14)
+	foot.cyl("iron", 0.075, 0.06, 0.32, Vector3(0.0, -0.52, 0.0), TIN, 12)
+	foot.finish(self)
 	_head = Node3D.new()
 	add_child(_head)
-	var drum := Geo.cyl(_head, 0.3, 0.55, Color.WHITE, Vector3(0.0, 0.0, 0.05))
-	drum.rotation.x = PI * 0.5
-	drum.material_override = tin
+	var k := MeshKit.new()
+	var lie := Basis(Vector3.RIGHT, PI * 0.5)
+	for sx: float in [-1.0, 1.0]:
+		k.timber("iron", Vector3(sx * 0.33, -0.36, 0.05), Vector3(sx * 0.33, 0.03, 0.05), 0.08, 0.03, TIN.darkened(0.1), Vector3.RIGHT)
+		k.cyl("iron", 0.05, 0.05, 0.05, Vector3(sx * 0.355, 0.0, 0.05), DARK, 10, Basis(Vector3.BACK, PI * 0.5))
+	k.bevelled("iron", Vector3(0.7, 0.05, 0.1), Vector3(0.0, -0.36, 0.05), TIN.darkened(0.1), Basis.IDENTITY, 0.012)
+	k.cyl("iron", 0.29, 0.3, 0.42, Vector3(0.0, 0.0, -0.02), TIN, 22, lie)
+	k.cyl("iron", 0.15, 0.29, 0.13, Vector3(0.0, 0.0, 0.25), TIN.darkened(0.12), 22, lie)
+	for z: float in [-0.2, -0.05, 0.06, 0.17]:
+		k.torus("iron", 0.3, 0.013, Vector3(0.0, 0.0, z), TIN.lightened(0.06), lie, 22, 5)
+	k.torus("iron", 0.29, 0.028, Vector3(0.0, 0.0, -0.24), DARK.lightened(0.08), lie, 22, 6)
+	k.bevelled("iron", Vector3(0.16, 0.09, 0.26), Vector3(0.0, 0.31, 0.03), TIN.darkened(0.2), Basis.IDENTITY, 0.015)
+	for sx: float in [-1.0, 1.0]:
+		k.rod("iron", Vector3(sx * 0.2, 0.0, 0.26), Vector3(sx * 0.2, -0.06, 0.42), 0.014, DARK, 6)
+	k.torus("iron", 0.08, 0.01, Vector3(0.0, 0.0, 0.36), DARK, lie, 12, 4)
+	k.finish(_head)
 	_glass = Look.glow_mat(Color(0.35, 0.33, 0.28), 0.0)
 	var glass := Geo.cyl(_head, 0.26, 0.04, Color.WHITE, Vector3(0.0, 0.0, -0.24))
 	glass.rotation.x = PI * 0.5

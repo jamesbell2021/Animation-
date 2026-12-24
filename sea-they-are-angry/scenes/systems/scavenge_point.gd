@@ -43,6 +43,7 @@ func _ready() -> void:
 			_build_oil()
 		_:
 			Geo.box(_mesh, Vector3(0.9, 0.35, 0.6), COLORS.get(kind, Color.GRAY), Vector3(0.0, 0.175, 0.0))
+	Bake.fold(_mesh)
 	rotation.y = randf() * TAU
 	Cycle.phase_changed.connect(_on_phase_changed)
 

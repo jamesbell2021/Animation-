@@ -47,15 +47,13 @@ var _sway_v := 0.0
 var _bounce := [0.0, 0.0]
 var _bounce_v := [0.0, 0.0]
 var _load := PackedFloat32Array()
-var _segs: Array[Node3D] = []
+var _seg_len := 1.0
+var _slats: MultiMesh
+var _cords: MultiMesh
 var _shape: ConcavePolygonShape3D
 var _ramp := [Vector3.ZERO, Vector3.ZERO]
 var _carry := {}           # keeper -> where they were on it last step (u, sideways)
-var _ropes: Array = []     # per rope: Array of MeshInstance3D (one per segment)
-var _hangers: Array[MeshInstance3D] = []
 var _steps := {}           # keeper -> [time to next footfall, left foot next]
-var _rope_mesh: CylinderMesh
-var _rope_mat: StandardMaterial3D
 
 func _init(from: Vector3, to: Vector3) -> void:
 	a = from
@@ -68,15 +66,7 @@ func _ready() -> void:
 	_along = flat.normalized()
 	_side = _along.cross(Vector3.UP).normalized()
 	_load.resize(SEGMENTS + 1)
-	_rope_mesh = CylinderMesh.new()
-	_rope_mesh.top_radius = 0.022
-	_rope_mesh.bottom_radius = 0.022
-	_rope_mesh.height = 1.0
-	_rope_mesh.radial_segments = 5
-	_rope_mesh.rings = 1
-	_rope_mat = Look.flat_mat(ROPE, 0.95)
-	var slat_mat := Look.wood(Color(0.52, 0.4, 0.27), 0.6)
-	var seg_len := _chord() / float(SEGMENTS)
+	_seg_len = _chord() / float(SEGMENTS)
 	var deck_body := StaticBody3D.new()
 	deck_body.name = "Deck"
 	deck_body.collision_layer = 1
@@ -94,50 +84,97 @@ func _ready() -> void:
 		var r: Vector3 = end + back * RAMP
 		r.y = minf(Terrain.height_at(r.x, r.z), end.y) - 0.12
 		_ramp[e] = r
-	for i in SEGMENTS:
-		var body := Node3D.new()
-		add_child(body)
-		for k in SLATS:
-			var z := (float(k) + 0.5) / float(SLATS) * seg_len - seg_len * 0.5
-			var slat := Geo.box(body, Vector3(WIDTH + 0.08 * float((i + k) % 2), 0.05, seg_len / float(SLATS) * 0.78), Color.WHITE, Vector3(0.0, -0.025, z))
-			slat.material_override = slat_mat
-			slat.rotation.y = (float((i * 7 + k * 3) % 5) - 2.0) * 0.02
-		_segs.append(body)
-	# Two deck ropes under the slat ends, two handropes; cords from hand to deck rope.
-	for r in 4:
-		var row: Array[MeshInstance3D] = []
-		for i in SEGMENTS:
-			row.append(_rope_piece())
-		_ropes.append(row)
-	for i in SEGMENTS + 1:
-		for sx in [-1.0, 1.0]:
-			_hangers.append(_rope_piece())
+	# The slats are one multimesh and every length of rope another: they're all set where
+	# the bridge hangs each step (_place_all).
+	var plank := MeshKit.new()
+	plank.bevelled("beam", Vector3(1.0, 0.05, _seg_len / float(SLATS) * 0.82), Vector3.ZERO, Color.WHITE, Basis.IDENTITY, 0.012)
+	for sx: float in [-0.44, 0.44]:
+		plank.torus("beam", 0.055, 0.014, Vector3(sx, -0.02, 0.0), Color(0.75, 0.62, 0.42), Basis(Vector3.BACK, PI * 0.5), 8, 4)
+	_slats = _many(plank, SEGMENTS * SLATS, "Slats", true)
+	for i in SEGMENTS * SLATS:
+		_slats.set_instance_color(i, Color(0.52, 0.42, 0.30).darkened(0.1 * float((i * 7) % 4)).lerp(Color(0.48, 0.47, 0.43), 0.35 * float((i * 5) % 3) * 0.5))
+	var cord := MeshKit.new()
+	cord.cyl("rope", 0.022, 0.022, 1.0, Vector3.ZERO, ROPE, 7, Basis.IDENTITY, 0.0, TAU, false)
+	_cords = _many(cord, SEGMENTS * 4 + (SEGMENTS + 1) * 2, "Ropes", false)
+	for i in _cords.instance_count:
+		_cords.set_instance_color(i, Color.WHITE if i < SEGMENTS * 4 else Color(0.82, 0.82, 0.8))
 	_build_posts()
+	_build_ends()
 	_place_all()
 
-func _rope_piece() -> MeshInstance3D:
-	var m := MeshInstance3D.new()
-	m.mesh = _rope_mesh
-	m.material_override = _rope_mat
-	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(m)
-	return m
+# `n` of whatever's drawn in `k` (one surface), each to be put where it goes.
+func _many(k: MeshKit, n: int, named: String, shadows: bool) -> MultiMesh:
+	var hold := Node3D.new()
+	var mi: MeshInstance3D = k.finish(hold).values()[0]
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mi.mesh
+	mm.instance_count = n
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = named
+	mmi.multimesh = mm
+	mmi.material_override = mi.material_override
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
+	hold.free()
+	return mm
 
 # A pair of stout posts at each end, the handropes tied off to them.
 func _build_posts() -> void:
-	var post_mat := Look.wood(Color(0.36, 0.28, 0.2), 0.7)
+	var k := MeshKit.new()
+	k.xf = global_transform.affine_inverse()
 	for end in [a, b]:
 		var back: Vector3 = -_along if end == a else _along
 		for sx in [-1.0, 1.0]:
 			var p: Vector3 = end + back * 0.35 + _side * sx * (WIDTH * 0.5 + 0.12)
 			p.y = Terrain.height_at(p.x, p.z)
-			var post := Geo.box(self, Vector3(0.16, RAIL_H + 0.5, 0.16), Color.WHITE, p + Vector3(0.0, (RAIL_H + 0.5) * 0.5 - 0.1, 0.0))
-			post.material_override = post_mat
 			var body := StaticBody3D.new()
 			body.collision_layer = 4
 			body.collision_mask = 0
 			add_child(body)
 			Geo.box_shape(body, Vector3(0.18, RAIL_H + 0.5, 0.18), p + Vector3(0.0, (RAIL_H + 0.5) * 0.5, 0.0))
+			# A squared baulk set deep, leaning back against the pull, its head weathered.
+			var tone := Color(0.40, 0.33, 0.25).darkened(0.08 * float(sx > 0.0))
+			var head := p + Vector3(0.0, RAIL_H + 0.42, 0.0) + back * 0.06
+			k.timber("beam", p - Vector3(0.0, 0.5, 0.0), head, 0.17, 0.17, tone, back, 0.022)
+			k.cyl("beam", 0.1, 0.03, 0.05, head + Vector3(0.0, 0.02, 0.0), tone.lightened(0.15), 4, Basis(Vector3.UP, atan2(back.x, back.z) + PI * 0.25))
+			# The handrope's turns round it, and the deck rope's lower down.
+			var hand := _rope_at(0.0 if end == a else 1.0, sx * (WIDTH * 0.5 + 0.06), RAIL_H)
+			var deck := _rope_at(0.0 if end == a else 1.0, sx * WIDTH * 0.5, -0.06)
+			for t in 4:
+				k.torus("rope", 0.115, 0.02, Vector3(p.x, hand.y - 0.05 + 0.036 * float(t), p.z) + back * 0.05, ROPE.darkened(0.06 * float(t % 2)), Basis(Vector3.RIGHT, 0.05 * float(t - 1)), 8, 5)
+			k.rod("rope", hand, Vector3(p.x, hand.y, p.z) - back * 0.06, 0.022, ROPE, 7)
+			k.rod("rope", deck, Vector3(p.x, maxf(deck.y, p.y + 0.06), p.z), 0.024, ROPE, 7)
+			# Back stay: from the post's head to an iron pin driven in the rock behind.
+			var pin: Vector3 = p + back * 1.05 + _side * sx * 0.35
+			pin.y = Terrain.height_at(pin.x, pin.z)
+			k.rod("iron", pin - Vector3(0.0, 0.2, 0.0) - back * 0.05, pin + Vector3(0.0, 0.16, 0.0) + back * 0.05, 0.024, Color(0.26, 0.17, 0.12), 6)
+			k.torus("iron", 0.04, 0.012, pin + Vector3(0.0, 0.17, 0.0) + back * 0.05, Color(0.26, 0.17, 0.12), Basis(_side, PI * 0.5), 8, 4)
+			k.hang("rope", Vector3(p.x, hand.y + 0.03, p.z) + back * 0.12, pin + Vector3(0.0, 0.13, 0.0), 0.04, 0.02, ROPE, 5, 6)
+	k.finish(self)
+
+# Where the deck comes ashore: a sill the deck ropes run over, and boards down the ramp a
+# keeper walks off by, their far edge let into the turf.
+func _build_ends() -> void:
+	var k := MeshKit.new()
+	k.xf = global_transform.affine_inverse()
+	var face := Basis(_side, Vector3.UP, _side.cross(Vector3.UP))
+	for e in 2:
+		var end: Vector3 = a if e == 0 else b
+		var back: Vector3 = -_along if e == 0 else _along
+		var lip := _rope_at(float(e), 0.0, 0.0)
+		k.bevelled("beam", Vector3(WIDTH + 0.5, 0.2, 0.22), lip + back * 0.04 - Vector3(0.0, 0.14, 0.0), Color(0.34, 0.27, 0.2), face, 0.025)
+		var r: Vector3 = _ramp[e]
+		var n := 6
+		for i in n:
+			var t := (float(i) + 0.5) / float(n) * 0.78
+			var p := lip.lerp(r, t)
+			p.y -= 0.03
+			var z := (r - lip).normalized()
+			var x := Vector3.UP.cross(z).normalized()
+			k.bevelled("beam", Vector3(WIDTH + 0.1 * float((i * 5) % 3 - 1), 0.05, RAMP * 0.78 / float(n) * 0.86), p, Color(0.50, 0.41, 0.31).darkened(0.09 * float((i * 5) % 4)), Basis(x, z.cross(x), z) * Basis(Vector3.UP, 0.02 * float((i * 3) % 3 - 1)), 0.012)
+	k.finish(self)
 
 func _chord() -> float:
 	return a.distance_to(b)
@@ -225,6 +262,7 @@ func sway() -> float:
 
 func _place_all() -> void:
 	var n := SEGMENTS
+	var home := global_transform.affine_inverse()
 	for i in n:
 		var u0 := float(i) / float(n)
 		var u1 := float(i + 1) / float(n)
@@ -236,19 +274,22 @@ func _place_all() -> void:
 		var x := _side.rotated(z, -roll)
 		x = (x - z * x.dot(z)).normalized()
 		var y := z.cross(x).normalized()
-		_segs[i].global_transform = Transform3D(Basis(x, y, z), (p0 + p1) * 0.5)
+		var at := home * Transform3D(Basis(x, y, z), (p0 + p1) * 0.5)
+		for k in SLATS:
+			var off := (float(k) + 0.5) / float(SLATS) * _seg_len - _seg_len * 0.5
+			var turn := Basis(Vector3.UP, (float((i * 7 + k * 3) % 5) - 2.0) * 0.02).scaled(Vector3(WIDTH + 0.08 * float((i + k) % 2), 1.0, 1.0))
+			_slats.set_instance_transform(i * SLATS + k, at * Transform3D(turn, Vector3(0.0, -0.025, off)))
 	_update_shape()
 	var off := [[-WIDTH * 0.5, -0.06], [WIDTH * 0.5, -0.06], [-(WIDTH * 0.5 + 0.06), RAIL_H], [WIDTH * 0.5 + 0.06, RAIL_H]]
 	for r in 4:
-		var row: Array = _ropes[r]
 		var lat: float = off[r][0]
 		var up: float = off[r][1]
 		for i in n:
-			_rope_between(row[i], _rope_at(float(i) / float(n), lat, up), _rope_at(float(i + 1) / float(n), lat, up))
+			_rope_between(r * n + i, _rope_at(float(i) / float(n), lat, up), _rope_at(float(i + 1) / float(n), lat, up))
 	for i in n + 1:
 		var u := float(i) / float(n)
-		_rope_between(_hangers[i * 2], _rope_at(u, -(WIDTH * 0.5 + 0.06), RAIL_H), _rope_at(u, -WIDTH * 0.5, -0.06))
-		_rope_between(_hangers[i * 2 + 1], _rope_at(u, WIDTH * 0.5 + 0.06, RAIL_H), _rope_at(u, WIDTH * 0.5, -0.06))
+		_rope_between(4 * n + i * 2, _rope_at(u, -(WIDTH * 0.5 + 0.06), RAIL_H), _rope_at(u, -WIDTH * 0.5, -0.06))
+		_rope_between(4 * n + i * 2 + 1, _rope_at(u, WIDTH * 0.5 + 0.06, RAIL_H), _rope_at(u, WIDTH * 0.5, -0.06))
 
 # The deck's collision: its walking surface from ramp to ramp, and the rope sides as
 # walls a keeper can't step over (both faces collide).
@@ -286,7 +327,7 @@ func _rope_at(u: float, lat: float, up: float) -> Vector3:
 	var n := Vector3.UP * cos(roll) - _side * sin(roll)
 	return base + s * lat + n * up
 
-func _rope_between(m: MeshInstance3D, p0: Vector3, p1: Vector3) -> void:
+func _rope_between(which: int, p0: Vector3, p1: Vector3) -> void:
 	var d := p1 - p0
 	var l := d.length()
 	if l < 0.001:
@@ -294,4 +335,4 @@ func _rope_between(m: MeshInstance3D, p0: Vector3, p1: Vector3) -> void:
 	var y := d / l
 	var x := y.cross(Vector3.UP if absf(y.y) < 0.95 else Vector3.RIGHT).normalized()
 	var z := x.cross(y)
-	m.global_transform = Transform3D(Basis(x, y * l, z), (p0 + p1) * 0.5)
+	_cords.set_instance_transform(which, global_transform.affine_inverse() * Transform3D(Basis(x, y * l, z), (p0 + p1) * 0.5))

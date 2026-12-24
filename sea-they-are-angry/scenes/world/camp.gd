@@ -18,8 +18,6 @@ const TOWER_DECK := 4.0
 const HUT_R := 2.3
 const HUT_LEN := 7.5
 const WIRE := Color(0.32, 0.3, 0.28)
-const TIN := Color(0.27, 0.31, 0.27)
-const BRICK := Color(0.42, 0.24, 0.18)
 
 var searchlights: Array[Searchlight] = []
 var generator: Generator
@@ -45,15 +43,17 @@ var desk: ResearchDesk
 var buildings := {}
 var wire: Array[CampWire] = []
 
-var _wood: StandardMaterial3D
-var _post: StandardMaterial3D
-var _wire: StandardMaterial3D
-var _tin: StandardMaterial3D
-var _felt: StandardMaterial3D
-var _brick: StandardMaterial3D
-var _concrete: StandardMaterial3D
-var _rust: StandardMaterial3D
-var _sacking: StandardMaterial3D
+## The camp's still parts, gathered while it's built and hung as one mesh for each kind
+## of surface (`_thin`: wire and cable, too fine to cast a shadow worth drawing).
+var _k := MeshKit.new()
+var _thin := MeshKit.new()
+
+const GREY_WOOD := Color(0.42, 0.39, 0.34)
+const POST_WOOD := Color(0.36, 0.33, 0.29)
+const DARK_IRON := Color(0.13, 0.13, 0.13)
+const CAST := Color(0.8, 0.8, 0.77)
+const OLIVE := Color(0.62, 0.72, 0.55)
+const CREAM := Color(0.72, 0.68, 0.56)
 
 func _ready() -> void:
 	name = "Camp"
@@ -62,16 +62,6 @@ func _ready() -> void:
 	# Weathered boards, silvered rough-sawn posts, olive corrugated iron gone to rust,
 	# tarred felt, red brick, board-marked concrete, sacking: the 1940s, after five years
 	# of North Sea weather and nobody since.
-	_wood = Look.wood(Color(0.34, 0.31, 0.27), 0.8)
-	_post = Look.camp("timber", 1.0)
-	_wire = Look.flat_mat(WIRE, 0.6)
-	_wire.metallic = 0.6
-	_tin = Look.camp("corrugated", 1.2, true, 0.7, 0.35)
-	_felt = Look.camp("tarfelt", 1.5, false, 0.95)
-	_brick = Look.camp("brick", 1.0)
-	_concrete = Look.camp("concrete", 1.5, true, 0.92, 0.0, Color(0.82, 0.82, 0.8))
-	_rust = Look.camp("rust", 1.0, false, 0.75, 0.4)
-	_sacking = Look.camp("hessian", 0.5, false, 1.0)
 	var c := Terrain.CAMP_C
 	var h := Terrain.CAMP_HALF
 	var corners := [Vector2(c.x - h.x, c.y - h.y), Vector2(c.x + h.x, c.y - h.y), Vector2(c.x + h.x, c.y + h.y), Vector2(c.x - h.x, c.y + h.y)]
@@ -105,6 +95,10 @@ func _ready() -> void:
 	add_child(turbine)
 	turbine.struck.connect(_on_turbine_struck)
 	_string_lights_round(corners)
+	_k.finish(self)
+	_thin.finish(self, {}, false)
+	for part: Node3D in [stove, mess, desk]:
+		Bake.fold(part)
 	# What's in a building works only while it stands.
 	stove.building = buildings["quarters"]
 	mess.building = buildings["mess"]
@@ -116,8 +110,9 @@ func _ground(p: Vector2) -> Vector3:
 
 # ---- the wire ----
 
-# One side of the compound: cranked posts (the tops lean out), six strands of wire
-# between them, and a solid body keepers can't pass. The west side leaves the gate.
+# One side of the compound: concrete posts with cranked tops (they lean out), six strands
+# of barbed wire between them, and a solid body keepers can't pass. The west side leaves
+# the gate. Every post stands on its own ground and the wire goes from post to post.
 func _fence_side(from: Vector2, to: Vector2, gate: bool) -> void:
 	var d := to - from
 	var length := d.length()
@@ -130,29 +125,42 @@ func _fence_side(from: Vector2, to: Vector2, gate: bool) -> void:
 	var spans: Array = [[0.0, length]]
 	if gate:
 		spans = [[0.0, gate_mid - GATE_W * 0.5], [gate_mid + GATE_W * 0.5, length]]
-	for i in n + 1:
-		var s := length * float(i) / float(n)
-		if gate and absf(s - gate_mid) < GATE_W * 0.5:
-			continue
-		_fence_post(from + dir * s, out)
-	if gate:
-		for sgn in [-1.0, 1.0]:
-			_fence_post(from + dir * (gate_mid + sgn * GATE_W * 0.5), out)
 	for span in spans:
-		var a: Vector2 = from + dir * float(span[0])
-		var b: Vector2 = from + dir * float(span[1])
+		var s0 := float(span[0])
+		var s1 := float(span[1])
+		var at: Array[float] = [s0]
+		for i in range(1, n):
+			var s := length * float(i) / float(n)
+			if s > s0 + 0.4 and s < s1 - 0.4:
+				at.append(s)
+		at.append(s1)
+		for i in at.size():
+			var p := from + dir * at[i]
+			_fence_post(p, out)
+			# Struts hold the end posts against the pull of the wire.
+			if i == 0 or i == at.size() - 1:
+				var along := dir if i == 0 else -dir
+				var q := p + along * 1.15
+				_k.timber("concrete", _ground(q) - Vector3(0.0, 0.15, 0.0), _ground(p) + Vector3(0.0, 1.55, 0.0), 0.09, 0.09, CAST.darkened(0.12), Vector3(out.x, 0.0, out.y), 0.012)
 		var strung: Array[Node3D] = []
-		for w in WIRES:
+		for w in WIRES + 2:
+			var lean := Vector3.ZERO
 			var y := 0.25 + float(w) * (FENCE_H - 0.4) / float(WIRES - 1)
-			var pa := _ground(a) + Vector3(0.0, y, 0.0)
-			var pb := _ground(b) + Vector3(0.0, y, 0.0)
-			strung.append(_strand(pa, pb))
-		# The cranked tops carry two more strands, out over the ditch.
-		for w in 2:
-			var lean := Vector3(out.x, 0.0, out.y) * (0.22 + 0.2 * float(w))
-			var y := FENCE_H + 0.15 + 0.2 * float(w)
-			strung.append(_strand(_ground(a) + Vector3(0.0, y, 0.0) + lean, _ground(b) + Vector3(0.0, y, 0.0) + lean))
+			if w >= WIRES:
+				# The cranked tops carry two more strands, out over the ditch.
+				lean = Vector3(out.x, 0.0, out.y) * (0.22 + 0.2 * float(w - WIRES))
+				y = FENCE_H + 0.15 + 0.2 * float(w - WIRES)
+			var line := MeshKit.new()
+			for i in at.size() - 1:
+				var pa := _ground(from + dir * at[i]) + Vector3(0.0, y, 0.0) + lean
+				var pb := _ground(from + dir * at[i + 1]) + Vector3(0.0, y, 0.0) + lean
+				var sag := 0.025 + 0.05 * absf(sin(float(i * 5 + w * 3)))
+				line.hang("wire", pa, pb, sag, 0.008, WIRE, 4, 3)
+				line.barbs("wire", pa, pb, sag, 0.19, WIRE.lightened(0.12))
+			strung.append(line.finish(self, {}, false)["wire"])
 		# Its body and health: creatures tear at it, keepers mend it.
+		var a: Vector2 = from + dir * s0
+		var b: Vector2 = from + dir * s1
 		var run := CampWire.new((b - a).length(), FENCE_H)
 		run.strands = strung
 		run.position = _ground((a + b) * 0.5)
@@ -162,35 +170,42 @@ func _fence_side(from: Vector2, to: Vector2, gate: bool) -> void:
 
 func _fence_post(p: Vector2, out: Vector2) -> void:
 	var g := _ground(p)
-	var post := Geo.box(self, Vector3(0.12, FENCE_H + 0.1, 0.12), Color.WHITE, g + Vector3(0.0, (FENCE_H + 0.1) * 0.5 - 0.1, 0.0))
-	post.material_override = _post
-	var top := Geo.box(self, Vector3(0.08, 0.7, 0.08), Color.WHITE, g + Vector3(out.x * 0.17, FENCE_H + 0.27, out.y * 0.17))
-	top.material_override = _post
-	top.rotation = Vector3(out.y * 0.55, 0.0, -out.x * 0.55)
-
-func _strand(a: Vector3, b: Vector3) -> MeshInstance3D:
-	var d := b - a
-	var m := Geo.box(self, Vector3(0.018, 0.018, d.length()), Color.WHITE, (a + b) * 0.5)
-	m.material_override = _wire
-	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	m.look_at_from_position((a + b) * 0.5, b, Vector3.UP)
-	return m
+	var o := Vector3(out.x, 0.0, out.y)
+	var tone := CAST.darkened(0.14 * absf(sin(p.x * 3.1 + p.y * 1.7)))
+	var elbow := g + Vector3(0.0, FENCE_H - 0.02, 0.0)
+	_k.timber("concrete", g - Vector3(0.0, 0.25, 0.0), elbow, 0.13, 0.13, tone, o, 0.018)
+	_k.timber("concrete", elbow - o * 0.02 - Vector3(0.0, 0.05, 0.0), elbow + o * 0.47 + Vector3(0.0, 0.42, 0.0), 0.1, 0.1, tone.darkened(0.05), o, 0.015)
+	# Damp and moss at the foot.
+	_k.bevelled("concrete", Vector3(0.36, 0.14, 0.36), g + Vector3(0.0, 0.0, 0.0), Color(0.5, 0.52, 0.42), Basis(Vector3.UP, p.x), 0.03)
+	# Staples where each strand is tied.
+	for w in WIRES:
+		_thin.box("wire", Vector3(0.03, 0.03, 0.03), g + o * 0.06 + Vector3(0.0, 0.25 + float(w) * (FENCE_H - 0.4) / float(WIRES - 1), 0.0), WIRE.darkened(0.2))
 
 func _gate() -> void:
-	# Two leaves of timber and wire, left standing open.
+	# Two leaves of timber and wire on strap hinges, left standing open.
 	var g := Terrain.camp_gate()
-	for sgn in [-1.0, 1.0]:
+	for sgn: float in [-1.0, 1.0]:
 		var hinge := _ground(Vector2(g.x, g.y + sgn * GATE_W * 0.5))
-		var leaf := Node3D.new()
-		add_child(leaf)
-		leaf.position = hinge
-		leaf.rotation.y = sgn * -1.2
-		var frame := Geo.box(leaf, Vector3(0.08, 1.9, GATE_W * 0.5), Color.WHITE, Vector3(0.0, 1.0, -sgn * GATE_W * 0.25))
-		frame.material_override = _wood
-		frame.scale = Vector3(1.0, 1.0, 1.0)
-		var brace := Geo.box(leaf, Vector3(0.06, 0.06, GATE_W * 0.55), Color.WHITE, Vector3(0.05, 1.0, -sgn * GATE_W * 0.25))
-		brace.material_override = _post
-		brace.rotation.x = sgn * 0.75
+		var at := Transform3D(Basis(Vector3.UP, sgn * -1.2), hinge)
+		_k.xf = at
+		_thin.xf = at
+		var w := GATE_W * 0.5 - 0.04
+		var z := func(t: float) -> float: return -sgn * (0.06 + (w - 0.06) * t)
+		for t: float in [0.0, 1.0]:
+			_k.timber("beam", Vector3(0.0, 0.08 + 0.02 * t, z.call(t)), Vector3(0.0, 2.02 - 0.03 * t, z.call(t)), 0.1, 0.08, GREY_WOOD, Vector3.RIGHT)
+		for y: float in [0.16, 1.05, 1.92]:
+			_k.timber("beam", Vector3(0.0, y, z.call(0.0)), Vector3(0.0, y - 0.03, z.call(1.0)), 0.09, 0.06, GREY_WOOD.darkened(0.08), Vector3.RIGHT)
+		_k.timber("beam", Vector3(0.05, 0.2, z.call(0.02)), Vector3(0.05, 1.86, z.call(0.98)), 0.08, 0.035, GREY_WOOD.darkened(0.16), Vector3.RIGHT)
+		for y: float in [0.16, 1.92]:
+			_k.box("rust", Vector3(0.02, 0.05, 0.5), Vector3(0.05, y, z.call(0.18)), Color(0.6, 0.5, 0.45))
+		for i in 9:
+			var y := 0.28 + 0.19 * float(i)
+			if i == 4:
+				continue
+			_thin.hang("wire", Vector3(0.0, y, z.call(0.0)), Vector3(0.0, y - 0.03, z.call(1.0)), 0.02, 0.007, WIRE, 3, 3)
+			_thin.barbs("wire", Vector3(0.0, y, z.call(0.0)), Vector3(0.0, y - 0.03, z.call(1.0)), 0.02, 0.17, WIRE.lightened(0.12))
+	_k.xf = Transform3D.IDENTITY
+	_thin.xf = Transform3D.IDENTITY
 
 # ---- dressing: what makes it a camp ----
 
@@ -209,9 +224,10 @@ func _dress() -> void:
 	# Duckboards along the beds, laid against the mud.
 	for i in 3:
 		var at := _ground(Vector2(c.x - 1.0, c.y + 2.6 + float(i) * 2.0))
-		for k in 5:
-			var slat := Geo.box(self, Vector3(0.5, 0.04, 0.12), Color.WHITE, at + Vector3(0.0, 0.05, -0.3 + float(k) * 0.15))
-			slat.material_override = _wood
+		for sx: float in [-0.17, 0.17]:
+			_k.timber("beam", at + Vector3(sx, 0.02, -0.4), at + Vector3(sx, 0.02, 0.4), 0.06, 0.05, GREY_WOOD.darkened(0.25))
+		for k in 6:
+			_k.bevelled("beam", Vector3(0.5, 0.025, 0.1), at + Vector3(0.01 * float(k % 2), 0.06, -0.34 + float(k) * 0.135), GREY_WOOD.darkened(0.07 * float((k * 5 + i) % 3)), Basis(Vector3.UP, 0.03 * sin(float(k * 4 + i))), 0.006)
 	_flagpole(_ground(Vector2(c.x - 1.6, c.y - 1.4)))
 	_sign(_ground(Vector2(c.x - 12.3, c.y - 2.2)))
 	_water_tank(_ground(Vector2(c.x + 9.6, c.y - 5.6)))
@@ -230,46 +246,82 @@ func _process_flag(delta: float) -> void:
 	_flag_holder.rotation.y = 0.9 + sin(_flag_t * 3.1) * 0.25 + sin(_flag_t * 7.3) * 0.08
 	_flag_holder.rotation.x = sin(_flag_t * 4.7) * 0.06
 
+# A path of concrete bays cast one after another, each settled its own way, its edges
+# broken and a dark joint between.
 func _path(a: Vector2, b: Vector2, width: float) -> void:
 	var d := b - a
-	var mid := (a + b) * 0.5
-	var slab := Geo.box(self, Vector3(d.length() + width * 0.3, 0.08, width), Color.WHITE, _ground(mid) + Vector3(0.0, 0.0, 0.0))
-	slab.rotation.y = -atan2(d.y, d.x)
-	slab.material_override = _concrete
-	# Bedded into the ground, its top just proud of it, and cracked into bays.
-	slab.position.y += 0.01
-	var bays := int(d.length() / 1.6)
-	for i in range(1, bays):
-		var p := a + d * (float(i) / float(bays))
-		var joint := Geo.box(self, Vector3(0.03, 0.09, width), Color(0.2, 0.2, 0.19), _ground(p) + Vector3(0.0, 0.015, 0.0))
-		joint.rotation.y = -atan2(d.y, d.x)
+	var n := maxi(1, int(d.length() / 1.6))
+	var ext := width * 0.15
+	var l := (d.length() + ext * 2.0) / float(n)
+	var turn := Basis(Vector3.UP, -atan2(d.y, d.x))
+	var dir := d.normalized()
+	for i in n:
+		var p := a - dir * ext + dir * l * (float(i) + 0.5)
+		var h := sin(float(i) * 12.9 + a.x * 3.7 + a.y)
+		var tone := Color(0.86, 0.86, 0.83).darkened(0.1 + 0.09 * h)
+		var tilt := turn * Basis(Vector3.RIGHT, 0.006 * h) * Basis(Vector3.BACK, 0.005 * sin(float(i) * 7.1))
+		var at := _ground(p) + Vector3(0.0, 0.01 + 0.004 * h, 0.0)
+		if i % 4 == 2:
+			# Cracked across: two pieces, one sunk.
+			var w0 := l * (0.42 + 0.12 * h)
+			_k.bevelled("concrete", Vector3(w0 - 0.02, 0.09, width), at + turn * Vector3(-(l - w0) * 0.5, 0.0, 0.0), tone, tilt * Basis(Vector3.UP, 0.02), 0.018)
+			_k.bevelled("concrete", Vector3(l - w0 - 0.03, 0.09, width - 0.04), at + turn * Vector3(w0 * 0.5, -0.008, 0.0), tone.darkened(0.08), tilt * Basis(Vector3.UP, -0.03), 0.018)
+		else:
+			_k.bevelled("concrete", Vector3(l - 0.03, 0.09, width - 0.05 * absf(h)), at, tone, tilt, 0.018)
 
-# A flagpole on the parade ground, its old flag faded and torn.
+# A flagpole on the parade ground, its old ensign faded and torn.
 func _flagpole(at: Vector3) -> void:
-	var pole := Geo.cyl(self, 0.05, 6.5, Color.WHITE, at + Vector3(0.0, 3.25, 0.0), 0.035)
-	pole.material_override = Look.flat_mat(Color(0.72, 0.70, 0.65), 0.6)
-	var knob := Geo.sphere(self, 0.08, Color.WHITE, at + Vector3(0.0, 6.55, 0.0))
-	knob.material_override = Look.flat_mat(Color(0.6, 0.5, 0.25), 0.4)
-	var plinth := Geo.box(self, Vector3(0.7, 0.3, 0.7), Color.WHITE, at + Vector3(0.0, 0.1, 0.0))
-	plinth.material_override = _concrete
+	_k.cyl("paint", 0.055, 0.035, 6.5, at + Vector3(0.0, 3.25, 0.0), Color(0.72, 0.70, 0.65), 12)
+	_k.ball("paint", Vector3(0.08, 0.07, 0.08), at + Vector3(0.0, 6.55, 0.0), Color(0.6, 0.5, 0.25), 12, 7)
+	_k.bevelled("concrete", Vector3(0.74, 0.3, 0.74), at + Vector3(0.0, 0.08, 0.0), CAST, Basis.IDENTITY, 0.03)
+	_k.bevelled("concrete", Vector3(0.42, 0.16, 0.42), at + Vector3(0.0, 0.3, 0.0), CAST.lightened(0.05), Basis.IDENTITY, 0.03)
+	for y: float in [0.42, 0.95]:
+		_k.cyl("iron", 0.075, 0.075, 0.06, at + Vector3(0.0, y, 0.0), DARK_IRON, 10)
+	_k.box("iron", Vector3(0.03, 0.16, 0.03), at + Vector3(0.0, 1.2, 0.07), DARK_IRON)
+	_thin.rod("rope", at + Vector3(0.03, 1.2, 0.08), at + Vector3(0.045, 6.4, 0.0), 0.006, Color(0.62, 0.58, 0.48), 3)
+	_thin.rod("rope", at + Vector3(-0.03, 1.2, 0.08), at + Vector3(-0.045, 6.4, 0.0), 0.006, Color(0.62, 0.58, 0.48), 3)
 	var holder := Node3D.new()
 	add_child(holder)
 	holder.position = at + Vector3(0.0, 6.0, 0.0)
-	var cloth := Geo.box(holder, Vector3(1.3, 0.75, 0.02), Color.WHITE, Vector3(0.68, -0.4, 0.0))
-	cloth.material_override = Look.flat_mat(Color(0.42, 0.40, 0.44), 0.95)
-	# Torn at the fly.
-	var tear := Geo.box(holder, Vector3(0.3, 0.3, 0.025), Color.WHITE, Vector3(1.38, -0.62, 0.0))
-	tear.material_override = cloth.material_override
-	tear.rotation.z = 0.4
+	var f := MeshKit.new()
+	var red := Color(0.47, 0.2, 0.18)
+	var blue := Color(0.19, 0.22, 0.33)
+	var pale := Color(0.62, 0.6, 0.54)
+	var nx := 18
+	var ny := 10
+	var pt := func(i: int, j: int) -> Vector3:
+		var u := float(i) / float(nx)
+		var v := float(j) / float(ny)
+		return Vector3(0.05 + 1.42 * u, -0.02 - 0.78 * v - 0.1 * u * u, 0.11 * u * sin(u * 8.0 + v * 1.2))
+	for i in nx:
+		for j in ny:
+			# Frayed at the fly, a hole or two.
+			if i > nx - 2 - int(1.6 + 1.6 * sin(float(j) * 2.3)) or (i == 11 and j == 6) or (i == 12 and j == 7):
+				continue
+			var col := red
+			if i < 8 and j < 5:
+				var ci := float(i) - 3.5
+				var cj := float(j) - 2.0
+				col = red.lightened(0.1) if absf(ci) < 0.6 or cj == 0.0 else (pale if absf(absf(ci) - absf(cj) * 1.7) < 0.7 else blue)
+			col = col.darkened(0.06 * absf(sin(float(i * 3 + j * 5))))
+			var a: Vector3 = pt.call(i, j)
+			var b: Vector3 = pt.call(i + 1, j)
+			var c: Vector3 = pt.call(i + 1, j + 1)
+			var e: Vector3 = pt.call(i, j + 1)
+			f.quad("cloth", a, e, c, b, col)
+			f.quad("cloth", a, b, c, e, col)
+	f.finish(holder)
 	_flag_holder = holder
 
 # The board at the gate: the camp's name, painted, and the warning under it.
 func _sign(at: Vector3) -> void:
-	var board := Geo.box(self, Vector3(0.06, 0.9, 1.9), Color.WHITE, at + Vector3(0.0, 1.55, 0.0))
-	board.material_override = Look.wood(Color(0.62, 0.6, 0.55), 0.6)
-	for sz in [-0.8, 0.8]:
-		var post := Geo.box(self, Vector3(0.1, 2.0, 0.1), Color.WHITE, at + Vector3(0.0, 1.0, sz))
-		post.material_override = _post
+	for i in 4:
+		_k.bevelled("beam", Vector3(0.045, 0.22, 1.9 - 0.02 * float(i % 2)), at + Vector3(0.0, 1.215 + 0.225 * float(i), 0.0), Color(0.68, 0.66, 0.59).darkened(0.05 * float((i * 5) % 3)), Basis.IDENTITY, 0.008)
+	for sz: float in [-0.8, 0.8]:
+		_k.timber("beam", at + Vector3(0.06, -0.2, sz), at + Vector3(0.06, 2.1, sz), 0.1, 0.09, POST_WOOD, Vector3.RIGHT)
+		_k.box("rust", Vector3(0.012, 0.03, 0.03), at + Vector3(-0.027, 1.32, sz), Color(0.5, 0.4, 0.35))
+		_k.box("rust", Vector3(0.012, 0.03, 0.03), at + Vector3(-0.027, 1.78, sz), Color(0.5, 0.4, 0.35))
+	_k.bevelled("beam", Vector3(0.16, 0.04, 2.0), at + Vector3(0.02, 2.13, 0.0), POST_WOOD.darkened(0.1), Basis(Vector3.BACK, 0.12), 0.008)
 	var text := Label3D.new()
 	text.text = "No. 7 CAMP\nAUTHORISED PERSONS ONLY"
 	text.font_size = 46
@@ -281,18 +333,32 @@ func _sign(at: Vector3) -> void:
 	text.rotation.y = -PI * 0.5
 	add_child(text)
 
-# The water tank on its stand by the generator house, rusted through in places.
+# The water tank on its stand by the generator house: riveted plates, rusted at the
+# seams, a ladder of rungs, a downpipe and its tap.
 func _water_tank(at: Vector3) -> void:
-	for sx in [-0.55, 0.55]:
-		for sz in [-0.55, 0.55]:
-			var leg := Geo.box(self, Vector3(0.14, 1.6, 0.14), Color.WHITE, at + Vector3(sx, 0.8, sz))
-			leg.material_override = _post
-	var tank := Geo.box(self, Vector3(1.5, 1.1, 1.5), Color.WHITE, at + Vector3(0.0, 2.15, 0.0))
-	tank.material_override = _rust
-	var lid := Geo.box(self, Vector3(1.55, 0.05, 1.55), Color.WHITE, at + Vector3(0.0, 2.73, 0.0))
-	lid.material_override = _rust
-	var pipe := Geo.cyl(self, 0.04, 1.6, Color.WHITE, at + Vector3(0.7, 0.8, 0.0))
-	pipe.material_override = _rust
+	for sx: float in [-0.55, 0.55]:
+		for sz: float in [-0.55, 0.55]:
+			_k.timber("beam", at + Vector3(sx * 1.12, -0.1, sz * 1.12), at + Vector3(sx, 1.6, sz), 0.14, 0.14, POST_WOOD, Vector3.RIGHT, 0.015)
+			_k.bevelled("concrete", Vector3(0.32, 0.2, 0.32), at + Vector3(sx * 1.12, 0.0, sz * 1.12), CAST, Basis.IDENTITY, 0.03)
+	for i in 4:
+		var t := Basis(Vector3.UP, PI * 0.5 * float(i))
+		_k.timber("beam", at + t * Vector3(-0.6, 0.35, 0.62), at + t * Vector3(0.56, 1.4, 0.58), 0.09, 0.05, GREY_WOOD, t * Vector3.BACK)
+		_k.timber("beam", at + t * Vector3(-0.7, 1.55, 0.6), at + t * Vector3(0.7, 1.55, 0.6), 0.12, 0.08, POST_WOOD, t * Vector3.BACK)
+		# The plates: flanges round each and a stay across.
+		for x: float in [-0.73, 0.0, 0.73]:
+			_k.bevelled("rust", Vector3(0.05, 1.08, 0.04), at + t * Vector3(x, 2.15, 0.755), Color(0.72, 0.68, 0.64), t, 0.008)
+		for y: float in [1.64, 2.15, 2.66]:
+			_k.bevelled("rust", Vector3(1.5, 0.05, 0.04), at + t * Vector3(0.0, y, 0.755), Color(0.72, 0.68, 0.64), t, 0.008)
+		for x: float in [-0.64, -0.36, -0.09, 0.09, 0.36, 0.64]:
+			for y: float in [1.70, 2.09, 2.21, 2.60]:
+				_k.box("rust", Vector3(0.022, 0.022, 0.022), at + t * Vector3(x, y, 0.757), Color(0.6, 0.55, 0.5), t)
+	_k.box("rust", Vector3(1.48, 1.08, 1.48), at + Vector3(0.0, 2.15, 0.0), Color(0.88, 0.94, 0.86))
+	_k.bevelled("rust", Vector3(1.58, 0.05, 1.58), at + Vector3(0.0, 2.72, 0.0), Color(0.8, 0.8, 0.76), Basis.IDENTITY, 0.012)
+	_k.bevelled("rust", Vector3(0.5, 0.04, 0.5), at + Vector3(0.35, 2.765, -0.3), Color(0.7, 0.68, 0.64), Basis(Vector3.UP, 0.1), 0.01)
+	_k.rod("rust", at + Vector3(0.7, 1.7, 0.0), at + Vector3(0.7, 0.55, 0.0), 0.035, Color(0.7, 0.62, 0.58), 8)
+	_k.rod("rust", at + Vector3(0.7, 0.57, 0.0), at + Vector3(0.88, 0.57, 0.0), 0.03, Color(0.7, 0.62, 0.58), 8)
+	_k.rod("iron", at + Vector3(0.88, 0.58, 0.0), at + Vector3(0.88, 0.46, 0.0), 0.02, Color(0.45, 0.36, 0.16), 6)
+	_k.rod("iron", at + Vector3(0.84, 0.64, -0.05), at + Vector3(0.84, 0.64, 0.05), 0.01, Color(0.45, 0.14, 0.1), 5)
 	var body := StaticBody3D.new()
 	# Solid to keepers only: creatures (which don't collide with layer 1) go by.
 	body.collision_layer = 1
@@ -302,28 +368,34 @@ func _water_tank(at: Vector3) -> void:
 
 # An oil drum, rusted or still in its paint, standing or on its side.
 func _drum(at: Vector3, i: int) -> void:
-	var paint := [_rust, Look.camp("rust", 1.0, false, 0.6, 0.3, Color(0.75, 0.95, 0.75)), _rust]
-	var d := Geo.cyl(self, 0.29, 0.88, Color.WHITE, at + Vector3(0.0, 0.44, 0.0))
-	d.material_override = paint[i % paint.size()]
+	var paint: Color = [Color(0.8, 0.72, 0.66), Color(0.5, 0.66, 0.5), Color(0.45, 0.55, 0.7)][i % 3]
+	var b := Basis(Vector3.UP, float(i) * 1.1)
+	var mid := at + Vector3(0.0, 0.44, 0.0)
 	if i == 3:
-		d.rotation.z = PI * 0.5
-		d.position.y = at.y + 0.29
-	for k in 2:
-		if i != 3:
-			var hoop := Geo.cyl(self, 0.3, 0.03, Color.WHITE, at + Vector3(0.0, 0.3 + 0.3 * float(k), 0.0))
-			hoop.material_override = _rust
+		b = Basis(Vector3.UP, 0.5) * Basis(Vector3.BACK, PI * 0.5)
+		mid.y = at.y + 0.29
+	_k.cyl("rust", 0.285, 0.285, 0.84, mid, paint, 18, b)
+	for y: float in [-0.43, -0.14, 0.14, 0.43]:
+		_k.torus("rust", 0.288, 0.014, mid + b * Vector3(0.0, y, 0.0), paint.darkened(0.25), b, 18, 5)
+	_k.cyl("iron", 0.032, 0.032, 0.03, mid + b * Vector3(0.16, 0.43, 0.06), DARK_IRON, 8, b)
 
 # A low wall of sandbags: the blast wall round the generator house.
 func _sandbags(a: Vector2, b: Vector2) -> void:
 	var d := b - a
 	var n := maxi(2, int(d.length() / 0.55))
-	for row in 3:
+	for row in 4:
 		for i in n - (row % 2):
 			var u := (float(i) + 0.5 + 0.5 * float(row % 2)) / float(n)
+			var h := sin(float(i * 7 + row * 3))
+			if row == 3 and h > 0.3:
+				continue
 			var p := _ground(a + d * u)
-			var bag := Geo.box(self, Vector3(0.55, 0.26, 0.38), Color.WHITE, p + Vector3(0.0, 0.13 + 0.25 * float(row), 0.0))
-			bag.rotation.y = -atan2(d.y, d.x) + 0.08 * sin(float(i * 7 + row * 3))
-			bag.material_override = _sacking
+			var turn := Basis(Vector3.UP, -atan2(d.y, d.x) + 0.08 * h) * Basis(Vector3.BACK, 0.04 * sin(float(i * 3 + row)))
+			_k.sack(Vector3(0.62, 0.23, 0.42), p + Vector3(0.0, 0.1 + 0.195 * float(row), 0.0), Color(0.78, 0.76, 0.68).darkened(0.12 + 0.1 * h), turn)
+	# One burst, its sand run out.
+	var spill := _ground(a + d * 0.8) + Vector3(d.y, 0.0, -d.x).normalized() * 0.42
+	_k.sack(Vector3(0.6, 0.12, 0.42), spill + Vector3(0.0, 0.05, 0.0), Color(0.66, 0.64, 0.56), Basis(Vector3.UP, 0.9))
+	_k.ball("soil", Vector3(0.36, 0.09, 0.28), spill + Vector3(0.25, 0.0, 0.1), Color(1.0, 0.92, 0.74), 10, 5)
 	var body := StaticBody3D.new()
 	# Solid to keepers only: creatures (which don't collide with layer 1) go by.
 	body.collision_layer = 1
@@ -335,13 +407,24 @@ func _sandbags(a: Vector2, b: Vector2) -> void:
 # The quarters' coal bunker: three concrete walls, a slope of coal and a shovel.
 func _coal_bunker(at: Vector3) -> void:
 	for k in 3:
-		var yaw := float(k) * PI * 0.5
-		var w := Geo.box(self, Vector3(1.2, 0.7, 0.12), Color.WHITE, at + Vector3(sin(yaw) * 0.55, 0.35, cos(yaw) * 0.55))
-		w.rotation.y = yaw
-		w.material_override = _concrete
-	var coal := Geo.box(self, Vector3(1.0, 0.35, 1.0), Color.WHITE, at + Vector3(0.0, 0.2, 0.0))
-	coal.rotation.x = 0.25
-	coal.material_override = Look.flat_mat(Color(0.06, 0.06, 0.065), 0.5)
+		var turn := Basis(Vector3.UP, float(k) * PI * 0.5)
+		_k.bevelled("concrete", Vector3(1.22, 0.85, 0.12), at + turn * Vector3(0.0, 0.28, 0.55), CAST.darkened(0.06 * float(k)), turn, 0.02)
+	_k.ball("paint", Vector3(0.5, 0.42, 0.55), at + Vector3(0.05, 0.05, 0.05), Color(0.03, 0.03, 0.033), 14, 8)
+	for i in 70:
+		var a := float(i) * 2.4
+		var r := sqrt(float(i) / 70.0)
+		var q := Vector3(cos(a) * r * 0.62 - 0.08, 0.0, sin(a) * r * 0.47)
+		if q.z > 0.47 or q.x > 0.47:
+			continue
+		var y := 0.44 * sqrt(maxf(0.0, 1.0 - r * r)) + 0.03
+		var sz := 0.06 + 0.05 * absf(sin(float(i) * 5.3))
+		_k.bevelled("iron", Vector3(sz * 1.3, sz, sz * 1.1), at + q + Vector3(0.05, y, 0.0), Color(0.045, 0.045, 0.05).lightened(0.05 * absf(sin(float(i)))), Basis(Vector3(sin(a * 3.0), 0.4, cos(a)).normalized(), a), sz * 0.22)
+	# The shovel, stuck in the heap.
+	var foot := at + Vector3(-0.35, 0.32, -0.2)
+	var hand := foot + Vector3(-0.25, 0.85, -0.12)
+	_k.rod("beam", foot, hand, 0.018, Color(0.5, 0.4, 0.28), 7)
+	_k.rod("beam", hand - Vector3(0.0, 0.0, 0.06), hand + Vector3(0.0, 0.0, 0.06), 0.016, Color(0.5, 0.4, 0.28), 6)
+	_k.timber("rust", foot + Vector3(0.09, -0.27, 0.04), foot, 0.2, 0.015, Color(0.6, 0.6, 0.6), Vector3.RIGHT, 0.004)
 	var body := StaticBody3D.new()
 	# Solid to keepers only: creatures (which don't collide with layer 1) go by.
 	body.collision_layer = 1
@@ -352,16 +435,16 @@ func _coal_bunker(at: Vector3) -> void:
 # A washing line from the quarters' end to a post, a shirt and a blanket left on it.
 func _washing_line(a: Vector3, b: Vector3) -> void:
 	for p in [a, b]:
-		var post := Geo.box(self, Vector3(0.08, 1.9, 0.08), Color.WHITE, p + Vector3(0.0, 0.95, 0.0))
-		post.material_override = _post
-	var line := Geo.box(self, Vector3(0.01, 0.01, a.distance_to(b)), Color.WHITE, (a + b) * 0.5 + Vector3(0.0, 1.78, 0.0))
-	line.material_override = Look.flat_mat(Color(0.6, 0.58, 0.5))
-	line.look_at_from_position(line.position, b + Vector3(0.0, 1.78, 0.0), Vector3.UP)
+		_k.timber("beam", p - Vector3(0.0, 0.2, 0.0), p + Vector3(0.0, 1.95, 0.0), 0.09, 0.09, POST_WOOD, Vector3.RIGHT)
+		_k.timber("beam", p + Vector3(-0.3, 1.82, 0.0), p + Vector3(0.3, 1.82, 0.0), 0.06, 0.06, POST_WOOD)
+	var up := Vector3(0.0, 1.85, 0.0)
+	_thin.hang("rope", a + up, b + up, 0.12, 0.007, Color(0.6, 0.58, 0.5), 8, 3)
 	var cloth := [Color(0.55, 0.55, 0.5), Color(0.32, 0.3, 0.38), Color(0.6, 0.52, 0.42)]
+	var along := (b - a).normalized()
 	for i in 3:
-		var p := a.lerp(b, 0.25 + 0.25 * float(i)) + Vector3(0.0, 1.45, 0.0)
-		var c := Geo.box(self, Vector3(0.03, 0.6, 0.55 - 0.1 * float(i)), Color.WHITE, p)
-		c.material_override = Look.flat_mat(cloth[i], 0.95)
+		var t := 0.25 + 0.25 * float(i)
+		var p := a.lerp(b, t) + up - Vector3(0.0, 0.12 * 4.0 * t * (1.0 - t), 0.0)
+		Props.hung(_k, p, along, along.cross(Vector3.UP), 0.62 - 0.08 * float(i), 0.72, cloth[i], i * 5 + 2, i == 0)
 
 # ---- guard towers ----
 
@@ -381,23 +464,37 @@ func _tower(corner: Vector2) -> void:
 	body.collision_layer = 4
 	body.collision_mask = 0
 	t.add_child(body)
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			var leg := Geo.box(t, Vector3(0.2, TOWER_DECK + 0.2, 0.2), Color.WHITE, Vector3(sx * L, (TOWER_DECK + 0.2) * 0.5 - 0.15, sz * L))
-			leg.material_override = _post
-			leg.rotation = Vector3(-sz * 0.05, 0.0, sx * 0.05)
+	_k.xf = t.transform
+	var half := L * 1.3
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			# Splayed legs on concrete feet, a strap and bolts at each.
+			_k.timber("beam", Vector3(sx * (L + 0.1), -0.3, sz * (L + 0.1)), Vector3(sx * (L - 0.1), TOWER_DECK - 0.1, sz * (L - 0.1)), 0.2, 0.2, POST_WOOD, Vector3.BACK, 0.02)
+			_k.bevelled("concrete", Vector3(0.42, 0.34, 0.42), Vector3(sx * (L + 0.09), -0.02, sz * (L + 0.09)), CAST, Basis.IDENTITY, 0.04)
+			_k.box("rust", Vector3(0.225, 0.3, 0.05), Vector3(sx * (L + 0.08), 0.28, sz * (L + 0.08)), Color(0.55, 0.5, 0.48))
 			Geo.box_shape(body, Vector3(0.24, 2.0, 0.24), Vector3(sx * L, 1.0, sz * L))
-	# Cross braces on each face, two tiers.
+	# Cross braces on each face, two tiers with a rail between, bolted where they cross.
 	for face in 4:
-		var yaw := float(face) * PI * 0.5
+		var turn := Basis(Vector3.UP, float(face) * PI * 0.5)
 		for tier in 2:
-			var y := 0.9 + float(tier) * 1.6
-			var brace := Geo.box(t, Vector3(L * 2.3, 0.1, 0.08), Color.WHITE, Vector3(0.0, y, 0.0))
-			brace.material_override = _wood
-			brace.rotation = Vector3(0.0, yaw, 0.55 if tier == 0 else -0.55)
-			brace.position = Vector3(sin(yaw) * L, y, cos(yaw) * L)
-	var deck := Geo.box(t, Vector3(L * 2.6, 0.16, L * 2.6), Color.WHITE, Vector3(0.0, TOWER_DECK, 0.0))
-	deck.material_override = _wood
+			if face == 2 and tier == 0:
+				continue    # the ladder's side is left clear below
+			var y0 := 0.35 + float(tier) * 1.75
+			var y1 := y0 + 1.6
+			for k in 2:
+				var s := -1.0 if k == 0 else 1.0
+				_k.timber("beam", turn * Vector3(-s * (L + 0.05), y0, L + 0.09 + 0.05 * float(k)), turn * Vector3(s * (L - 0.02), y1, L + 0.03 + 0.05 * float(k)), 0.11, 0.045, GREY_WOOD.darkened(0.12 * float(k)), turn * Vector3.BACK)
+			_k.cyl("rust", 0.022, 0.022, 0.05, turn * Vector3(0.0, (y0 + y1) * 0.5, L + 0.15), Color(0.5, 0.42, 0.38), 6, turn * Basis(Vector3.RIGHT, PI * 0.5))
+		_k.timber("beam", turn * Vector3(-L - 0.1, 2.02, L + 0.1), turn * Vector3(L + 0.1, 2.02, L + 0.1), 0.13, 0.06, POST_WOOD, turn * Vector3.BACK)
+		# The bearers the deck sits on, their ends run past.
+		_k.timber("beam", turn * Vector3(-half - 0.08, TOWER_DECK - 0.2, L - 0.02), turn * Vector3(half + 0.08, TOWER_DECK - 0.2, L - 0.02), 0.16 if face % 2 == 0 else 0.11, 0.1, POST_WOOD.darkened(0.1), turn * Vector3.BACK)
+	for i in 5:
+		var x := -L + 2.0 * L * float(i) / 4.0
+		_k.timber("beam", Vector3(x, TOWER_DECK - 0.09, -half), Vector3(x, TOWER_DECK - 0.09, half), 0.07, 0.12, POST_WOOD.darkened(0.15))
+	var planks := 13
+	for i in planks:
+		var z := -half + half * 2.0 * (float(i) + 0.5) / float(planks)
+		_k.bevelled("boards", Vector3(half * 2.0 + 0.05 * sin(float(i * 5)), 0.05, half * 2.0 / float(planks) - 0.012), Vector3(0.0, TOWER_DECK + 0.055, z), GREY_WOOD.lightened(0.06).darkened(0.08 * float((i * 7) % 3)), Basis.IDENTITY, 0.007)
 	# Keepers stand on the platform: a floor, and rails all round but for the ladder's gap.
 	var top := StaticBody3D.new()
 	top.collision_layer = 1
@@ -410,25 +507,19 @@ func _tower(corner: Vector2) -> void:
 		if face == 2:
 			# The ladder side: a rail either side of the gap it comes up through.
 			for sx in [-1.0, 1.0]:
-				var seg := Geo.box(t, Vector3(L * 0.85, 0.9, 0.08), Color.WHITE, out + Vector3(sx * L * 0.88, TOWER_DECK + 0.5, 0.0))
-				seg.material_override = _wood
+				_parapet(Transform3D(Basis(Vector3.UP, yaw), out + Vector3(sx * L * 0.88, TOWER_DECK + 0.08, 0.0)), L * 0.85, face)
 				var cs := Geo.box_shape(top, Vector3(L * 0.85, 1.2, 0.1), out + Vector3(sx * L * 0.88, TOWER_DECK + 0.6, 0.0))
 				cs.rotation.y = yaw
 			continue
-		var rail := Geo.box(t, Vector3(L * 2.6, 0.9, 0.08), Color.WHITE, out + Vector3(0.0, TOWER_DECK + 0.5, 0.0))
-		rail.material_override = _wood
-		rail.rotation.y = yaw
+		_parapet(Transform3D(Basis(Vector3.UP, yaw), out + Vector3(0.0, TOWER_DECK + 0.08, 0.0)), L * 2.6, face)
 		var rcs := Geo.box_shape(top, Vector3(L * 2.6, 1.2, 0.1), out + Vector3(0.0, TOWER_DECK + 0.6, 0.0))
 		rcs.rotation.y = yaw
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			var p := Geo.box(t, Vector3(0.1, 1.9, 0.1), Color.WHITE, Vector3(sx * L * 1.2, TOWER_DECK + 0.95, sz * L * 1.2))
-			p.material_override = _post
-	# Hipped roof: a four-sided cone, turned square to the platform.
-	var roof := Geo.cyl(t, L * 2.2, 0.9, Color.WHITE, Vector3(0.0, TOWER_DECK + 2.3, 0.0), 0.0)
-	(roof.mesh as CylinderMesh).radial_segments = 4
-	roof.rotation.y = PI * 0.25
-	roof.material_override = _felt
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			_k.timber("beam", Vector3(sx * L * 1.2, TOWER_DECK, sz * L * 1.2), Vector3(sx * L * 1.2, TOWER_DECK + 1.95, sz * L * 1.2), 0.11, 0.11, POST_WOOD, Vector3.BACK, 0.012)
+			_k.timber("beam", Vector3(sx * L * 1.2, TOWER_DECK + 1.45, sz * L * 1.2), Vector3(sx * L * 0.8, TOWER_DECK + 1.86, sz * L * 1.2), 0.07, 0.06, POST_WOOD, Vector3.BACK)
+	_tower_roof(L * 1.56, TOWER_DECK + 1.86, 0.92)
+	_k.xf = Transform3D.IDENTITY
 	# The ladder up the inward side: a keepers' ladder like the crag's.
 	var ladder := Ladder.new(t.to_global(Vector3(0.0, TOWER_DECK + 0.1, -L + 0.45)), t.to_global(Vector3(0.0, 0.0, -L - 1.0)),
 		t.to_global(Vector3(0.0, TOWER_DECK, -L - 0.2)), t.to_global(Vector3(0.0, 0.0, -L - 0.55)))
@@ -450,6 +541,48 @@ func _tower(corner: Vector2) -> void:
 	towers.append(t)
 	searchlights.append(sl)
 
+# A run of the platform's parapet: weatherboards nailed to studs under a handrail, one
+# board sprung.
+func _parapet(at: Transform3D, w: float, salt: int) -> void:
+	var was := _k.xf
+	_k.xf = was * at
+	var n := maxi(1, int(w / 0.9))
+	for i in n + 1:
+		_k.bevelled("beam", Vector3(0.07, 0.92, 0.06), Vector3(-w * 0.5 + 0.04 + (w - 0.08) * float(i) / float(n), 0.46, -0.03), POST_WOOD, Basis.IDENTITY, 0.008)
+	for j in 4:
+		var h := sin(float(j * 5 + salt * 7))
+		_k.bevelled("boards", Vector3(w + 0.03 * h, 0.205, 0.028), Vector3(0.0, 0.12 + 0.212 * float(j), 0.02), GREY_WOOD.darkened(0.12 + 0.12 * h), Basis(Vector3.BACK, 0.012 * h if w > 1.5 else 0.0) * Basis(Vector3.RIGHT, 0.06), 0.006)
+	_k.bevelled("beam", Vector3(w + 0.1, 0.05, 0.13), Vector3(0.0, 0.93, 0.0), GREY_WOOD.lightened(0.08), Basis.IDENTITY, 0.012)
+	_k.xf = was
+
+# The hipped roof: felt in strips on four slopes, battens over the laps and hips, boards
+# showing underneath.
+func _tower_roof(half: float, y0: float, h: float) -> void:
+	var top := Vector3(0.0, y0 + h, 0.0)
+	for f in 4:
+		var t := Basis(Vector3.UP, float(f) * PI * 0.5)
+		var a := t * Vector3(-half, y0, half)
+		var b := t * Vector3(half, y0, half)
+		for k in 3:
+			var u0 := float(k) / 3.0
+			var u1 := float(k + 1) / 3.0
+			var lift := t * Vector3(0.0, 0.012, 0.005) * float(2 - k)
+			var a0 := a.lerp(top, u0 - (0.05 if k > 0 else 0.0)) + lift * 1.5 + Vector3(0.0, 0.012 * float(k), 0.0)
+			var b0 := b.lerp(top, u0 - (0.05 if k > 0 else 0.0)) + lift * 1.5 + Vector3(0.0, 0.012 * float(k), 0.0)
+			var a1 := a.lerp(top, u1)
+			var b1 := b.lerp(top, u1)
+			var wd := (b0 - a0).length()
+			var wu := (b1 - a1).length()
+			_k.quad("felt", a0, b0, b1, a1, Color(0.62, 0.62, 0.6).darkened(0.1 * float((k + f) % 3)), PackedVector2Array([Vector2(-wd * 0.5, 0.6), Vector2(wd * 0.5, 0.6), Vector2(wu * 0.5, 0.0), Vector2(-wu * 0.5, 0.0)]))
+		_k.quad("boards", b - Vector3(0.0, 0.03, 0.0), a - Vector3(0.0, 0.03, 0.0), top - Vector3(0.0, 0.05, 0.0), top - Vector3(0.0, 0.05, 0.0), GREY_WOOD.darkened(0.45))
+		_k.timber("beam", a, b, 0.1, 0.05, GREY_WOOD.darkened(0.1), t * Vector3.BACK)
+		_k.timber("beam", a + Vector3(0.0, 0.03, 0.0), top + Vector3(0.0, 0.03, 0.0), 0.08, 0.03, GREY_WOOD.darkened(0.2), Vector3.UP)
+		for s: float in [-0.5, 0.0, 0.5]:
+			var foot := t * Vector3(half * s, y0 + 0.03, half)
+			var head := foot.lerp(top + t * Vector3(half * s, 0.0, 0.0), 1.0 - absf(s) - (0.08 if s == 0.0 else 0.0)) if s != 0.0 else foot.lerp(top, 0.92)
+			_k.timber("beam", foot, head + Vector3(0.0, 0.02, 0.0), 0.045, 0.02, GREY_WOOD.darkened(0.25), Vector3.UP, 0.0)
+	_k.cyl("beam", 0.06, 0.02, 0.22, top + Vector3(0.0, 0.08, 0.0), POST_WOOD, 8)
+
 # ---- buildings ----
 
 # A Nissen hut: a half-cylinder of corrugated iron, brick ends with a door and windows.
@@ -465,64 +598,21 @@ func _hut(at: Vector2, label: String) -> void:
 	var up := room.upper
 	room.half = Vector2(HUT_LEN * 0.5 - 0.2, HUT_R - 0.35)
 	room.height = HUT_R + 1.5
-	var shell := Geo.cyl(up, HUT_R, HUT_LEN, Color.WHITE, Vector3.ZERO)
-	shell.rotation.z = PI * 0.5
-	(shell.mesh as CylinderMesh).radial_segments = 20
-	shell.material_override = _tin
-	# Corrugations: ribs along the curve.
-	for i in 9:
-		var rib := Geo.cyl(up, HUT_R + 0.03, 0.06, Color.WHITE, Vector3(-HUT_LEN * 0.5 + 0.3 + float(i) * (HUT_LEN - 0.6) / 8.0, 0.0, 0.0))
-		rib.rotation.z = PI * 0.5
-		(rib.mesh as CylinderMesh).radial_segments = 20
-		rib.material_override = _tin
+	var lo := MeshKit.new()
+	var hi := MeshKit.new()
+	_hut_shell(lo, hi)
 	# Its concrete base, a lip showing all round; inside, the floor.
-	var base := Geo.box(hut, Vector3(HUT_LEN + 0.5, 0.3, HUT_R * 2.0 + 0.4), Color.WHITE, Vector3(0.0, -0.13, 0.0))
-	base.material_override = _concrete
-	# Knee-high sides and ends that stay when the shell lifts away.
-	for sz in [-1.0, 1.0]:
-		var low := Geo.box(hut, Vector3(HUT_LEN, Interior.LOW, 0.08), Color.WHITE, Vector3(0.0, Interior.LOW * 0.5, sz * (HUT_R - 0.12)))
-		low.material_override = _tin
-	for sx in [-1.0, 1.0]:
-		# The brick end, with its doorway cut out of it.
-		var end := CSGCombiner3D.new()
-		end.position = Vector3(sx * (HUT_LEN * 0.5 - 0.05), 0.0, 0.0)
-		up.add_child(end)
-		var disc := CSGCylinder3D.new()
-		disc.radius = HUT_R - 0.05
-		disc.height = 0.16
-		disc.sides = 20
-		disc.rotation.z = PI * 0.5
-		disc.material = _brick
-		end.add_child(disc)
-		var gap := CSGBox3D.new()
-		gap.size = Vector3(0.5, 2.0, 1.0)
-		gap.position = Vector3(0.0, 1.0, 0.0)
-		gap.operation = CSGShape3D.OPERATION_SUBTRACTION
-		end.add_child(gap)
-		for sz in [-1.0, 1.0]:
-			var stub := Geo.box(hut, Vector3(0.16, Interior.LOW, HUT_R - 0.6), Color.WHITE, Vector3(sx * (HUT_LEN * 0.5 - 0.05), Interior.LOW * 0.5, sz * (0.5 + (HUT_R - 0.6) * 0.5)))
-			stub.material_override = _brick
-		# A concrete step to the door, and a little lean-to porch over it.
-		var step := Geo.box(hut, Vector3(0.5, 0.18, 1.3), Color.WHITE, Vector3(sx * (HUT_LEN * 0.5 + 0.3), 0.09, 0.0))
-		step.material_override = _concrete
-		var porch := Geo.box(up, Vector3(0.7, 0.05, 1.5), Color.WHITE, Vector3(sx * (HUT_LEN * 0.5 + 0.3), 2.15, 0.0))
-		porch.rotation.z = sx * 0.18
-		porch.material_override = _felt
-		# The door, standing open against the inside of the end.
-		var door := Geo.box(up, Vector3(0.95, 1.9, 0.06), Color.WHITE, Vector3(sx * (HUT_LEN * 0.5 - 0.6), 0.95, 0.52))
-		door.rotation.y = PI * 0.5 - sx * 0.25
-		door.material_override = _wood
+	lo.bevelled("concrete", Vector3(HUT_LEN + 0.5, 0.36, HUT_R * 2.0 + 0.4), Vector3(0.0, -0.16, 0.0), CAST, Basis.IDENTITY, 0.03)
+	for sx: float in [-1.0, 1.0]:
+		_hut_end(lo, hi, sx)
+		# A concrete step to the door with a scraper by it, and a little lean-to porch.
+		lo.bevelled("concrete", Vector3(0.5, 0.2, 1.3), Vector3(sx * (HUT_LEN * 0.5 + 0.3), 0.08, 0.0), CAST.darkened(0.08), Basis.IDENTITY, 0.025)
 		var win_mat := Look.glow_mat(Color(0.12, 0.13, 0.14), 0.0)
 		_hut_windows.append(win_mat)
-		for sz in [-1.0, 1.0]:
-			var win := Geo.box(up, Vector3(0.08, 0.6, 0.55), Color.WHITE, Vector3(sx * (HUT_LEN * 0.5 + 0.03), 1.25, sz * 1.15))
-			win.material_override = win_mat
-			# A painted frame and sill round it, and a glazing bar.
-			for k in 2:
-				var fr := Geo.box(up, Vector3(0.1, 0.06, 0.65), Color.WHITE, Vector3(sx * (HUT_LEN * 0.5 + 0.05), 0.92 + 0.66 * float(k), sz * 1.15))
-				fr.material_override = _wood
-			var bar := Geo.box(up, Vector3(0.1, 0.6, 0.04), Color.WHITE, Vector3(sx * (HUT_LEN * 0.5 + 0.06), 1.25, sz * 1.15))
-			bar.material_override = _wood
+		var panes := MeshKit.new()
+		for sz: float in [-1.0, 1.0]:
+			panes.box("pane", Vector3(0.02, 0.6, 0.55), Vector3(sx * (HUT_LEN * 0.5 - 0.03), 1.25, sz * 1.15))
+		panes.finish(up, {"pane": win_mat})
 		# Electric light inside, thrown out through the end windows.
 		var lamp := OmniLight3D.new()
 		lamp.light_color = Color(1.0, 0.86, 0.6)
@@ -532,9 +622,15 @@ func _hut(at: Vector2, label: String) -> void:
 		lamp.visible = false
 		hut.add_child(lamp)
 		_hut_lights.append(lamp)
-	# A stovepipe through the roof.
-	var pipe := Geo.cyl(up, 0.09, 1.0, Color(0.15, 0.15, 0.15), Vector3(HUT_LEN * 0.25, HUT_R + 0.3, HUT_PIPE_Z))
-	pipe.name = "Stovepipe"
+	# A stovepipe through the roof: a flashing, a clamp, a cowl, two wire stays.
+	var pz := HUT_PIPE_Z
+	var px := HUT_LEN * 0.25
+	hi.cyl("iron", 0.09, 0.09, 1.0, Vector3(px, HUT_R + 0.3, pz), DARK_IRON, 14)
+	hi.cyl("rust", 0.2, 0.1, 0.16, Vector3(px, sqrt(HUT_R * HUT_R - pz * pz) + 0.07, pz), Color(0.5, 0.45, 0.42), 14)
+	hi.cyl("rust", 0.105, 0.105, 0.05, Vector3(px, HUT_R + 0.45, pz), Color(0.55, 0.48, 0.44), 14)
+	hi.cyl("iron", 0.17, 0.02, 0.12, Vector3(px, HUT_R + 0.88, pz), DARK_IRON.lightened(0.03), 14)
+	for a: float in [0.6, 2.6]:
+		hi.rod("wire", Vector3(px, HUT_R + 0.45, pz), Vector3(px + cos(a) * 0.9, HUT_R - 0.02, pz - 0.75), 0.006, WIRE, 3)
 	# Bulbs down the middle of the room.
 	var inner := OmniLight3D.new()
 	inner.light_color = Color(1.0, 0.86, 0.62)
@@ -545,9 +641,11 @@ func _hut(at: Vector2, label: String) -> void:
 	hut.add_child(inner)
 	_hut_inner.append(inner)
 	if label == "Quarters":
-		_furnish_quarters(hut)
+		_furnish_quarters(hut, lo)
 	else:
-		_furnish_mess(hut)
+		_furnish_mess(hut, lo)
+	lo.finish(hut)
+	hi.finish(up)
 	# Its body and health, beside it (so it can sag without the body scaling): hollow,
 	# a door at each end.
 	var b := CampBuilding.new(label.to_lower(), HUT_HP, Vector3(HUT_LEN, HUT_R * 1.2, HUT_R * 1.9))
@@ -568,79 +666,235 @@ func _hut(at: Vector2, label: String) -> void:
 const HUT_PIPE_Z := 0.9
 var _hut_inner: Array[OmniLight3D] = []
 
-# The quarters: iron bunks along both sides, lockers, the stove under its pipe.
-func _furnish_quarters(hut: Node3D) -> void:
-	var iron := Look.flat_mat(Color(0.2, 0.24, 0.22), 0.5)
-	var blanket := Look.flat_mat(Color(0.32, 0.3, 0.24), 0.95)
-	var floor_mat := Look.textured("planks", Color(0.5, 0.42, 0.34), 0.8)
-	var boards := Geo.box(hut, Vector3(HUT_LEN - 0.4, 0.03, (HUT_R - 0.35) * 2.0), Color.WHITE, Vector3(0.0, 0.03, 0.0))
-	boards.material_override = floor_mat
-	for sz in [-1.0, 1.0]:
-		for bx in [-2.4, -0.3]:
+# The shell: corrugated sheets bent over in three laps and five bays, bolted at the laps,
+# olive paint gone at the feet and the seams. Below LOW it stays when the rest lifts away.
+func _hut_shell(lo: MeshKit, hi: MeshKit) -> void:
+	var bays := 6
+	var parts := 24
+	var half := HUT_LEN * 0.5
+	var cut := asin(Interior.LOW / HUT_R)
+	var angles: Array[float] = []
+	for i in parts + 1:
+		angles.append(PI * float(i) / float(parts))
+	# (The nearest rings of the arc are moved to where the shell is cut.)
+	for i in angles.size():
+		if absf(angles[i] - cut) < 0.07:
+			angles[i] = cut
+		elif absf(PI - angles[i] - cut) < 0.07:
+			angles[i] = PI - cut
+	for b in bays:
+		var x0 := -half + HUT_LEN * float(b) / float(bays) - (0.05 if b > 0 else 0.03)
+		var x1 := -half + HUT_LEN * float(b + 1) / float(bays) + (0.03 if b == bays - 1 else 0.0)
+		for i in parts:
+			var t0 := angles[i]
+			var t1 := angles[i + 1]
+			var mid := (t0 + t1) * 0.5
+			var kit := lo if sin(mid) * HUT_R < Interior.LOW else hi
+			# The crown sheet laps over the side ones, every other bay over its neighbour.
+			var r := HUT_R + (0.014 if b % 2 == 0 else 0.0) + (0.02 if mid > PI * 0.3 and mid < PI * 0.7 else 0.0)
+			var h := sin(float(b * 17 + (0 if mid < PI * 0.3 else (1 if mid < PI * 0.7 else 2)) * 29))
+			var shade := func(a: float) -> Color:
+				var damp := 1.0 - smoothstep(0.0, 0.55, minf(a, PI - a))
+				return OLIVE.darkened(0.16 + 0.1 * h).lerp(Color(0.62, 0.42, 0.3), 0.55 * damp + 0.12 * maxf(0.0, h))
+			var c0: Color = shade.call(t0)
+			var c1: Color = shade.call(t1)
+			var n0 := Vector3(0.0, sin(t0), cos(t0))
+			var n1 := Vector3(0.0, sin(t1), cos(t1))
+			var uv := PackedVector2Array([Vector2(x0, -t0 * HUT_R), Vector2(x1, -t0 * HUT_R), Vector2(x1, -t1 * HUT_R), Vector2(x0, -t1 * HUT_R)])
+			var col := c0.lerp(c1, 0.5)
+			kit.smooth_quad("tin", Vector3(x0, 0, 0) + n0 * r, Vector3(x1, 0, 0) + n0 * r, Vector3(x1, 0, 0) + n1 * r, Vector3(x0, 0, 0) + n1 * r, n0, n0, n1, n1, col, uv)
+			# Inside, matchboard lining painted cream over green.
+			var ri := HUT_R - 0.05
+			var lining := Color(0.27, 0.33, 0.27) if sin(mid) * HUT_R < 1.0 else CREAM
+			kit.quad("boards", Vector3(x1, 0, 0) + n0 * ri, Vector3(x0, 0, 0) + n0 * ri, Vector3(x0, 0, 0) + n1 * ri, Vector3(x1, 0, 0) + n1 * ri, lining, PackedVector2Array([Vector2(t0 * ri, x1), Vector2(t0 * ri, x0), Vector2(t1 * ri, x0), Vector2(t1 * ri, x1)]))
+		if b > 0:
+			# The seam: a strap over the lap, bolts along it.
+			for i in range(1, parts):
+				var a := angles[i]
+				var n := Vector3(0.0, sin(a), cos(a))
+				(lo if sin(a) * HUT_R < Interior.LOW else hi).bevelled("rust", Vector3(0.03, 0.03, 0.03), Vector3(x0 + 0.03, 0.0, 0.0) + n * (HUT_R + 0.04), Color(0.45, 0.4, 0.36), Basis(Vector3.RIGHT, -a), 0.007)
+	# Rims at both ends, and a timber plate along each foot.
+	for sx: float in [-1.0, 1.0]:
+		for i in parts:
+			var n0 := Vector3(0.0, sin(angles[i]), cos(angles[i]))
+			var n1 := Vector3(0.0, sin(angles[i + 1]), cos(angles[i + 1]))
+			var kit := lo if (n0.y + n1.y) * 0.5 * HUT_R < Interior.LOW else hi
+			var x := Vector3(sx * (half + 0.03), 0.0, 0.0)
+			kit.timber("rust", x + n0 * HUT_R, x + n1 * HUT_R, 0.09, 0.05, Color(0.5, 0.48, 0.42), Vector3.RIGHT, 0.0)
+	for sz: float in [-1.0, 1.0]:
+		lo.bevelled("beam", Vector3(HUT_LEN, 0.12, 0.1), Vector3(0.0, 0.07, sz * (HUT_R + 0.03)), POST_WOOD.darkened(0.1), Basis.IDENTITY, 0.015)
+
+# A brick end, its doorway and two windows let through it with proper reveals.
+func _hut_end(lo: MeshKit, hi: MeshKit, sx: float) -> void:
+	var x := sx * (HUT_LEN * 0.5 - 0.05)
+	var r := HUT_R - 0.04
+	var h := func(z: float) -> float: return sqrt(maxf(0.0, r * r - z * z))
+	var zs: Array[float] = [-r, -2.18, -2.0, -1.72, -1.425, -1.15, -0.875, -0.5, -0.25, 0.0, 0.25, 0.5, 0.875, 1.15, 1.425, 1.72, 2.0, 2.18, r]
+	var brick := Color(0.86, 0.8, 0.76)
+	var outside := Vector3(sx, 0.0, 0.0)
+	for i in zs.size() - 1:
+		var z0 := zs[i]
+		var z1 := zs[i + 1]
+		var m := absf((z0 + z1) * 0.5)
+		var bands: Array = [[0.0, 9.0]]
+		if m < 0.5:
+			bands = [[2.0, 9.0]]
+		elif m > 0.875 and m < 1.425:
+			bands = [[0.0, 0.95], [1.55, 9.0]]
+		for band: Array in bands:
+			for cutting: Array in [[0.0, Interior.LOW, lo], [Interior.LOW, 9.0, hi]]:
+				var y0 := maxf(float(band[0]), float(cutting[0]))
+				var y1 := minf(float(band[1]), float(cutting[1]))
+				var a0 := minf(y1, h.call(z0))
+				var a1 := minf(y1, h.call(z1))
+				var kit: MeshKit = cutting[2]
+				if maxf(a0, a1) <= y0:
+					continue
+				for side: float in [1.0, -1.0]:
+					var px := x + outside.x * side * 0.08
+					var poly := PackedVector3Array([Vector3(px, minf(y0, a0), z0), Vector3(px, minf(y0, a1), z1), Vector3(px, a1, z1), Vector3(px, a0, z0)])
+					var uv := PackedVector2Array([Vector2(z0, -poly[0].y), Vector2(z1, -poly[1].y), Vector2(z1, -a1), Vector2(z0, -a0)])
+					var key := "brick" if side > 0.0 else "paint"
+					var col := brick.darkened(0.25 * (1.0 - smoothstep(0.0, 0.5, y0 + 0.25))) if side > 0.0 else CREAM
+					if outside.x * side < 0.0:
+						kit.quad(key, poly[0], poly[1], poly[2], poly[3], col, uv)
+					else:
+						kit.quad(key, poly[1], poly[0], poly[3], poly[2], col, PackedVector2Array([uv[1], uv[0], uv[3], uv[2]]))
+	# The reveals: concrete lintels, sills and jambs round each opening.
+	hi.bevelled("concrete", Vector3(0.24, 0.17, 1.36), Vector3(x + sx * 0.01, 2.07, 0.0), CAST, Basis.IDENTITY, 0.015)
+	for sz: float in [-1.0, 1.0]:
+		lo.box("beam", Vector3(0.17, Interior.LOW, 0.06), Vector3(x, Interior.LOW * 0.5, sz * 0.48), Color(0.3, 0.36, 0.3))
+		hi.box("beam", Vector3(0.17, 2.0 - Interior.LOW, 0.06), Vector3(x, 1.0 + Interior.LOW * 0.5, sz * 0.48), Color(0.3, 0.36, 0.3))
+		var wz := sz * 1.15
+		hi.bevelled("concrete", Vector3(0.28, 0.08, 0.7), Vector3(x + sx * 0.03, 0.92, wz), CAST, Basis(Vector3.BACK, -sx * 0.08), 0.012)
+		hi.bevelled("concrete", Vector3(0.2, 0.13, 0.74), Vector3(x + sx * 0.005, 1.61, wz), CAST.darkened(0.05), Basis.IDENTITY, 0.012)
+		var paint := Color(0.5, 0.55, 0.47)
+		for s: float in [-1.0, 1.0]:
+			hi.bevelled("beam", Vector3(0.12, 0.6, 0.05), Vector3(x + sx * 0.01, 1.25, wz + s * 0.25), paint, Basis.IDENTITY, 0.006)
+			hi.bevelled("beam", Vector3(0.1, 0.05, 0.55), Vector3(x + sx * 0.01, 1.25 + s * 0.275, wz), paint, Basis.IDENTITY, 0.006)
+		hi.box("beam", Vector3(0.05, 0.55, 0.028), Vector3(x + sx * 0.035, 1.25, wz), paint)
+		hi.box("beam", Vector3(0.05, 0.028, 0.5), Vector3(x + sx * 0.035, 1.32, wz), paint)
+	# The door, ledged and braced, standing open against the inside of the end.
+	var was := hi.xf
+	hi.xf = was * Transform3D(Basis(Vector3.UP, PI * 0.5 - sx * 0.25), Vector3(sx * (HUT_LEN * 0.5 - 0.6), 0.95, 0.52))
+	for i in 6:
+		hi.bevelled("beam", Vector3(0.152, 1.9, 0.035), Vector3(-0.395 + 0.158 * float(i), 0.0, 0.0), Color(0.3, 0.37, 0.3).darkened(0.07 * float((i * 5) % 3)), Basis.IDENTITY, 0.006)
+	for y: float in [-0.7, 0.05, 0.75]:
+		for s: float in [-1.0, 1.0]:
+			hi.bevelled("beam", Vector3(0.9, 0.12, 0.022), Vector3(0.0, y, s * 0.027), Color(0.26, 0.32, 0.26), Basis.IDENTITY, 0.005)
+	hi.ball("iron", Vector3(0.03, 0.03, 0.03), Vector3(0.38, -0.05, 0.05), Color(0.4, 0.32, 0.16), 8, 5)
+	hi.xf = was
+	# The porch: a tin sheet on two brackets, and an enamel lamp under it.
+	var tilt := Basis(Vector3.BACK, -sx * 0.18)
+	var pc := Vector3(sx * (HUT_LEN * 0.5 + 0.34), 2.28, 0.0)
+	hi.bevelled("tin", Vector3(0.75, 0.03, 1.6), pc, OLIVE.darkened(0.3), tilt, 0.0, Vector3.RIGHT)
+	for s: float in [-1.0, 1.0]:
+		hi.timber("beam", Vector3(sx * (HUT_LEN * 0.5 + 0.04), 1.78, s * 0.62), pc + tilt * Vector3(sx * 0.3, -0.05, s * 0.62), 0.05, 0.06, GREY_WOOD, Vector3.BACK)
+		hi.timber("beam", pc + tilt * Vector3(-0.32, -0.04, s * 0.62), pc + tilt * Vector3(0.34, -0.04, s * 0.62), 0.05, 0.05, GREY_WOOD, Vector3.UP)
+
+# The quarters: iron bunks along both sides, their blankets left as they were thrown
+# back, lockers, the stove under its pipe.
+func _furnish_quarters(hut: Node3D, k: MeshKit) -> void:
+	var iron := Color(0.2, 0.24, 0.22)
+	_hut_floor(k)
+	for sz: float in [-1.0, 1.0]:
+		for bx: float in [-2.4, -0.3]:
 			var z: float = sz * (HUT_R - 0.85)
 			for tier in 2:
 				var y := 0.4 + float(tier) * 0.85
-				var frame := Geo.box(hut, Vector3(1.9, 0.08, 0.8), Color.WHITE, Vector3(bx, y, z))
-				frame.material_override = iron
-				var bed := Geo.box(hut, Vector3(1.8, 0.1, 0.72), Color.WHITE, Vector3(bx, y + 0.09, z))
-				bed.material_override = blanket
+				for s: float in [-1.0, 1.0]:
+					k.rod("iron", Vector3(bx - 0.93, y, z + s * 0.38), Vector3(bx + 0.93, y, z + s * 0.38), 0.022, iron, 6)
+					k.rod("iron", Vector3(bx + s * 0.93, y, z - 0.38), Vector3(bx + s * 0.93, y, z + 0.38), 0.022, iron, 6)
+					k.rod("iron", Vector3(bx + s * 0.93, y + 0.32, z - 0.36), Vector3(bx + s * 0.93, y + 0.32, z + 0.36), 0.014, iron, 5)
+				k.bevelled("cloth", Vector3(1.82, 0.12, 0.74), Vector3(bx, y + 0.08, z), Color(0.55, 0.52, 0.45), Basis.IDENTITY, 0.035)
+				k.bevelled("cloth", Vector3(1.25, 0.07, 0.8), Vector3(bx + 0.27, y + 0.13, z), Color(0.32, 0.31, 0.25), Basis(Vector3.UP, 0.02 * sz), 0.03)
+				k.bevelled("cloth", Vector3(0.1, 0.075, 0.8), Vector3(bx - 0.3, y + 0.14, z), Color(0.44, 0.42, 0.34), Basis(Vector3.UP, 0.02 * sz), 0.03)
+				k.ball("cloth", Vector3(0.17, 0.07, 0.29), Vector3(bx - 0.68, y + 0.18, z), Color(0.66, 0.63, 0.56), 12, 6)
 			Geo.solid(hut, Vector3(1.9, 1.6, 0.8), Vector3(bx, 0.8, z))
-			for px in [-0.92, 0.92]:
-				for pz in [-0.36, 0.36]:
-					var post := Geo.box(hut, Vector3(0.05, 1.55, 0.05), Color.WHITE, Vector3(bx + px, 0.78, z + pz))
-					post.material_override = iron
+			for px: float in [-0.93, 0.93]:
+				for pz: float in [-0.38, 0.38]:
+					k.rod("iron", Vector3(bx + px, 0.04, z + pz), Vector3(bx + px, 1.6, z + pz), 0.025, iron, 7)
 	for i in 3:
-		var locker := Geo.box(hut, Vector3(0.5, 1.6, 0.45), Color.WHITE, Vector3(1.6 + float(i) * 0.55, 0.8, -(HUT_R - 0.65)))
+		var at := Vector3(1.6 + float(i) * 0.55, 0.82, -(HUT_R - 0.65))
 		Geo.solid(hut, Vector3(0.5, 1.6, 0.45), Vector3(1.6 + float(i) * 0.55, 0.8, -(HUT_R - 0.65)))
-		locker.material_override = Look.flat_mat(Color(0.32, 0.38, 0.32), 0.45)
-	var stove := Geo.cyl(hut, 0.3, 0.75, Color.WHITE, Vector3(HUT_LEN * 0.25, 0.42, HUT_PIPE_Z))
-	Geo.solid(hut, Vector3(0.6, 0.9, 0.6), Vector3(HUT_LEN * 0.25, 0.45, HUT_PIPE_Z))
-	stove.material_override = Look.flat_mat(Color(0.08, 0.08, 0.09), 0.4)
-	var pipe := Geo.cyl(hut, 0.08, 1.6, Color.WHITE, Vector3(HUT_LEN * 0.25, 1.6, HUT_PIPE_Z))
-	pipe.material_override = Look.flat_mat(Color(0.1, 0.1, 0.1), 0.4)
-	var glow := Geo.box(hut, Vector3(0.18, 0.12, 0.04), Color.WHITE, Vector3(HUT_LEN * 0.25, 0.4, HUT_PIPE_Z - 0.3))
+		k.bevelled("iron", Vector3(0.52, 1.6, 0.45), at, Color(0.3, 0.37, 0.31), Basis.IDENTITY, 0.012)
+		k.bevelled("iron", Vector3(0.46, 1.5, 0.02), at + Vector3(0.0, 0.0, 0.23), Color(0.34, 0.41, 0.35), Basis(Vector3.UP, 0.0), 0.006)
+		for j in 3:
+			k.box("iron", Vector3(0.2, 0.012, 0.01), at + Vector3(0.0, 0.55 + 0.04 * float(j), 0.243), Color(0.08, 0.1, 0.08))
+		k.box("iron", Vector3(0.025, 0.1, 0.03), at + Vector3(0.17, 0.0, 0.25), Color(0.55, 0.55, 0.5))
+	# The pot-bellied stove.
+	var sx := HUT_LEN * 0.25
+	Geo.solid(hut, Vector3(0.6, 0.9, 0.6), Vector3(sx, 0.45, HUT_PIPE_Z))
+	var black := Color(0.07, 0.07, 0.075)
+	k.bevelled("brick", Vector3(0.9, 0.08, 0.9), Vector3(sx, 0.07, HUT_PIPE_Z), Color(0.8, 0.75, 0.7), Basis.IDENTITY, 0.012)
+	k.cyl("iron", 0.2, 0.3, 0.3, Vector3(sx, 0.36, HUT_PIPE_Z), black, 16)
+	k.cyl("iron", 0.3, 0.2, 0.3, Vector3(sx, 0.66, HUT_PIPE_Z), black, 16)
+	k.torus("iron", 0.3, 0.02, Vector3(sx, 0.51, HUT_PIPE_Z), black.lightened(0.08), Basis.IDENTITY, 16, 5)
+	k.cyl("iron", 0.25, 0.25, 0.04, Vector3(sx, 0.83, HUT_PIPE_Z), black.lightened(0.05), 16)
+	k.cyl("iron", 0.08, 0.08, 1.55, Vector3(sx, 1.6, HUT_PIPE_Z), black.lightened(0.04), 12)
+	for i in 3:
+		var a := TAU * float(i) / 3.0
+		k.rod("iron", Vector3(sx + cos(a) * 0.16, 0.24, HUT_PIPE_Z + sin(a) * 0.16), Vector3(sx + cos(a) * 0.24, 0.1, HUT_PIPE_Z + sin(a) * 0.24), 0.025, black, 6)
+	var glow := Geo.box(hut, Vector3(0.18, 0.12, 0.04), Color.WHITE, Vector3(sx, 0.4, HUT_PIPE_Z - 0.27))
 	glow.material_override = Look.glow_mat(Color(1.0, 0.45, 0.15), 2.5)
-	var chair := Geo.box(hut, Vector3(0.45, 0.05, 0.45), Color.WHITE, Vector3(HUT_LEN * 0.25 + 0.2, 0.45, -0.3))
-	chair.material_override = Look.wood(Color(0.4, 0.3, 0.2))
+	# A chair drawn up to it.
+	var seat := Vector3(sx + 0.2, 0.46, -0.3)
+	var wood := Color(0.42, 0.31, 0.2)
+	k.bevelled("beam", Vector3(0.44, 0.04, 0.42), seat, wood, Basis.IDENTITY, 0.012)
+	for px: float in [-0.19, 0.19]:
+		k.timber("beam", seat + Vector3(px, -0.44, 0.17), seat + Vector3(px, 0.0, 0.17), 0.045, 0.045, wood, Vector3.BACK)
+		k.timber("beam", seat + Vector3(px, -0.44, -0.19), seat + Vector3(px, 0.48, -0.23), 0.045, 0.04, wood, Vector3.BACK)
+	for y: float in [0.22, 0.4]:
+		k.bevelled("beam", Vector3(0.4, 0.08, 0.02), seat + Vector3(0.0, y, -0.215), wood.lightened(0.05), Basis.IDENTITY, 0.006)
+
+func _hut_floor(k: MeshKit) -> void:
+	var w := (HUT_R - 0.18) * 2.0
+	for i in 21:
+		k.box("boards", Vector3(HUT_LEN - 0.2, 0.03, w / 21.0 - 0.008), Vector3(0.0, 0.032, -w * 0.5 + w * (float(i) + 0.5) / 21.0), Color(0.44, 0.36, 0.27).darkened(0.1 * float((i * 7) % 3)))
 
 # The mess: a long table and benches, the serving counter at one end, a desk of papers.
-func _furnish_mess(hut: Node3D) -> void:
-	var wood := Look.wood(Color(0.46, 0.34, 0.22))
-	var boards := Geo.box(hut, Vector3(HUT_LEN - 0.4, 0.03, (HUT_R - 0.35) * 2.0), Color.WHITE, Vector3(0.0, 0.03, 0.0))
-	boards.material_override = Look.textured("planks", Color(0.5, 0.42, 0.34), 0.8)
-	var table := Geo.box(hut, Vector3(4.0, 0.06, 0.9), Color.WHITE, Vector3(-0.8, 0.76, 0.0))
+func _furnish_mess(hut: Node3D, k: MeshKit) -> void:
+	var wood := Color(0.47, 0.35, 0.23)
+	_hut_floor(k)
 	# The table with its benches, the counter and the desk are solid.
 	Geo.solid(hut, Vector3(4.0, 0.9, 1.8), Vector3(-0.8, 0.45, 0.0))
-	table.material_override = wood
-	for lx in [-2.6, -0.8, 1.0]:
-		var trestle := Geo.box(hut, Vector3(0.08, 0.74, 0.75), Color.WHITE, Vector3(lx, 0.37, 0.0))
-		trestle.material_override = wood
-	for sz in [-1.0, 1.0]:
-		var bench := Geo.box(hut, Vector3(4.0, 0.05, 0.3), Color.WHITE, Vector3(-0.8, 0.45, sz * 0.75))
-		bench.material_override = wood
-		for lx in [-2.6, 1.0]:
-			var bl := Geo.box(hut, Vector3(0.06, 0.43, 0.25), Color.WHITE, Vector3(lx, 0.22, sz * 0.75))
-			bl.material_override = wood
+	for i in 5:
+		k.bevelled("beam", Vector3(4.0, 0.045, 0.172), Vector3(-0.8, 0.77, -0.35 + 0.175 * float(i)), wood.darkened(0.07 * float((i * 5) % 3)), Basis.IDENTITY, 0.006)
+	for lx: float in [-2.6, -0.8, 1.0]:
+		k.bevelled("beam", Vector3(0.08, 0.07, 0.8), Vector3(lx, 0.71, 0.0), wood.darkened(0.15), Basis.IDENTITY, 0.008)
+		for s: float in [-1.0, 1.0]:
+			k.timber("beam", Vector3(lx, 0.04, s * 0.34), Vector3(lx, 0.7, -s * 0.24), 0.08, 0.05, wood.darkened(0.12), Vector3.RIGHT)
+	for sz: float in [-1.0, 1.0]:
+		k.bevelled("beam", Vector3(4.0, 0.05, 0.3), Vector3(-0.8, 0.45, sz * 0.75), wood, Basis.IDENTITY, 0.012)
+		for lx: float in [-2.6, 1.0]:
+			k.bevelled("beam", Vector3(0.06, 0.4, 0.25), Vector3(lx, 0.23, sz * 0.75), wood.darkened(0.15), Basis.IDENTITY, 0.008)
 	for i in 6:
-		var mug := Geo.cyl(hut, 0.05, 0.1, Color.WHITE, Vector3(-2.4 + float(i) * 0.65, 0.84, 0.25 * (1.0 if i % 2 == 0 else -1.0)))
-		mug.material_override = Look.flat_mat(Color(0.86, 0.86, 0.82), 0.4)
+		var at := Vector3(-2.4 + float(i) * 0.65, 0.84, 0.25 * (1.0 if i % 2 == 0 else -1.0))
+		k.cyl("paint", 0.042, 0.048, 0.1, at, Color(0.86, 0.86, 0.82), 12)
+		k.cyl("paint", 0.04, 0.04, 0.004, at + Vector3(0.0, 0.05, 0.0), Color(0.16, 0.1, 0.06), 12)
+		k.torus("paint", 0.03, 0.007, at + Vector3(0.055, 0.0, 0.0), Color(0.86, 0.86, 0.82), Basis(Vector3.RIGHT, PI * 0.5), 8, 4)
 	# The serving counter across the far end, a big pot on it.
-	var counter := Geo.box(hut, Vector3(0.6, 0.95, 2.4), Color.WHITE, Vector3(HUT_LEN * 0.5 - 0.75, 0.48, 0.0))
-	Geo.solid(hut, Vector3(0.6, 1.0, 2.4), Vector3(HUT_LEN * 0.5 - 0.75, 0.5, 0.0))
-	counter.material_override = wood
-	var pot := Geo.cyl(hut, 0.22, 0.3, Color.WHITE, Vector3(HUT_LEN * 0.5 - 0.75, 1.1, 0.5))
-	pot.material_override = Look.flat_mat(Color(0.5, 0.5, 0.52), 0.3)
+	var cx := HUT_LEN * 0.5 - 0.75
+	Geo.solid(hut, Vector3(0.6, 1.0, 2.4), Vector3(cx, 0.5, 0.0))
+	for i in 12:
+		k.bevelled("beam", Vector3(0.52, 0.9, 0.192), Vector3(cx, 0.47, -1.1 + 0.2 * float(i)), Color(0.3, 0.38, 0.32).darkened(0.05 * float(i % 3)), Basis.IDENTITY, 0.008)
+	k.bevelled("beam", Vector3(0.66, 0.05, 2.46), Vector3(cx, 0.95, 0.0), wood.lightened(0.05), Basis.IDENTITY, 0.012)
+	var steel := Color(0.5, 0.5, 0.52)
+	k.cyl("iron", 0.22, 0.22, 0.28, Vector3(cx, 1.12, 0.5), steel, 18)
+	k.cyl("iron", 0.23, 0.16, 0.04, Vector3(cx, 1.28, 0.5), steel.lightened(0.08), 18)
+	k.ball("iron", Vector3(0.03, 0.03, 0.03), Vector3(cx, 1.32, 0.5), DARK_IRON, 8, 5)
+	for i in 7:
+		k.cyl("paint", 0.08, 0.13, 0.025, Vector3(cx, 0.99 + 0.014 * float(i), -0.4), Color(0.8, 0.8, 0.75), 14)
 	# A desk of papers and a lamp: the internees' notes.
-	var desk := Geo.box(hut, Vector3(1.0, 0.05, 0.6), Color.WHITE, Vector3(2.0, 0.76, -(HUT_R - 0.75)))
-	Geo.solid(hut, Vector3(1.0, 0.9, 0.6), Vector3(2.0, 0.45, -(HUT_R - 0.75)))
-	desk.material_override = wood
-	for lx in [-0.45, 0.45]:
-		var dl := Geo.box(hut, Vector3(0.05, 0.74, 0.55), Color.WHITE, Vector3(2.0 + lx, 0.37, -(HUT_R - 0.75)))
-		dl.material_override = wood
+	var dz := -(HUT_R - 0.75)
+	Geo.solid(hut, Vector3(1.0, 0.9, 0.6), Vector3(2.0, 0.45, dz))
+	k.bevelled("beam", Vector3(1.04, 0.05, 0.62), Vector3(2.0, 0.76, dz), wood, Basis.IDENTITY, 0.012)
+	k.bevelled("beam", Vector3(0.94, 0.12, 0.5), Vector3(2.0, 0.68, dz), wood.darkened(0.12), Basis.IDENTITY, 0.008)
+	for lx: float in [-0.45, 0.45]:
+		for lz: float in [-0.24, 0.24]:
+			k.bevelled("beam", Vector3(0.055, 0.7, 0.055), Vector3(2.0 + lx, 0.38, dz + lz), wood.darkened(0.12), Basis.IDENTITY, 0.008)
 	for i in 4:
-		var paper := Geo.box(hut, Vector3(0.21, 0.005, 0.3), Color.WHITE, Vector3(1.75 + float(i) * 0.14, 0.79 + float(i) * 0.004, -(HUT_R - 0.78)))
-		paper.rotation.y = float(i) * 0.3 - 0.4
-		paper.material_override = Look.flat_mat(Color(0.9, 0.87, 0.76), 0.9)
+		k.box("paint", Vector3(0.21, 0.004, 0.3), Vector3(1.75 + float(i) * 0.14, 0.788 + float(i) * 0.004, dz + 0.03), Color(0.86, 0.82, 0.7), Basis(Vector3.UP, float(i) * 0.3 - 0.4))
 	var desk_lamp := Geo.cyl(hut, 0.07, 0.12, Color.WHITE, Vector3(2.35, 0.86, -(HUT_R - 0.7)))
 	desk_lamp.material_override = Look.glow_mat(Color(1.0, 0.8, 0.5), 1.2)
 
@@ -713,15 +967,29 @@ func _bed(at: Vector2) -> void:
 	b.name = "Bed"
 	add_child(b)
 	b.position = _ground(at)
-	var soil := Look.textured("dirt", Color(0.75, 0.62, 0.5), 1.2)
-	var base := Geo.box(b, Vector3(7.0, 0.12, 1.5), Color.WHITE, Vector3(0.0, 0.03, 0.0))
-	base.material_override = soil
+	_k.xf = b.transform
+	_k.box("soil", Vector3(7.0, 0.12, 1.5), Vector3(0.0, 0.03, 0.0), Color(0.62, 0.5, 0.4))
+	# Three ridges, hoed up by hand: rounded, and never the same height twice.
+	var lift := func(x: float, r: int) -> float: return 0.19 + 0.022 * sin(x * 2.7 + float(r) * 2.0) + 0.012 * sin(x * 9.1 + float(r))
 	for r in 3:
-		var ridge := Geo.box(b, Vector3(6.6, 0.14, 0.26), Color.WHITE, Vector3(0.0, 0.13, -0.45 + float(r) * 0.45))
-		ridge.material_override = soil
-	for sz in [-1.0, 1.0]:
-		var board := Geo.box(b, Vector3(7.1, 0.18, 0.06), Color.WHITE, Vector3(0.0, 0.08, sz * 0.78))
-		board.material_override = _wood
+		var z0 := -0.45 + float(r) * 0.45
+		var n := 22
+		for i in n:
+			var x0 := -3.3 + 6.6 * float(i) / float(n)
+			var x1 := -3.3 + 6.6 * float(i + 1) / float(n)
+			var ring := [[-0.21, 0.0], [-0.1, 0.75], [0.0, 1.0], [0.1, 0.75], [0.21, 0.0]]
+			for j in 4:
+				var p := func(x: float, e: Array) -> Vector3: return Vector3(x, 0.07 + (float(lift.call(x, r)) - 0.07) * float(e[1]), z0 + float(e[0]) + 0.015 * sin(x * 5.0 + float(r)))
+				_k.quad("soil", p.call(x0, ring[j + 1]), p.call(x0, ring[j]), p.call(x1, ring[j]), p.call(x1, ring[j + 1]), Color(0.74, 0.6, 0.48).darkened(0.12 * float((i + j) % 2) + (0.25 if j == 0 or j == 3 else 0.0)),
+					PackedVector2Array([Vector2(x0, 0.13 * float(j + 1)), Vector2(x0, 0.13 * float(j)), Vector2(x1, 0.13 * float(j)), Vector2(x1, 0.13 * float(j + 1))]))
+	for sz: float in [-1.0, 1.0]:
+		for i in 3:
+			_k.bevelled("beam", Vector3(2.36, 0.2, 0.05), Vector3(-2.37 + 2.37 * float(i), 0.08, sz * 0.78), GREY_WOOD.darkened(0.08 * float((i + 1) % 3)), Basis(Vector3.BACK, 0.008 * sin(float(i * 3) + sz)), 0.01)
+		for i in 4:
+			_k.bevelled("beam", Vector3(0.06, 0.3, 0.06), Vector3(-3.5 + 2.35 * float(i), 0.08, sz * 0.83), POST_WOOD, Basis.IDENTITY, 0.01)
+	for sx: float in [-1.0, 1.0]:
+		_k.bevelled("beam", Vector3(0.05, 0.2, 1.56), Vector3(sx * 3.54, 0.08, 0.0), GREY_WOOD.darkened(0.1), Basis.IDENTITY, 0.01)
+	_k.xf = Transform3D.IDENTITY
 	var plot := CampPlot.new()
 	plot.index = beds.size()
 	b.add_child(plot)
@@ -737,15 +1005,19 @@ func _greenhouse(at: Vector2) -> void:
 	var W := 6.0
 	var D := 3.6
 	var H := 2.0
-	var base := Geo.box(gh, Vector3(W, 0.45, D), Color.WHITE, Vector3(0.0, 0.22, 0.0))
-	base.material_override = _brick
+	var k := MeshKit.new()
+	k.box("brick", Vector3(W, 0.6, D), Vector3(0.0, 0.12, 0.0), Color(0.86, 0.8, 0.76))
+	for sz: float in [-1.0, 1.0]:
+		k.bevelled("concrete", Vector3(W + 0.12, 0.07, 0.2), Vector3(0.0, 0.44, sz * D * 0.5), CAST, Basis.IDENTITY, 0.015)
+	for sx: float in [-1.0, 1.0]:
+		k.bevelled("concrete", Vector3(0.2, 0.07, D + 0.12), Vector3(sx * W * 0.5, 0.44, 0.0), CAST, Basis.IDENTITY, 0.015)
 	var glass := StandardMaterial3D.new()
 	glass.albedo_color = Color(0.75, 0.85, 0.82, 0.22)
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glass.roughness = 0.08
 	glass.metallic_specular = 0.9
 	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var frame := Look.flat_mat(Color(0.82, 0.82, 0.78), 0.7)
+	var frame := Color(0.76, 0.76, 0.7)
 	var panes := Geo.box(gh, Vector3(W - 0.05, H - 0.45, D - 0.05), Color.WHITE, Vector3(0.0, 0.45 + (H - 0.45) * 0.5, 0.0))
 	panes.material_override = glass
 	var roof: Array[Node3D] = []
@@ -754,16 +1026,41 @@ func _greenhouse(at: Vector2) -> void:
 		slope.rotation.x = sz * 0.55
 		slope.material_override = glass
 		roof.append(slope)
-	for i in 7:
-		var x := -W * 0.5 + float(i) * W / 6.0
-		for sz in [-1.0, 1.0]:
-			var bar := Geo.box(gh, Vector3(0.06, H - 0.45, 0.06), Color.WHITE, Vector3(x, 0.45 + (H - 0.45) * 0.5, sz * D * 0.5))
-			bar.material_override = frame
-			var rafter := Geo.box(gh, Vector3(0.06, 0.05, D * 0.58), Color.WHITE, Vector3(x, H + 0.44, sz * D * 0.25))
-			rafter.rotation.x = sz * 0.55
-			rafter.material_override = frame
-	var ridge := Geo.box(gh, Vector3(W, 0.08, 0.08), Color.WHITE, Vector3(0.0, H + 0.82, 0.0))
-	ridge.material_override = frame
+	# The frame: stout posts and rafters at each bay, thin glazing bars between, a wall
+	# plate, a ridge with its iron cresting, gables, and the door in the near side.
+	var eave := H - 0.02
+	var peak := H + 0.86
+	var run := D * 0.5
+	for i in 13:
+		var x := -W * 0.5 + float(i) * W / 12.0
+		var stout := i % 2 == 0
+		var w := 0.06 if stout else 0.025
+		for sz: float in [-1.0, 1.0]:
+			k.bevelled("beam", Vector3(w, eave - 0.45, w), Vector3(x, 0.45 + (eave - 0.45) * 0.5, sz * run), frame, Basis.IDENTITY, 0.008 if stout else 0.0)
+			k.timber("beam", Vector3(x, eave, sz * (run + 0.03)), Vector3(x, peak, 0.0), w, w * 0.9, frame.darkened(0.04), Vector3.UP, 0.008 if stout else 0.0)
+	for sz: float in [-1.0, 1.0]:
+		k.bevelled("beam", Vector3(W + 0.08, 0.08, 0.08), Vector3(0.0, eave, sz * run), frame, Basis.IDENTITY, 0.012)
+		k.box("beam", Vector3(W, 0.03, 0.035), Vector3(0.0, 1.25, sz * run), frame.darkened(0.06))
+		k.bevelled("rust", Vector3(W + 0.1, 0.04, 0.09), Vector3(0.0, eave - 0.05, sz * (run + 0.09)), Color(0.55, 0.52, 0.48), Basis.IDENTITY, 0.008)
+	k.bevelled("beam", Vector3(W + 0.08, 0.1, 0.08), Vector3(0.0, peak + 0.01, 0.0), frame, Basis.IDENTITY, 0.012)
+	for i in 21:
+		k.cyl("iron", 0.012, 0.002, 0.12, Vector3(-W * 0.5 + W * float(i) / 20.0, peak + 0.11, 0.0), Color(0.3, 0.32, 0.3), 5)
+	for sx: float in [-1.0, 1.0]:
+		var x := sx * W * 0.5
+		k.bevelled("beam", Vector3(0.07, 0.08, D), Vector3(x, eave, 0.0), frame, Basis.IDENTITY, 0.012)
+		for i in 5:
+			var z := -run + D * float(i + 1) / 6.0
+			var top := lerpf(peak, eave, absf(z) / run)
+			k.box("beam", Vector3(0.03, top - 0.45, 0.03), Vector3(x, 0.45 + (top - 0.45) * 0.5, z), frame.darkened(0.04))
+	# The door, a cinder step before it, and boards over a pane that went in the war.
+	k.bevelled("beam", Vector3(0.07, 1.6, 0.05), Vector3(-0.42, 1.25, -run - 0.02), frame.lightened(0.05), Basis.IDENTITY, 0.01)
+	k.bevelled("beam", Vector3(0.07, 1.6, 0.05), Vector3(0.42, 1.25, -run - 0.02), frame.lightened(0.05), Basis.IDENTITY, 0.01)
+	for y: float in [0.52, 1.2, 1.95]:
+		k.bevelled("beam", Vector3(0.84, 0.09, 0.05), Vector3(0.0, y, -run - 0.025), frame.lightened(0.05), Basis.IDENTITY, 0.01)
+	k.box("iron", Vector3(0.03, 0.1, 0.03), Vector3(0.36, 1.22, -run - 0.06), DARK_IRON)
+	k.bevelled("concrete", Vector3(1.1, 0.16, 0.4), Vector3(0.0, 0.04, -run - 0.22), CAST.darkened(0.1), Basis.IDENTITY, 0.02)
+	for i in 3:
+		k.bevelled("beam", Vector3(0.94, 0.15, 0.02), Vector3(2.0, 0.65 + 0.17 * float(i), run + 0.03), GREY_WOOD.darkened(0.08 * float(i)), Basis(Vector3.BACK, 0.03 * float(i - 1)), 0.005)
 	var body := CampBuilding.new("greenhouse", GREENHOUSE_HP, Vector3(W, H + 0.8, D))
 	body.visual = gh
 	body.position = gh.position
@@ -773,8 +1070,16 @@ func _greenhouse(at: Vector2) -> void:
 	buildings["greenhouse"] = body
 	greenhouse = gh
 	# Its staging inside, worked from the doorway on the side facing the parade ground.
-	var bench := Geo.box(gh, Vector3(W - 0.8, 0.06, D - 1.0), Color.WHITE, Vector3(0.0, 0.5, 0.0))
-	bench.material_override = _wood
+	for sz: float in [-1.0, 1.0]:
+		for i in 4:
+			k.bevelled("beam", Vector3(W - 0.5, 0.035, 0.17), Vector3(0.0, 0.52, sz * (0.42 + 0.19 * float(i))), GREY_WOOD.darkened(0.07 * float((i * 5) % 3)), Basis.IDENTITY, 0.006)
+	k.box("soil", Vector3(W - 0.3, 0.02, D - 0.3), Vector3(0.0, 0.43, 0.0), Color(0.62, 0.52, 0.42))
+	for i in 8:
+		var px := -2.5 + 0.68 * float(i)
+		var pz := 1.28 if i % 3 != 0 else -1.28
+		k.cyl("paint", 0.055, 0.075, 0.13, Vector3(px, 0.6, pz), Color(0.6, 0.3, 0.19), 12)
+		k.cyl("soil", 0.066, 0.066, 0.01, Vector3(px, 0.66, pz), Color(0.5, 0.4, 0.3), 12)
+	k.finish(gh)
 	var plot := CampPlot.new()
 	plot.index = 3
 	plot.under_glass = true
@@ -800,7 +1105,7 @@ const BLINK := 0.35
 # Strings of bulbs round the inside of the wire, sagging from post to post, and the
 # power line on poles from the turbine's cabinet to the north fence.
 func _string_lights_round(corners: Array) -> void:
-	var cable := Look.flat_mat(Color(0.08, 0.08, 0.08), 0.7)
+	var cable := Color(0.07, 0.07, 0.07)
 	var bulbs: Array[Vector3] = []
 	for i in 4:
 		var a: Vector2 = corners[i]
@@ -819,7 +1124,7 @@ func _string_lights_round(corners: Array) -> void:
 				var t := float(j) / float(steps)
 				var q := p0.lerp(p1, t)
 				var cur := Vector3(q.x, lerpf(_ground(p0).y, _ground(p1).y, t) + BULB_HANG - sin(t * PI) * 0.2, q.y)
-				_wire_seg(prev, cur, cable, 0.02)
+				_thin.rod("rope", prev, cur, 0.011, cable, 4)
 				prev = cur
 			for t in [0.25, 0.75]:
 				var q := p0.lerp(p1, t)
@@ -864,10 +1169,14 @@ func _string_lights_round(corners: Array) -> void:
 	for t in [0.4, 0.75]:
 		var g := start.lerp(end, t)
 		var foot := _ground(Vector2(g.x + 0.8, g.z))
-		var pole := Geo.box(self, Vector3(0.14, 3.4, 0.14), Color.WHITE, foot + Vector3(0.0, 1.7, 0.0))
-		pole.material_override = _post
-		var arm := Geo.box(self, Vector3(0.7, 0.08, 0.08), Color.WHITE, foot + Vector3(0.0, 3.2, 0.0))
-		arm.material_override = _post
+		_k.cyl("beam", 0.1, 0.075, 3.7, foot + Vector3(0.0, 1.55, 0.0), POST_WOOD, 10)
+		_k.bevelled("beam", Vector3(0.8, 0.1, 0.09), foot + Vector3(0.0, 3.18, 0.06), POST_WOOD.darkened(0.08), Basis.IDENTITY, 0.012)
+		for sx: float in [-1.0, 1.0]:
+			_k.timber("beam", foot + Vector3(sx * 0.3, 3.15, 0.08), foot + Vector3(0.0, 2.8, 0.08), 0.04, 0.03, POST_WOOD, Vector3.BACK)
+		for sx: float in [-0.3, 0.0, 0.3]:
+			_k.cyl("paint", 0.045, 0.03, 0.1, foot + Vector3(sx, 3.27, 0.06), Color(0.75, 0.72, 0.64), 8)
+		for j in 5:
+			_k.rod("rust", foot + Vector3(0.0, 1.0 + 0.35 * float(j), 0.0), foot + Vector3(0.18 * (1.0 if j % 2 == 0 else -1.0), 1.0 + 0.35 * float(j), 0.0), 0.01, Color(0.5, 0.42, 0.38), 5)
 		poles.append(foot + Vector3(0.0, 3.25, 0.0))
 	var pts: Array[Vector3] = [start]
 	pts.append_array(poles)
@@ -877,17 +1186,8 @@ func _string_lights_round(corners: Array) -> void:
 		for j in range(1, 5):
 			var t := float(j) / 4.0
 			var cur: Vector3 = pts[i].lerp(pts[i + 1], t) - Vector3(0.0, sin(t * PI) * 0.3, 0.0)
-			_wire_seg(prev, cur, cable, 0.025)
+			_thin.rod("rope", prev, cur, 0.013, cable, 4)
 			prev = cur
-
-func _wire_seg(a: Vector3, b: Vector3, mat: Material, thick: float) -> void:
-	var d := b - a
-	if d.length() < 0.01:
-		return
-	var m := Geo.box(self, Vector3(thick, thick, d.length()), Color.WHITE, (a + b) * 0.5)
-	m.material_override = mat
-	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	m.look_at_from_position(m.position, b, Vector3.UP)
 
 func _on_turbine_struck() -> void:
 	_blink_t = BLINK

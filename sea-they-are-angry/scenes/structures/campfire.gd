@@ -32,6 +32,7 @@ func _ready() -> void:
 		log_mesh.rotation = Vector3(deg_to_rad(80.0), TAU * float(i) / 3.0, 0.0)
 	var ash := Geo.cyl(self, 0.45, 0.04, Color.WHITE, Vector3(0.0, 0.02, 0.0))
 	ash.material_override = Look.flat_mat(Color(0.3, 0.28, 0.27), 1.0)
+	Bake.fold(self)
 	for i in 3:
 		var f := MeshInstance3D.new()
 		var cm := CylinderMesh.new()

@@ -60,6 +60,8 @@ func _ready() -> void:
 				var head := Geo.sphere(_plants, 0.17 if (i + row) % 2 == 0 else 0.12, Color.WHITE, Vector3(x, 0.32, z))
 				head.material_override = leaf if (i + row) % 2 == 0 else pale
 				head.scale = Vector3(1.0, 0.75, 1.0)
+	Bake.fold(_shoots)
+	Bake.fold(_plants)
 	Cycle.phase_changed.connect(_on_phase)
 	refresh()
 

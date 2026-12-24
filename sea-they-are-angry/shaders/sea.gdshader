@@ -63,12 +63,16 @@ float shore_dist(vec2 p) {
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	// Swells calm down as they reach the beach.
-	float calm = smoothstep(-0.6, 5.4, shore_dist(w.xz)) * 0.7 + 0.3;
+	float off = shore_dist(w.xz);
+	float calm = smoothstep(-0.6, 5.4, off) * 0.7 + 0.3;
 	float sp = 1.0 + storm * 0.9;
 	float h = sin(w.x * 0.35 + TIME * 0.9 * sp) * 0.6 + sin(w.z * 0.47 - TIME * 1.1 * sp) * 0.4 + sin((w.x + w.z) * 1.1 + TIME * 1.7 * sp) * 0.2;
 	// Storm rollers: long swells marching in from the north-west.
 	h += sin(w.x * 0.16 - w.z * 0.21 + TIME * 1.3) * storm * 1.6;
 	VERTEX.y += h * swell * (1.0 + storm * 5.0) * calm;
+	// Well up on the rock it's drawn down out of sight: a flat ledge lies so near the sea's
+	// level that the swell would show through it in scraps.
+	VERTEX.y -= smoothstep(-0.9, -2.0, off) * 0.7;
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
