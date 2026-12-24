@@ -51,6 +51,30 @@ students can edit and retry without closing the game.
 
 ![The campaign screen](docs/campaign.png)
 
+## Phones and tablets
+
+The Android app plays everything: Wi-Fi battles, the campaign and bots. Phones and PCs can be in
+the same battle, and **a phone can host**, so a class can play with no PC at all.
+
+![The phone version](docs/phone.png)
+
+- **Left thumb:** push the way you want to sail, and the ship turns that way.
+- **Right thumb:** hold a gun button to keep firing. The little ship on each button is turned the
+  way yours is, with the shots leaving the side that button fires. SLOWER and FASTER set the sails.
+- *Options* has **auto-fire**, vibration, text size, colour-blind colours and an fps counter.
+- The host should keep the game open on screen: if their phone is locked, everyone's game stops.
+- Many school networks stop phones from seeing each other. If the game isn't in the list, use
+  one phone's hotspot (most allow up to 10 phones) or a spare router. No internet is needed.
+- Custom missions are for PCs only.
+
+To try the phone version on a PC: `godot --path . -- --touch` (the mouse is one finger).
+
+**Building the app:** the *Android* export preset needs the Android SDK and a signing key. Android
+only installs an update signed with the same key as before, so the key is kept private and is not
+in this repository. Set `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `_USER` and `_PASSWORD`, and raise
+`version/code` for every release. CI builds a throwaway copy and plays it on an emulated phone
+(`tools/android_smoke.sh`).
+
 ## Weather
 
 The host picks it on the menu (or presses **V** in warm-up).
@@ -238,6 +262,9 @@ scripts/
   profile.gd     campaign save: gold, upgrades, stars
   settings.gd    accessibility and key settings
   menu_kit.gd    buttons and labels shared by the menu screens
+  touch.gd       is this a phone, and its settings
+  touch_pad.gd   on-screen stick and buttons (follows every finger separately)
+  phone_menu.gd  the title screen for phones
   menu.gd        title screen, colour picker, host/join
   sfx.gd         autoload: retro sounds synthesised at startup
 missions/*.json          the eight campaign missions and their stories
@@ -267,6 +294,7 @@ godot --headless --path . -s tools/mission_test.gd                 # plays every
 godot --headless --path . -s tools/weapon_test.gd                  # each kind of shot, and the storm
 godot --headless --path . -s tools/save_test.gd                    # settings, keys, gold and stars
 godot --headless --path . -s tools/flow_test.gd                    # presses the keys through the campaign screens
+godot --headless --path . -s tools/touch_test.gd -- --touch        # the phone version, with several fingers
 godot --path . -- --mission=5 --autopilot                          # watch the computer play a mission
 godot --headless --path . -- --host --bots=19 --autostart --log    # headless host
 godot --headless --path . -- --join=127.0.0.1 --randominput --log  # headless client

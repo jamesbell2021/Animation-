@@ -41,7 +41,8 @@ $ADB wait-for-device
 for i in $(seq 1 100); do [ "$($ADB shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
 $ADB shell settings put system accelerometer_rotation 0
 $ADB shell settings put secure immersive_mode_confirmations confirmed
-sleep 5
+# A phone that has just been switched on for the first time restarts apps as it applies its theme.
+sleep 60
 
 run tap; sleep 20
 read -r A B < <($ADB shell wm size | tail -1 | sed 's/.*: //; s/x/ /' | tr -d '\r')
@@ -53,6 +54,10 @@ $ADB shell input swipe $((W / 10)) $((H * 80 / 100)) $((W * 14 / 100)) $((H * 88
 sleep 4; shot 4_steering; wait $!
 check battle
 $ADB shell input keyevent KEYCODE_BACK; sleep 2; shot 5_paused; check paused
+# Real phones switch to dark mode in the evening, and get put away and picked up again.
+$ADB shell cmd uimode night yes; sleep 5; check dark_mode
+$ADB shell input keyevent KEYCODE_HOME; sleep 4
+$ADB shell am start -n $APP/com.godot.game.GodotApp; sleep 6; shot 5b_back_again; check back_again
 
 ../godot --headless --path . -- --host --spectate --bots=6 --weather=storm --autostart=30 --log --quit-after=110 > "$OUT/host.log" 2>&1 &
 sleep 4

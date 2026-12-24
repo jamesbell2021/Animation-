@@ -14,6 +14,10 @@ EVERYONE ELSE: pick a name and colour, then pick the game from the list (or type
 All PCs must be on the same network. If Windows asks about the firewall, tick "Private networks"
 and click Allow.
 
+PHONES
+  There's a free Android version on the website. Phones and PCs can play in the same battle, and
+  a phone can host. Everyone needs to be on the same Wi-Fi or hotspot.
+
 CONTROLS  (change the keys in Options, along with text size and colour-blind colours)
   W / S ............ raise / lower sail (3 levels)
   A / D ............ steer
