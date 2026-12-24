@@ -48,11 +48,15 @@ func _watch(points: Array) -> void:
 		return
 	var mid := Vector3.ZERO
 	var hidden := false
+	var span := 0.0
 	for p: Vector3 in points:
 		mid += p / points.size()
+		span = maxf(span, p.distance_to(points[0]))
 		hidden = hidden or not rig.sees(p + Vector3(0, 0.8, 0))
 	if hidden or rig.distance > 28.0:
 		rig.look(mid, 24.0)
+		# Someone leaning in close has to step back to see both ends of a long shot.
+		rig.distance = maxf(rig.distance, minf(span * 1.5 + 5.0, 32.0))
 		await pause(0.35)
 
 

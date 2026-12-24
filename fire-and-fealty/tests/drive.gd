@@ -66,6 +66,11 @@ func _do(w: PackedStringArray) -> void:
 			game.rig.pitch = float(w[2])
 			game.rig.distance = float(w[3])
 		"look": game.rig.look(game.table.at(game.battle.board.hex(int(w[1]), int(w[2]))))
+		# Nothing but the table, for pictures.
+		"bare":
+			game.hud.visible = false
+			game.menus.visible = false
+			game.table.mark([])
 		"finish":
 			Settings.values.pace = 60.0
 			while game.state != Game.OVER:
@@ -118,10 +123,6 @@ func _do(w: PackedStringArray) -> void:
 			while game.playback.now != "":
 				await get_tree().process_frame
 			await _do(PackedStringArray(["shot", "%s_after" % w[1]]))
-		"finish":
-			Settings.values.pace = 60.0
-			while game.state != Game.OVER:
-				await get_tree().process_frame
 		"pace": Settings.values.pace = float(w[1])
 		"call": game.call(w[1])
 		# Take a picture the moment the next event of this kind starts, SECS into it.
