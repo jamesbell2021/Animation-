@@ -16,7 +16,10 @@ static var _mats := {}
 ## one of those become one mesh that still wears that very material.
 static func fold(root: Node3D, keep: Array = [], own: Array = []) -> int:
 	var pieces: Array = []
-	_gather(root, Transform3D.IDENTITY, keep, pieces)
+	# (Copied: the caller's may be an array of one type, which can't be asked for a name.)
+	var left: Array = []
+	left.append_array(keep)
+	_gather(root, Transform3D.IDENTITY, left, pieces)
 	if pieces.size() < 2:
 		return 0
 	var groups := {}
@@ -54,6 +57,10 @@ static func fold(root: Node3D, keep: Array = [], own: Array = []) -> int:
 			n.get_parent().remove_child(n)
 			n.free()
 	return pieces.size()
+
+## Every mesh under `root` in the material `m`: what to leave out of a fold.
+static func wearing(root: Node, m: Material) -> Array:
+	return root.find_children("*", "MeshInstance3D", true, false).filter(func(n: MeshInstance3D) -> bool: return n.material_override == m)
 
 static func _gather(n: Node, xf: Transform3D, keep: Array, out: Array) -> bool:
 	# Children first, so a parent is only freed once nothing kept hangs from it.

@@ -157,3 +157,31 @@ static func _block(kit: RockKit, p: Vector2, out: Vector2, y0: float, y1: float,
 	if h < 0.5:
 		return
 	kit.stone(_stand(p, y0 + h / 3.0, out, -0.04), s, Vector3(0.9 + 0.7 * RockKit._h(s, 21), h / 0.75, deep * (0.85 + 0.3 * RockKit._h(s, 22))), base.lerp(dark, 0.6 * RockKit._h(s, 23)), 0.5, INF, 9)
+
+## The holm's ground starts a hand's breadth past where the main island's stops (its grid
+## doesn't divide the width evenly), which showed as a ribbon of sea along the foot of the
+## holm's cliff. This closes it: looks only, the two meshes and their collision are as they were.
+static func seam() -> MeshInstance3D:
+	var half := Terrain.GRID_HALF
+	var step := Terrain.GRID_STEP
+	var n := int(roundf(half * 2.0 / step)) + 1
+	var x0 := -half + float(n - 1) * step
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for j in n - 1:
+		var z0 := -half + float(j) * step
+		for q: Vector2 in [Vector2(x0, z0), Vector2(half, z0), Vector2(half, z0 + step), Vector2(x0, z0), Vector2(half, z0 + step), Vector2(x0, z0 + step)]:
+			var h := Terrain.height_at(q.x, q.y)
+			var nrm := Terrain.normal_at(q.x, q.y)
+			var steep := 1.0 - absf(nrm.y)
+			var l := Terrain.layers_at(q.x, q.y, h, steep)
+			st.set_normal(nrm)
+			st.set_color(Terrain.color_at(q.x, q.y, h, steep))
+			st.set_uv(Vector2(l.x, l.y))
+			st.set_uv2(Vector2(l.z, l.w))
+			st.add_vertex(Vector3(q.x, h, q.y))
+	var mi := MeshInstance3D.new()
+	mi.name = "Seam"
+	mi.mesh = st.commit()
+	mi.material_override = Look.crag_mat()
+	return mi

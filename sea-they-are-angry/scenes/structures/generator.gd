@@ -54,7 +54,7 @@ func _build() -> void:
 	var hx := HOUSE.x * 0.5
 	var hz := HOUSE.z * 0.5
 	k.box("concrete", HOUSE, Vector3(0.0, HOUSE.y * 0.5, 0.0))
-	k.bevelled("brick", Vector3(HOUSE.x + 0.12, 0.42, HOUSE.z + 0.12), Vector3(0.0, 0.05, 0.0), Color(0.8, 0.78, 0.76), Basis.IDENTITY, 0.02)
+	k.bevelled("brick", Vector3(HOUSE.x + 0.12, 0.42, HOUSE.z + 0.12), Vector3(0.0, 0.05, 0.0), Color(0.6, 0.7, 0.72), Basis.IDENTITY, 0.02)
 	k.bevelled("concrete", Vector3(HOUSE.x + 0.1, 0.14, HOUSE.z + 0.1), Vector3(0.0, HOUSE.y - 0.09, 0.0), Color(0.85, 0.85, 0.83), Basis.IDENTITY, 0.02)
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:

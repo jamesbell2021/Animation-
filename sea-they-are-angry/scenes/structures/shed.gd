@@ -22,6 +22,7 @@ const STONE := Color(0.44, 0.43, 0.40)
 
 var _wall_mat: StandardMaterial3D
 var _roof: Node3D
+var _low_wall: MeshInstance3D
 var _door: Node3D
 ## The room inside (Interior), and what's in it that comes and goes.
 var interior: Interior
@@ -111,7 +112,7 @@ func _stonework(up: Node3D) -> void:
 		var f := func(x: float) -> PackedVector3Array: return PackedVector3Array([Vector3(x, WALL_H - 0.02, -hz), Vector3(x, WALL_H - 0.02, hz), Vector3(x, WALL_H + 0.5, hz)])
 		high.poly("stone", f.call(x0), Color.WHITE, Vector3(sx, 0.0, 0.0))
 		high.poly("stone", f.call(x1), Color.WHITE, Vector3(-sx, 0.0, 0.0))
-	var dressed := Color(0.62, 0.6, 0.55)
+	var dressed := Color(0.47, 0.46, 0.43)
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
 			for i in 9:
@@ -136,7 +137,7 @@ func _stonework(up: Node3D) -> void:
 	# A footing the walls stand on, let into the ground.
 	for r: Array in runs:
 		low.bevelled("dressed", Vector3(float(r[2]) + 0.14, 0.3, float(r[3]) + 0.14), Vector3(r[0], -0.1, r[1]), dressed.darkened(0.28), Basis.IDENTITY, 0.03)
-	low.finish(self, {"stone": _wall_mat})
+	_low_wall = low.finish(self, {"stone": _wall_mat})["stone"]
 	high.finish(up, {"stone": _wall_mat})
 
 # The roof, in its own frame (it slips and tips as the shed's battered): slates in courses,
@@ -158,7 +159,7 @@ func _slates() -> void:
 			var h := float((i * 7 + j * 13) % 5)
 			if i % 2 == 1 and j == 0:
 				k.bevelled("dressed", Vector3(w / float(n) * 0.5 - 0.006, 0.02, 0.36), Vector3(x0 - w / float(n) * 0.25, 0.022, z0 + 0.15), Color(0.20, 0.22, 0.26), Basis(Vector3.RIGHT, -0.05), 0.005)
-			k.bevelled("dressed", Vector3(sw - 0.006, 0.02, 0.36), Vector3(x0 + sw * 0.5, 0.022 + 0.002 * h, z0 + 0.15 + 0.004 * (h - 2.0)), Color(0.18, 0.20, 0.24).lightened(0.028 * h).lerp(Color(0.3, 0.29, 0.2), 0.25 if h == 3.0 and i < 4 else 0.0), Basis(Vector3.RIGHT, -0.05) * Basis(Vector3.UP, 0.006 * (h - 2.0)), 0.005)
+			k.bevelled("dressed", Vector3(sw - 0.006, 0.02, 0.36), Vector3(x0 + sw * 0.5, 0.022 + 0.002 * h, z0 + 0.15 + 0.004 * (h - 2.0)), Color(0.26, 0.28, 0.32).lightened(0.035 * h).lerp(Color(0.3, 0.29, 0.2), 0.25 if h == 3.0 and i < 4 else 0.0), Basis(Vector3.RIGHT, -0.05) * Basis(Vector3.UP, 0.006 * (h - 2.0)), 0.005)
 	# Head flashing, barge boards, rafter feet.
 	k.bevelled("iron", Vector3(w, 0.025, 0.2), Vector3(0.0, 0.055, run * 0.5 - 0.05), Color(0.34, 0.35, 0.37), Basis(Vector3.RIGHT, 0.06), 0.006)
 	for sx: float in [-1.0, 1.0]:
@@ -226,7 +227,7 @@ func _furnish() -> void:
 			t.material_override = Look.flat_mat([Color(0.3, 0.42, 0.55), Color(0.62, 0.6, 0.55), Color(0.45, 0.5, 0.3)][(i + k) % 3], 0.5)
 	var drum := Geo.cyl(self, 0.24, 0.7, Color.WHITE, Vector3(ix - 0.3, 0.35, iz - 0.3))
 	drum.material_override = Look.flat_mat(Color(0.22, 0.32, 0.22), 0.5)
-	Bake.fold(self, [_gun, _burner])
+	Bake.fold(self, [_gun, _burner, _low_wall])
 	_show_kit()
 
 # The shotgun on the bench while it's in the shed; the burner while it's here.
@@ -246,8 +247,8 @@ func _refresh() -> void:
 	if _wall_mat == null:
 		return
 	var hurt := 1.0 - health_ratio()
-	var lift := 1.75 * (0.6 + 0.4 * health_ratio())
-	_wall_mat.albedo_color = Color(lift, lift * 0.99, lift * 0.96)
+	var lift := 1.2 * (0.6 + 0.4 * health_ratio())
+	_wall_mat.albedo_color = Color(lift * 0.98, lift, lift * 1.0)
 	_roof.rotation = Vector3(deg_to_rad(-12.0) - hurt * 0.2, 0.0, hurt * 0.25)
 	_roof.position.y = WALL_H + 0.3 - hurt * 0.3
 	# The door hangs off one hinge, then off both.

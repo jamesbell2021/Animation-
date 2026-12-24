@@ -790,6 +790,7 @@ func _build_ground() -> void:
 	_build_rocks()
 	_lips.append_array(RockDress.edge(Terrain.HOLM_C, Terrain.holm_edge_dist, 0.8))
 	_lips.append_array(RockDress.edge(Terrain.ISLET_C, Terrain.islet_edge_dist, 0.6, 16.0))
+	add_child(RockDress.seam())
 	_build_grass()
 	Props.flowers(self, 240)
 	# The gear lying about the place, drawn into one mesh for each kind of surface.

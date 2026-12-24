@@ -253,3 +253,45 @@ static func ledge_rope(b: MeshKit, thin: MeshKit, from_s: float, to_s: float, po
 		if prev != Vector3.INF:
 			thin.hang("rope", prev, top, 0.12, 0.018, CORD, 7, 5)
 		prev = top
+
+# ---- green things ----
+
+# One leaf, seen from both sides: out from `at` along `dir`, up by `rise` at its middle and
+# down again by `droop` at its tip, folded a little along its rib.
+static func leaf(b: MeshKit, at: Vector3, dir: Vector3, length: float, width: float, rise: float, droop: float, col: Color) -> void:
+	var side := Vector3.UP.cross(dir).normalized() * width * 0.5
+	var fold := Vector3(0.0, width * 0.16, 0.0)
+	var m := at + dir * length * 0.52 + Vector3(0.0, rise, 0.0)
+	var t := at + dir * length + Vector3(0.0, rise - droop, 0.0)
+	var low := col.darkened(0.3)
+	var rib := col.lightened(0.08)
+	for s: float in [-1.0, 1.0]:
+		var e := m + side * s + fold
+		for q: Array in [[at, m, e, low], [m, t, e, col if s > 0.0 else rib]]:
+			b.tri("cloth", q[0], q[1], q[2], q[3])
+			b.tri("cloth", q[0], q[2], q[1], (q[3] as Color).darkened(0.18))
+
+static func _salt(s: int, k: int) -> float:
+	return fposmod(sin(float(s) * 12.9898 + float(k) * 78.233) * 43758.5453, 1.0)
+
+## A seedling: two pairs of small leaves.
+static func sprout(b: MeshKit, at: Vector3, size: float, col: Color, seed_value: int) -> void:
+	for k in 4:
+		var a := TAU * float(k) / 4.0 + _salt(seed_value, 1) * TAU
+		leaf(b, at + Vector3(0.0, 0.03 * float(k / 2), 0.0), Vector3(cos(a), 0.0, sin(a)), size * (0.8 + 0.4 * _salt(seed_value, k)), size * 0.45, size * 0.6, size * 0.25, col)
+
+## A bushy plant: leaves all round a stem, tier over tier.
+static func haulm(b: MeshKit, at: Vector3, r: float, h: float, col: Color, seed_value: int, leaves: int = 18) -> void:
+	for k in leaves:
+		var t := float(k) / float(leaves)
+		var a := float(k) * 2.4 + _salt(seed_value, 3) * TAU
+		var dir := Vector3(cos(a), 0.0, sin(a))
+		leaf(b, at + Vector3(0.0, h * t * 0.85, 0.0), dir, r * (1.15 - 0.55 * t) * (0.8 + 0.4 * _salt(seed_value, k)), r * 0.55, h * 0.22, h * 0.16, col.darkened(0.2 * _salt(seed_value, k + 40)))
+
+## A cabbage: broad outer leaves lying open, the inner ones wrapped into a head.
+static func cabbage(b: MeshKit, at: Vector3, r: float, col: Color, seed_value: int) -> void:
+	b.ball("cloth", Vector3(r * 0.55, r * 0.5, r * 0.55), at + Vector3(0.0, r * 0.45, 0.0), col.lightened(0.16), 10, 6)
+	for k in 12:
+		var a := float(k) * 2.4 + _salt(seed_value, 5) * TAU
+		var inner := k >= 7
+		leaf(b, at + Vector3(0.0, 0.01 + (0.02 if inner else 0.0), 0.0), Vector3(cos(a), 0.0, sin(a)), r * (0.75 if inner else 1.15), r * 0.85, r * (0.75 if inner else 0.35), r * (-0.15 if inner else 0.2), col.lightened(0.08 if inner else 0.0).darkened(0.12 * _salt(seed_value, k)))

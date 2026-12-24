@@ -72,7 +72,7 @@ void vertex() {
 	VERTEX.y += h * swell * (1.0 + storm * 5.0) * calm;
 	// Well up on the rock it's drawn down out of sight: a flat ledge lies so near the sea's
 	// level that the swell would show through it in scraps.
-	VERTEX.y -= smoothstep(-0.9, -2.0, off) * 0.7;
+	VERTEX.y -= smoothstep(-0.35, -1.3, off) * 0.7;
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
@@ -94,6 +94,8 @@ void fragment() {
 	// The storm drives it wider and further up and down the rocks.
 	float edge = sin(TIME * (0.7 + storm * 1.6) + (world_pos.x + world_pos.z) * 0.35) * (0.25 + storm * 0.9);
 	float band = 1.0 - smoothstep(0.0, foam_width * (1.0 + storm * 3.0), abs(sd - edge));
+	// (None on the scraps of water left standing in the hollows of a ledge.)
+	band *= smoothstep(-0.55 - storm * 1.6, -0.15 - storm * 0.9, sd);
 	float speck = noise(world_pos.xz * 2.2 + vec2(TIME * 0.3, -TIME * 0.2));
 	float foam = band * smoothstep(0.35, 0.75, speck + band * 0.35);
 	// Whitecaps out at sea: stretched along the wind, broken up into lace, faint on a

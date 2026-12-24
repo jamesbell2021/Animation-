@@ -36,7 +36,7 @@ func _build() -> void:
 				continue
 			i += 1
 			var p := centre + along * t + Vector3(0.0, 0.18, 0.0)
-			var rock := Look.rock(self, 300 + i, Vector3(0.48, 0.42, 0.36), p, WALL, 0.5)
+			var rock := Look.rock(self, 300 + i, Vector3(0.4, 0.4 + 0.12 * float((i * 5) % 3), 0.62), p, WALL, 0.5)
 			rock.rotation.y = atan2(along.x, along.z)
 	# Narrow beds side by side; upgrades open more of them.
 	for k in PLOT_COUNT:
@@ -48,9 +48,10 @@ func _build() -> void:
 		_ridges.append_array(plot.ridges)
 		plots.append(plot)
 	# A water butt by the gate.
-	var butt := Geo.cyl(self, 0.3, 0.75, Look.WOOD, Vector3(WIDTH * 0.5 - 0.35, 0.38, -DEPTH * 0.5 - 0.45))
-	butt.material_override = Look.flat_mat(Look.WOOD)
-	Geo.cyl(self, 0.32, 0.06, Color(0.2, 0.2, 0.22), Vector3(WIDTH * 0.5 - 0.35, 0.6, -DEPTH * 0.5 - 0.45))
+	var k := MeshKit.new()
+	Props.barrel(k, Vector3(WIDTH * 0.5 - 0.35, 0.0, -DEPTH * 0.5 - 0.45))
+	k.finish(self)
+	Bake.fold(self)
 	Cycle.phase_changed.connect(_on_phase_changed)
 	set_plots(Upgrades.pick("garden", Upgrades.PLOTS))
 

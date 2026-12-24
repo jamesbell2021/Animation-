@@ -258,7 +258,6 @@ func _build() -> void:
 	_body = Node3D.new()
 	add_child(_body)
 	_mi(_body, "body")
-	_mi(_body, "bill")
 	var wings := Node3D.new()
 	_body.add_child(wings)
 	for i in 2:
@@ -276,15 +275,10 @@ func _build() -> void:
 		_wing_out.append(wrist)
 	_folded = Node3D.new()
 	_body.add_child(_folded)
-	for s: float in [-1.0, 1.0]:
-		var f := _mi(_folded, "folded")
-		f.position = Vector3(s * 0.055, 0.045, 0.0)
-		f.rotation.y = -s * 0.05
+	_mi(_folded, "folded")
 	_legs = Node3D.new()
 	_body.add_child(_legs)
-	for s: float in [-1.0, 1.0]:
-		var l := _mi(_legs, "leg")
-		l.position = Vector3(s * 0.03, -0.11, 0.02)
+	_mi(_legs, "leg")
 	_show_flying(true)
 
 func _mi(parent: Node3D, key: String) -> MeshInstance3D:
@@ -372,6 +366,23 @@ static func _make_meshes() -> void:
 		st.add_vertex(v)
 	st.generate_normals()
 	_meshes["leg"] = st.commit()
+	# What moves together is one mesh: the bill on the body, both folded wings, both legs.
+	var one := Transform3D.IDENTITY
+	_meshes["body"] = _joined([["body", one], ["bill", one]])
+	var folded := []
+	var legs := []
+	for s: float in [-1.0, 1.0]:
+		folded.append(["folded", Transform3D(Basis(Vector3.UP, -s * 0.05), Vector3(s * 0.055, 0.045, 0.0))])
+		legs.append(["leg", Transform3D(Basis.IDENTITY, Vector3(s * 0.03, -0.11, 0.02))])
+	_meshes["folded"] = _joined(folded)
+	_meshes["leg"] = _joined(legs)
+
+static func _joined(parts: Array) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for p: Array in parts:
+		st.append_from(_meshes[p[0]], 0, p[1])
+	return st.commit()
 
 # A flat wing part from its outline (x out from the joint, z back), coloured black past
 # `black_from` (0 for none) with a white spot near the tip.

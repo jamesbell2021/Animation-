@@ -65,7 +65,7 @@ func _tri(a: Vector3, b: Vector3, c: Vector3, ca: Color, cb: Color, cc: Color) -
 ## foot a quarter of its height below its origin. `tide` is the sea's height in the mesh's
 ## frame (INF: no tide here).
 func stone(xf: Transform3D, seed_value: int, size: Vector3, base: Color, moss: float = 0.5, tide: float = INF, sides: int = 0) -> void:
-	var beds := clampi(int(round(size.y * 0.75 / 0.55)), 2, 7)
+	var beds := clampi(int(round(size.y * 0.75 / 0.75)), 2, 6)
 	if sides <= 0:
 		sides = 6 if maxf(size.x, size.z) < 0.7 else (8 if maxf(size.x, size.z) < 2.0 else 10)
 	var tip := Basis(Vector3(_h(seed_value, 1) - 0.5, 0.0, _h(seed_value, 2) - 0.5).normalized(), 0.05 + 0.13 * _h(seed_value, 3))
@@ -75,6 +75,10 @@ func stone(xf: Transform3D, seed_value: int, size: Vector3, base: Color, moss: f
 	for i in sides:
 		ang.append(TAU * (float(i) + 0.85 * (_h(seed_value, i, 5) - 0.5)) / float(sides))
 		out.append(0.78 + 0.36 * _h(seed_value, i, 7))
+	var gone: Array = []
+	for i in sides:
+		var g := _h(seed_value, i / 2, 43)
+		gone.append([1.0, 1.0 if g < 0.45 else 0.62 + 0.2 * _h(seed_value, i / 2, 47), 0.3 + 0.55 * _h(seed_value, i / 2, 45)])
 	var y0 := -0.25 * size.y
 	var y1 := 0.5 * size.y
 	# Beds of uneven thickness.
@@ -92,23 +96,24 @@ func stone(xf: Transform3D, seed_value: int, size: Vector3, base: Color, moss: f
 		var prof := pow(maxf(0.0, 1.0 - pow(tm, 2.6)), 0.42)
 		prof = lerpf(prof, 0.55 + 0.45 * prof, clampf(size.y / maxf(size.x, size.z) - 0.6, 0.0, 1.0))
 		# Most beds lie flush with the one below; now and then one has broken back.
-		if _h(seed_value, k, 13) > 0.62:
-			step += 0.05 + 0.09 * _h(seed_value, k, 14)
+		if _h(seed_value, k, 13) > 0.72:
+			step += 0.04 + 0.07 * _h(seed_value, k, 14)
 		prof *= maxf(0.5, 1.03 - step)
-		var slide := Vector3(_h(seed_value, k, 17) - 0.5, 0.0, _h(seed_value, k, 19) - 0.5) * 0.035
+		var slide := Vector3(_h(seed_value, k, 17) - 0.5, 0.0, _h(seed_value, k, 19) - 0.5) * 0.02
 		var ya := lerpf(y0, y1, t0)
 		var yb := lerpf(y0, y1, t1)
 		var th := yb - ya
-		var ch := minf(th * 0.22, 0.05)
+		var ch := minf(th * 0.14, 0.035)
 		var foot := PackedVector3Array()
 		var waist := PackedVector3Array()
 		var chest := PackedVector3Array()
 		var top := PackedVector3Array()
 		for i in sides:
-			# A corner broken off here and there.
-			var r := out[i] * prof * (0.97 + 0.06 * _h(seed_value, i * 31 + k, 23)) * (0.84 if _h(seed_value, i * 17 + k, 25) > 0.88 else 1.0)
+			# Whole corners have gone from some height up, along the joints; a chip here and there.
+			var corner: Array = gone[i]
+			var r: float = out[i] * prof * (0.97 + 0.06 * _h(seed_value, i * 31 + k, 23)) * (0.9 if _h(seed_value, i * 17 + k, 25) > 0.88 else 1.0) * (1.0 if tm < float(corner[2]) else float(corner[1]))
 			var d := Vector3(cos(ang[i]) * size.x * 0.5, 0.0, sin(ang[i]) * size.z * 0.5) * r + Vector3(slide.x * size.x, 0.0, slide.z * size.z)
-			var in_f := 1.0 - minf(0.3, ch * 1.4 / maxf(0.05, r * minf(size.x, size.z) * 0.5))
+			var in_f := 1.0 - minf(0.12, ch * 0.9 / maxf(0.05, r * minf(size.x, size.z) * 0.5))
 			var lift := (_h(seed_value, i, 29 + k) - 0.5) * th * 0.12
 			foot.append(xf * (tip * (Vector3(d.x * in_f, ya, d.z * in_f))))
 			waist.append(xf * (tip * (Vector3(d.x, ya + ch * 0.8, d.z))))

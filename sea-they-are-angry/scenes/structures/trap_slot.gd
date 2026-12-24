@@ -67,6 +67,7 @@ func _ready() -> void:
 	stick.material_override = Look.flat_mat(Look.WOOD_PALE)
 	var rag := Geo.box(_cairn, Vector3(0.02, 0.16, 0.22), Color.WHITE, Vector3(0.62, 0.62, 0.12))
 	rag.material_override = Look.flat_mat(Color(0.75, 0.2, 0.15), 0.9)
+	Bake.fold(_cairn)
 	_refresh()
 
 func set_unlocked(v: bool) -> void:

@@ -463,6 +463,32 @@ static func _shore_texture(rect: Rect2, height_fn: Callable) -> ImageTexture:
 			var x := rect.position.x + (float(i) + 0.5) * SHORE_STEP
 			var z := rect.position.y + (float(j) + 0.5) * SHORE_STEP
 			land[j * w + i] = 1 if float(height_fn.call(x, z)) > SEA_LEVEL + 0.02 else 0
+	# Hollows in a ledge that lie under the sea's level but don't open on it are ashore.
+	var open := PackedByteArray()
+	open.resize(n)
+	var todo := PackedInt32Array()
+	for i in w:
+		todo.append(i)
+		todo.append(n - 1 - i)
+	for j in hgt:
+		todo.append(j * w)
+		todo.append(j * w + w - 1)
+	while not todo.is_empty():
+		var k := todo[todo.size() - 1]
+		todo.resize(todo.size() - 1)
+		if open[k] == 1 or land[k] == 1:
+			continue
+		open[k] = 1
+		if k % w > 0:
+			todo.append(k - 1)
+		if k % w < w - 1:
+			todo.append(k + 1)
+		if k >= w:
+			todo.append(k - w)
+		if k < n - w:
+			todo.append(k + w)
+	for k in n:
+		land[k] = 1 - open[k]
 	var to_land := _chamfer(land, w, hgt, 1)
 	var to_sea := _chamfer(land, w, hgt, 0)
 	var img := Image.create(w, hgt, false, Image.FORMAT_RF)

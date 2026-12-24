@@ -573,7 +573,7 @@ func _tower_roof(half: float, y0: float, h: float) -> void:
 			var b1 := b.lerp(top, u1)
 			var wd := (b0 - a0).length()
 			var wu := (b1 - a1).length()
-			_k.quad("felt", a0, b0, b1, a1, Color(0.62, 0.62, 0.6).darkened(0.1 * float((k + f) % 3)), PackedVector2Array([Vector2(-wd * 0.5, 0.6), Vector2(wd * 0.5, 0.6), Vector2(wu * 0.5, 0.0), Vector2(-wu * 0.5, 0.0)]))
+			_k.quad("felt", a0, b0, b1, a1, Color(0.9, 0.9, 0.86).darkened(0.1 * float((k + f) % 3)), PackedVector2Array([Vector2(-wd * 0.5, 0.6), Vector2(wd * 0.5, 0.6), Vector2(wu * 0.5, 0.0), Vector2(-wu * 0.5, 0.0)]))
 		_k.quad("boards", b - Vector3(0.0, 0.03, 0.0), a - Vector3(0.0, 0.03, 0.0), top - Vector3(0.0, 0.05, 0.0), top - Vector3(0.0, 0.05, 0.0), GREY_WOOD.darkened(0.45))
 		_k.timber("beam", a, b, 0.1, 0.05, GREY_WOOD.darkened(0.1), t * Vector3.BACK)
 		_k.timber("beam", a + Vector3(0.0, 0.03, 0.0), top + Vector3(0.0, 0.03, 0.0), 0.08, 0.03, GREY_WOOD.darkened(0.2), Vector3.UP)
@@ -730,7 +730,7 @@ func _hut_end(lo: MeshKit, hi: MeshKit, sx: float) -> void:
 	var r := HUT_R - 0.04
 	var h := func(z: float) -> float: return sqrt(maxf(0.0, r * r - z * z))
 	var zs: Array[float] = [-r, -2.18, -2.0, -1.72, -1.425, -1.15, -0.875, -0.5, -0.25, 0.0, 0.25, 0.5, 0.875, 1.15, 1.425, 1.72, 2.0, 2.18, r]
-	var brick := Color(0.86, 0.8, 0.76)
+	var brick := Color(0.62, 0.72, 0.74)
 	var outside := Vector3(sx, 0.0, 0.0)
 	for i in zs.size() - 1:
 		var z0 := zs[i]
@@ -802,25 +802,28 @@ func _furnish_quarters(hut: Node3D, k: MeshKit) -> void:
 			var z: float = sz * (HUT_R - 0.85)
 			for tier in 2:
 				var y := 0.4 + float(tier) * 0.85
+				# (The upper bunk is set in, clear of the curve of the wall.)
+				z = sz * (HUT_R - 0.85 - 0.17 * float(tier))
 				for s: float in [-1.0, 1.0]:
 					k.rod("iron", Vector3(bx - 0.93, y, z + s * 0.38), Vector3(bx + 0.93, y, z + s * 0.38), 0.022, iron, 6)
 					k.rod("iron", Vector3(bx + s * 0.93, y, z - 0.38), Vector3(bx + s * 0.93, y, z + 0.38), 0.022, iron, 6)
-					k.rod("iron", Vector3(bx + s * 0.93, y + 0.32, z - 0.36), Vector3(bx + s * 0.93, y + 0.32, z + 0.36), 0.014, iron, 5)
+					k.rod("iron", Vector3(bx + s * 0.93, y + 0.2, z - 0.36), Vector3(bx + s * 0.93, y + 0.2, z + 0.36), 0.014, iron, 5)
 				k.bevelled("cloth", Vector3(1.82, 0.12, 0.74), Vector3(bx, y + 0.08, z), Color(0.55, 0.52, 0.45), Basis.IDENTITY, 0.035)
 				k.bevelled("cloth", Vector3(1.25, 0.07, 0.8), Vector3(bx + 0.27, y + 0.13, z), Color(0.32, 0.31, 0.25), Basis(Vector3.UP, 0.02 * sz), 0.03)
 				k.bevelled("cloth", Vector3(0.1, 0.075, 0.8), Vector3(bx - 0.3, y + 0.14, z), Color(0.44, 0.42, 0.34), Basis(Vector3.UP, 0.02 * sz), 0.03)
 				k.ball("cloth", Vector3(0.17, 0.07, 0.29), Vector3(bx - 0.68, y + 0.18, z), Color(0.66, 0.63, 0.56), 12, 6)
+			z = sz * (HUT_R - 0.85)
 			Geo.solid(hut, Vector3(1.9, 1.6, 0.8), Vector3(bx, 0.8, z))
 			for px: float in [-0.93, 0.93]:
 				for pz: float in [-0.38, 0.38]:
-					k.rod("iron", Vector3(bx + px, 0.04, z + pz), Vector3(bx + px, 1.6, z + pz), 0.025, iron, 7)
+					k.rod("iron", Vector3(bx + px, 0.04, z + pz), Vector3(bx + px, 1.48, z + pz - sz * 0.17), 0.025, iron, 7)
 	for i in 3:
-		var at := Vector3(1.6 + float(i) * 0.55, 0.82, -(HUT_R - 0.65))
+		var at := Vector3(1.6 + float(i) * 0.55, 0.62, -(HUT_R - 0.65))
 		Geo.solid(hut, Vector3(0.5, 1.6, 0.45), Vector3(1.6 + float(i) * 0.55, 0.8, -(HUT_R - 0.65)))
-		k.bevelled("iron", Vector3(0.52, 1.6, 0.45), at, Color(0.3, 0.37, 0.31), Basis.IDENTITY, 0.012)
-		k.bevelled("iron", Vector3(0.46, 1.5, 0.02), at + Vector3(0.0, 0.0, 0.23), Color(0.34, 0.41, 0.35), Basis(Vector3.UP, 0.0), 0.006)
+		k.bevelled("iron", Vector3(0.52, 1.16, 0.45), at, Color(0.3, 0.37, 0.31), Basis.IDENTITY, 0.012)
+		k.bevelled("iron", Vector3(0.46, 1.08, 0.02), at + Vector3(0.0, 0.0, 0.23), Color(0.34, 0.41, 0.35), Basis(Vector3.UP, 0.0), 0.006)
 		for j in 3:
-			k.box("iron", Vector3(0.2, 0.012, 0.01), at + Vector3(0.0, 0.55 + 0.04 * float(j), 0.243), Color(0.08, 0.1, 0.08))
+			k.box("iron", Vector3(0.2, 0.012, 0.01), at + Vector3(0.0, 0.36 + 0.04 * float(j), 0.243), Color(0.08, 0.1, 0.08))
 		k.box("iron", Vector3(0.025, 0.1, 0.03), at + Vector3(0.17, 0.0, 0.25), Color(0.55, 0.55, 0.5))
 	# The pot-bellied stove.
 	var sx := HUT_LEN * 0.25
@@ -968,7 +971,7 @@ func _bed(at: Vector2) -> void:
 	add_child(b)
 	b.position = _ground(at)
 	_k.xf = b.transform
-	_k.box("soil", Vector3(7.0, 0.12, 1.5), Vector3(0.0, 0.03, 0.0), Color(0.62, 0.5, 0.4))
+	_k.box("soil", Vector3(7.0, 0.12, 1.5), Vector3(0.0, 0.03, 0.0), Color(0.44, 0.42, 0.38))
 	# Three ridges, hoed up by hand: rounded, and never the same height twice.
 	var lift := func(x: float, r: int) -> float: return 0.19 + 0.022 * sin(x * 2.7 + float(r) * 2.0) + 0.012 * sin(x * 9.1 + float(r))
 	for r in 3:
@@ -980,8 +983,8 @@ func _bed(at: Vector2) -> void:
 			var ring := [[-0.21, 0.0], [-0.1, 0.75], [0.0, 1.0], [0.1, 0.75], [0.21, 0.0]]
 			for j in 4:
 				var p := func(x: float, e: Array) -> Vector3: return Vector3(x, 0.07 + (float(lift.call(x, r)) - 0.07) * float(e[1]), z0 + float(e[0]) + 0.015 * sin(x * 5.0 + float(r)))
-				_k.quad("soil", p.call(x0, ring[j + 1]), p.call(x0, ring[j]), p.call(x1, ring[j]), p.call(x1, ring[j + 1]), Color(0.74, 0.6, 0.48).darkened(0.12 * float((i + j) % 2) + (0.25 if j == 0 or j == 3 else 0.0)),
-					PackedVector2Array([Vector2(x0, 0.13 * float(j + 1)), Vector2(x0, 0.13 * float(j)), Vector2(x1, 0.13 * float(j)), Vector2(x1, 0.13 * float(j + 1))]))
+				_k.quad("soil", p.call(x0, ring[j]), p.call(x0, ring[j + 1]), p.call(x1, ring[j + 1]), p.call(x1, ring[j]), Color(0.6, 0.57, 0.52).darkened(0.3 if j == 0 or j == 3 else 0.0),
+					PackedVector2Array([Vector2(x0, 0.13 * float(j)), Vector2(x0, 0.13 * float(j + 1)), Vector2(x1, 0.13 * float(j + 1)), Vector2(x1, 0.13 * float(j))]))
 	for sz: float in [-1.0, 1.0]:
 		for i in 3:
 			_k.bevelled("beam", Vector3(2.36, 0.2, 0.05), Vector3(-2.37 + 2.37 * float(i), 0.08, sz * 0.78), GREY_WOOD.darkened(0.08 * float((i + 1) % 3)), Basis(Vector3.BACK, 0.008 * sin(float(i * 3) + sz)), 0.01)
@@ -1006,7 +1009,7 @@ func _greenhouse(at: Vector2) -> void:
 	var D := 3.6
 	var H := 2.0
 	var k := MeshKit.new()
-	k.box("brick", Vector3(W, 0.6, D), Vector3(0.0, 0.12, 0.0), Color(0.86, 0.8, 0.76))
+	k.box("brick", Vector3(W, 0.6, D), Vector3(0.0, 0.12, 0.0), Color(0.62, 0.72, 0.74))
 	for sz: float in [-1.0, 1.0]:
 		k.bevelled("concrete", Vector3(W + 0.12, 0.07, 0.2), Vector3(0.0, 0.44, sz * D * 0.5), CAST, Basis.IDENTITY, 0.015)
 	for sx: float in [-1.0, 1.0]:
@@ -1018,8 +1021,15 @@ func _greenhouse(at: Vector2) -> void:
 	glass.metallic_specular = 0.9
 	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var frame := Color(0.76, 0.76, 0.7)
-	var panes := Geo.box(gh, Vector3(W - 0.05, H - 0.45, D - 0.05), Color.WHITE, Vector3(0.0, 0.45 + (H - 0.45) * 0.5, 0.0))
-	panes.material_override = glass
+	var g := MeshKit.new()
+	for e: Array in [[Vector3(0, 0, -1), D, W], [Vector3(0, 0, 1), D, W], [Vector3(-1, 0, 0), W, D], [Vector3(1, 0, 0), W, D]]:
+		var n: Vector3 = e[0]
+		var side := Vector3.UP.cross(n) * (float(e[2]) * 0.5 - 0.02)
+		var mid := n * (float(e[1]) * 0.5 - 0.02) + Vector3(0.0, 0.45, 0.0)
+		g.quad("glass", mid - side, mid + side, mid + side + Vector3(0.0, H - 0.45, 0.0), mid - side + Vector3(0.0, H - 0.45, 0.0))
+		if n.x != 0.0:
+			g.tri("glass", mid - side + Vector3(0.0, H - 0.45, 0.0), mid + side + Vector3(0.0, H - 0.45, 0.0), mid + Vector3(0.0, H + 0.36, 0.0))
+	var panes: MeshInstance3D = g.finish(gh, {"glass": glass}, false)["glass"]
 	var roof: Array[Node3D] = []
 	for sz in [-1.0, 1.0]:
 		var slope := Geo.box(gh, Vector3(W, 0.03, D * 0.58), Color.WHITE, Vector3(0.0, H + 0.42, sz * D * 0.25))
@@ -1073,7 +1083,7 @@ func _greenhouse(at: Vector2) -> void:
 	for sz: float in [-1.0, 1.0]:
 		for i in 4:
 			k.bevelled("beam", Vector3(W - 0.5, 0.035, 0.17), Vector3(0.0, 0.52, sz * (0.42 + 0.19 * float(i))), GREY_WOOD.darkened(0.07 * float((i * 5) % 3)), Basis.IDENTITY, 0.006)
-	k.box("soil", Vector3(W - 0.3, 0.02, D - 0.3), Vector3(0.0, 0.43, 0.0), Color(0.62, 0.52, 0.42))
+	k.box("soil", Vector3(W - 0.3, 0.02, D - 0.3), Vector3(0.0, 0.43, 0.0), Color(0.6, 0.57, 0.52))
 	for i in 8:
 		var px := -2.5 + 0.68 * float(i)
 		var pz := 1.28 if i % 3 != 0 else -1.28

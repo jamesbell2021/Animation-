@@ -152,6 +152,9 @@ func _build() -> void:
 		var sill := Geo.box(up, Vector3(0.74, 0.06, 0.16), Color.WHITE, spot + Vector3(0.0, -0.31, signf(spot.z) * 0.05))
 		sill.material_override = Look.stone(Color(0.5, 0.49, 0.46), 0.6)
 	_furnish()
+	# The still parts folded together: the walls that darken and the slopes that slip stay.
+	Bake.fold(self, Bake.wearing(self, _wall_mat))
+	Bake.fold(up, Bake.wearing(up, _wall_mat) + _slabs)
 	_lamp = OmniLight3D.new()
 	_lamp.light_color = WINDOW_LIT
 	_lamp.omni_range = 4.5
