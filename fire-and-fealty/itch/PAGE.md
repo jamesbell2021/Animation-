@@ -75,7 +75,7 @@ ON THE TABLE
 - Your battle is saved as you play
 
 NEW HERE?
-Start with Sir Gilbert's Bad Day. It's the shortest, and How to play has the full rules.
+Start with Sir Gilbert's Bad Day: a handful of figures and one very cross knight. How to play has the full rules.
 
 Inspired by the rules of Cry Havoc (Standard Games, 1981). Fire & Fealty is an independent fan remake, not connected with the original's makers or publisher.
 
