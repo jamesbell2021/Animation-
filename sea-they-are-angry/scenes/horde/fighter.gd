@@ -23,7 +23,7 @@ const BASE_HP := 100
 const MODEL_SCALE := 0.85
 const GUN_AT := Vector3(0.17, 1.12, -0.34)
 ## A long gun is held lower and closer, the butt under the arm, the body a little side-on.
-const LONG_GUN_AT := Vector3(0.12, 1.02, -0.30)
+const LONG_GUN_AT := Vector3(0.11, 1.25, -0.27)
 const LONG_GUN_TURN := -0.25
 const REVIVE_TIME := 2.5
 const REVIVE_RANGE := 1.9
@@ -90,6 +90,8 @@ var _kick_seq := 0
 var _seen_kick := 0
 var _kick_cd := 0.0
 var _kick_t := 0.0
+var _chest_rest := Vector3.INF
+var _gun_follow := Vector3.ZERO
 
 func _ready() -> void:
 	add_to_group("fighters")
@@ -109,7 +111,6 @@ func _ready() -> void:
 	add_child(_gun_pivot)
 	for g: String in HordeArms.GUNS:
 		var m := HordeArms.model(g)
-		m.scale = Vector3.ONE * (1.25 if m.get_meta("two_handed", false) else 1.0)
 		m.position = GUN_AT
 		m.visible = false
 		_gun_pivot.add_child(m)
@@ -552,16 +553,39 @@ func _show(delta: float, speed: float) -> void:
 		_hook.rotation.y = deg_to_rad(lerpf(95.0, -95.0, k))
 	var gm: Node3D = _guns[gun]
 	var long: bool = gm.get_meta("two_handed", false)
-	gm.position = (LONG_GUN_AT if long else GUN_AT) + Vector3(0.0, 0.0, _kick)
+	# The gun goes where the chest goes: down and forward as the body leans into a run,
+	# so it stays in the shoulder instead of hanging in the air where he stood.
+	var follow := Vector3.ZERO
+	if rig != null and rig.skeleton != null:
+		var ci := rig.skeleton.find_bone("chest")
+		if ci >= 0:
+			if _chest_rest == Vector3.INF:
+				_chest_rest = rig.to_local(rig.skeleton.global_transform * rig.skeleton.get_bone_global_rest(ci).origin)
+			var now := rig.to_local(rig.bone_position("chest"))
+			var d := rig.global_basis * (now - _chest_rest)
+			# Into the gun's own frame (it turns with the aim).
+			follow = _gun_pivot.global_basis.inverse() * d
+			_gun_follow = _gun_follow.lerp(follow, 1.0 - exp(-delta * 18.0))
+	gm.position = (LONG_GUN_AT if long else GUN_AT) + _gun_follow + Vector3(0.0, 0.0, _kick)
 	gm.rotation.x = _kick * 0.9
 	if rig != null and not hide:
 		if sweeping:
 			rig.reach_free()
 		else:
-			var grip := gm.global_position
-			rig.reach("R", grip, Vector3.DOWN + _gun_pivot.global_basis.x * 0.6, 1.0)
+			# The trigger hand closes on the grip: knuckles forward, palm to the gun. The
+			# other hand cradles a long gun's fore-end from below (the Sten's magazine
+			# from the side).
+			var fwd := -_gun_pivot.global_basis.z
+			var right := _gun_pivot.global_basis.x
+			var up := Vector3.UP
+			var gscale := HordeArms.GUN_SCALE
+			rig.hold("R", gm.global_position + right * 0.02 * gscale, (fwd * 0.9 + up * 0.12).normalized(), -right, Vector3.DOWN + right * 0.7, 1.25)
 			if gm.get_meta("two_handed", false):
-				rig.reach("L", (gm.get_node("Fore") as Node3D).global_position, Vector3.DOWN - _gun_pivot.global_basis.x * 0.6, 1.0)
+				var fore := (gm.get_node("Fore") as Node3D).global_position
+				if gun == "sten":
+					rig.hold("L", fore - right * 0.03, (fwd * 0.5 + right * 0.5 + up * 0.1).normalized(), (right * 0.7 + up * 0.5).normalized(), Vector3.DOWN - right * 0.6, 1.0)
+				else:
+					rig.hold("L", fore - up * 0.028 * gscale, (fwd * 0.75 + right * 0.45).normalized(), up, Vector3.DOWN - right * 0.5, 1.25 if gun == "flamer" else 1.05)
 			else:
 				rig.reach_free("L")
 	elif rig != null:

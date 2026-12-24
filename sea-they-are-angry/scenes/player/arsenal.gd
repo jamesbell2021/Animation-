@@ -735,68 +735,16 @@ func _build_models() -> void:
 		_bow_string.append(half)
 	_models["bow"] = bow
 	_pose_bow()
-	# The double-barrelled shotgun, side by side: a walnut butt dropping from the wrist, a
-	# steel action with its two hammers and trigger guard, a walnut fore-end, two blued
-	# barrels with a rib between and a brass bead at the muzzle. The grip is in the hand.
-	var gun := Node3D.new()
-	gun.scale = Vector3.ONE * 1.5
-	pivot.add_child(gun)
-	var walnut := Look.flat_mat(Color(0.3, 0.16, 0.08), 0.5)
-	var blued := Look.flat_mat(Color(0.12, 0.13, 0.16), 0.3)
-	blued.metallic = 0.8
-	# The butt and wrist in one piece: her side's outline (z back from the hand, y up),
-	# given thickness.
-	var stock := MeshInstance3D.new()
-	stock.mesh = _slab([Vector2(-0.01, 0.014), Vector2(0.14, 0.0), Vector2(0.39, -0.028), Vector2(0.385, -0.15),
-		Vector2(0.3, -0.125), Vector2(0.13, -0.062), Vector2(-0.01, -0.036)], 0.04)
-	stock.material_override = walnut
-	gun.add_child(stock)
-	var plate := Geo.box(gun, Vector3(0.042, 0.124, 0.012), Color.WHITE, Vector3(0.0, -0.089, 0.392))
-	plate.rotation.x = -0.04
-	plate.material_override = Look.flat_mat(Color(0.08, 0.07, 0.07), 0.7)
-	var action := Geo.box(gun, Vector3(0.05, 0.062, 0.13), Color.WHITE, Vector3(0.0, 0.008, -0.06))
-	action.material_override = steel
-	for sx: float in [-0.0145, 0.0145]:
-		var barrel := Geo.cyl(gun, 0.0135, 0.64, Color.WHITE, Vector3(sx, 0.024, -0.44))
-		barrel.rotation.x = PI * 0.5
-		barrel.material_override = blued
-		var hammer := Geo.box(gun, Vector3(0.01, 0.028, 0.016), Color.WHITE, Vector3(sx * 1.2, 0.048, 0.0))
-		hammer.rotation.x = 0.5
-		hammer.material_override = steel
-	var rib := Geo.box(gun, Vector3(0.007, 0.006, 0.62), Color.WHITE, Vector3(0.0, 0.038, -0.44))
-	rib.material_override = blued
-	var fore := Geo.box(gun, Vector3(0.05, 0.034, 0.24), Color.WHITE, Vector3(0.0, 0.0, -0.27))
-	fore.material_override = walnut
-	var guard := MeshInstance3D.new()
-	var ring := TorusMesh.new()
-	ring.inner_radius = 0.02
-	ring.outer_radius = 0.026
-	ring.rings = 12
-	ring.ring_segments = 6
-	guard.mesh = ring
-	guard.rotation.z = PI * 0.5
-	guard.scale = Vector3(1.0, 1.0, 1.5)
-	guard.position = Vector3(0.0, -0.04, -0.02)
-	guard.material_override = steel
-	gun.add_child(guard)
-	var bead := Geo.sphere(gun, 0.006, Color.WHITE, Vector3(0.0, 0.044, -0.75))
-	bead.material_override = Look.flat_mat(Color(0.8, 0.62, 0.25), 0.3)
-	_tips["shotgun"] = _tip(gun, Vector3(0.0, 0.024, -0.78))
-	_models["shotgun"] = gun
-	# The flamer's wand: the weed burner's lance with its brass valve and hose.
-	var wand := Node3D.new()
-	wand.scale = Vector3.ONE * 1.5
-	pivot.add_child(wand)
-	var lance := Geo.cyl(wand, 0.014, 0.6, Color.WHITE, Vector3(0.0, 0.0, -0.32))
-	lance.rotation.x = PI * 0.5
-	lance.material_override = steel
-	var bell := Geo.cyl(wand, 0.035, 0.12, Color.WHITE, Vector3(0.0, 0.0, -0.66), 0.045)
-	bell.rotation.x = -PI * 0.5
-	bell.material_override = Look.flat_mat(Color(0.12, 0.1, 0.09), 0.6)
-	var valve := Geo.box(wand, Vector3(0.05, 0.05, 0.07), Color.WHITE, Vector3(0.0, 0.03, -0.02))
-	valve.material_override = Look.flat_mat(Color(0.75, 0.58, 0.25), 0.3)
-	_tips["flamer"] = _tip(wand, Vector3(0.0, 0.0, -0.74))
-	_models["flamer"] = wand
+	# The shotgun and the flamer's lance are the fast game's models (art/props/guns, built
+	# by art/source/props/build_guns.py): grip in the hand, pointing forward, drawn a
+	# little larger than there so they read from the story's higher camera.
+	var steel_story := steel
+	for kind: String in ["shotgun", "flamer"]:
+		var held := HordeArms.model(kind)
+		held.scale = Vector3.ONE * (1.5 / HordeArms.GUN_SCALE)
+		pivot.add_child(held)
+		_tips[kind] = held.get_node("Tip")
+		_models[kind] = held
 	# A petrol bomb: a bottle of bio with a kelp rag in the neck, lit.
 	var bottle := Node3D.new()
 	bottle.scale = Vector3.ONE * 1.5

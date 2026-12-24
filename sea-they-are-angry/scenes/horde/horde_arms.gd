@@ -138,60 +138,77 @@ static func kick(f: Fighter, game: Node, real: bool) -> void:
 
 # ---- how they look ----
 
-## A gun to hold: built along -Z from the grip, with "Tip" at its muzzle and "Fore"
-## where the other hand goes.
+## How big the guns are drawn against life (a little large, to read from overhead).
+const GUN_SCALE := 1.12
+const GUN_DIR := "res://art/props/guns/%s.glb"
+
+## A gun to hold (art/props/guns, built by art/source/props/build_guns.py): its grip at
+## the origin, pointing along -Z, with "Tip" at its muzzle and, on a long gun, "Fore"
+## where the other hand goes. Falls back to a few boxes if the model isn't there.
 static func model(kind: String) -> Node3D:
 	var n := Node3D.new()
+	var path := GUN_DIR % kind
+	var scene := load(path) as PackedScene if ResourceLoader.exists(path) else null
+	if scene == null:
+		return _boxes(kind, n)
+	var inst := scene.instantiate() as Node3D
+	# The model points along +Z as it comes in: turn it round, then stand its grip on
+	# the origin.
+	var turned := Node3D.new()
+	turned.rotation.y = PI
+	turned.scale = Vector3.ONE * GUN_SCALE
+	n.add_child(turned)
+	turned.add_child(inst)
+	var marks := {}
+	for key: String in ["Grip", "Fore", "Tip"]:
+		# Blender numbers repeated names (Fore.001): go by how the name begins.
+		for c in inst.find_children("*", "Node3D", true, false):
+			if String(c.name).begins_with(key):
+				marks[key] = _rel(turned, c as Node3D).origin
+				break
+	var grip: Vector3 = marks.get("Grip", Vector3.ZERO)
+	inst.position -= grip
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for key: String in ["Tip", "Fore"]:
+		if marks.has(key):
+			var p := Node3D.new()
+			p.name = key
+			# In the holder's own space (turned and scaled).
+			p.position = turned.transform * ((marks[key] as Vector3) - grip)
+			n.add_child(p)
+	if not marks.has("Tip"):
+		var t := Node3D.new()
+		t.name = "Tip"
+		t.position = Vector3(0.0, 0.03, -0.4)
+		n.add_child(t)
+	n.set_meta("two_handed", marks.has("Fore"))
+	return n
+
+static func _rel(from: Node3D, to: Node3D) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	var node: Node = to
+	while node != null and node != from:
+		if node is Node3D:
+			t = (node as Node3D).transform * t
+		node = node.get_parent()
+	return t
+
+static func _boxes(kind: String, n: Node3D) -> Node3D:
 	var steel := Look.flat_mat(Color(0.16, 0.17, 0.2), 0.35)
 	steel.metallic = 0.7
-	var wood := Look.flat_mat(Color(0.32, 0.18, 0.09), 0.55)
-	var tip := 0.3
-	var fore := 0.0
-	match kind:
-		"revolver":
-			_part(n, Vector3(0.035, 0.05, 0.2), Vector3(0.0, 0.03, -0.13), steel)
-			_part(n, Vector3(0.05, 0.06, 0.07), Vector3(0.0, 0.02, -0.04), steel)
-			_part(n, Vector3(0.036, 0.11, 0.045), Vector3(0.0, -0.05, 0.02), wood).rotation.x = 0.3
-			tip = 0.24
-		"shotgun":
-			_part(n, Vector3(0.045, 0.09, 0.34), Vector3(0.0, -0.03, 0.2), wood).rotation.x = -0.1
-			_part(n, Vector3(0.055, 0.07, 0.14), Vector3(0.0, 0.01, -0.02), steel)
-			for sx: float in [-0.016, 0.016]:
-				_part(n, Vector3(0.028, 0.028, 0.7), Vector3(sx, 0.025, -0.44), steel)
-			_part(n, Vector3(0.055, 0.04, 0.26), Vector3(0.0, -0.005, -0.3), wood)
-			tip = 0.8
-			fore = 0.32
-		"sten":
-			_part(n, Vector3(0.04, 0.04, 0.46), Vector3(0.0, 0.02, -0.16), steel)
-			_part(n, Vector3(0.05, 0.05, 0.2), Vector3(0.0, 0.02, -0.08), steel)
-			_part(n, Vector3(0.22, 0.035, 0.05), Vector3(-0.12, 0.02, -0.12), steel)
-			_part(n, Vector3(0.02, 0.02, 0.34), Vector3(0.0, 0.0, 0.2), steel)
-			_part(n, Vector3(0.025, 0.1, 0.03), Vector3(0.0, -0.03, 0.37), steel)
-			_part(n, Vector3(0.03, 0.09, 0.035), Vector3(0.0, -0.05, 0.02), steel).rotation.x = 0.25
-			tip = 0.42
-			fore = 0.24
-		"harpoon":
-			_part(n, Vector3(0.05, 0.08, 0.36), Vector3(0.0, -0.03, 0.2), wood).rotation.x = -0.1
-			_part(n, Vector3(0.07, 0.07, 0.5), Vector3(0.0, 0.02, -0.2), steel)
-			_part(n, Vector3(0.018, 0.018, 0.7), Vector3(0.0, 0.02, -0.6), Look.flat_mat(Color(0.6, 0.62, 0.66), 0.3))
-			_part(n, Vector3(0.09, 0.012, 0.09), Vector3(0.0, 0.02, -0.93), steel).rotation.y = PI * 0.25
-			tip = 0.98
-			fore = 0.3
-		"flamer":
-			_part(n, Vector3(0.03, 0.03, 0.66), Vector3(0.0, 0.0, -0.3), steel)
-			_part(n, Vector3(0.08, 0.08, 0.13), Vector3(0.0, 0.0, -0.68), Look.flat_mat(Color(0.12, 0.1, 0.09), 0.6))
-			_part(n, Vector3(0.055, 0.055, 0.08), Vector3(0.0, 0.035, -0.02), Look.flat_mat(Color(0.75, 0.58, 0.25), 0.3))
-			tip = 0.76
-			fore = 0.3
+	var long := kind != "revolver"
+	_part(n, Vector3(0.04, 0.05, 0.7 if long else 0.2), Vector3(0.0, 0.02, -0.3 if long else -0.1), steel)
 	var t := Node3D.new()
 	t.name = "Tip"
-	t.position = Vector3(0.0, 0.025, -tip)
+	t.position = Vector3(0.0, 0.02, -0.66 if long else -0.2)
 	n.add_child(t)
-	var fr := Node3D.new()
-	fr.name = "Fore"
-	fr.position = Vector3(0.0, -0.01, -fore)
-	n.add_child(fr)
-	n.set_meta("two_handed", fore > 0.0)
+	if long:
+		var f := Node3D.new()
+		f.name = "Fore"
+		f.position = Vector3(0.0, 0.0, -0.3)
+		n.add_child(f)
+	n.set_meta("two_handed", long)
 	return n
 
 static func _part(parent: Node3D, size: Vector3, at: Vector3, mat: Material) -> MeshInstance3D:

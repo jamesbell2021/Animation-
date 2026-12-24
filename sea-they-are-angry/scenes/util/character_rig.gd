@@ -159,6 +159,7 @@ func _setup(inst: Node3D) -> void:
 		var bn := skeleton.get_bone_name(i)
 		_rest[bn] = skeleton.get_bone_rest(i).basis.get_rotation_quaternion()
 		_rest_global[bn] = skeleton.get_bone_global_rest(i).basis.get_rotation_quaternion()
+	_setup_sway()
 
 # ---- clips ----
 
@@ -460,6 +461,85 @@ func _run_clips(delta: float) -> void:
 		skeleton.set_bone_pose_rotation(i, skeleton.get_bone_pose_rotation(i) * _model_q(bone, _layers[bone]))
 	_alive(delta)
 	_run_reach()
+	_run_sway(delta)
+
+# ---- cloth and hair that swing ----
+
+## Any bone named "sway.<something>" is cloth, hair or weed (a coat's skirt, a braid, a
+## hood, a rag): the model leaves it at rest in every clip and this swings it, a damped
+## pendulum hung from its parent, so it trails behind a run, swings out on a turn and
+## settles when the body stops. Chains (a sway bone under a sway bone) work: parents
+## are done first.
+const SWAY_GRAVITY := 9.0
+const SWAY_STIFF := 14.0
+const SWAY_DAMP := 5.0
+const SWAY_MAX := 1.15
+
+var _sway: Array = []
+
+func _setup_sway() -> void:
+	_sway.clear()
+	if skeleton == null:
+		return
+	for i in skeleton.get_bone_count():
+		var n := skeleton.get_bone_name(i)
+		if not n.begins_with("sway."):
+			continue
+		# How long it is: to its first child if it has one, else a hand's length.
+		var length := 0.16
+		for c in skeleton.get_bone_children(i):
+			length = maxf(0.04, skeleton.get_bone_rest(c).origin.length())
+			break
+		_sway.append({"bone": i, "len": length, "tip": Vector3.INF, "vel": Vector3.ZERO})
+
+func _run_sway(delta: float) -> void:
+	if _sway.is_empty() or _ragdoll or delta <= 0.0:
+		return
+	var xf := skeleton.global_transform
+	var scale := xf.basis.get_scale().x
+	for s: Dictionary in _sway:
+		var i: int = s["bone"]
+		var parent := skeleton.get_bone_parent(i)
+		var par: Transform3D = skeleton.get_bone_global_pose(parent) if parent >= 0 else Transform3D.IDENTITY
+		var rest_local := skeleton.get_bone_rest(i)
+		# Where it would hang with no swing: as the clip leaves it under its parent.
+		var rest_g: Transform3D = par * rest_local
+		var origin: Vector3 = xf * rest_g.origin
+		var rest_dir: Vector3 = (xf.basis * rest_g.basis.y).normalized()
+		var length: float = float(s["len"]) * scale
+		var target := origin + rest_dir * length
+		var tip: Vector3 = s["tip"]
+		if tip == Vector3.INF or tip.distance_to(target) > length * 6.0:
+			# First frame, or the body was moved a long way at once: hang still.
+			tip = target
+			s["vel"] = Vector3.ZERO
+		var vel: Vector3 = s["vel"]
+		# A spring to where it would hang, the weight of it, and the air.
+		vel += (target - tip) * SWAY_STIFF * delta
+		vel += Vector3.DOWN * SWAY_GRAVITY * delta * 0.25
+		vel *= maxf(0.0, 1.0 - SWAY_DAMP * delta)
+		tip += vel * delta * 6.0
+		# It is as long as it is, and swings only so far from rest.
+		var dir := (tip - origin).normalized() if tip.distance_to(origin) > 0.0001 else rest_dir
+		var ang := rest_dir.angle_to(dir)
+		if ang > SWAY_MAX:
+			var axis := rest_dir.cross(dir)
+			if axis.length() > 0.0001:
+				dir = rest_dir.rotated(axis.normalized(), SWAY_MAX)
+				vel *= 0.5
+		tip = origin + dir * length
+		s["tip"] = tip
+		s["vel"] = vel
+		# Turn the bone from its rest heading to the swung one, in the skeleton's space.
+		var inv := xf.basis.orthonormalized().inverse()
+		var from_l: Vector3 = (inv * rest_dir).normalized()
+		var to_l: Vector3 = (inv * dir).normalized()
+		if from_l.distance_to(to_l) < 0.0001:
+			skeleton.set_bone_pose_rotation(i, rest_local.basis.get_rotation_quaternion())
+			continue
+		var turn := Quaternion(from_l, to_l)
+		var g: Quaternion = turn * rest_g.basis.get_rotation_quaternion()
+		skeleton.set_bone_pose_rotation(i, par.basis.get_rotation_quaternion().inverse() * g)
 
 # ---- hands on things ----
 
@@ -471,6 +551,13 @@ var _reach := {}
 ## pose underneath. Call it every frame; reach_free lets go.
 func reach(side: String, point: Vector3, elbow: Vector3 = Vector3.DOWN, weight: float = 1.0) -> void:
 	_reach[side] = [point, elbow, weight]
+
+## Close a hand (side "L" or "R") on something: the middle of the palm is brought to
+## `point`, the hand laid along `along` (wrist to knuckles) with the palm facing
+## `palm` (both directions in the world), and the fingers curled by `curl` radians.
+## The arm follows (as reach). Call it every frame; reach_free lets go.
+func hold(side: String, point: Vector3, along: Vector3, palm: Vector3, elbow: Vector3 = Vector3.DOWN, curl: float = 1.2, weight: float = 1.0) -> void:
+	_reach[side] = [point, elbow, weight, along, palm, curl]
 
 func reach_free(side: String = "") -> void:
 	if side == "":
@@ -486,7 +573,58 @@ func _run_reach() -> void:
 		return
 	for side in _reach:
 		var r: Array = _reach[side]
-		_ik_arm(String(side), r[0], r[1], float(r[2]))
+		if r.size() > 3:
+			_hold_hand(String(side), r[0], r[1], float(r[2]), r[3], r[4], float(r[5]))
+		else:
+			_ik_arm(String(side), r[0], r[1], float(r[2]))
+
+# The hand's own frame at rest, in the skeleton's space: [along (wrist to knuckles), palm
+# normal, how long the palm is].
+func _hand_rest(side: String) -> Array:
+	var hb := skeleton.find_bone("hand." + side)
+	var fb := skeleton.find_bone("fingers." + side)
+	var h := skeleton.get_bone_global_rest(hb).origin
+	var f := skeleton.get_bone_global_rest(fb).origin if fb >= 0 else h + Vector3.DOWN * 0.08
+	var along := (f - h).normalized()
+	# Arms at the sides: the palm faces the thigh. Arms out (a T): it faces the ground.
+	var inward := Vector3(-signf(h.x), 0.0, 0.0) if absf(along.y) > 0.6 else Vector3.DOWN
+	var palm := (inward - along * inward.dot(along)).normalized()
+	return [along, palm, (f - h).length()]
+
+func _hold_hand(side: String, world_pt: Vector3, elbow_world: Vector3, weight: float, along_w: Vector3, palm_w: Vector3, curl: float) -> void:
+	var hb := skeleton.find_bone("hand." + side)
+	var fo := skeleton.find_bone("forearm." + side)
+	if hb < 0 or fo < 0 or weight <= 0.0:
+		return
+	var rest := _hand_rest(side)
+	var s := skeleton.global_basis.get_scale().x
+	var along := along_w.normalized()
+	var palm := (palm_w - along * palm_w.dot(along)).normalized()
+	# The wrist stands behind the middle of the palm, and off the thing by the hand's depth.
+	var wrist := world_pt - along * float(rest[2]) * s * 0.6 - palm * 0.028 * s
+	_ik_arm(side, wrist, elbow_world, weight)
+	# Turn the hand: its rest frame onto the one asked for.
+	var to_skel := skeleton.global_transform.basis.orthonormalized().inverse()
+	var a_t: Vector3 = (to_skel * along).normalized()
+	var p_t: Vector3 = (to_skel * palm).normalized()
+	var a_r: Vector3 = rest[0]
+	var p_r: Vector3 = rest[1]
+	var b_r := Basis(a_r, p_r, a_r.cross(p_r))
+	var b_t := Basis(a_t, p_t, a_t.cross(p_t))
+	var turn := (b_t * b_r.inverse()).get_rotation_quaternion()
+	var g_h: Quaternion = turn * (_rest_global[skeleton.get_bone_name(hb)] as Quaternion)
+	var par: Quaternion = skeleton.get_bone_global_pose(fo).basis.get_rotation_quaternion()
+	skeleton.set_bone_pose_rotation(hb, skeleton.get_bone_pose_rotation(hb).slerp(par.inverse() * g_h, weight))
+	# Close the fingers round it (about the knuckles' own hinge), the thumb less.
+	var hinge := a_r.cross(p_r).normalized()
+	for part: Array in [["fingers." + side, curl], ["thumb." + side, curl * 0.45]]:
+		var bi := skeleton.find_bone(String(part[0]))
+		if bi < 0:
+			continue
+		var g: Quaternion = _rest_global[String(part[0])]
+		var axis: Vector3 = (g.inverse() * hinge).normalized()
+		var q: Quaternion = (_rest[String(part[0])] as Quaternion) * Quaternion(axis, float(part[1]))
+		skeleton.set_bone_pose_rotation(bi, skeleton.get_bone_pose_rotation(bi).slerp(q, weight))
 
 func _ik_arm(side: String, world_pt: Vector3, elbow_world: Vector3, weight: float) -> void:
 	var ub := skeleton.find_bone("upper_arm." + side)
