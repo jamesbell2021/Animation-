@@ -206,6 +206,23 @@ def mat(name, colour, pattern=None, c2=None, pscale=60.0, rough=0.85):
     tone.layer_name = "tone"
     col = mix(col, tone.outputs["Color"], None, f=1.0, blend='MULTIPLY')
     nt.links.new(col, bsdf.inputs["Base Color"])
+    # Where the surface turns sharply (hems, seams, folds): baked apart as a mask for the
+    # edge wear, 1 on the edge and fading over a centimetre or so.
+    bev = nt.nodes.new("ShaderNodeBevel")
+    bev.samples = 6
+    bev.inputs["Radius"].default_value = 0.011
+    geo = nt.nodes.new("ShaderNodeNewGeometry")
+    dot = nt.nodes.new("ShaderNodeVectorMath")
+    dot.operation = 'DOT_PRODUCT'
+    nt.links.new(bev.outputs["Normal"], dot.inputs[0])
+    nt.links.new(geo.outputs["Normal"], dot.inputs[1])
+    edge = nt.nodes.new("ShaderNodeMapRange")
+    edge.inputs["From Min"].default_value = 1.0
+    edge.inputs["From Max"].default_value = 0.8
+    nt.links.new(dot.outputs["Value"], edge.inputs["Value"])
+    emit = nt.nodes.new("ShaderNodeEmission")
+    emit.name = "_edge"
+    nt.links.new(edge.outputs["Result"], emit.inputs["Color"])
     MATS[key] = m
     return m
 
@@ -403,8 +420,6 @@ def facet(ob, tris, jitter=0.0, seed=1):
         ob.data.update()
         for v in ob.data.vertices:
             v.co += v.normal * rnd.uniform(-jitter, jitter)
-    for p in ob.data.polygons:
-        p.use_smooth = False
     ob.data.update()
     return ob
 
@@ -439,13 +454,32 @@ def tag(ob, part):
     return ob
 
 
+# How much finer than the first, flat-faceted models: triangles per piece, times this.
+DETAIL = 2.1
+# Faces meeting at less than this are shaded as one curved surface; sharper, a crease.
+CREASE = math.radians(40.0)
+
+
+def soften(ob, angle=CREASE):
+    """Smooth-shade a piece, keeping an edge hard only where its faces really turn: a
+    fold, a hem, where panels meet."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    for f in bm.faces:
+        f.smooth = True
+    for e in bm.edges:
+        e.smooth = len(e.link_faces) == 2 and e.calc_face_angle(0.0) < angle
+    bm.to_mesh(ob.data)
+    bm.free()
+    return ob
+
+
 def piece(ob, part, bone=None, w=None, tris=None, jitter=0.0, seed=1):
-    """Finish a piece: facet it, weight it (one bone, or a weight function) and tag it."""
+    """Finish a piece: cut it to its triangles, round it off, weight it (one bone, or a
+    weight function) and tag it."""
     if tris is not None or jitter > 0:
-        ob = facet(ob, tris, jitter, seed)
-    else:
-        for p in ob.data.polygons:
-            p.use_smooth = False
+        ob = facet(ob, round(tris * DETAIL) if tris else tris, jitter * 0.4, seed)
+    soften(ob)
     if w is not None:
         weigh(ob, w)
     elif bone is not None:
@@ -508,7 +542,17 @@ def joints(s=1.0, wide=1.0, hips=1.0):
     return {k: v * s for k, v in P.items()}
 
 
-def make_armature(name, P):
+# The cloth and hair bones of the keeper being built: (name, head, tail, parent). The
+# game swings every bone called sway.* as a damped pendulum; no clip keys them.
+SWAY = []
+
+
+def sway(name, head, tail, parent):
+    SWAY.append(("sway." + name, Vector(head), Vector(tail), parent))
+    return "sway." + name
+
+
+def make_armature(name, P, extra=()):
     arm = bpy.data.armatures.new(name + "_rig")
     rig = link(bpy.data.objects.new(name + "_rig", arm))
     activate(rig)
@@ -522,15 +566,23 @@ def make_armature(name, P):
         if parent:
             b.parent = eb[parent]
             b.use_connect = False
+    for bname, h, t, parent in extra:
+        b = eb.new(bname)
+        b.head, b.tail, b.roll = h, t, 0.0
+        b.parent = eb[parent]
+        b.use_connect = False
     bpy.ops.object.mode_set(mode='OBJECT')
     return rig
 
 
 # ---- weights from the joints ----
 
-def w_torso(P, tails=0.0):
-    """The trunk by height; below the hips a coat's skirt follows each thigh (`tails`
-    is how far down the skirt goes, in metres)."""
+def w_torso(P, tails=0.0, skirt=None):
+    """The trunk by height; below the hips a coat's skirt hangs free. `tails` is how far
+    down it goes (m). `skirt` is its sway bones as {name: angle round the body it hangs
+    at (as Torso.around)}: the cloth goes over to them with a smooth falloff from the
+    hip line, each taking the part nearest it; a share still follows the thigh under it,
+    so a stride pushes the coat and doesn't come through it."""
     def fn(c):
         z = c.z
         a = sstep(P["spine"].z - 0.07, P["spine"].z + 0.05, z)
@@ -539,11 +591,35 @@ def w_torso(P, tails=0.0):
         w = {"hips": 1.0 - a, "spine": a * (1.0 - b), "chest": b * (1.0 - d), "neck": b * d}
         top = P["hips"].z - 0.03
         if tails > 0.0 and z < top:
-            k = clamp((top - z) / tails) * 0.8
+            k = clamp((top - z) / tails)
             side = clamp(c.x / 0.07, -1.0, 1.0)
-            w = {"hips": 1.0 - k * abs(side), "thigh.L" if side > 0 else "thigh.R": k * abs(side)}
+            leg = "thigh.L" if side > 0 else "thigh.R"
+            if not skirt:
+                k *= 0.8
+                return {"hips": 1.0 - k * abs(side), leg: k * abs(side)}
+            k = k * k * (3.0 - 2.0 * k)
+            ang = math.atan2(c.y, c.x)
+            near = {n: max(0.0, math.cos(ang - at)) ** 3 for n, at in skirt.items()}
+            tot = sum(near.values()) or 1.0
+            front = 1.0 if c.y < 0.04 else 0.4
+            follow = 0.34 * k * abs(side) * front
+            w = {"hips": 1.0 - 0.85 * k, leg: follow}
+            for n, v in near.items():
+                w[n] = (0.85 * k - follow) * v / tot
         return w
     return fn
+
+
+def skirt_bones(T, P, hem, names=("coat.L", "coat.R", "coat.B"), parent="hips"):
+    """Sway bones down a coat's skirt, on its surface: front left, front right and back.
+    Returns the {bone: angle} that w_torso wants."""
+    top = P["hips"].z - 0.03
+    out = {}
+    for n, ang in zip(names, (math.radians(-55.0), math.radians(235.0), math.radians(90.0))):
+        h, _ = T.around(ang, top, 0.0)
+        t, _ = T.around(ang, hem, 0.0)
+        out[sway(n, h, t, parent)] = math.atan2(h.y, h.x)
+    return out
 
 
 def w_arm(P, side):
@@ -738,10 +814,12 @@ def paint_tone(ob, seed=0, grime=None):
     vals = [0.0] * (len(me.loops) * 4)
     top = max(v.co.z for v in bm.verts) or 1.0
     for f in bm.faces:
-        n = f.normal
-        base = 0.76 + 0.3 * max(0.0, n.dot(LIGHT)) + 0.05 * n.z + rnd.uniform(-0.065, 0.065)
+        patch = rnd.uniform(-0.03, 0.03)
         for lp in f.loops:
             v = lp.vert
+            # Across a smooth surface the light turns with it; across a crease it breaks.
+            n = v.normal if (f.smooth and all(e.smooth for e in v.link_edges)) else f.normal
+            base = 0.76 + 0.3 * max(0.0, n.dot(LIGHT)) + 0.05 * n.z + patch
             t = base * wear[v.index] * (0.9 + 0.13 * v.co.z / top)
             i = lp.index * 4
             vals[i] = vals[i + 1] = vals[i + 2] = t
@@ -806,22 +884,36 @@ def bake_textures(ob, size=TEX):
     sc.render.bake.margin = 6
     col = bpy.data.images.new(ob.name + "_col", size, size)
     ao = bpy.data.images.new(ob.name + "_ao", size, size)
-    for img, kind in ((col, 'DIFFUSE'), (ao, 'AO')):
+    edge = bpy.data.images.new(ob.name + "_edge", size, size)
+    for img, kind in ((col, 'DIFFUSE'), (ao, 'AO'), (edge, 'EMIT')):
         for m in ob.data.materials:
             nt = m.node_tree
             node = nt.nodes.get("_bake") or nt.nodes.new("ShaderNodeTexImage")
             node.name = "_bake"
             node.image = img
             nt.nodes.active = node
+            if kind == 'EMIT':
+                out = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL')
+                nt.links.new(nt.nodes["_edge"].outputs[0], out.inputs["Surface"])
         if kind == 'DIFFUSE':
             bpy.ops.object.bake(type='DIFFUSE', pass_filter={'COLOR'}, use_clear=True)
-        else:
+        elif kind == 'AO':
             sc.world = sc.world or bpy.data.worlds.new("w")
             bpy.ops.object.bake(type='AO', use_clear=True)
+        else:
+            bpy.ops.object.bake(type='EMIT', use_clear=True)
     c = np.array(col.pixels[:]).reshape(-1, 4)
-    a = np.array(ao.pixels[:]).reshape(-1, 4)
-    occl = 0.5 + 0.5 * np.clip(a[:, :1], 0.0, 1.0)
-    c[:, :3] *= occl
+    a = np.clip(np.array(ao.pixels[:]).reshape(-1, 4)[:, :1], 0.0, 1.0)
+    e = np.clip(np.array(edge.pixels[:]).reshape(-1, 4)[:, :1], 0.0, 1.0)
+    # The wear pass, in the texture: an edge out in the open is rubbed pale, one down in
+    # a fold holds the dirt; and a grain over everything, as brushed paint has.
+    openness = np.clip((a - 0.55) / 0.3, 0.0, 1.0)
+    c[:, :3] *= 1.0 + e * (0.42 * openness - 0.26 * (1.0 - openness))
+    grain = np.random.default_rng(7).normal(0.0, 0.035, (size // 2, size // 2))
+    grain = np.kron(grain, np.ones((2, 2))).reshape(-1, 1)
+    c[:, :3] *= 1.0 + grain
+    occl = 0.5 + 0.5 * a
+    c[:, :3] = np.clip(c[:, :3] * occl, 0.0, 1.0)
     final = bpy.data.images.new(ob.name, size, size)
     final.pixels = c.flatten().tolist()
     final.file_format = 'PNG'
@@ -866,10 +958,36 @@ def export(name, rig, body):
                               export_anim_single_armature=True, export_reset_pose_bones=True,
                               export_skins=True, export_yup=True,
                               export_image_format='AUTO', export_texcoords=True, export_normals=True)
+    unkey_sway(path)
     me = body.data
     me.calc_loop_triangles()
     print("EXPORTED", path, len(me.loop_triangles), "triangles")
     return path
+
+
+def unkey_sway(path):
+    """Take the sway bones out of every clip in a GLB. The exporter samples every bone,
+    moving or not; the game swings these itself, and a clip that held them at rest would
+    fight it."""
+    import struct
+    with open(path, "rb") as f:
+        head = f.read(12)
+        n, kind = struct.unpack("<II", f.read(8))
+        doc = json.loads(f.read(n))
+        rest = f.read()
+    swaying = {i for i, node in enumerate(doc["nodes"]) if node.get("name", "").startswith("sway.")}
+    for anim in doc.get("animations", []):
+        keep = [c for c in anim["channels"] if c["target"]["node"] not in swaying]
+        used = sorted({c["sampler"] for c in keep})
+        anim["samplers"] = [anim["samplers"][i] for i in used]
+        for c in keep:
+            c["sampler"] = used.index(c["sampler"])
+        anim["channels"] = keep
+    text = json.dumps(doc, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    with open(path, "wb") as f:
+        f.write(head[:8] + struct.pack("<I", 12 + 8 + len(text) + len(rest)))
+        f.write(struct.pack("<II", len(text), kind) + text + rest)
 
 
 def finish(name, P, s, parts):
@@ -880,9 +998,7 @@ def finish(name, P, s, parts):
     body.data.update()
     for k in MARKERS:
         MARKERS[k] = [c * s for c in MARKERS[k]]
-    rig = make_armature(name, {k: v * s for k, v in P.items()})
-    for p in body.data.polygons:
-        p.use_smooth = False
+    rig = make_armature(name, {k: v * s for k, v in P.items()}, [(n, Vector(h) * s, Vector(t) * s, par) for n, h, t, par in SWAY])
     paint_tone(body, seed=len(name), grime=grime_of({k: v * s for k, v in P.items()}))
     bake_textures(body)
     mod = body.modifiers.new("rig", 'ARMATURE')
@@ -898,6 +1014,7 @@ def begin():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     MATS.clear()
     MARKERS.clear()
+    SWAY.clear()
 
 
 def lerp3(a, b, t):
@@ -1320,12 +1437,12 @@ def collar_band(m, z=1.462, rise=0.04, r=(0.093, 0.09), width=(0.05, 0.09), lean
     return band("collar", pts, nrm, wid, thick, m)
 
 
-def coat_body(T, m, P, tails, tris=300, amp=0.012, seed=2, part="coat"):
+def coat_body(T, m, P, tails, tris=300, amp=0.012, seed=2, part="coat", w=None):
     body = T.mesh("coat", m)
     z0 = T.rows[0][0]
     crumple(body, amp, (15.0, 15.0, 5.5), seed, lambda co: 0.45 + 0.9 * sstep(1.15, z0 + 0.05, co.z))
     crumple(body, amp * 0.6, (6.0, 6.0, 24.0), seed + 9, lambda co: gauss(co.z - 1.1, 0.09))
-    return piece(body, part, w=w_torso(P, tails), tris=tris, jitter=0.003, seed=seed)
+    return piece(body, part, w=w or w_torso(P, tails), tris=tris, jitter=0.003, seed=seed)
 
 
 def coat_rows(P, low, k=1.0, neck=0.07):
@@ -1376,8 +1493,10 @@ def build_callum():
     parts += wellies(P, mat("wellies", (0.16, 0.23, 0.16)), M["sole"], top=0.44)
     coat = coat_rows(P, [(0.735, 0.008, 0.212, 0.132, 0.14, 2.8), (0.95, 0.006, 0.192, 0.124, 0.13, 2.7),
                          (1.1, 0.006, 0.18, 0.122, 0.112, 2.6), (1.29, 0.0, 0.194, 0.134, 0.12, 2.6)], 1.09)
-    wt = w_torso(P, tails=0.2)
-    parts.append(coat_body(coat, navy, P, 0.2))
+    # The open coat's two fronts and its back skirt swing free.
+    wt = w_torso(P, tails=0.2, skirt=skirt_bones(coat, P, 0.735))
+    parts.append(coat_body(coat, navy, P, 0.2, w=wt))
+    parts.append(piece(coat.belt("hem", 0.75, 0.03, 0.007, navy, out=0.009, n=28), "coat", w=wt, jitter=0.001))
     parts += sleeves(P, navy, girth=1.1, cuff=0.065)
     # The coat hangs open: the jumper down the middle, the belt and trousers below it, the
     # coat's front edges and lapels standing proud either side, the collar up behind.
@@ -1454,8 +1573,9 @@ def build_hamish():
     jk = coat_rows(P, [(0.835, 0.008, 0.2, 0.128, 0.136, 2.8), (0.95, 0.006, 0.192, 0.127, 0.132, 2.7),
                        (1.02, 0.006, 0.182, 0.124, 0.12, 2.6), (1.12, 0.006, 0.186, 0.126, 0.116, 2.6),
                        (1.29, 0.0, 0.2, 0.138, 0.124, 2.6)], 1.16, neck=0.074)
-    wt = w_torso(P, tails=0.1)
-    parts.append(coat_body(jk, olive, P, 0.1, seed=4))
+    wt = w_torso(P, tails=0.1, skirt=skirt_bones(jk, P, 0.835, ("hem.L", "hem.R", "hem.B")))
+    parts.append(coat_body(jk, olive, P, 0.1, seed=4, w=wt))
+    parts.append(piece(jk.belt("hem", 0.848, 0.026, 0.007, olive_d, out=0.009, n=28), "hem", w=wt, jitter=0.001))
     parts += sleeves(P, olive, girth=1.18, end=0.42, cuff=0.06, m_cuff=olive_d, seed=9, flare=0.006, tris=130)
     parts += forearms(P, M["skin"], start=0.4, girth=1.2)
     # The placket, a grey shirt at the throat, the collar, the pockets.
@@ -1484,8 +1604,10 @@ def build_hamish():
     parts.append(piece(block("loop", hp_, (0.05, 0.03, 0.07), leather, rot=rot), "kit", bone="hips"))
     wood = mat("wood", (0.55, 0.38, 0.2))
     top = hp_ + hn * 0.012 + Z * 0.05
-    parts.append(piece(prism("handle", top, top - Z * 0.33 + hn * 0.01, 0.014, 0.017, 6, wood), "kit", bone="hips"))
-    parts.append(piece(block("hammerhead", top + Z * 0.018, (0.115, 0.036, 0.04), M["steel"], rot=rot, bevel=0.005), "kit", bone="hips"))
+    # The hammer hangs in its loop and swings from it.
+    hb = sway("hammer", top - Z * 0.03, top - Z * 0.33 + hn * 0.01, "hips")
+    parts.append(piece(prism("handle", top, top - Z * 0.33 + hn * 0.01, 0.014, 0.017, 8, wood), "kit", bone=hb))
+    parts.append(piece(block("hammerhead", top + Z * 0.018, (0.115, 0.036, 0.04), M["steel"], rot=rot, bevel=0.005), "kit", bone=hb))
     parts += hands(P, M["skin"], 1.18)
     parts += neck(P, M["skin"], 1.08)
     hp, hd = head(P, M, {"jaw": 1.28, "brow": 1.15, "cheeks": 1.2, "chin": 1.1, "nose": 1.2, "mouth": False, "brow_size": 1.25, "brow_tilt": 0.2})
@@ -1523,7 +1645,7 @@ def build_mairi():
     sh = coat_rows(P, [(0.862, 0.008, 0.184, 0.118, 0.13, 2.7), (0.95, 0.006, 0.178, 0.114, 0.127, 2.6),
                        (1.11, 0.006, 0.146, 0.102, 0.098, 2.5), (1.29, -0.002, 0.16, 0.13, 0.108, 2.5)], 1.04, neck=0.062)
     wt = w_torso(P, tails=0.08)
-    parts.append(coat_body(sh, green, P, 0.08, tris=280, amp=0.009, seed=5))
+    parts.append(coat_body(sh, green, P, 0.08, tris=280, amp=0.009, seed=5, w=wt))
     under = Torso([(0.822, 0.008, 0.188, 0.121, 0.134, 2.7), (0.875, 0.008, 0.185, 0.118, 0.131, 2.7)])
     parts.append(piece(under.mesh("under", tartan, n=16, step=0.03), "hem", bone="hips", jitter=0.002))
     parts += sleeves(P, green, girth=0.93, end=0.5, cuff=0.045, tris=200, seed=11, flare=0.004)
@@ -1554,9 +1676,11 @@ def build_mairi():
     bp, bn = sh.around(math.radians(205), 0.91, 0.03)
     yaw = math.atan2(bn.y, bn.x) + math.pi / 2
     rot = Matrix.Rotation(yaw, 3, 'Z')
-    parts.append(piece(block("satchel", bp, (0.2, 0.07, 0.19), canvas, rot=rot, taper=0.92, bevel=0.008), "kit", bone="hips", jitter=0.002))
-    parts.append(piece(block("satchel_flap", bp + bn * 0.006 + Z * 0.04, (0.208, 0.074, 0.115), canvas_d, rot=rot, taper=1.0, bevel=0.006), "kit", bone="hips", jitter=0.002))
-    parts.append(piece(block("satchel_clasp", bp + bn * 0.045 - Z * 0.012, (0.03, 0.012, 0.045), mat("leather", (0.36, 0.21, 0.1)), rot=rot), "kit", bone="hips"))
+    # The satchel hangs from its strap and swings at the hip.
+    sb = sway("satchel", bp + Z * 0.1, bp - Z * 0.09, "hips")
+    parts.append(piece(block("satchel", bp, (0.2, 0.07, 0.19), canvas, rot=rot, taper=0.92, bevel=0.012), "kit", bone=sb, jitter=0.002))
+    parts.append(piece(block("satchel_flap", bp + bn * 0.006 + Z * 0.04, (0.208, 0.074, 0.115), canvas_d, rot=rot, taper=1.0, bevel=0.01), "kit", bone=sb, jitter=0.002))
+    parts.append(piece(block("satchel_clasp", bp + bn * 0.045 - Z * 0.012, (0.03, 0.012, 0.045), mat("leather", (0.36, 0.21, 0.1)), rot=rot), "kit", bone=sb))
     parts += hands(P, M["skin"], 0.97)
     parts += neck(P, M["skin"], 0.86)
     hp, hd = head(P, M, {"jaw": 0.88, "brow": 0.55, "cheeks": 1.1, "chin": 0.75, "nose": 0.72, "brow_size": 0.7, "brow_tilt": 0.1, "mouth_w": 0.9})
@@ -1585,13 +1709,20 @@ def build_mairi():
         sts.append(St(p + wob, fat * (1.0 if i % 2 else 0.72), fat * (0.9 if i % 2 else 0.68), sq=3.0))
     sts[0] = St(dense[0], 0.012, 0.012)
     sts.append(St(dense[-1] + Vector((0, 0, -0.012)), 0.006, 0.006))
-    br = sweep("braid", sts, n=6, dense=1, right=X, front=FWD, mat=auburn)
+    br = sweep("braid", sts, n=8, dense=2, right=X, front=FWD, mat=auburn)
+
+    # The braid leaves the head, lies over the shoulder, and from there down swings as a
+    # chain of three.
+    b1 = sway("braid.1", path[3], path[5], "chest")
+    b2 = sway("braid.2", path[5], path[6], b1)
+    b3 = sway("braid.3", path[6], path[7] + Vector((0, 0, -0.012)), b2)
 
     def w_braid(co):
         k = sstep(1.47, 1.56, co.z)
-        return {"head": k, "chest": 1.0 - k}
+        t1, t2, t3 = sstep(1.47, 1.39, co.z), sstep(1.36, 1.3, co.z), sstep(1.28, 1.22, co.z)
+        return {"head": k, "chest": (1.0 - k) * (1.0 - t1), b1: t1 * (1.0 - t2), b2: t2 * (1.0 - t3), b3: t3}
     parts.append(piece(br, "braid", w=w_braid, jitter=0.0015))
-    parts.append(piece(block("tie", dense[-4], (0.036, 0.036, 0.014), tartan), "braid", bone="chest"))
+    parts.append(piece(block("tie", dense[-4], (0.036, 0.036, 0.014), tartan), "braid", bone=b3))
     finish(name, P, s, parts)
 
 
@@ -1614,8 +1745,8 @@ def build_ewan():
     parts += wellies(P, mat("wellies", (0.1, 0.12, 0.15)), M["sole"], top=0.41)
     sm = coat_rows(P, [(0.785, 0.008, 0.206, 0.13, 0.138, 2.8), (0.95, 0.006, 0.194, 0.126, 0.13, 2.7),
                        (1.1, 0.006, 0.184, 0.124, 0.116, 2.6), (1.29, 0.0, 0.192, 0.132, 0.12, 2.6)], 1.08)
-    wt = w_torso(P, tails=0.15)
-    parts.append(coat_body(sm, navy, P, 0.15, seed=7))
+    wt = w_torso(P, tails=0.15, skirt=skirt_bones(sm, P, 0.785, ("smock.L", "smock.R", "smock.B")))
+    parts.append(coat_body(sm, navy, P, 0.15, seed=7, w=wt))
     parts.append(piece(sm.belt("hem", 0.805, 0.04, 0.006, navy_d, out=0.001), "hem", w=wt))
     parts += sleeves(P, navy, girth=1.08, cuff=0.05, m_cuff=navy_d, seed=13)
     # The hood, down: a roll round the neck and a heap of it behind.
@@ -1624,7 +1755,13 @@ def build_ewan():
     heap = ball("heap", (0, 0.135, 1.44), (0.15, 0.085, 0.12), subdiv=3)
     hood = fuse("hood", [sweep("roll", roll, n=12, dense=3), heap], 0.007, navy)
     crumple(hood, 0.007, (16.0, 16.0, 16.0), 3)
-    parts.append(piece(hood, "collar", bone="chest", tris=240, jitter=0.002))
+    # The heap of the hood behind the neck bounces; the roll round the neck stays put.
+    hb = sway("hood", (0.0, 0.1, 1.5), (0.0, 0.19, 1.36), "chest")
+
+    def w_hood(co):
+        k = 0.85 * sstep(0.07, 0.17, co.y)
+        return {"chest": 1.0 - k, hb: k}
+    parts.append(piece(hood, "collar", w=w_hood, tris=240, jitter=0.002))
     rn = sweep("jumper", [St((0, 0.006, 1.47), 0.066, 0.066, 0.068), St((0, 0.003, 1.535), 0.06, 0.062, 0.064), St((0, 0.003, 1.536), 0.04, 0.04)], n=10, dense=2, mat=cream)
     parts.append(piece(rn, "trim", bone="neck", jitter=0.001))
     # The life jacket: padded orange straps over the shoulders, black webbing and buckles.
@@ -1642,6 +1779,16 @@ def build_ewan():
         parts.append(piece(block("buckle", bp, (0.05, 0.012, 0.042), M["steel"]), "buckle", bone=torso_bone(P, z)))
         parts.append(piece(block("buckle_in", bp + Vector((0, -0.004, 0)), (0.026, 0.012, 0.022), black), "buckle", bone=torso_bone(P, z)))
     parts.append(piece(sm.belt("waist", 1.045, 0.034, 0.008, black, out=0.004), "belt", bone="hips"))
+    # The loose ends of the waist strap hang from it at the front and swing.
+    for side, sx in SIDES:
+        top, tn = sm.front(sx * 0.07, 1.04, 0.012)
+        pts = [top + Vector((sx * 0.004 * i, -0.004 * i, -0.036 * i)) for i in range(5)]
+        sb = sway("strap." + side, pts[0], pts[-1], "hips")
+
+        def w_strap(co, top=top, sb=sb):
+            k = sstep(top.z - 0.01, top.z - 0.06, co.z)
+            return {"hips": 1.0 - k, sb: k}
+        parts.append(piece(band("strap_end", pts, [tn] * 5, 0.026, 0.005, black), "belt", w=w_strap))
     parts += hands(P, M["skin"], 1.08)
     parts += neck(P, M["skin"], 0.97)
     hp, hd = head(P, M, {"jaw": 1.0, "brow": 0.9, "cheeks": 0.95, "chin": 1.05, "nose": 1.0, "brow_size": 1.0})
