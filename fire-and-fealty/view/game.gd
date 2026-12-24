@@ -119,9 +119,10 @@ func _start_from_command_line() -> bool:
 func _apply_settings() -> void:
 	var lines: int = Settings.read("lines")
 	if lines == 0:
-		lines = clampi(int(get_window().size.y), 240, 1080)
+		lines = clampi(mini(get_window().size.x, get_window().size.y), 240, 1080)
 	var aspect := size.x / maxf(size.y, 1.0)
-	view.size = Vector2i(maxi(64, roundi(lines * aspect / 2.0) * 2), lines)
+	# The lines are counted along the short side.
+	view.size = Vector2i(roundi(lines * aspect / 2.0) * 2, lines) if aspect >= 1.0 else Vector2i(lines, roundi(lines / aspect / 2.0) * 2)
 	rig.viewport_aspect = aspect
 	RenderingServer.global_shader_parameter_set("snap_res", Vector2(view.size))
 	var paint: ShaderMaterial = _screen.material
@@ -130,10 +131,16 @@ func _apply_settings() -> void:
 	paint.set_shader_parameter("scanlines", 1.0 if Settings.read("scanlines") else 0.0)
 	for m: ShaderMaterial in [BoardBuilder.material(), BoardBuilder.ghost_material(), BoardBuilder.water_material()]:
 		m.set_shader_parameter("warp", 0.75 if Settings.read("warp") else 0.0)
-	# On a phone everything on screen has to be bigger to be read and pressed.
+	# On a phone everything on screen has to be bigger to be read and pressed, and a tall window
+	# would otherwise shrink the lot to fit its width.
 	var window := get_window()
-	if DisplayServer.is_touchscreen_available() and window.size.y < 900 * DisplayServer.screen_get_scale() and window.size.y > 0:
-		window.content_scale_factor = 1.25
+	var factor := 1.0
+	if window.size.y > window.size.x:
+		factor = clampf(1.7 * window.size.y / window.size.x / 2.0, 1.0, 1.75)
+	elif DisplayServer.is_touchscreen_available() and window.size.y < 900 * DisplayServer.screen_get_scale():
+		factor = 1.25
+	if not is_equal_approx(window.content_scale_factor, factor):
+		window.content_scale_factor = factor
 
 
 # ---------------------------------------------------------------- title
@@ -193,6 +200,8 @@ func _begin(b: Battle, who: Dictionary) -> void:
 	menus.show_page("")
 	drop()
 	hud.visible = false
+	hud.show_actions(false)
+	hud.hint("")
 	Sound.music(b.board.id)
 	Sound.play("setup")
 	rig.fit()

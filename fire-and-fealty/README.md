@@ -1,0 +1,95 @@
+# Fire & Fealty: Tabletop
+
+The medieval hex skirmish *Fire & Fealty*, remade as a battle fought with painted lead figures on a war-table and
+drawn the way a 1997 console would have drawn it. Nine battles on four boards, against the computer or a friend at
+the same table. Godot 4.3, GDScript, GL Compatibility renderer.
+
+The rules are the original's, unchanged. What's new is everything you see and hear.
+
+## Running it
+
+Open `project.godot` in Godot 4.3 and press F5. The first time, let the editor finish importing.
+
+Builds (needs the 4.3 export templates; make the folders first):
+
+```
+godot --headless --path . --export-release Web     build/web/index.html
+godot --headless --path . --export-release Windows build/windows/FireAndFealty.exe
+godot --headless --path . --export-release Linux   build/linux/FireAndFealty.x86_64
+```
+
+For itch.io, zip the *contents* of `build/web` and tick "This file will be played in the browser". The build is
+single-threaded, so it doesn't need the SharedArrayBuffer option.
+
+## Controls
+
+| | Mouse and keys | Touch | Gamepad |
+|---|---|---|---|
+| Pick up, choose a target | Left click | Tap (tap twice to confirm) | A |
+| Put down | Right click, Esc | Tap empty ground | B |
+| Slide the table | Drag, WASD | One finger | Left stick |
+| Turn and tilt | Right drag, Q and E | Two fingers | Right stick, LB and RB |
+| Lean in and out | Wheel | Pinch | Triggers |
+| Next figure | Tab | Button | Y |
+| Take back a move | U | Button | Back |
+| End the step | Enter | Button | X |
+| Hurry the computer | Space, or click | Tap | A |
+
+The full list is in the game under How to play, Controls.
+
+## How it's put together
+
+```
+core/      the rules: no nodes, no drawing, no clock
+view/      the table: everything you see
+autoload/  settings and sound
+data/      boards, figures, battles and combat tables as JSON
+shaders/   the PlayStation part
+tools/     make the textures, sounds and icon
+tests/     see below
+```
+
+**Rules and table never mix.** `Battle` changes instantly when a move is made and appends what happened to `events`
+(`{"k": "kill", "id": 7, ...}`). `Playback` then acts those events out, one after another, at whatever speed the
+player likes. When it finishes, `Table.sync()` puts every figure exactly where the rules say it is, so an animation
+that goes wrong can never change the game. Undo, saving, the computer player and the tests all work on `Battle` alone.
+
+**One way in.** The mouse, touch, gamepad and the computer player (`Captain`) all call the same `Battle` methods, and
+those check legality themselves.
+
+**Figures are sculpted in code.** `Sculptor` builds each one from boxes, tapers and cones with vertex colours and one
+shared texture, 260 to 814 triangles each, and caches the mesh. Two men in the same kit are given different faces
+and stances from their names.
+
+**What makes it look like a PlayStation** (`shaders/`):
+
+- the 3D is drawn at 270 lines and blown up without smoothing;
+- vertices snap to whole pixels of that picture, so models shiver as the camera moves;
+- textures are mapped without perspective correction, so they swim (blended at 75%, because all of it is hard to play
+  chess on);
+- light is worked out per vertex, from one lamp and the four nearest fires;
+- colour is cut to fifteen bits with a 4 x 4 ordered dither.
+
+All of it can be turned up, down or off under Options.
+
+## Tests
+
+```
+godot --headless --path . -s tests/parity_test.gd -- siege        rules, against recordings of the original
+godot --headless --path . -s tests/save_test.gd                   a saved battle carries on identically
+godot --headless --path . res://tests/input_test.tscn -- --no-splash           real clicks, keys and taps
+godot --headless --path . res://tests/playthrough.tscn -- --no-splash --play=tax,siege   whole battles through the view
+```
+
+`parity_test` replays 63 games, seven of each battle, and compares a hash of the whole state after every action with
+one recorded from the original JavaScript: 23,954 states, no differences.
+
+`-- --battle=siege --seed=4 --players=cc` on the command line starts a battle straight away (`h` human, `c`
+computer, red first).
+
+## Differences from the original
+
+- Online play isn't here. The original's ran through a relay on its web page, and that hasn't been ported.
+- A riderless horse is taken off the table. It had no effect on the rules.
+
+See [CREDITS.md](CREDITS.md).

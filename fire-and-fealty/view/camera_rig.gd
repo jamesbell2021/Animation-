@@ -5,7 +5,11 @@ extends Node3D
 
 var camera := Camera3D.new()
 var bounds := Rect2(0, 0, 39, 28)
-var viewport_aspect := 1.78
+var viewport_aspect := 1.78:
+	set(v):
+		# The lens covers the same angle across the short side of the window, whichever that is.
+		viewport_aspect = v
+		camera.keep_aspect = Camera3D.KEEP_HEIGHT if v >= 1.0 else Camera3D.KEEP_WIDTH
 
 var target := Vector3(18, 0, 13)
 var yaw := 0.0
@@ -40,10 +44,15 @@ func snap() -> void:
 
 func fit() -> void:
 	target = Vector3(bounds.get_center().x, 0, bounds.get_center().y + 0.5)
-	yaw = roundf(yaw / (PI / 3)) * PI / 3
 	pitch = 0.95
+	if viewport_aspect < 1.0:
+		# A tall window looks along the board from its end.
+		yaw = PI / 2 + roundf((yaw - PI / 2) / PI) * PI
+		distance = 50.0
+		return
+	yaw = roundf(yaw / (PI / 3)) * PI / 3
 	# Far enough back for the long side, however wide the window is.
-	distance = maxf(41.0, 74.0 / maxf(viewport_aspect, 0.6))
+	distance = maxf(41.0, 74.0 / viewport_aspect)
 
 
 ## Leaning in over one side's figures.
@@ -70,7 +79,7 @@ func look(at: Vector3, closest := 0.0) -> void:
 
 func pan(screen: Vector2) -> void:
 	# In world units per screen height, so the table sticks to the finger.
-	var scale_ := _distance * tan(deg_to_rad(camera.fov * 0.5)) * 2.0
+	var scale_ := _distance * tan(deg_to_rad(camera.fov * 0.5)) * 2.0 / minf(viewport_aspect, 1.0)
 	var right := Vector3(cos(_yaw), 0, -sin(_yaw))
 	var back := Vector3(sin(_yaw), 0, cos(_yaw))
 	target -= right * screen.x * scale_ + back * screen.y * scale_ / maxf(0.45, sin(_pitch))

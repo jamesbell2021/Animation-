@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>$GODOT_PROJECT_NAME</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<style>
+html, body { margin: 0; height: 100%; background: #0b0605; overflow: hidden; touch-action: none; overscroll-behavior: none; }
+#canvas { display: block; width: 100%; height: 100%; outline: none; image-rendering: pixelated; }
+#wait { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  background: radial-gradient(circle at 50% 40%, #3a2015, #0b0605 70%); color: #f3e3bd; font: 16px/1.5 ui-monospace, Menlo, Consolas, monospace; text-align: center; padding: 0 24px; }
+#wait img { width: 160px; height: 160px; image-rendering: pixelated; }
+#bar { width: min(320px, 70vw); height: 14px; border: 2px solid #c9a227; padding: 2px; box-sizing: border-box; }
+#fill { height: 100%; width: 0; background: #b3261e; }
+#say { max-width: 46ch; margin: 0; min-height: 3em; }
+</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas" tabindex="0">This game needs a browser that can draw to a canvas.</canvas>
+<div id="wait">
+  <img src="index.icon.png" alt="">
+  <div id="bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><div id="fill"></div></div>
+  <p id="say" role="status">Unpacking the figures&hellip;</p>
+</div>
+<script src="$GODOT_URL"></script>
+<script>
+(function () {
+	const config = $GODOT_CONFIG;
+	const threads = $GODOT_THREADS_ENABLED;
+	const wait = document.getElementById('wait'), fill = document.getElementById('fill'), bar = document.getElementById('bar'), say = document.getElementById('say');
+	const fail = function (why) {
+		console.error(why);
+		bar.style.display = 'none';
+		say.textContent = String(why && why.message || why);
+	};
+	const missing = Engine.getMissingFeatures({ threads: threads });
+	if (missing.length) {
+		fail('This browser is missing something the game needs: ' + missing.join(', '));
+		return;
+	}
+	new Engine(config).startGame({
+		onProgress: function (done, total) {
+			const p = total > 0 ? Math.min(100, Math.round(100 * done / total)) : 0;
+			fill.style.width = p + '%';
+			bar.setAttribute('aria-valuenow', p);
+			if (p >= 100) say.textContent = 'Setting out the table\u2026';
+		},
+	}).then(function () { wait.remove(); }, fail);
+}());
+</script>
+</body>
+</html>

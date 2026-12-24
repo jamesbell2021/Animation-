@@ -23,6 +23,7 @@ var tray := DiceTray.new()
 var project: Callable                 # world point -> screen point, or Vector2.INF
 var labels: Array[Dictionary] = []    # {at: Vector3, text, col}
 
+var _tall := false
 var _top: PanelContainer
 var _turn: Label
 var _side: Label
@@ -76,6 +77,22 @@ func _ready() -> void:
 	_banner.offset_top = 150
 	_banner.modulate.a = 0
 	add_child(_banner)
+
+
+## In a tall window the hint moves up out of the buttons' way, and the panels below make room for it.
+func _arrange() -> void:
+	var tall := size.y > size.x
+	if tall == _tall:
+		return
+	_tall = tall
+	for c: Control in [_hint_box, _dice, _log]:
+		remove_child(c)
+	if tall:
+		_pin(_hint_box, PRESET_CENTER_TOP, 0, 158)
+	else:
+		_pin(_hint_box, PRESET_CENTER_BOTTOM, 60, -14)
+	_pin(_dice, PRESET_TOP_RIGHT, -12, 210 if tall else 70)
+	_pin(_log, PRESET_TOP_LEFT, 12, 210 if tall else 158)
 
 
 func _pin(c: Control, preset: LayoutPreset, x: float, y: float) -> void:
@@ -189,6 +206,7 @@ func _build_hint() -> void:
 	_hint_box.mouse_filter = MOUSE_FILTER_IGNORE
 	_hint_box.add_child(_hint)
 	_pin(_hint_box, PRESET_CENTER_BOTTOM, 60, -14)
+	resized.connect(_arrange)
 
 
 func _build_dice() -> void:

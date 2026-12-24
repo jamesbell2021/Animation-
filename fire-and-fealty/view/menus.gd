@@ -22,6 +22,7 @@ var version := ""
 
 var _shade := ColorRect.new()
 var _open: Control
+var _tall := false                     # a phone held upright: panels stack instead of standing side by side
 var _chosen := "tax"
 var _players := 0
 var _result := {}
@@ -34,6 +35,10 @@ func _init() -> void:
 	_shade.mouse_filter = MOUSE_FILTER_STOP
 	add_child(_shade)
 	_shade.visible = false
+	resized.connect(func() -> void:
+		if (size.y > size.x) != _tall:
+			_tall = size.y > size.x
+			show_page(page))
 
 
 func show_page(name: String) -> void:
@@ -80,7 +85,7 @@ func _middle(inner: Control, width: float) -> Control:
 	var c := CenterContainer.new()
 	c.set_anchors_preset(PRESET_FULL_RECT)
 	c.mouse_filter = MOUSE_FILTER_IGNORE
-	inner.custom_minimum_size.x = width
+	inner.custom_minimum_size.x = minf(width, size.x - 40)
 	c.add_child(inner)
 	return c
 
@@ -88,11 +93,14 @@ func _middle(inner: Control, width: float) -> Control:
 # ---------------------------------------------------------------- title
 
 func _title() -> Control:
-	var logo := Look.title("Fire & Fealty", 144, Color(1.0, 0.74, 0.3))
+	var logo := Look.title("Fire & Fealty", 96 if _tall else 144, Color(1.0, 0.74, 0.3))
 	logo.add_theme_constant_override("shadow_offset_x", 6)
 	logo.add_theme_constant_override("shadow_offset_y", 6)
 	logo.add_theme_color_override("font_shadow_color", Color(0.35, 0.05, 0.03))
 	var under := Look.label("A battle in painted lead, for one or two", 26, Look.INK)
+	for l: Label in [logo, under]:
+		l.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.02, 0.9))
+		l.add_theme_constant_override("outline_size", 10)
 	var list := Look.column([])
 	if has_save:
 		list.add_child(Look.button("Carry on with your battle", func() -> void: resume_saved.emit()))
@@ -107,7 +115,7 @@ func _title() -> Control:
 	list.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	v.set_anchors_and_offsets_preset(PRESET_CENTER_LEFT)
 	v.grow_vertical = GROW_DIRECTION_BOTH
-	v.offset_left = 70
+	v.offset_left = 50 if _tall else 70
 	return v
 
 
@@ -132,16 +140,26 @@ func _battles() -> Control:
 	list.add_child(Look.button("Back", back))
 	var left := PanelContainer.new()
 	left.add_child(list)
-	left.set_anchors_and_offsets_preset(PRESET_CENTER_LEFT)
-	left.grow_vertical = GROW_DIRECTION_BOTH
-	left.offset_left = 20
 	var right := PanelContainer.new()
 	right.name = "Details"
-	right.set_anchors_and_offsets_preset(PRESET_CENTER_RIGHT)
-	right.grow_horizontal = GROW_DIRECTION_BEGIN
-	right.grow_vertical = GROW_DIRECTION_BOTH
-	right.offset_right = -20
-	right.offset_left = -20
+	if _tall:
+		left.set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
+		left.offset_top = 20
+		right.set_anchors_and_offsets_preset(PRESET_CENTER_BOTTOM)
+		right.grow_vertical = GROW_DIRECTION_BEGIN
+		right.offset_bottom = -20
+		right.offset_top = -20
+		for p: Control in [left, right]:
+			p.grow_horizontal = GROW_DIRECTION_BOTH
+	else:
+		left.set_anchors_and_offsets_preset(PRESET_CENTER_LEFT)
+		left.offset_left = 20
+		right.set_anchors_and_offsets_preset(PRESET_CENTER_RIGHT)
+		right.grow_horizontal = GROW_DIRECTION_BEGIN
+		right.offset_right = -20
+		right.offset_left = -20
+		for p: Control in [left, right]:
+			p.grow_vertical = GROW_DIRECTION_BOTH
 	var root := Control.new()
 	root.set_anchors_preset(PRESET_FULL_RECT)
 	root.mouse_filter = MOUSE_FILTER_IGNORE
@@ -243,13 +261,14 @@ func _playsheet() -> Control:
 	paper.theme_type_variation = "Page"
 	var words := RichTextLabel.new()
 	words.bbcode_enabled = true
-	words.custom_minimum_size = Vector2(900, 470)
+	words.custom_minimum_size = Vector2(620, 1000) if _tall else Vector2(900, 470)
 	words.add_theme_color_override("default_color", Color(Playsheet.INK))
 	words.add_theme_font_size_override("normal_font_size", 21)
 	words.add_theme_font_size_override("bold_font_size", 21)
 	words.focus_mode = FOCUS_NONE
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 4)
+	var tabs := HFlowContainer.new()
+	tabs.add_theme_constant_override("h_separation", 4)
+	tabs.add_theme_constant_override("v_separation", 4)
 	var group := ButtonGroup.new()
 	for name: String in Playsheet.PAGES:
 		var b := Look.button(name, func() -> void:
