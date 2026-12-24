@@ -1,0 +1,173 @@
+class_name HordeArms
+extends RefCounted
+## What the keepers fight with in the fast game, and what a pull of the trigger does.
+##
+## Everyone carries the revolver, which never runs dry, and the boathook, which sweeps
+## the ground clear round them. The rest are found in crates the sea leaves: each comes
+## with so much ammunition and is thrown down when it's spent.
+##
+##   rate: shots a second; dmg: each bullet or pellet; pellets and spread (degrees);
+##   reach (m); pierce: how many creatures one bullet goes through; push: the shove;
+##   width: how fat the shot is (m); ammo: what a crate holds (0: never runs out)
+
+const GUNS := {
+	"revolver": {"name": "Webley revolver", "rate": 5.5, "dmg": 15, "pellets": 1, "spread": 2.5, "reach": 22.0, "pierce": 1, "push": 1.2, "width": 0.3, "ammo": 0,
+		"sound": "revolver", "db": -3.0, "kick": 0.05, "shake": 0.05, "tracer": Color(1.0, 0.86, 0.55)},
+	"shotgun": {"name": "Shotgun", "rate": 1.7, "dmg": 11, "pellets": 9, "spread": 30.0, "reach": 12.0, "pierce": 2, "push": 4.0, "width": 0.35, "ammo": 36,
+		"sound": "shotgun", "db": 3.0, "kick": 0.16, "shake": 0.22, "tracer": Color(1.0, 0.8, 0.5)},
+	"sten": {"name": "Sten gun", "rate": 13.0, "dmg": 10, "pellets": 1, "spread": 7.0, "reach": 19.0, "pierce": 1, "push": 0.8, "width": 0.3, "ammo": 260,
+		"sound": "sten", "db": -4.0, "kick": 0.04, "shake": 0.04, "tracer": Color(1.0, 0.9, 0.6)},
+	"harpoon": {"name": "Harpoon gun", "rate": 1.25, "dmg": 110, "pellets": 1, "spread": 0.0, "reach": 28.0, "pierce": 12, "push": 5.0, "width": 0.55, "ammo": 24,
+		"sound": "harpoon", "db": 0.0, "kick": 0.2, "shake": 0.18, "tracer": Color(0.75, 0.9, 1.0)},
+	"flamer": {"name": "Flamer", "rate": 0.0, "dps": 70.0, "reach": 7.0, "half": 17.0, "burn": 3.0, "ammo": 100, "use": 9.0, "sound": "flamer"},
+}
+const ORDER := ["shotgun", "sten", "harpoon", "flamer"]
+
+## The boathook's sweep: everything within reach in this arc, thrown back.
+const SWEEP_REACH := 3.0
+const SWEEP_ARC := 85.0
+const SWEEP_DMG := 28
+const SWEEP_PUSH := 6.5
+const SWEEP_CD := 0.55
+const SWEEP_TIME := 0.2
+## A petrol bomb: thrown this far at most, a pool of fire this wide for this long.
+const BOMB_REACH := 13.0
+const BOMB_RADIUS := 3.2
+const BOMB_DMG := 45
+const BOMB_BURN := 4.0
+const BOMB_FLIGHT := 0.45
+
+## One trigger pull's worth for keeper `f`: the shot is drawn on every machine, and
+## hurts only where `real` (alone, or the host of a LAN game).
+static func fire(f: Fighter, game: Node, real: bool) -> void:
+	var g: Dictionary = GUNS[f.gun]
+	var from := f.muzzle()
+	var aim := f.aim
+	var pellets := int(g["pellets"])
+	var spread := deg_to_rad(float(g["spread"]))
+	var swarm: Swarm = game.swarm
+	var hits := {}
+	var dirs := {}
+	for i in pellets:
+		var a := 0.0
+		if pellets > 1:
+			a = -spread * 0.5 + spread * (float(i) + randf_range(0.15, 0.85)) / float(pellets)
+		elif spread > 0.0:
+			a = randf_range(-spread, spread) * 0.5
+		var d := aim.rotated(Vector3.UP, a)
+		var reach := swarm.shot_reach(from, d, float(g["reach"]))
+		var got := swarm.ray(from, d, reach, float(g["width"]), int(g["pierce"]) + int(f.mod("pierce")))
+		var end := reach
+		for h: Array in got:
+			var m: Mob = h[0]
+			hits[m] = int(hits.get(m, 0)) + roundi(float(g["dmg"]) * f.mod("dmg"))
+			dirs[m] = d
+			end = float(h[1])
+		if got.size() < int(g["pierce"]) + int(f.mod("pierce")):
+			end = reach
+		game.fx.tracer(from, from + d * end, g["tracer"], 0.09 if pellets == 1 else 0.05)
+	if real:
+		for m: Mob in hits:
+			swarm.hurt(m, hits[m], dirs[m], f.slot, float(g["push"]) * f.mod("push"))
+	game.fx.flash(from, aim)
+	Audio.sfx(String(g["sound"]), from, float(g["db"]), 0.07)
+	f.kick(float(g["kick"]))
+	if f.local:
+		Feel.shake(float(g["shake"]))
+
+## The flamer, while the trigger's held: burns what's in its cone, and sets it alight.
+static func flame(f: Fighter, game: Node, real: bool, delta: float) -> void:
+	if not real:
+		return
+	var g: Dictionary = GUNS["flamer"]
+	var swarm: Swarm = game.swarm
+	var reach := swarm.shot_reach(f.muzzle(), f.aim, float(g["reach"]))
+	f.flame_acc += float(g["dps"]) * f.mod("dmg") * delta
+	var n := int(f.flame_acc)
+	if n <= 0:
+		return
+	f.flame_acc -= float(n)
+	for m: Mob in swarm.in_cone(f.global_position, f.aim, reach, float(g["half"])):
+		swarm.hurt(m, n, f.aim, f.slot, 0.15, true)
+		swarm.set_alight(m, float(g["burn"]), f.slot)
+
+## The boathook's sweep.
+static func sweep(f: Fighter, game: Node, real: bool) -> void:
+	Audio.sfx("swing", f.global_position, 0.0, 0.12)
+	game.fx.arc(f.global_position + Vector3(0.0, 0.9, 0.0), f.aim, SWEEP_REACH * f.mod("sweep"), SWEEP_ARC)
+	if not real:
+		return
+	var swarm: Swarm = game.swarm
+	var hit := 0
+	for m: Mob in swarm.in_cone(f.global_position, f.aim, SWEEP_REACH * f.mod("sweep"), SWEEP_ARC):
+		var d := m.pos - f.global_position
+		swarm.hurt(m, roundi(SWEEP_DMG * f.mod("dmg") * f.mod("hook")), d, f.slot, SWEEP_PUSH * f.mod("push"))
+		hit += 1
+	if hit > 0:
+		Audio.sfx("hit", f.global_position, -1.0, 0.1)
+		if f.local:
+			Feel.shake(0.12 + 0.03 * minf(hit, 6.0))
+			Feel.hitstop(0.035)
+
+# ---- how they look ----
+
+## A gun to hold: built along -Z from the grip, with "Tip" at its muzzle and "Fore"
+## where the other hand goes.
+static func model(kind: String) -> Node3D:
+	var n := Node3D.new()
+	var steel := Look.flat_mat(Color(0.16, 0.17, 0.2), 0.35)
+	steel.metallic = 0.7
+	var wood := Look.flat_mat(Color(0.32, 0.18, 0.09), 0.55)
+	var tip := 0.3
+	var fore := 0.0
+	match kind:
+		"revolver":
+			_part(n, Vector3(0.035, 0.05, 0.2), Vector3(0.0, 0.03, -0.13), steel)
+			_part(n, Vector3(0.05, 0.06, 0.07), Vector3(0.0, 0.02, -0.04), steel)
+			_part(n, Vector3(0.036, 0.11, 0.045), Vector3(0.0, -0.05, 0.02), wood).rotation.x = 0.3
+			tip = 0.24
+		"shotgun":
+			_part(n, Vector3(0.045, 0.09, 0.34), Vector3(0.0, -0.03, 0.2), wood).rotation.x = -0.1
+			_part(n, Vector3(0.055, 0.07, 0.14), Vector3(0.0, 0.01, -0.02), steel)
+			for sx: float in [-0.016, 0.016]:
+				_part(n, Vector3(0.028, 0.028, 0.7), Vector3(sx, 0.025, -0.44), steel)
+			_part(n, Vector3(0.055, 0.04, 0.26), Vector3(0.0, -0.005, -0.3), wood)
+			tip = 0.8
+			fore = 0.32
+		"sten":
+			_part(n, Vector3(0.04, 0.04, 0.46), Vector3(0.0, 0.02, -0.16), steel)
+			_part(n, Vector3(0.05, 0.05, 0.2), Vector3(0.0, 0.02, -0.08), steel)
+			_part(n, Vector3(0.22, 0.035, 0.05), Vector3(-0.12, 0.02, -0.12), steel)
+			_part(n, Vector3(0.02, 0.02, 0.34), Vector3(0.0, 0.0, 0.2), steel)
+			_part(n, Vector3(0.025, 0.1, 0.03), Vector3(0.0, -0.03, 0.37), steel)
+			_part(n, Vector3(0.03, 0.09, 0.035), Vector3(0.0, -0.05, 0.02), steel).rotation.x = 0.25
+			tip = 0.42
+			fore = 0.24
+		"harpoon":
+			_part(n, Vector3(0.05, 0.08, 0.36), Vector3(0.0, -0.03, 0.2), wood).rotation.x = -0.1
+			_part(n, Vector3(0.07, 0.07, 0.5), Vector3(0.0, 0.02, -0.2), steel)
+			_part(n, Vector3(0.018, 0.018, 0.7), Vector3(0.0, 0.02, -0.6), Look.flat_mat(Color(0.6, 0.62, 0.66), 0.3))
+			_part(n, Vector3(0.09, 0.012, 0.09), Vector3(0.0, 0.02, -0.93), steel).rotation.y = PI * 0.25
+			tip = 0.98
+			fore = 0.3
+		"flamer":
+			_part(n, Vector3(0.03, 0.03, 0.66), Vector3(0.0, 0.0, -0.3), steel)
+			_part(n, Vector3(0.08, 0.08, 0.13), Vector3(0.0, 0.0, -0.68), Look.flat_mat(Color(0.12, 0.1, 0.09), 0.6))
+			_part(n, Vector3(0.055, 0.055, 0.08), Vector3(0.0, 0.035, -0.02), Look.flat_mat(Color(0.75, 0.58, 0.25), 0.3))
+			tip = 0.76
+			fore = 0.3
+	var t := Node3D.new()
+	t.name = "Tip"
+	t.position = Vector3(0.0, 0.025, -tip)
+	n.add_child(t)
+	var fr := Node3D.new()
+	fr.name = "Fore"
+	fr.position = Vector3(0.0, -0.01, -fore)
+	n.add_child(fr)
+	n.set_meta("two_handed", fore > 0.0)
+	return n
+
+static func _part(parent: Node3D, size: Vector3, at: Vector3, mat: Material) -> MeshInstance3D:
+	var mi := Geo.box(parent, size, Color.WHITE, at)
+	mi.material_override = mat
+	return mi

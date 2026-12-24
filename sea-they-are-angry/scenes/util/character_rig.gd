@@ -22,12 +22,12 @@ const GET_UP_TIME := 0.55
 const RAG_TO_CLIP := 0.3
 const LOCO := ["walk", "run", "sprint"]
 const TURNS := ["turn_l", "turn_r"]
-const UPPER_SHOTS := ["swing", "flare", "hit", "strike", "throw"]
-const FULL_SHOTS := ["getup_back", "getup_front", "lunge", "stagger_back", "stagger_fwd", "slam"]
+const UPPER_SHOTS := ["swing", "swing2", "swing3", "fire", "flare", "hit", "strike", "throw"]
+const FULL_SHOTS := ["getup_back", "getup_front", "lunge", "stagger_back", "stagger_fwd", "slam", "roll", "claw", "die_back", "die_front", "emerge"]
 const GET_UPS := ["getup_back", "getup_front"]
 # The rig's own space against the model's (the model is turned round to face -Z).
 const TURN := Quaternion(Vector3.UP, PI)
-const NOT_ACTIVITIES := ["idle", "walk", "run", "sprint", "turn_l", "turn_r"]
+const NOT_ACTIVITIES := ["idle", "walk", "run", "sprint", "turn_l", "turn_r", "run_back", "strafe_l", "strafe_r"]
 const UPPER_BONES := ["spine", "chest", "neck", "head", "upper_arm", "forearm", "hand", "fingers", "thumb"]
 # Turning on the spot: below this (rad/s) it just stands; by TURN_FULL it steps round.
 const TURN_FROM := 0.5
@@ -71,6 +71,8 @@ var tree: AnimationTree
 var _loco: Array[String] = []
 var _activities: Array[String] = []
 var _speed := 0.0
+## Play the walk and run backwards (backing away from what the keeper faces).
+var reverse := false
 var _blend := 0.0
 var _move := 0.0
 var _busy := 0.0
@@ -403,7 +405,7 @@ func _run_clips(delta: float) -> void:
 		_blend = move_toward(_blend, want_blend, delta * 3.0)
 		_move = move_toward(_move, move, delta * 4.0)
 		tree.set("parameters/loco/blend_position", _blend)
-		tree.set("parameters/loco_ts/scale", rate)
+		tree.set("parameters/loco_ts/scale", -rate if reverse else rate)
 		tree.set("parameters/move/blend_amount", _smooth(_move))
 		_run_turns(delta)
 	if not _activities.is_empty():

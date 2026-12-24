@@ -1,0 +1,343 @@
+extends CanvasLayer
+## The fast game's screen furniture, kept small: the wave and the kirk doors along the
+## top, each keeper's health and gun in a corner of their own view, the crew's level as
+## a hair-thin bar across the very top. Things that need saying are said in passing
+## (a line that fades), never in a box, except the three knacks at a level and the end.
+
+const GOLD := Color(1.0, 0.8, 0.45)
+const PALE := Color(0.9, 0.93, 0.96)
+const DIM := Color(0.62, 0.68, 0.74)
+const RED := Color(0.95, 0.3, 0.26)
+
+var game: HordeGame
+
+var _root: Control
+var _top: Label
+var _kirk_bar: ProgressBar
+var _kirk_label: Label
+var _xp: ProgressBar
+var _level: Label
+var _scrap: Label
+var _combo: Label
+var _banner: Label
+var _banner_sub: Label
+var _banner_t := 0.0
+var _hint: Label
+var _seat: Array = []
+var _end: Control
+var _kirk_seen := 0.0
+var _kirk_flash := 0.0
+
+func _ready() -> void:
+	layer = 5
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_root = Control.new()
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_root)
+	_xp = _bar(Color(0.35, 0.95, 0.85), Color(0.0, 0.0, 0.0, 0.35))
+	_xp.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_xp.custom_minimum_size.y = 5.0
+	_xp.size.y = 5.0
+	_root.add_child(_xp)
+	_top = _label(24, PALE)
+	_top.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_top.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_top.position.y = 12.0
+	_root.add_child(_top)
+	_kirk_bar = _bar(Color(0.85, 0.72, 0.45), Color(0.0, 0.0, 0.0, 0.5))
+	_kirk_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_kirk_bar.custom_minimum_size = Vector2(300.0, 8.0)
+	_kirk_bar.size = Vector2(300.0, 8.0)
+	_kirk_bar.position = Vector2(-150.0, 46.0)
+	_root.add_child(_kirk_bar)
+	_kirk_label = _label(14, DIM)
+	_kirk_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_kirk_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_kirk_label.position.y = 56.0
+	_kirk_label.text = "the kirk doors"
+	_root.add_child(_kirk_label)
+	_level = _label(16, Color(0.5, 0.95, 0.88))
+	_level.position = Vector2(12.0, 10.0)
+	_root.add_child(_level)
+	_scrap = _label(20, GOLD)
+	_scrap.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_scrap.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_scrap.position = Vector2(-14.0, 10.0)
+	_scrap.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_root.add_child(_scrap)
+	_combo = _label(30, GOLD)
+	_combo.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_combo.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_combo.position.y = 78.0
+	_root.add_child(_combo)
+	_banner = _label(54, PALE)
+	_banner.set_anchors_preset(Control.PRESET_CENTER)
+	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_banner.position.y = -170.0
+	_banner.modulate.a = 0.0
+	_root.add_child(_banner)
+	_banner_sub = _label(22, GOLD)
+	_banner_sub.set_anchors_preset(Control.PRESET_CENTER)
+	_banner_sub.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_banner_sub.position.y = -104.0
+	_banner_sub.modulate.a = 0.0
+	_root.add_child(_banner_sub)
+	_hint = _label(17, DIM)
+	_hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_hint.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_hint.position.y = -12.0
+	_root.add_child(_hint)
+	for i in game.seats.size():
+		_seat.append(_build_seat(i))
+
+func _label(size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85))
+	l.add_theme_constant_override("outline_size", 6)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+func _bar(fill: Color, back: Color) -> ProgressBar:
+	var b := ProgressBar.new()
+	b.show_percentage = false
+	b.max_value = 1.0
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var f := StyleBoxFlat.new()
+	f.bg_color = fill
+	var g := StyleBoxFlat.new()
+	g.bg_color = back
+	b.add_theme_stylebox_override("fill", f)
+	b.add_theme_stylebox_override("background", g)
+	return b
+
+func _build_seat(i: int) -> Dictionary:
+	var f: Fighter = game.seats[i]
+	var d := {}
+	var box := Control.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(box)
+	d["box"] = box
+	var name_l := _label(18, Players.color_of(f.slot))
+	name_l.text = HordeNet.name_of(f.slot) if HordeNet.online() else Players.NAMES[f.slot % 4]
+	name_l.position = Vector2(14.0, -76.0)
+	box.add_child(name_l)
+	var hp := _bar(RED, Color(0.0, 0.0, 0.0, 0.55))
+	hp.custom_minimum_size = Vector2(230.0, 12.0)
+	hp.size = Vector2(230.0, 12.0)
+	hp.position = Vector2(14.0, -50.0)
+	box.add_child(hp)
+	d["hp"] = hp
+	var gun := _label(18, PALE)
+	gun.position = Vector2(14.0, -34.0)
+	box.add_child(gun)
+	d["gun"] = gun
+	var toast := _label(20, GOLD)
+	toast.position = Vector2(14.0, -108.0)
+	toast.modulate.a = 0.0
+	box.add_child(toast)
+	d["toast"] = toast
+	d["toast_t"] = 0.0
+	var down := _label(26, RED)
+	down.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(down)
+	d["down"] = down
+	var cards := HBoxContainer.new()
+	cards.add_theme_constant_override("separation", 10)
+	cards.visible = false
+	box.add_child(cards)
+	d["cards"] = cards
+	var build := _label(17, PALE)
+	box.add_child(build)
+	d["build"] = build
+	return d
+
+# ---- things said in passing ----
+
+func banner(text: String, sub: String = "") -> void:
+	_banner.text = text
+	_banner_sub.text = sub
+	_banner_t = 2.6
+
+func toast(seat: int, text: String) -> void:
+	if seat < _seat.size():
+		(_seat[seat]["toast"] as Label).text = text
+		_seat[seat]["toast_t"] = 2.0
+
+## Whether a seat's controls are taken up by the screen (the end's buttons).
+func blocking(_seat_i: int) -> bool:
+	return _end != null
+
+# ---- the knacks ----
+
+func show_picks(seat: int, keys: Array) -> void:
+	var cards: HBoxContainer = _seat[seat]["cards"]
+	for c in cards.get_children():
+		c.queue_free()
+	cards.visible = not keys.is_empty()
+	var pad := HordeInput.on_pad(seat)
+	for i in keys.size():
+		var p: Dictionary = HordePerks.PERKS[keys[i]]
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(210.0, 74.0)
+		b.text = "%s   %s\n%s" % [["X", "Y", "B"][i] if pad else str(i + 1), p["name"], p["text"]]
+		b.add_theme_font_size_override("font_size", 15)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.05, 0.08, 0.1, 0.86)
+		sb.border_color = Color(0.35, 0.95, 0.85, 0.9)
+		sb.set_border_width_all(1)
+		sb.set_content_margin_all(8)
+		b.add_theme_stylebox_override("normal", sb)
+		var hov := sb.duplicate() as StyleBoxFlat
+		hov.bg_color = Color(0.1, 0.18, 0.2, 0.92)
+		b.add_theme_stylebox_override("hover", hov)
+		b.add_theme_stylebox_override("pressed", hov)
+		b.pressed.connect(game.choose.bind(seat, i + 1))
+		cards.add_child(b)
+
+# ---- the end ----
+
+func finish(won: bool) -> void:
+	if _end != null:
+		return
+	_end = Control.new()
+	_end.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(_end)
+	var shade := ColorRect.new()
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.color = Color(0.01, 0.02, 0.03, 0.55)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_end.add_child(shade)
+	var col := VBoxContainer.new()
+	col.set_anchors_preset(Control.PRESET_CENTER)
+	col.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	col.grow_vertical = Control.GROW_DIRECTION_BOTH
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override("separation", 10)
+	_end.add_child(col)
+	var head := _label(58, GOLD if won else RED)
+	head.text = "Kirkhaven held" if won else ("The kirk doors gave" if game.kirk_hp <= 0.0 else "The keepers fell")
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(head)
+	var sub := _label(22, PALE)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var mins := int(game.time) / 60
+	sub.text = "Wave %d of %d  ·  %d killed  ·  best run of %d  ·  %d:%02d  ·  score %d" % [game.wave, HordeGame.WAVES, game.swarm.kills, game.best_combo, mins, int(game.time) % 60, game.score]
+	col.add_child(sub)
+	var each := _label(18, DIM)
+	each.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var parts: Array = []
+	for f in game.fighters:
+		parts.append("%s %d" % [HordeNet.name_of(f.slot) if HordeNet.online() else Players.NAMES[f.slot % 4], f.kills])
+	each.text = "   ".join(parts)
+	col.add_child(each)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 16)
+	col.add_child(row)
+	var first: Button = null
+	if not HordeNet.is_client():
+		first = _end_button(row, "Again", game.again)
+	var t := _end_button(row, "Title", game.to_title)
+	if first == null:
+		first = t
+		var wait := _label(16, DIM)
+		wait.text = "The host can start another."
+		wait.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(wait)
+	first.grab_focus.call_deferred()
+
+func _end_button(parent: Node, text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(170.0, 46.0)
+	b.add_theme_font_size_override("font_size", 22)
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	return b
+
+# ---- the frame ----
+
+func _process(delta: float) -> void:
+	if game == null or game.swarm == null:
+		return
+	var size := get_viewport().get_visible_rect().size
+	# The top.
+	if game.phase == "breath":
+		_top.text = "Wave %d comes in %d" % [game.wave + 1, int(ceil(maxf(game.phase_t, 0.0)))] if game.wave > 0 else "They come in %d" % int(ceil(maxf(game.phase_t, 0.0)))
+	elif game.phase == "wave":
+		_top.text = "Wave %d of %d   ·   %d ashore" % [game.wave, HordeGame.WAVES, game.swarm.alive]
+	else:
+		_top.text = ""
+	var k := game.kirk_hp / HordeGame.KIRK_HP
+	_kirk_bar.value = k
+	if k < _kirk_seen - 0.0005:
+		_kirk_flash = 1.0
+	_kirk_seen = k
+	_kirk_flash = maxf(0.0, _kirk_flash - delta * 1.5)
+	_kirk_label.text = "THE KIRK DOORS!" if _kirk_flash > 0.0 else "the kirk doors"
+	_kirk_label.add_theme_color_override("font_color", DIM.lerp(RED, _kirk_flash))
+	(_kirk_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = Color(0.85, 0.72, 0.45).lerp(RED, maxf(_kirk_flash, 1.0 - smoothstep(0.0, 0.35, k)))
+	_xp.value = float(game.xp) / float(maxi(1, game.xp_needed()))
+	_level.text = "crew level %d" % game.level
+	_scrap.text = "scrap %d" % game.scrap
+	_combo.text = "x%d" % game.combo if game.combo >= 5 else ""
+	_combo.modulate.a = clampf(game.combo_t / 0.6, 0.0, 1.0) if not HordeNet.is_client() else 1.0
+	_banner_t = maxf(0.0, _banner_t - delta)
+	var a := clampf(_banner_t / 0.5, 0.0, 1.0)
+	_banner.modulate.a = a
+	_banner_sub.modulate.a = a
+	_hint.text = ""
+	if game.wave <= 1 and game.time < 26.0 and _end == null:
+		_hint.text = "Left stick move · right stick aim and fire · LB boathook · A roll · Y build · LT bomb" if HordeInput.on_pad(0) and game.seats.size() == 1 \
+			else ("WASD move · mouse aim · hold left button to fire · right button boathook · Space roll · B build · F bomb · Tab gun" if game.seats.size() == 1 else "")
+	for i in _seat.size():
+		_show_seat(i, delta, size)
+		if not (game.picks[i] as Array).is_empty():
+			var n := HordeInput.pick_pressed(i)
+			if n > 0:
+				game.choose(i, n)
+
+func _show_seat(i: int, delta: float, _size: Vector2) -> void:
+	var d: Dictionary = _seat[i]
+	var f: Fighter = game.seats[i]
+	var r := game.cam.rect(i)
+	var box: Control = d["box"]
+	box.position = Vector2(r.position.x, r.end.y)
+	(d["hp"] as ProgressBar).value = float(f.hp) / float(maxi(1, f.max_hp))
+	var g: Dictionary = HordeArms.GUNS[f.gun]
+	var text := String(g["name"])
+	if f.gun != "revolver":
+		text += "  %d" % f.ammo
+	elif f.found != "":
+		text += "   (%s %d)" % [HordeArms.GUNS[f.found]["name"], f.ammo]
+	if f.bombs > 0:
+		text += "    bombs %d" % f.bombs
+	(d["gun"] as Label).text = text
+	d["toast_t"] = maxf(0.0, float(d["toast_t"]) - delta)
+	(d["toast"] as Label).modulate.a = clampf(float(d["toast_t"]) / 0.4, 0.0, 1.0)
+	var down: Label = d["down"]
+	down.visible = f.down and _end == null
+	if down.visible:
+		down.text = "DOWN" + ("  %d%%" % roundi(f.revive * 100.0) if f.revive > 0.0 else "")
+		down.size = Vector2(r.size.x, 40.0)
+		down.position = Vector2(0.0, -r.size.y * 0.5 - 90.0)
+	var cards: HBoxContainer = d["cards"]
+	if cards.visible:
+		cards.position = Vector2((r.size.x - cards.size.x) * 0.5, -cards.size.y - 96.0)
+	var build: Label = d["build"]
+	build.visible = f.building
+	if f.building:
+		var parts: Array = []
+		for kind: String in HordeBuild.ORDER:
+			var p: Dictionary = HordeBuild.PIECES[kind]
+			var s := "%s %d" % [p["name"], HordeBuild.cost(kind, f.mod("cost"))]
+			parts.append("[ %s ]" % s if kind == game.build_kind(i) else s)
+		build.text = "   ".join(parts) + ("\nRT place · X turn · d-pad choose · B done" if HordeInput.on_pad(i) else "\nleft button place · Tab turn · Q E choose · right button done")
+		build.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		build.size = Vector2(r.size.x, 50.0)
+		build.position = Vector2(0.0, -150.0)

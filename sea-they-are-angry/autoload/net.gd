@@ -36,6 +36,9 @@ signal failed(reason: String)
 signal left(reason: String)
 
 var mode := Mode.OFFLINE
+## The lobby is for the fast game (Hold the Town: up to four, HordeNet carries it), not
+## the story's rock (three).
+var fast := false
 var my_name := "Keeper"
 var my_slot := 0
 ## Who's in the game: [{"id": peer id, "name": String, "slot": keeper index}].
@@ -86,6 +89,24 @@ func _ready() -> void:
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_gone)
 
+## How many people a game takes: four in the fast game, three keepers on the rock.
+func max_players() -> int:
+	return HordeNet.MAX_PLAYERS if fast else Players.MAX
+
+## Carry the game over some other connection than ENet on the LAN (a Steam peer, say):
+## give it a MultiplayerPeer that is already a server or a client. Everything else (the
+## lobby, the story's and the fast game's traffic) goes through Godot's multiplayer API
+## and neither knows nor cares what's underneath.
+func use_peer(peer: MultiplayerPeer, as_host: bool, player_name: String) -> void:
+	leave()
+	my_name = player_name
+	multiplayer.multiplayer_peer = peer
+	mode = Mode.HOST if as_host else Mode.CLIENT
+	if as_host:
+		my_slot = 0
+		lobby = [{"id": 1, "name": my_name, "slot": 0}]
+		lobby_changed.emit()
+
 func is_host() -> bool:
 	return mode == Mode.HOST
 
@@ -105,7 +126,7 @@ func host(player_name: String) -> String:
 	leave()
 	my_name = player_name
 	_peer = ENetMultiplayerPeer.new()
-	var err := _peer.create_server(PORT, Players.MAX - 1)
+	var err := _peer.create_server(PORT, max_players() - 1)
 	if err != OK:
 		_peer = null
 		return "Couldn't open port %d to host (is another game hosting?)" % PORT
@@ -133,6 +154,8 @@ func join(address: String, player_name: String) -> String:
 func leave() -> void:
 	if _peer != null:
 		_peer.close()
+	elif multiplayer.multiplayer_peer != null and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer):
+		multiplayer.multiplayer_peer.close()
 	_peer = null
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	mode = Mode.OFFLINE
@@ -219,7 +242,7 @@ func _hello(player_name: String) -> void:
 	if not is_host():
 		return
 	var id := multiplayer.get_remote_sender_id()
-	if started or lobby.size() >= Players.MAX:
+	if started or lobby.size() >= max_players():
 		_peer.disconnect_peer(id)
 		return
 	lobby.append({"id": id, "name": player_name.left(16), "slot": lobby.size()})
@@ -238,6 +261,9 @@ func _lobby(list: Array) -> void:
 ## Host: everyone in the lobby starts the run together.
 func start_game(continue_save: bool) -> void:
 	if not is_host():
+		return
+	if fast:
+		HordeNet.start()
 		return
 	started = true
 	_peer.refuse_new_connections = true

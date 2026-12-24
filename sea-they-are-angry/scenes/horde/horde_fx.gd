@@ -1,0 +1,190 @@
+class_name HordeFx
+extends Node3D
+## The fast game's own effects, pooled so a hundred a second cost nothing to make:
+## bullet streaks, muzzle flashes (a card and a light), the boathook's swept arc, and
+## rings on the ground (a blast, a place to build).
+
+const TRACERS := 64
+const FLASHES := 6
+
+var _tracers: Array[MeshInstance3D] = []
+var _tracer_t := PackedFloat32Array()
+var _tracer_len := PackedFloat32Array()
+var _next_tracer := 0
+var _flashes: Array[OmniLight3D] = []
+var _cards: Array[MeshInstance3D] = []
+var _flash_t := PackedFloat32Array()
+var _next_flash := 0
+var _arcs: Array = []
+var _rings: Array = []
+
+func _ready() -> void:
+	name = "HordeFx"
+	var box := BoxMesh.new()
+	box.size = Vector3(0.05, 0.05, 1.0)
+	_tracer_t.resize(TRACERS)
+	_tracer_len.resize(TRACERS)
+	for i in TRACERS:
+		var mi := MeshInstance3D.new()
+		mi.mesh = box
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		mat.albedo_color = Color(1.0, 0.9, 0.6)
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visible = false
+		add_child(mi)
+		_tracers.append(mi)
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.9, 0.9)
+	_flash_t.resize(FLASHES)
+	for i in FLASHES:
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.78, 0.42)
+		l.omni_range = 9.0
+		l.light_energy = 0.0
+		l.shadow_enabled = false
+		add_child(l)
+		_flashes.append(l)
+		var c := MeshInstance3D.new()
+		c.mesh = quad
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		mat.albedo_texture = _star()
+		mat.albedo_color = Color(1.0, 0.85, 0.55)
+		c.material_override = mat
+		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		c.visible = false
+		add_child(c)
+		_cards.append(c)
+
+static func _star() -> ImageTexture:
+	var n := 48
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var p := (Vector2(x, y) + Vector2(0.5, 0.5)) / float(n) * 2.0 - Vector2.ONE
+			var r := p.length()
+			var a := atan2(p.y, p.x)
+			var spikes := pow(absf(cos(a * 2.5)), 6.0)
+			var v := clampf((1.0 - r) * (0.55 + 0.9 * spikes), 0.0, 1.0)
+			v = v * v * 1.6
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, clampf(v, 0.0, 1.0)))
+	return ImageTexture.create_from_image(img)
+
+## A bullet's streak from a to b, gone in `life` seconds.
+func tracer(a: Vector3, b: Vector3, color: Color, life: float = 0.08) -> void:
+	var d := b - a
+	var l := d.length()
+	if l < 0.3:
+		return
+	var mi := _tracers[_next_tracer]
+	_tracer_t[_next_tracer] = life
+	_tracer_len[_next_tracer] = life
+	_next_tracer = (_next_tracer + 1) % TRACERS
+	var z := d / l
+	var x := z.cross(Vector3.UP).normalized()
+	var y := x.cross(z)
+	mi.global_transform = Transform3D(Basis(x, y, z * l), (a + b) * 0.5)
+	(mi.material_override as StandardMaterial3D).albedo_color = color
+	mi.visible = true
+
+## A muzzle flash at a gun's tip.
+func flash(at: Vector3, dir: Vector3) -> void:
+	var i := _next_flash
+	_next_flash = (_next_flash + 1) % FLASHES
+	_flash_t[i] = 0.07
+	_flashes[i].global_position = at + dir * 0.2
+	_flashes[i].light_energy = 5.0
+	_cards[i].global_position = at + dir * 0.15
+	_cards[i].scale = Vector3.ONE * randf_range(0.8, 1.25)
+	_cards[i].visible = true
+
+## The boathook's sweep: a pale fan over the ground, gone in a blink.
+func arc(at: Vector3, dir: Vector3, reach: float, half_deg: float) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 14
+	var yaw := atan2(dir.x, dir.z)
+	for i in n:
+		var a0 := yaw + deg_to_rad(lerpf(-half_deg, half_deg, float(i) / float(n)))
+		var a1 := yaw + deg_to_rad(lerpf(-half_deg, half_deg, float(i + 1) / float(n)))
+		var inner := reach * 0.45
+		var p := [Vector3(sin(a0) * inner, 0.0, cos(a0) * inner), Vector3(sin(a0) * reach, 0.0, cos(a0) * reach),
+			Vector3(sin(a1) * reach, 0.0, cos(a1) * reach), Vector3(sin(a1) * inner, 0.0, cos(a1) * inner)]
+		for k: int in [0, 1, 2, 0, 2, 3]:
+			st.set_color(Color(1.0, 1.0, 1.0, 0.0 if k == 0 or k == 3 else 1.0))
+			st.add_vertex(p[k])
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.vertex_color_use_as_albedo = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = Color(0.85, 0.95, 1.0, 0.75)
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	mi.global_position = at
+	_arcs.append([mi, 0.16])
+
+## A ring spreading over the ground (a burst, a bomb, a shockwave).
+func ring(at: Vector3, radius: float, color: Color, life: float = 0.35) -> void:
+	var mi := MeshInstance3D.new()
+	var t := TorusMesh.new()
+	t.inner_radius = 0.9
+	t.outer_radius = 1.0
+	t.rings = 28
+	t.ring_segments = 4
+	mi.mesh = t
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.albedo_color = color
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	mi.global_position = at + Vector3(0.0, 0.15, 0.0)
+	mi.scale = Vector3(0.2, 0.2, 0.2)
+	_rings.append([mi, life, life, radius])
+
+func _process(delta: float) -> void:
+	for i in TRACERS:
+		if _tracer_t[i] > 0.0:
+			_tracer_t[i] -= delta
+			var mi := _tracers[i]
+			if _tracer_t[i] <= 0.0:
+				mi.visible = false
+			else:
+				(mi.material_override as StandardMaterial3D).albedo_color.a = _tracer_t[i] / _tracer_len[i]
+	for i in FLASHES:
+		if _flash_t[i] > 0.0:
+			_flash_t[i] -= delta
+			if _flash_t[i] <= 0.0:
+				_flashes[i].light_energy = 0.0
+				_cards[i].visible = false
+	for a: Array in _arcs.duplicate():
+		a[1] = float(a[1]) - delta
+		var mi: MeshInstance3D = a[0]
+		(mi.material_override as StandardMaterial3D).albedo_color.a = clampf(float(a[1]) / 0.16, 0.0, 1.0) * 0.75
+		if float(a[1]) <= 0.0:
+			mi.queue_free()
+			_arcs.erase(a)
+	for r: Array in _rings.duplicate():
+		r[1] = float(r[1]) - delta
+		var mi: MeshInstance3D = r[0]
+		var k := 1.0 - clampf(float(r[1]) / float(r[2]), 0.0, 1.0)
+		var s := lerpf(0.2, float(r[3]), 1.0 - (1.0 - k) * (1.0 - k))
+		mi.scale = Vector3(s, 0.4, s)
+		(mi.material_override as StandardMaterial3D).albedo_color.a = (1.0 - k) * 0.9
+		if float(r[1]) <= 0.0:
+			mi.queue_free()
+			_rings.erase(r)

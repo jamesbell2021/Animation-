@@ -1,0 +1,181 @@
+extends SceneTree
+## Hold the Town (the fast game, scenes/horde): the scene loads on Kirkhaven; the flow
+## field leads from the quay to a keeper and to the kirk door; a wave comes up over the
+## front; the revolver kills what it's aimed at and a bullet stops at a wall; the
+## boathook's sweep throws a crowd back; a roll passes through a blow; the dead leave
+## sea-glass that levels the crew; a barricade costs scrap, turns the field aside, and
+## the horde tears it down; a petrol drum takes a crowd with it; the kirk doors giving,
+## or every keeper down, ends it.
+##   godot --headless --path . --script res://tests/slice_horde.gd
+
+var fails := 0
+
+func check(c: bool, w: String) -> void:
+	print(("PASS  " if c else "FAIL  ") + w)
+	if not c:
+		fails += 1
+
+func _init() -> void:
+	_go.call_deferred()
+
+func _wait(frames: int) -> void:
+	for i in frames:
+		await physics_frame
+
+func _until(cond: Callable, frames: int) -> bool:
+	for i in frames:
+		if cond.call():
+			return true
+		await physics_frame
+	return cond.call()
+
+func _go() -> void:
+	var splash := root.get_node_or_null("StudioSplash")
+	if splash != null:
+		splash.queue_free()
+	var game_script = load("res://scenes/horde/horde.gd")
+	game_script.local_players = 1
+	game_script.quick = false
+	change_scene_to_file("res://scenes/horde/horde.tscn")
+	var g: Node = null
+	for i in 600:
+		await process_frame
+		if current_scene != null and current_scene.get("swarm") != null and current_scene.swarm != null:
+			g = current_scene
+			break
+	check(g != null, "the scene loads")
+	if g == null:
+		quit(1)
+		return
+	await _wait(6)
+	var field = g.field
+	var f = g.fighters[0]
+	check(g.fighters.size() == 1 and g.seats.size() == 1, "one keeper, one seat")
+	check(field.edges.size() > 40, "the sea front has places to come up (%d)" % field.edges.size())
+	check(field.is_open(f.global_position.x, f.global_position.z), "the keeper stands on open ground")
+	# The flow field.
+	g.swarm._refresh_fields(1.0)
+	g.swarm._refresh_fields(1.0)
+	g.swarm._refresh_fields(1.0)
+	var far := Vector3(-24.0, 0.0, 3.0)
+	var here = field.cell_of(far.x, far.z)
+	var cost: int = field.to_keepers[here.y * 80 + here.x]
+	check(cost > 150 and cost < 800, "the field knows the way from the west quay to the keeper (cost %d)" % cost)
+	var d: Vector3 = field.downhill(field.to_keepers, far.x, far.z)
+	check(d.x > 0.3, "and it leads east along the quay (%.2f, %.2f)" % [d.x, d.z])
+	var kc: int = field.to_kirk[here.y * 80 + here.x]
+	check(kc > 200 and kc < 1500, "and the way up the wynds to the kirk door (cost %d)" % kc)
+	# A creature comes for the keeper.
+	g.phase_t = 999.0
+	var m = g.swarm.spawn("drowned", Vector3(-10.0, 0.0, 3.0))
+	var start_d: float = m.pos.distance_to(f.global_position)
+	await _wait(150)
+	check(m.pos.distance_to(f.global_position) < start_d - 4.0, "a drowned man runs at the keeper (%.1f m nearer)" % (start_d - m.pos.distance_to(f.global_position)))
+	# The revolver.
+	g.swarm.clear()
+	m = g.swarm.spawn("drowned", f.global_position + Vector3(6.0, 0.0, 0.0))
+	m.state = 1
+	m.speed = 0.0
+	f.aim = Vector3(1.0, 0.0, 0.0)
+	f.ctl["aim"] = f.aim
+	var arms = load("res://scenes/horde/horde_arms.gd")
+	var hp0: int = m.hp
+	arms.fire(f, g, true)
+	check(m.hp < hp0, "a revolver shot hits what it's aimed at (%d -> %d)" % [hp0, m.hp])
+	arms.fire(f, g, true)
+	arms.fire(f, g, true)
+	check(m.state >= 6, "three kill a drowned man")
+	check(g.swarm.kills == 1 and g.loot.items.size() >= 1, "and he leaves sea-glass")
+	# A wall stops a bullet: the pub stands north of the start.
+	var reach: float = g.swarm.shot_reach(f.global_position + Vector3(0.0, 1.0, 0.0), Vector3(0.0, 0.0, -1.0), 22.0)
+	check(reach < 8.0, "a wall stops a shot (%.1f m)" % reach)
+	# The sweep.
+	g.swarm.clear()
+	var crowd: Array = []
+	for i in 5:
+		var c = g.swarm.spawn("drowned", f.global_position + Vector3(1.6, 0.0, -0.8 + 0.4 * float(i)))
+		c.state = 1
+		c.speed = 0.0
+		crowd.append(c)
+	var x0: float = crowd[2].pos.x
+	arms.sweep(f, g, true)
+	await _wait(20)
+	var thrown := 0
+	for c in crowd:
+		if c.state >= 6 or c.pos.x > x0 + 0.8:
+			thrown += 1
+	check(thrown >= 4, "the boathook's sweep throws a crowd back (%d of 5)" % thrown)
+	# The roll.
+	g.swarm.clear()
+	f.hp = f.max_hp
+	f._mercy = 0.0
+	f._start_roll(Vector3(1.0, 0.0, 0.0))
+	f.take_hit(30, f.global_position + Vector3(1.0, 0.0, 0.0))
+	check(f.hp == f.max_hp, "a roll passes through a blow")
+	await _wait(40)
+	f.take_hit(30, f.global_position + Vector3(1.0, 0.0, 0.0))
+	check(f.hp == f.max_hp - 30, "standing takes it (%d)" % f.hp)
+	# Levels.
+	var lvl: int = g.level
+	g.quick = true
+	g.add_xp(g.xp_needed())
+	await _wait(5)
+	check(g.level == lvl + 1 and f.perks.size() == 1, "sea-glass levels the crew and the keeper takes a knack (%s)" % str(f.perks.keys()))
+	g.quick = false
+	# Building.
+	var build = g.build
+	var at: Vector3 = Vector3(-10.0, 0.0, 2.0)
+	var cells: Array = build.cells_for("barricade", at, true)
+	var scrap0: int = g.scrap
+	check(g.place(f, "barricade", cells, true), "a barricade is built")
+	check(g.scrap == scrap0 - 3, "for three scrap (%d -> %d)" % [scrap0, g.scrap])
+	check(field.built_at(at.x, at.z) != null, "and stands on the grid")
+	check(not g.place(f, "barricade", cells, true), "nothing can be built on top of it")
+	var wall = build.built[0]
+	var raider = g.swarm.spawn("crab", Vector3(at.x - 1.6, 0.0, at.z))
+	raider.state = 1
+	g.swarm._begin_blow(raider, g.swarm.KINDS["crab"], at, wall)
+	await _wait(40)
+	check(wall.hp < wall.max_hp, "a crab's claw breaks it down (%d of %d)" % [int(wall.hp), int(wall.max_hp)])
+	build.damage(wall, 9999.0)
+	check(build.built.is_empty() and field.built_at(at.x, at.z) == null, "and when it's gone the way is open")
+	# A petrol drum.
+	g.swarm.clear()
+	g.scrap = 20
+	var dcells: Array = build.cells_for("barrel", Vector3(-12.0, 0.0, 3.0), false)
+	g.place(f, "barrel", dcells, false)
+	var near: Array = []
+	for i in 6:
+		var c = g.swarm.spawn("drowned", Vector3(-12.0 + cos(float(i)) * 1.8, 0.0, 3.0 + sin(float(i)) * 1.8))
+		c.state = 1
+		c.speed = 0.0
+		near.append(c)
+	build.damage(build.built[0], 999.0)
+	await _wait(10)
+	var dead := 0
+	for c in near:
+		if c.state >= 6:
+			dead += 1
+	check(dead >= 5, "a petrol drum takes a crowd with it (%d of 6)" % dead)
+	check(not build.fires.is_empty(), "and leaves the ground burning")
+	# A wave.
+	g.swarm.clear()
+	build.clear()
+	g.loot.clear()
+	var plan: Array = g.wave_plan(1)
+	var n1 := 0
+	for row in plan:
+		n1 += int(row[1])
+	var n8 := 0
+	for row in g.wave_plan(8):
+		n8 += int(row[1])
+	check(n1 >= 15 and n8 > n1 * 3, "the waves grow (%d in the first, %d in the eighth)" % [n1, n8])
+	g.phase = "breath"
+	g.phase_t = 0.01
+	var ok := await _until(func() -> bool: return g.swarm.alive >= 8, 600)
+	check(ok and g.wave == 1 and g.phase == "wave", "the first wave comes up over the front (%d ashore)" % g.swarm.alive)
+	# The end.
+	g.take_hit(99999.0)
+	check(g.phase == "lost", "the kirk doors giving ends it")
+	print("ALL PASS" if fails == 0 else "FAILED %d" % fails)
+	quit(1 if fails > 0 else 0)

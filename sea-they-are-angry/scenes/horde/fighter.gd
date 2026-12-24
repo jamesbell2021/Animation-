@@ -1,0 +1,558 @@
+class_name Fighter
+extends CharacterBody3D
+## A keeper in the fast game. Twin-stick: they run one way and face (and fire) another,
+## the trigger held down fires for as long as it's held, the boathook sweeps the ground
+## clear round them, and a roll takes them through a gap unharmed.
+##
+## Its controls are a dictionary (HordeInput.read) set each frame by the game: from this
+## machine's keyboard or pad, or sent by another machine. On a LAN each person's own
+## keeper is moved on their own machine (no waiting on the host to walk), and the host
+## decides what its shots hit.
+
+signal died(f: Fighter)
+signal hurt(f: Fighter, amount: int)
+
+const SPEED := 6.3
+const ACCEL := 60.0
+const ROLL_TIME := 0.42
+const ROLL_SPEED := 13.5
+const ROLL_CD := 0.85
+## Unhurt for this long after a blow, so a crowd can't empty a keeper in a blink.
+const MERCY := 0.45
+const BASE_HP := 100
+const MODEL_SCALE := 0.85
+const GUN_AT := Vector3(0.17, 1.12, -0.34)
+const REVIVE_TIME := 2.5
+const REVIVE_RANGE := 1.9
+const TWIST_MAX := 1.75
+
+## Which keeper (0 Callum, 1 Hamish, 2 Mairi, 3 Ewan), and the seat on this machine that
+## plays it (-1: someone on another machine, or no one).
+var slot := 0
+var seat := -1
+## Moved here (by this machine's controls). False: shown where the host or its owner says.
+var local := true
+var game: Node
+var field: HordeField
+var ctl := HordeInput.blank()
+
+var hp := BASE_HP
+var max_hp := BASE_HP
+var down := false
+var revive := 0.0
+var aim := Vector3(0.0, 0.0, -1.0)
+var point := Vector3.INF
+var gun := "revolver"
+## The found gun (besides the revolver) and what's left in it.
+var found := ""
+var ammo := 0
+var bombs := 1
+var firing := false
+var rolling := 0.0
+var flame_acc := 0.0
+## Perks picked (HordePerks): name -> how many.
+var perks := {}
+var kills := 0
+var building := false
+
+var rig: CharacterRig
+var _pose: Node3D
+var _gun_pivot: Node3D
+var _guns := {}
+var _hook: Node3D
+var _fire_t := 0.0
+var _sweep_cd := 0.0
+var _sweep_t := 0.0
+var _roll_cd := 0.0
+var _roll_dir := Vector3.ZERO
+var _mercy := 0.0
+var _legs := 0.0
+var _kick := 0.0
+var _push := Vector3.ZERO
+var _ring: MeshInstance3D
+var _tag: Label3D
+var _flame: GPUParticles3D
+var _jet: MeshInstance3D
+var _flame_light: OmniLight3D
+var _flame_sound: AudioStreamPlayer3D
+var _step_t := 0.0
+var _hurt_t := 0.0
+var _throw_cd := 0.0
+var _net_pos := Vector3.ZERO
+var _fire_seq := 0
+var _seen_seq := 0
+var _sweep_seq := 0
+var _seen_sweep := 0
+
+func _ready() -> void:
+	add_to_group("fighters")
+	collision_layer = 2
+	collision_mask = 4
+	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	Geo.cyl_shape(self, 0.35, 1.6, Vector3(0.0, 0.8, 0.0))
+	_pose = Node3D.new()
+	add_child(_pose)
+	rig = CharacterRig.create(Players.MODELS[slot % Players.MODELS.size()])
+	if rig != null:
+		rig.scale = Vector3.ONE * MODEL_SCALE
+		_pose.add_child(rig)
+	else:
+		Geo.cyl(_pose, 0.35, 1.6, Players.color_of(slot), Vector3(0.0, 0.8, 0.0))
+	_gun_pivot = Node3D.new()
+	add_child(_gun_pivot)
+	for g: String in HordeArms.GUNS:
+		var m := HordeArms.model(g)
+		m.scale = Vector3.ONE * 1.35
+		m.position = GUN_AT
+		m.visible = false
+		_gun_pivot.add_child(m)
+		_guns[g] = m
+	_build_hook()
+	_build_marks()
+	_build_flame()
+	_net_pos = global_position
+
+func _build_hook() -> void:
+	_hook = Node3D.new()
+	_hook.visible = false
+	_gun_pivot.add_child(_hook)
+	var h := Player.load_art(Player.HOOK_PATH)
+	if h != null:
+		h.rotation.y = PI
+		h.position = Vector3(0.0, 0.0, 0.3)
+		h.scale = Vector3.ONE * 1.5
+		_hook.add_child(h)
+	else:
+		Geo.box(_hook, Vector3(0.06, 0.06, 2.2), Color(0.3, 0.22, 0.14), Vector3(0.0, 0.0, -1.0))
+	_hook.position = Vector3(0.0, 0.95, 0.0)
+
+# A ring in the keeper's colour under their feet, and their name over their head.
+func _build_marks() -> void:
+	_ring = MeshInstance3D.new()
+	var t := TorusMesh.new()
+	t.inner_radius = 0.5
+	t.outer_radius = 0.58
+	t.rings = 24
+	t.ring_segments = 4
+	_ring.mesh = t
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Players.color_of(slot)
+	mat.emission_enabled = true
+	mat.emission = Players.color_of(slot)
+	mat.emission_energy_multiplier = 1.5
+	_ring.material_override = mat
+	_ring.position.y = 0.06
+	_ring.scale.y = 0.3
+	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_ring)
+	_tag = Label3D.new()
+	_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_tag.no_depth_test = true
+	_tag.fixed_size = true
+	_tag.pixel_size = 0.0011
+	_tag.font_size = 30
+	_tag.outline_size = 8
+	_tag.modulate = Players.color_of(slot)
+	_tag.position.y = 2.15
+	_tag.text = Players.NAMES[slot % Players.NAMES.size()]
+	add_child(_tag)
+	# A lantern's worth of light, so the keeper and what's at their feet read at night.
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.8, 0.55)
+	l.light_energy = 1.6
+	l.omni_range = 7.5
+	l.position = Vector3(0.0, 1.9, 0.0)
+	add_child(l)
+
+func _build_flame() -> void:
+	_jet = PixelFire.jet(self)
+	_flame = PixelFire.billows(self)
+	_flame_light = OmniLight3D.new()
+	_flame_light.light_color = Color(1.0, 0.55, 0.2)
+	_flame_light.omni_range = 8.0
+	_flame_light.visible = false
+	add_child(_flame_light)
+	_flame_sound = AudioStreamPlayer3D.new()
+	_flame_sound.stream = Audio.stream("flamer")
+	_flame_sound.bus = "SFX"
+	_flame_sound.unit_size = 9.0
+	add_child(_flame_sound)
+
+func set_tag(text: String) -> void:
+	_tag.text = text
+
+## A perk's multiplier (or, for "pierce", the extra count).
+func mod(key: String) -> float:
+	return HordePerks.value(perks, key)
+
+func muzzle() -> Vector3:
+	var m: Node3D = _guns.get(gun)
+	if m != null and m.is_inside_tree():
+		return (m.get_node("Tip") as Node3D).global_position
+	return global_position + Vector3(0.0, 1.2, 0.0) + aim * 0.8
+
+func kick(amount: float) -> void:
+	_kick = minf(0.3, _kick + amount)
+
+func can_act() -> bool:
+	return not down and rolling <= 0.0
+
+# ---- the frame ----
+
+func _physics_process(delta: float) -> void:
+	_mercy = maxf(0.0, _mercy - delta)
+	_hurt_t = maxf(0.0, _hurt_t - delta)
+	_sweep_cd = maxf(0.0, _sweep_cd - delta)
+	_sweep_t = maxf(0.0, _sweep_t - delta)
+	_roll_cd = maxf(0.0, _roll_cd - delta)
+	_throw_cd = maxf(0.0, _throw_cd - delta)
+	_kick = move_toward(_kick, 0.0, delta * 1.6)
+	if down:
+		_stop_flame()
+		_show(delta, 0.0)
+		return
+	if local:
+		_control(delta)
+	else:
+		_follow(delta)
+	_fight(delta)
+	_show(delta, Vector2(velocity.x, velocity.z).length())
+
+func _control(delta: float) -> void:
+	var a: Vector3 = ctl["aim"]
+	if a.length_squared() > 0.01:
+		aim = a
+	point = ctl["point"]
+	var mv: Vector2 = ctl["move"]
+	var wish := Vector3(mv.x, 0.0, mv.y).limit_length(1.0)
+	if rolling > 0.0:
+		rolling -= delta
+		velocity = _roll_dir * ROLL_SPEED * (0.55 + 0.45 * clampf(rolling / ROLL_TIME, 0.0, 1.0))
+	else:
+		if ctl["roll"] and _roll_cd <= 0.0 and not building:
+			_start_roll(wish if wish.length() > 0.2 else aim)
+		var spd := SPEED * mod("speed") * (0.6 if firing and gun == "flamer" else 1.0)
+		if game != null and game.crowded(self):
+			spd *= 0.72
+		velocity = velocity.move_toward(wish * spd, ACCEL * delta)
+	velocity += _push
+	_push = _push.move_toward(Vector3.ZERO, 30.0 * delta)
+	var before := global_position
+	move_and_slide()
+	velocity -= _push
+	_keep_on_ground(before)
+
+func _start_roll(dir: Vector3) -> void:
+	rolling = ROLL_TIME
+	_roll_cd = ROLL_CD * mod("roll_cd")
+	_roll_dir = dir.normalized()
+	_mercy = maxf(_mercy, ROLL_TIME + 0.08)
+	Audio.sfx("step", global_position, -2.0, 0.2)
+	if rig != null and rig.has_clip("roll"):
+		rig.shot("roll")
+
+# Stay on ground a keeper can stand on: not off the quay, not into the sea.
+func _keep_on_ground(before: Vector3) -> void:
+	if field == null:
+		return
+	var p := global_position
+	if not field.is_open(p.x, p.z) and field.is_open(before.x, before.z):
+		if field.is_open(p.x, before.z):
+			p.z = before.z
+		elif field.is_open(before.x, p.z):
+			p.x = before.x
+		else:
+			p.x = before.x
+			p.z = before.z
+	p.y = field.height(p.x, p.z)
+	global_position = p
+
+# Another machine's keeper: eased to where it was last said to be.
+func _follow(delta: float) -> void:
+	var to := _net_pos - global_position
+	velocity = Vector3(to.x, 0.0, to.z) * 12.0
+	global_position = global_position.lerp(_net_pos, 1.0 - exp(-delta * 14.0))
+	if rolling > 0.0:
+		rolling -= delta
+
+func _fight(delta: float) -> void:
+	var real: bool = game != null and game.authority()
+	var mine := local
+	_fire_t = maxf(0.0, _fire_t - delta)
+	if mine:
+		firing = bool(ctl["fire"]) and can_act() and not building and _sweep_t <= 0.0
+		if ctl["swap"] and found != "":
+			gun = "revolver" if gun != "revolver" else found
+			Audio.sfx("creak", global_position, -10.0, 0.2)
+		if ctl["sweep"] and _sweep_cd <= 0.0 and can_act() and not building:
+			_sweep_seq += 1
+		if ctl["throw"] and bombs > 0 and _throw_cd <= 0.0 and can_act() and game != null:
+			_throw_cd = 0.6
+			var to := point if point != Vector3.INF else global_position + aim * 9.0
+			game.throw_bomb(self, to)
+	# The sweep: counted, so it's seen once on every machine.
+	if _sweep_seq != _seen_sweep:
+		_seen_sweep = _sweep_seq
+		_sweep_cd = HordeArms.SWEEP_CD * mod("sweep_cd")
+		_sweep_t = HordeArms.SWEEP_TIME
+		if rig != null:
+			rig.shot("swing")
+		HordeArms.sweep(self, game, real)
+	if gun == "flamer":
+		_flamer(delta, real)
+		return
+	_stop_flame()
+	if not firing or game == null:
+		return
+	var g: Dictionary = HordeArms.GUNS[gun]
+	while _fire_t <= 0.0:
+		_fire_t += 1.0 / (float(g["rate"]) * mod("rate"))
+		HordeArms.fire(self, game, real)
+		_fire_seq += 1
+		if rig != null and rig.has_clip("fire"):
+			rig.shot("fire")
+		if (real or mine) and gun != "revolver":
+			ammo -= 1
+			if ammo <= 0:
+				_spent()
+				break
+
+func _spent() -> void:
+	if local and game != null:
+		game.say(self, "%s empty" % HordeArms.GUNS[found]["name"])
+	found = ""
+	ammo = 0
+	gun = "revolver"
+	Audio.sfx("trap_snap", global_position, -8.0, 0.1)
+
+func give_gun(kind: String) -> void:
+	found = kind
+	gun = kind
+	ammo = int(HordeArms.GUNS[kind]["ammo"] * mod("ammo"))
+
+func _flamer(delta: float, real: bool) -> void:
+	if not firing or ammo <= 0:
+		_stop_flame()
+		return
+	if not _flame.emitting:
+		_flame.emitting = true
+		_flame_light.visible = true
+		_flame_sound.play()
+		Audio.sfx("ignite", global_position, -2.0, 0.1)
+	var g: Dictionary = HordeArms.GUNS["flamer"]
+	flame_acc_use(delta * float(g["use"]))
+	HordeArms.flame(self, game, real, delta)
+	var from := muzzle()
+	var reach: float = game.swarm.shot_reach(from, aim, float(g["reach"])) if game != null else float(g["reach"])
+	_flame.global_position = from + aim * 0.3
+	_flame.global_transform.basis = Basis.looking_at(aim, Vector3.UP)
+	_flame_light.global_position = from + aim * 2.5 + Vector3(0.0, 0.5, 0.0)
+	_flame_light.light_energy = 4.0 + randf_range(-0.8, 0.8)
+	_jet.visible = true
+	PixelFire.aim_jet(_jet, from, aim, reach, 1.9)
+	(_jet.material_override as ShaderMaterial).set_shader_parameter("reach", 1.0)
+
+var _fuel_acc := 0.0
+
+func flame_acc_use(amount: float) -> void:
+	_fuel_acc += amount
+	var n := int(_fuel_acc)
+	if n > 0:
+		_fuel_acc -= float(n)
+		ammo -= n
+		if ammo <= 0:
+			_stop_flame()
+			_spent()
+
+func _stop_flame() -> void:
+	if _flame != null and _flame.emitting:
+		_flame.emitting = false
+		_flame_light.visible = false
+		_flame_sound.stop()
+	if _jet != null:
+		_jet.visible = false
+
+# ---- being hit ----
+
+func take_hit(amount: int, from: Vector3) -> void:
+	if down or _mercy > 0.0 or (game != null and not game.authority()):
+		return
+	_apply_hit(amount, from)
+
+func _apply_hit(amount: int, from: Vector3) -> void:
+	amount = maxi(1, roundi(float(amount) * mod("armour")))
+	hp = maxi(0, hp - amount)
+	_mercy = MERCY
+	_hurt_t = 0.25
+	var away := global_position - from
+	away.y = 0.0
+	if away.length() > 0.05:
+		_push += away.normalized() * 7.0
+	Audio.sfx("hurt", global_position, -2.0, 0.1)
+	if rig != null:
+		rig.shot("hit")
+	if local:
+		Feel.shake(0.3)
+	hurt.emit(self, amount)
+	if hp <= 0:
+		go_down()
+
+func go_down() -> void:
+	if down:
+		return
+	down = true
+	hp = 0
+	revive = 0.0
+	firing = false
+	rolling = 0.0
+	_gun_pivot.visible = false
+	collision_layer = 0
+	if rig != null:
+		rig.ragdoll(Vector3(0.0, 2.0, 0.0) + _push, "chest")
+	died.emit(self)
+
+func get_up(fraction: float = 0.5) -> void:
+	if not down:
+		return
+	down = false
+	hp = maxi(1, roundi(max_hp * fraction))
+	_mercy = 2.0
+	_gun_pivot.visible = true
+	collision_layer = 2
+	if rig != null and rig.is_ragdoll():
+		rig.get_up()
+	Audio.sfx("ui_accept", global_position, -4.0, 0.0)
+
+func heal(n: int) -> void:
+	if not down:
+		hp = mini(max_hp, hp + n)
+
+# ---- how it looks ----
+
+func _show(delta: float, speed: float) -> void:
+	_tag.modulate.a = 1.0
+	_ring.visible = not down
+	if down:
+		return
+	if rig != null and rig.is_ragdoll():
+		return
+	var aim_yaw := atan2(-aim.x, -aim.z)
+	var want_legs := aim_yaw
+	var back := false
+	if speed > 0.6:
+		var move_yaw := atan2(-velocity.x, -velocity.z)
+		var off := wrapf(move_yaw - aim_yaw, -PI, PI)
+		if absf(off) > TWIST_MAX and rolling <= 0.0:
+			# Backing away from what they face: the legs point the other way and step back.
+			move_yaw = wrapf(move_yaw + PI, -PI, PI)
+			back = true
+		want_legs = move_yaw
+	if rolling > 0.0:
+		want_legs = atan2(-_roll_dir.x, -_roll_dir.z)
+	_legs = lerp_angle(_legs, want_legs, 1.0 - exp(-delta * 16.0))
+	_pose.rotation.y = _legs
+	_gun_pivot.rotation.y = aim_yaw
+	var twist := clampf(wrapf(aim_yaw - _legs, -PI, PI), -TWIST_MAX, TWIST_MAX) if rolling <= 0.0 else 0.0
+	if rig != null:
+		rig.reverse = back
+		rig.locomote(speed / MODEL_SCALE if rolling <= 0.0 else 0.0)
+		rig.layer("spine", Vector3(0.0, twist * 0.4, 0.0) if absf(twist) > 0.01 else Vector3.ZERO)
+		rig.layer("chest", Vector3(0.0, twist * 0.4, 0.0) if absf(twist) > 0.01 else Vector3.ZERO)
+		rig.layer("neck", Vector3(0.0, twist * 0.2, 0.0) if absf(twist) > 0.01 else Vector3.ZERO)
+		if rolling > 0.0 and not rig.has_clip("roll"):
+			# No roll clip in this model: tuck and tumble the whole body.
+			var k := 1.0 - rolling / ROLL_TIME
+			_pose.rotation.x = -TAU * k
+			_pose.position.y = 0.75 * sin(k * PI) * 0.6 + 0.4 * sin(k * PI)
+		else:
+			_pose.rotation.x = 0.0
+			_pose.position.y = 0.0
+		rig.tint(Color(1.0, 0.45, 0.4) if _hurt_t > 0.0 else Color.WHITE)
+	# What's in hand.
+	var sweeping := _sweep_t > 0.0
+	var hide := rolling > 0.0
+	for g: String in _guns:
+		(_guns[g] as Node3D).visible = g == gun and not sweeping and not hide
+	_hook.visible = sweeping and not hide
+	if sweeping:
+		var k := 1.0 - _sweep_t / HordeArms.SWEEP_TIME
+		_hook.rotation.y = deg_to_rad(lerpf(95.0, -95.0, k))
+	var gm: Node3D = _guns[gun]
+	gm.position = GUN_AT + Vector3(0.0, 0.0, _kick)
+	gm.rotation.x = _kick * 0.9
+	if rig != null and not hide:
+		if sweeping:
+			rig.reach_free()
+		else:
+			var grip := gm.global_position
+			rig.reach("R", grip, Vector3.DOWN + _gun_pivot.global_basis.x * 0.6, 1.0)
+			if gm.get_meta("two_handed", false):
+				rig.reach("L", (gm.get_node("Fore") as Node3D).global_position, Vector3.DOWN - _gun_pivot.global_basis.x * 0.6, 1.0)
+			else:
+				rig.reach_free("L")
+	elif rig != null:
+		rig.reach_free()
+	# Footfalls.
+	if speed > 2.0 and rolling <= 0.0:
+		_step_t -= delta * speed / SPEED
+		if _step_t <= 0.0:
+			_step_t = 0.3
+			Audio.sfx("step", global_position, -16.0, 0.2)
+
+# ---- the LAN ----
+
+## What the other machines need to show this keeper.
+func snap() -> Array:
+	return [global_position, atan2(aim.x, aim.z), hp, max_hp, HordeArms.GUNS.keys().find(gun), ammo,
+		(1 if firing else 0) | (2 if down else 0) | (4 if rolling > 0.0 else 0) | (8 if building else 0), _sweep_seq, bombs, kills, revive]
+
+## `own`: this machine plays this keeper, so where it stands and what it does are its
+## own; only what the host decides (health, down, ammunition) is taken.
+func apply(a: Array, own: bool) -> void:
+	var was_down := down
+	hp = int(a[2])
+	max_hp = int(a[3])
+	var is_down := int(a[6]) & 2 != 0
+	revive = float(a[10])
+	kills = int(a[9])
+	if is_down and not was_down:
+		go_down()
+	elif was_down and not is_down:
+		get_up(float(hp) / float(max_hp))
+		hp = int(a[2])
+	if own:
+		return
+	_net_pos = a[0]
+	var yaw := float(a[1])
+	aim = Vector3(sin(yaw), 0.0, cos(yaw))
+	gun = HordeArms.GUNS.keys()[clampi(int(a[4]), 0, HordeArms.GUNS.size() - 1)]
+	ammo = int(a[5])
+	firing = int(a[6]) & 1 != 0
+	if int(a[6]) & 4 != 0 and rolling <= 0.0:
+		rolling = ROLL_TIME
+		_roll_dir = Vector3(velocity.x, 0.0, velocity.z).normalized() if velocity.length() > 0.5 else aim
+	building = int(a[6]) & 8 != 0
+	_sweep_seq = int(a[7])
+	bombs = int(a[8])
+
+## The host: what a keeper on another machine says of itself (it moves itself).
+func apply_owner(a: Array) -> void:
+	_net_pos = a[0]
+	var yaw := float(a[1])
+	aim = Vector3(sin(yaw), 0.0, cos(yaw))
+	var g := int(a[2])
+	gun = HordeArms.GUNS.keys()[clampi(g, 0, HordeArms.GUNS.size() - 1)]
+	if gun != "revolver" and gun != found:
+		gun = "revolver"
+	firing = int(a[3]) & 1 != 0 and not down
+	if int(a[3]) & 4 != 0 and rolling <= 0.0:
+		rolling = ROLL_TIME
+		_mercy = maxf(_mercy, ROLL_TIME + 0.08)
+		_roll_dir = aim
+	building = int(a[3]) & 8 != 0
+	_sweep_seq = int(a[4])
+
+func owner_snap() -> Array:
+	return [global_position, atan2(aim.x, aim.z), HordeArms.GUNS.keys().find(gun),
+		(1 if firing else 0) | (4 if rolling > 0.0 else 0) | (8 if building else 0), _sweep_seq]

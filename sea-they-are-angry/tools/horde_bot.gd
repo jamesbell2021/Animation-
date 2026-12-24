@@ -1,0 +1,70 @@
+class_name HordeBot
+extends RefCounted
+## A stand-in player for the fast game, for filming it and for soak tests: it aims at
+## the nearest creature and holds the trigger, backs away from a crowd, sweeps when
+## they close in, rolls out when hurt, and builds a barricade and a drum in the slack
+## between waves. It is not clever; a person plays better.
+##   game.pilot = HordeBot.ctl  (HordeGame calls it for each seat every frame)
+
+static var _roll_t := {}
+static var _built := {}
+
+static func ctl(game: Node, f: Fighter) -> Dictionary:
+	var c := HordeInput.blank()
+	var swarm: Swarm = game.swarm
+	var here := f.global_position
+	var m := swarm.nearest(here, 26.0)
+	var key := f.get_instance_id()
+	_roll_t[key] = float(_roll_t.get(key, 0.0)) - 1.0 / 60.0
+	if m == null:
+		# Nothing about: drift back toward the middle of the quay, pick up what's lying.
+		var home := Vector3(0.0, 0.0, 2.0)
+		var best := INF
+		for it: Dictionary in game.loot.items:
+			var d := Geo.flat_dist(it["pos"], here)
+			if d < best and d < 30.0:
+				best = d
+				home = it["pos"]
+		var to := home - here
+		to.y = 0.0
+		if to.length() > 1.0:
+			c["move"] = Vector2(to.x, to.z).normalized()
+			c["aim"] = to.normalized()
+		return c
+	var to_m := m.pos - here
+	to_m.y = 0.0
+	var d := to_m.length()
+	c["aim"] = to_m.normalized()
+	c["point"] = m.pos
+	c["fire"] = d < 20.0
+	# Away from the weight of them, sliding sideways so as not to back into a wall.
+	var away := Vector3.ZERO
+	var close := 0
+	for o: Mob in swarm.in_radius(here, 7.0):
+		var v := here - o.pos
+		v.y = 0.0
+		var l := maxf(v.length(), 0.3)
+		away += v / l / l
+		if l < 2.6:
+			close += 1
+	if away.length() > 0.05:
+		var side := away.normalized().rotated(Vector3.UP, 1.1 if int(game.time / 4.0) % 2 == 0 else -1.1)
+		var go := (away.normalized() + side * 0.9).normalized()
+		# Not off the quay.
+		var ahead := here + go * 2.0
+		if not game.field.is_open(ahead.x, ahead.z):
+			go = side
+			ahead = here + go * 2.0
+			if not game.field.is_open(ahead.x, ahead.z):
+				go = -side
+		c["move"] = Vector2(go.x, go.z)
+	elif d > 12.0:
+		c["move"] = Vector2(to_m.x, to_m.z).normalized() * 0.6
+	if close >= 3:
+		c["sweep"] = true
+	if close >= 5 and float(_roll_t[key]) <= 0.0:
+		c["roll"] = true
+		_roll_t[key] = 1.4
+	if f.bombs > 0 and swarm.in_radius(m.pos, 3.0).size() >= 6 and d > 5.0:
+		c["throw"] = true
+	return c

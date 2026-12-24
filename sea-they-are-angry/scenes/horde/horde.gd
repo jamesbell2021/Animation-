@@ -1,0 +1,736 @@
+class_name HordeGame
+extends "res://scenes/harbour/harbour.gd"
+## Hold the Town: the fast game. Kirkhaven at night, the seven behind the kirk doors,
+## and the sea coming up over the quay in waves, each bigger than the last.
+##
+## It is a twin-stick horde fight: run, aim, hold the trigger, sweep the boathook, roll.
+## The dead leave sea-glass (the crew's levels: each level every keeper picks one of
+## three knacks) and scrap (barricades, spikes, petrol drums, tar, arc lamps, which the
+## horde tears down). Crates wash up with better guns. Between waves the tide slackens
+## for a few breaths: build, mend, pick the fallen up. The run ends when the kirk doors
+## give or every keeper is down; it is won when the last wave is.
+##
+## One or two people on this machine (two: the screen split down the middle), or up to
+## four on machines of their own (HordeNet). The town is harbour.gd's, built as it is
+## for the story; everything that moves is in scenes/horde.
+
+const SCENE := "res://scenes/horde/horde.tscn"
+const START := [Vector2(-1.5, 2.2), Vector2(1.5, 2.2), Vector2(-3.5, 1.2), Vector2(3.5, 1.2)]
+const WAVES := 12
+const FIRST_BREATH := 7.0
+const BREATH := 14.0
+const KIRK_HP := 700.0
+const MOST_ALIVE := 150
+## The crew's level n needs this much sea-glass.
+const XP_BASE := 10
+const XP_STEP := 7
+const PICK_TIME := 14.0
+const START_SCRAP := 8
+const CRATE_EVERY := 55
+const FLASK_CHANCE := 0.035
+const BOMB_CHANCE := 0.02
+
+## How many play on this machine (1 or 2), set by the title before the scene loads.
+static var local_players := 1
+## Skip the waves' pauses and start at once (tests).
+static var quick := false
+
+var field: HordeField
+var swarm: Swarm
+var build: HordeBuild
+var loot: HordeLoot
+var fx: HordeFx
+var cam: HordeCam
+var fighters: Array[Fighter] = []
+## The keepers played on this machine, by seat.
+var seats: Array[Fighter] = []
+var hordehud: Node
+
+var wave := 0
+## "breath" (between waves), "wave", "won", "lost".
+var phase := "breath"
+var phase_t := FIRST_BREATH
+var kirk_hp := KIRK_HP
+var scrap := START_SCRAP
+var xp := 0
+var level := 1
+var score := 0
+var combo := 0
+var combo_t := 0.0
+var best_combo := 0
+var time := 0.0
+## Each seat's knacks to choose from (empty: nothing to choose), and how long is left.
+var picks: Array = []
+var picks_owed: Array = []
+var pick_t: Array = []
+var _plan: Array = []
+var _spawn_t := 0.0
+var _spawn_every := 0.3
+var _kills_to_crate := CRATE_EVERY
+var _rng := RandomNumberGenerator.new()
+var _build_kind: Array = []
+var _build_turn: Array = []
+var _ghosts: Array = []
+var _ghost_kind: Array = []
+var _was_fire: Array = []
+var _lamp_t := 0.0
+var _solids_done := false
+var _frames := 0
+var _music: AudioStreamPlayer
+## Something else at the controls (a bot: tools/horde_bot.gd): called with (game, fighter)
+## for each seat in place of reading the keyboard or pad.
+var pilot: Callable
+
+func _ready() -> void:
+	Run.chapter = 2
+	Terrain.chapter = 2
+	Run.active = false
+	HarbourMap.extra_solids = []
+	HarbourMap.reset_nav()
+	_rng.randomize()
+	_build_environment()
+	_build_harbour_ground()
+	_build_harbour_sea()
+	var l := HarbourMap.LIGHT_AT
+	lighthouse = Lighthouse.new()
+	lighthouse.position = Vector3(l.x, Terrain.height_at(l.x, l.y), l.y)
+	add_child(lighthouse)
+	_build_generator()
+	_build_town()
+	_build_lamps()
+	_build_kirk()
+	_build_dressing()
+	generator.running = true
+	for lamp in lamps:
+		lamp.on = true
+	atmosphere = Atmosphere.new()
+	atmosphere.env = _env
+	atmosphere.sky_mat = _sky_mat
+	atmosphere.sea_mat = _sea_mat
+	add_child(atmosphere)
+	atmosphere.fog.isles = [[0.0, -34.0, 70.0, 40.0 + HarbourMap.QUAY_Z - 6.0, 0.0]]
+	atmosphere.fog._push_isles()
+	_apply_lighting(Cycle.Phase.NIGHT, 0.0)
+	atmosphere.apply(Cycle.Phase.NIGHT, 0.0)
+	# A fight wants to be seen: a brighter night than the story's, and thinner air.
+	_env.ambient_light_energy *= 1.5
+	_sun.light_energy *= 1.5
+	_env.volumetric_fog_density *= 0.45
+	_env.fog_density *= 0.5
+
+	field = HordeField.new()
+	fx = HordeFx.new()
+	add_child(fx)
+	swarm = Swarm.new()
+	swarm.field = field
+	swarm.kirk = self
+	var kc := HordeField.centre(field.kirk_cell.x, field.kirk_cell.y)
+	swarm.kirk_point = Vector3(kc.x, field.height(kc.x, kc.y), kc.y)
+	add_child(swarm)
+	swarm.killed.connect(_on_killed)
+	swarm.burst.connect(func(at: Vector3, r: float) -> void: fx.ring(at, r, Color(0.7, 1.0, 0.4)))
+	build = HordeBuild.new()
+	build.field = field
+	build.swarm = swarm
+	build.game = self
+	add_child(build)
+	loot = HordeLoot.new()
+	loot.field = field
+	add_child(loot)
+	loot.taken.connect(_on_taken)
+	_spawn_fighters()
+	cam = HordeCam.new()
+	add_child(cam)
+	cam.setup(seats.size())
+	cam.targets = seats
+	for i in seats.size():
+		cam.snap_to(i, seats[i].global_position)
+	var hud_script = load("res://scenes/horde/horde_hud.gd")
+	if hud_script != null:
+		hordehud = hud_script.new()
+		hordehud.game = self
+		add_child(hordehud)
+	Audio.start_ambience()
+	Audio.loop("waves", true, -16.0)
+	if quick:
+		phase_t = 0.5
+
+# ---- who's playing ----
+
+func _spawn_fighters() -> void:
+	var n := clampi(local_players, 1, 2)
+	var total := n
+	if HordeNet.online():
+		n = 1
+		total = HordeNet.lobby.size()
+	HordeInput.configure(n)
+	swarm.puppet = HordeNet.is_client()
+	for i in total:
+		var f := Fighter.new()
+		f.slot = i
+		f.game = self
+		f.field = field
+		var s: Vector2 = START[i % START.size()]
+		add_child(f)
+		f.global_position = Vector3(s.x, field.height(s.x, s.y), s.y)
+		f._net_pos = f.global_position
+		f.died.connect(_on_fighter_down)
+		fighters.append(f)
+		if HordeNet.online():
+			f.local = i == HordeNet.my_slot
+			f.seat = 0 if f.local else -1
+			f.set_tag(HordeNet.name_of(i))
+			if f.local:
+				seats.append(f)
+		else:
+			f.local = true
+			f.seat = i
+			seats.append(f)
+	swarm.fighters = fighters
+	loot.fighters = fighters
+	for i in seats.size():
+		picks.append([])
+		picks_owed.append(0)
+		pick_t.append(0.0)
+		_build_kind.append(0)
+		_build_turn.append(false)
+		_ghosts.append(null)
+		_ghost_kind.append("")
+		_was_fire.append(false)
+
+## Whether this machine decides what happens (alone, or the LAN's host).
+func authority() -> bool:
+	return not HordeNet.is_client()
+
+func crew() -> int:
+	return maxi(1, fighters.size())
+
+func alive_fighters() -> int:
+	var n := 0
+	for f in fighters:
+		if not f.down:
+			n += 1
+	return n
+
+## Pressed in by the horde: something's at the keeper's elbow.
+func crowded(f: Fighter) -> bool:
+	return swarm.nearest(f.global_position, 1.0) != null
+
+func say(f: Fighter, text: String) -> void:
+	if hordehud != null and f != null and f.seat >= 0:
+		hordehud.toast(f.seat, text)
+
+func announce(text: String, sub: String = "") -> void:
+	if hordehud != null:
+		hordehud.banner(text, sub)
+	if HordeNet.is_host():
+		HordeNet.send_event("banner", [text, sub])
+
+# ---- the frame ----
+
+func _unhandled_input(ev: InputEvent) -> void:
+	HordeInput.note(ev)
+
+func _process(delta: float) -> void:
+	# Keep the town's lamps fed (their generator would run dry).
+	_lamp_t -= delta
+	if _lamp_t <= 0.0:
+		_lamp_t = 5.0
+		generator.fuel = Generator.FUEL_MAX
+		generator.running = true
+
+func _physics_process(delta: float) -> void:
+	_frames += 1
+	if not _solids_done and _frames >= 3:
+		_solids_done = true
+		_close_solids()
+	_read_controls()
+	if phase == "won" or phase == "lost":
+		return
+	time += delta
+	if authority():
+		_run_waves(delta)
+		_revive(delta)
+		combo_t -= delta
+		if combo_t <= 0.0:
+			combo = 0
+	_build_mode(delta)
+	_pick_step(delta)
+
+# The quay's furniture (creels, benches, the phone box, boats) stands on the props'
+# layer: close the grid where it does, so the horde goes round it as the keepers must.
+func _close_solids() -> void:
+	var space := get_world_3d().direct_space_state
+	var shape := SphereShape3D.new()
+	shape.radius = 0.3
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shape
+	q.collision_mask = 4
+	for j in HordeField.H:
+		for i in HordeField.W:
+			var k := j * HordeField.W + i
+			if field.open[k] == 0:
+				continue
+			var c := HordeField.centre(i, j)
+			q.transform = Transform3D(Basis.IDENTITY, Vector3(c.x, field.height(c.x, c.y) + 0.6, c.y))
+			if not space.intersect_shape(q, 1).is_empty():
+				field.open[k] = 0
+	# Never the kirk's own cell or where the keepers start.
+	field.open[field.kirk_cell.y * HordeField.W + field.kirk_cell.x] = 1
+	var fresh: Array[Vector2i] = []
+	for e in field.edges:
+		if field.open[e.y * HordeField.W + e.x] == 1:
+			fresh.append(e)
+	field.edges = fresh
+
+func _read_controls() -> void:
+	for i in seats.size():
+		var f := seats[i]
+		var mouse := cam.mouse_ground(i, f.global_position.y + 1.0) if not HordeInput.on_pad(i) else Vector3.INF
+		var c := HordeInput.read(i, f.global_position, mouse)
+		if pilot.is_valid():
+			c = pilot.call(self, f)
+		if phase == "won" or phase == "lost" or (hordehud != null and hordehud.blocking(i)):
+			var pick: int = c["pick"]
+			c = HordeInput.blank()
+			c["pick"] = pick
+		f.ctl = c
+
+# ---- the waves ----
+
+## What a wave brings: [[kind, count], ...].
+func wave_plan(n: int) -> Array:
+	var crew_k := 1.0 + 0.65 * float(crew() - 1)
+	var total := (12.0 + 7.0 * float(n) + 0.45 * float(n * n)) * crew_k
+	var plan := {}
+	var squid := 0.0 if n < 2 else 0.14
+	var bloated := 0.0 if n < 3 else 0.1
+	var smother := 0.0 if n < 5 else 0.08
+	plan["squid"] = roundi(total * squid)
+	plan["bloated"] = roundi(total * bloated)
+	plan["smotherer"] = roundi(total * smother)
+	plan["crab"] = 0 if n < 4 else int(float(n) / 4.0 * crew_k + 0.5)
+	if n % 4 == 0:
+		# A heavy wave: the big ones come up together.
+		plan["crab"] = int(plan["crab"]) + 1 + int(float(n) / 6.0)
+		total *= 1.15
+	if n == WAVES:
+		total *= 1.4
+		plan["crab"] = int(plan["crab"]) + 2
+	plan["drowned"] = maxi(6, roundi(total) - int(plan["squid"]) - int(plan["bloated"]) - int(plan["smotherer"]))
+	var out: Array = []
+	for k: String in ["drowned", "squid", "bloated", "smotherer", "crab"]:
+		if int(plan[k]) > 0:
+			out.append([k, int(plan[k])])
+	return out
+
+func _run_waves(delta: float) -> void:
+	phase_t -= delta
+	if phase == "breath":
+		if phase_t <= 0.0:
+			_begin_wave()
+		return
+	# The wave: bring them up in clumps along the front.
+	_spawn_t -= delta
+	if _spawn_t <= 0.0 and not _plan.is_empty() and swarm.alive < MOST_ALIVE:
+		_spawn_t = _spawn_every
+		_spawn_clump()
+	if _plan.is_empty() and swarm.alive <= 0:
+		_end_wave()
+
+func _begin_wave() -> void:
+	wave += 1
+	phase = "wave"
+	_plan = []
+	var total := 0
+	for row: Array in wave_plan(wave):
+		for i in int(row[1]):
+			_plan.append(String(row[0]))
+		total += int(row[1])
+	_plan.shuffle()
+	var length := clampf(20.0 + 2.5 * float(wave), 20.0, 50.0)
+	_spawn_every = clampf(length / (float(total) / 5.0), 0.35, 4.0)
+	_spawn_t = 0.6
+	phase_t = 0.0
+	Audio.sfx("wave_horn", Vector3.INF, -2.0, 0.0)
+	announce("Wave %d" % wave if wave < WAVES else "The last wave", _wave_line(wave))
+	if HordeNet.is_host():
+		HordeNet.send_event("sfx", ["wave_horn"])
+
+func _wave_line(n: int) -> String:
+	if n == WAVES:
+		return "Everything the sea has."
+	if n % 4 == 0:
+		return "Something heavy drags itself up."
+	return ["They come over the quay.", "Faster ones among them.", "The swollen ones: don't let them close.", "Hold the wynds.", "Pale things, climbing.", "More of them.", "The fog's on the pier.", "Hold.", "Hold.", "Hold.", "Hold."][clampi(n - 1, 0, 10)]
+
+func _spawn_clump() -> void:
+	var spots := _front_cells()
+	if spots.is_empty():
+		return
+	var c: Vector2i = spots[_rng.randi() % spots.size()]
+	var hp_mult := 1.0 + 0.07 * float(wave - 1) + 0.12 * float(crew() - 1)
+	var n := mini(_plan.size(), _rng.randi_range(4, 7))
+	for i in n:
+		var kind: String = _plan.pop_back()
+		var p := HordeField.centre(c.x, c.y) + Vector2(_rng.randf_range(-2.2, 2.2), _rng.randf_range(-0.6, 0.6))
+		var cell := field.nearest_open(p)
+		var at := HordeField.centre(cell.x, cell.y) + Vector2(_rng.randf_range(-0.3, 0.3), _rng.randf_range(-0.3, 0.3))
+		var raider := wave >= 2 and kind != "squid" and _rng.randf() < 0.2
+		swarm.spawn(kind, Vector3(at.x, 0.0, at.y), raider, hp_mult)
+
+# Edge cells neither too near a keeper nor too far: they come up within reach of the
+# fight, but not under anyone's feet.
+func _front_cells() -> Array:
+	var out: Array = []
+	var any: Array = []
+	for e in field.edges:
+		var p := HordeField.centre(e.x, e.y)
+		var nearest := INF
+		for f in fighters:
+			if not f.down:
+				nearest = minf(nearest, Vector2(f.global_position.x, f.global_position.z).distance_to(p))
+		if nearest > 8.0:
+			any.append(e)
+			if nearest < 30.0:
+				out.append(e)
+	return out if not out.is_empty() else any
+
+func _end_wave() -> void:
+	if wave >= WAVES:
+		_finish(true)
+		return
+	phase = "breath"
+	phase_t = BREATH if not quick else 1.0
+	score += 100 * wave
+	for f in fighters:
+		if f.down:
+			f.get_up(0.5)
+		else:
+			f.heal(15)
+	announce("Slack water", "Build, mend, catch your breath")
+	_wash_up_crate()
+
+func _wash_up_crate() -> void:
+	var slip: Array = HarbourMap.LANDINGS[_rng.randi() % 2]
+	var top: Vector2 = slip[2]
+	var gun: String = HordeArms.ORDER[_rng.randi() % HordeArms.ORDER.size()]
+	_drop("crate", Vector3(top.x + _rng.randf_range(-1.5, 1.5), 0.0, top.y - 2.0), 1, gun)
+
+func _drop(kind: String, at: Vector3, value: int = 1, gun: String = "") -> void:
+	loot.drop(kind, at, value, gun)
+	if HordeNet.is_host():
+		HordeNet.send_event("drop", [kind, at, value, gun])
+
+func _revive(delta: float) -> void:
+	for f in fighters:
+		if not f.down:
+			continue
+		var helped := false
+		for o in fighters:
+			if o != f and not o.down and Geo.flat_dist(o.global_position, f.global_position) < Fighter.REVIVE_RANGE:
+				helped = true
+		f.revive = clampf(f.revive + (delta if helped else -delta * 0.5) / Fighter.REVIVE_TIME, 0.0, 1.0)
+		if f.revive >= 1.0:
+			f.get_up(0.4)
+
+func _on_fighter_down(f: Fighter) -> void:
+	announce("%s is down" % Players.NAMES[f.slot % 4], "Stand over them to get them up" if crew() > 1 else "")
+	if authority() and alive_fighters() == 0:
+		_finish(false)
+
+## The kirk doors, struck (Swarm calls this).
+func take_hit(amount: float) -> void:
+	if phase == "won" or phase == "lost" or not authority():
+		return
+	kirk_hp = maxf(0.0, kirk_hp - amount)
+	if kirk_hp <= 0.0:
+		_finish(false)
+
+func _finish(won: bool) -> void:
+	phase = "won" if won else "lost"
+	for f in fighters:
+		f.firing = false
+		f.ctl = HordeInput.blank()
+	if won:
+		score += 1000
+		Audio.sfx("bell", Vector3.INF, 0.0, 0.0)
+	else:
+		Audio.sfx("dark", Vector3.INF, 0.0, 0.0)
+	if hordehud != null:
+		hordehud.finish(won)
+	if HordeNet.is_host():
+		HordeNet.send_event("finish", [won])
+
+# ---- kills, loot, levels ----
+
+func _on_killed(m: Mob, by: int) -> void:
+	if not authority():
+		return
+	var cfg: Dictionary = Swarm.KINDS[m.kind]
+	combo += 1
+	combo_t = 2.5
+	best_combo = maxi(best_combo, combo)
+	score += int(cfg["xp"]) * 10 * (1 + combo / 10)
+	if by >= 0 and by < fighters.size():
+		fighters[by].kills += 1
+	_drop("xp", m.pos, int(cfg["xp"]))
+	if _rng.randf() < float(cfg["scrap"]):
+		_drop("scrap", m.pos, 1 if m.kind != "crab" else 4)
+	if _rng.randf() < FLASK_CHANCE:
+		_drop("health", m.pos, 25)
+	elif _rng.randf() < BOMB_CHANCE:
+		_drop("bomb", m.pos, 1)
+	_kills_to_crate -= 1
+	if _kills_to_crate <= 0 or m.kind == "crab":
+		if _kills_to_crate <= 0:
+			_kills_to_crate = CRATE_EVERY + 10 * crew()
+		_drop("crate", m.pos, 1, HordeArms.ORDER[_rng.randi() % HordeArms.ORDER.size()])
+
+func _on_taken(kind: String, value: int, f: Fighter) -> void:
+	if not authority():
+		return
+	Audio.sfx("pickup", f.global_position, -9.0 if kind == "xp" else -3.0, 0.15)
+	if kind == "xp":
+		add_xp(value)
+	elif kind == "scrap":
+		scrap += value
+	elif kind == "health":
+		f.heal(value)
+		say(f, "+%d health" % value)
+	elif kind == "bomb":
+		f.bombs += value
+		say(f, "Petrol bomb")
+	elif kind.begins_with("crate:"):
+		var gun := kind.substr(6)
+		f.give_gun(gun)
+		say(f, String(HordeArms.GUNS[gun]["name"]))
+		Audio.sfx("creak", f.global_position, 0.0, 0.1)
+		if HordeNet.is_host():
+			HordeNet.send_event("gun", [f.slot, gun])
+
+func xp_needed() -> int:
+	return XP_BASE + XP_STEP * (level - 1) + int(0.6 * float((level - 1) * (level - 1)))
+
+func add_xp(n: int) -> void:
+	xp += n
+	while xp >= xp_needed():
+		xp -= xp_needed()
+		level += 1
+		Audio.sfx("level_up", Vector3.INF, -4.0, 0.0)
+		for i in seats.size():
+			picks_owed[i] = int(picks_owed[i]) + 1
+		if HordeNet.is_host():
+			HordeNet.send_event("level", [level])
+
+## A level came from the host (a LAN client).
+func level_from_host(n: int) -> void:
+	level = n
+	Audio.sfx("level_up", Vector3.INF, -4.0, 0.0)
+	for i in seats.size():
+		picks_owed[i] = int(picks_owed[i]) + 1
+
+func _solo() -> bool:
+	return seats.size() == 1 and not HordeNet.online()
+
+func _pick_step(delta: float) -> void:
+	for i in seats.size():
+		if (picks[i] as Array).is_empty():
+			if int(picks_owed[i]) > 0 and not seats[i].down and phase != "won" and phase != "lost":
+				picks_owed[i] = int(picks_owed[i]) - 1
+				picks[i] = HordePerks.draw(_rng)
+				pick_t[i] = PICK_TIME
+				if hordehud != null:
+					hordehud.show_picks(i, picks[i])
+				# Alone, the fight waits while they choose; with others it doesn't.
+				if _solo() and not quick:
+					get_tree().paused = true
+			continue
+		pick_t[i] = float(pick_t[i]) - delta
+		if float(pick_t[i]) <= 0.0 or quick:
+			choose(i, 1 + _rng.randi() % (picks[i] as Array).size())
+
+## A seat takes one of its three (the HUD calls this: a key, a button or a click).
+func choose(seat: int, n: int) -> void:
+	if seat >= picks.size() or n < 1 or n > (picks[seat] as Array).size():
+		return
+	var key: String = picks[seat][n - 1]
+	picks[seat] = []
+	take_perk(seats[seat], key)
+	if hordehud != null:
+		hordehud.show_picks(seat, [])
+	get_tree().paused = false
+
+func take_perk(f: Fighter, key: String) -> void:
+	if HordeNet.is_client():
+		HordeNet.send_perk(key)
+	HordePerks.take(f, key)
+	say(f, String(HordePerks.PERKS[key]["name"]))
+	Audio.sfx("ui_accept", Vector3.INF, -6.0, 0.0)
+
+# ---- building ----
+
+func build_kind(seat: int) -> String:
+	return HordeBuild.ORDER[int(_build_kind[seat])]
+
+func _build_mode(_delta: float) -> void:
+	for i in seats.size():
+		var f := seats[i]
+		var c: Dictionary = f.ctl
+		if c["build"] and not f.down:
+			f.building = not f.building
+			Audio.sfx("ui_move", Vector3.INF, -8.0, 0.0)
+		if f.down or phase == "won" or phase == "lost":
+			f.building = false
+		if c["mend"] and not f.down:
+			_try_mend(f)
+		if not f.building:
+			_set_ghost(i, "")
+			_was_fire[i] = bool(c["fire"])
+			continue
+		if c["cancel"]:
+			f.building = false
+			_set_ghost(i, "")
+			continue
+		if c["next"]:
+			_build_kind[i] = (int(_build_kind[i]) + 1) % HordeBuild.ORDER.size()
+		if c["prev"]:
+			_build_kind[i] = posmod(int(_build_kind[i]) - 1, HordeBuild.ORDER.size())
+		if c["swap"]:
+			_build_turn[i] = not bool(_build_turn[i])
+		var kind := build_kind(i)
+		var at := f.global_position + f.aim * 2.4
+		if f.point != Vector3.INF and not HordeInput.on_pad(i):
+			var to := f.point - f.global_position
+			to.y = 0.0
+			at = f.global_position + to.limit_length(HordeBuild.REACH)
+		var cells := build.cells_for(kind, at, bool(_build_turn[i]))
+		var why := build.why_not(kind, cells, scrap, f.mod("cost"))
+		_set_ghost(i, kind, bool(_build_turn[i]))
+		var g: Node3D = _ghosts[i]
+		if g != null:
+			var ok := true
+			for cc: Vector2i in cells:
+				if cc.x < 0 or cc.y < 0 or cc.x >= HordeField.W or cc.y >= HordeField.H:
+					ok = false
+			if ok:
+				g.global_position = build.centre_of(cells)
+			(g.get_meta("mat") as StandardMaterial3D).albedo_color = Color(0.5, 1.0, 0.6, 0.5) if why == "" else Color(1.0, 0.35, 0.3, 0.5)
+		var pressed := bool(c["fire"]) and not bool(_was_fire[i])
+		_was_fire[i] = bool(c["fire"])
+		if pressed:
+			if why != "":
+				say(f, why)
+				Audio.sfx("trap_snap", Vector3.INF, -12.0, 0.0)
+			elif HordeNet.is_client():
+				HordeNet.send_build(kind, cells[0], bool(_build_turn[i]))
+			else:
+				place(f, kind, cells, bool(_build_turn[i]))
+
+func place(f: Fighter, kind: String, cells: Array, turned: bool) -> bool:
+	if build.why_not(kind, cells, scrap, f.mod("cost")) != "":
+		return false
+	scrap -= HordeBuild.cost(kind, f.mod("cost"))
+	build.place(kind, cells, turned, f.slot, f.mod("built"))
+	return true
+
+func _set_ghost(seat: int, kind: String, turned: bool = false) -> void:
+	var key := "%s%s" % [kind, "t" if turned else ""]
+	if String(_ghost_kind[seat]) == key:
+		return
+	if _ghosts[seat] != null and is_instance_valid(_ghosts[seat]):
+		(_ghosts[seat] as Node).queue_free()
+	_ghosts[seat] = null
+	_ghost_kind[seat] = key
+	if kind != "":
+		_ghosts[seat] = build.ghost(kind, turned)
+		add_child(_ghosts[seat])
+
+func _try_mend(f: Fighter) -> void:
+	if HordeNet.is_client():
+		HordeNet.send_mend()
+		return
+	mend_for(f)
+
+func mend_for(f: Fighter) -> void:
+	var b := build.mend_near(f.global_position)
+	if b == null:
+		# The kirk doors, if that's what they're standing at.
+		if Geo.flat_dist(f.global_position, swarm.kirk_point) < 4.0 and kirk_hp < KIRK_HP and scrap >= HordeBuild.MEND_COST:
+			scrap -= HordeBuild.MEND_COST
+			kirk_hp = minf(KIRK_HP, kirk_hp + 80.0)
+			Audio.sfx("hammer", f.global_position, -3.0, 0.1)
+			say(f, "Kirk doors mended")
+		return
+	if scrap < HordeBuild.MEND_COST:
+		say(f, "No scrap to mend with")
+		return
+	scrap -= HordeBuild.MEND_COST
+	build.mend(b)
+
+# ---- petrol bombs ----
+
+func throw_bomb(f: Fighter, to: Vector3) -> void:
+	var d := to - f.global_position
+	d.y = 0.0
+	to = f.global_position + d.limit_length(HordeArms.BOMB_REACH)
+	to.y = field.height(to.x, to.z)
+	if HordeNet.is_client():
+		HordeNet.send_bomb(to)
+		return
+	launch_bomb(f, to)
+
+func launch_bomb(f: Fighter, to: Vector3) -> void:
+	if f.bombs <= 0:
+		return
+	f.bombs -= 1
+	if f.rig != null:
+		f.rig.shot("throw")
+	show_bomb(f.global_position + Vector3(0.0, 1.6, 0.0), to, f.slot, true)
+	if HordeNet.is_host():
+		HordeNet.send_event("bomb", [f.global_position + Vector3(0.0, 1.6, 0.0), to, f.slot])
+
+func show_bomb(from: Vector3, to: Vector3, by: int, real: bool) -> void:
+	Audio.sfx("swing", from, -2.0, 0.1)
+	var b := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = 0.04
+	c.bottom_radius = 0.09
+	c.height = 0.3
+	b.mesh = c
+	b.material_override = Look.glow_mat(Color(1.0, 0.55, 0.2), 2.0)
+	add_child(b)
+	b.global_position = from
+	var tw := create_tween()
+	tw.tween_method(func(k: float) -> void:
+		b.global_position = from.lerp(to, k) + Vector3(0.0, 4.0 * k * (1.0 - k) * 1.2, 0.0)
+		b.rotation.x = k * 12.0, 0.0, 1.0, HordeArms.BOMB_FLIGHT)
+	tw.tween_callback(func() -> void:
+		b.queue_free()
+		Audio.sfx("glass", to, 0.0, 0.1)
+		if real or not HordeNet.online():
+			build.blast(to, by, HordeArms.BOMB_RADIUS, HordeArms.BOMB_DMG)
+		else:
+			build.blast(to, by, HordeArms.BOMB_RADIUS, 0))
+
+# ---- leaving ----
+
+static func start(tree: SceneTree, people: int) -> void:
+	local_players = people
+	Run.active = false
+	tree.paused = false
+	tree.change_scene_to_file(SCENE)
+
+func again() -> void:
+	get_tree().paused = false
+	if HordeNet.online():
+		HordeNet.restart()
+		return
+	get_tree().change_scene_to_file(SCENE)
+
+func to_title() -> void:
+	get_tree().paused = false
+	HordeNet.leave()
+	Run.chapter = 1
+	Terrain.chapter = 1
+	get_tree().change_scene_to_file(MAIN_SCENE)

@@ -8,7 +8,7 @@ extends Node
 
 const RATE := 16000
 const CACHE_DIR := "user://audio_cache_v5"
-const POOL_3D := 14
+const POOL_3D := 28
 const POOL_2D := 8
 
 var _streams := {}
@@ -21,6 +21,13 @@ var _rng := RandomNumberGenerator.new()
 
 # key: [synth function, loops?]
 const SOUNDS := {
+	"revolver": ["_s_revolver", false],
+	"sten": ["_s_sten", false],
+	"harpoon": ["_s_harpoon", false],
+	"pickup": ["_s_pickup", false],
+	"level_up": ["_s_level_up", false],
+	"place": ["_s_place", false],
+	"wave_horn": ["_s_wave_horn", false],
 	"step": ["_s_step", false],
 	"swing": ["_s_swing", false],
 	"hit": ["_s_hit", false],
@@ -710,6 +717,71 @@ func _s_shotgun() -> PackedFloat32Array:
 	var echo := _env(_lowpass(_noise(_n(1.0), 913), 500.0), 0.02, 6.0)
 	_mix(boom, echo, 0.25, _n(0.42))
 	return _gain(boom, 1.3)
+
+# ---- the fast game's guns and chimes ----
+
+# A service revolver: a flat, hard bark with a short tail.
+func _s_revolver() -> PackedFloat32Array:
+	var n := _n(0.5)
+	var crack := _env(_highpass(_noise(n, 941), 1400.0), 0.0004, 55.0)
+	var body := _env(_lowpass(_noise(n, 942), 620.0), 0.0006, 16.0)
+	_mix(body, _env(_tone(n, 190.0, 70.0), 0.0005, 22.0), 0.8)
+	_mix(body, crack, 1.0)
+	_mix(body, _env(_lowpass(_noise(_n(0.3), 943), 800.0), 0.02, 12.0), 0.15, _n(0.12))
+	return _gain(body, 1.25)
+
+# A Sten: one dry, rattling round (played fast).
+func _s_sten() -> PackedFloat32Array:
+	var n := _n(0.22)
+	var crack := _env(_highpass(_noise(n, 951), 1900.0), 0.0003, 75.0)
+	var body := _env(_lowpass(_noise(n, 952), 900.0), 0.0005, 34.0)
+	_mix(body, _env(_tone(n, 240.0, 120.0, 1), 0.0004, 40.0), 0.5)
+	_mix(body, crack, 0.9)
+	return _gain(body, 1.1)
+
+# A harpoon gun: a heavy thump of compressed air and the line singing out.
+func _s_harpoon() -> PackedFloat32Array:
+	var n := _n(0.8)
+	var thump := _env(_tone(n, 110.0, 42.0), 0.001, 11.0)
+	_mix(thump, _env(_lowpass(_noise(n, 961), 420.0), 0.001, 13.0), 0.9)
+	_mix(thump, _env(_highpass(_noise(n, 962), 3000.0), 0.02, 9.0), 0.3)
+	_mix(thump, _env(_tone(_n(0.5), 900.0, 420.0, 1), 0.01, 9.0), 0.12, _n(0.05))
+	return _gain(thump, 1.3)
+
+# Something picked up: two quick glassy notes.
+func _s_pickup() -> PackedFloat32Array:
+	var n := _n(0.22)
+	var a := _env(_tone(n, 1320.0, 1320.0), 0.002, 22.0)
+	_mix(a, _env(_tone(_n(0.16), 1980.0, 1980.0), 0.002, 24.0), 0.8, _n(0.05))
+	return _gain(a, 0.5)
+
+# A level gained: three rising bell notes.
+func _s_level_up() -> PackedFloat32Array:
+	var n := _n(1.1)
+	var out := _env(_tone(n, 660.0, 660.0), 0.004, 5.0)
+	_mix(out, _env(_tone(_n(0.9), 880.0, 880.0), 0.004, 5.0), 0.9, _n(0.11))
+	_mix(out, _env(_tone(_n(0.8), 1320.0, 1320.0), 0.004, 4.0), 0.9, _n(0.22))
+	_mix(out, _env(_tone(_n(0.8), 2640.0, 2640.0), 0.004, 6.0), 0.25, _n(0.22))
+	return _gain(out, 0.55)
+
+# Something built: timber dropped into place and a mallet's knock.
+func _s_place() -> PackedFloat32Array:
+	var n := _n(0.35)
+	var knock := _env(_tone(n, 210.0, 120.0), 0.0006, 26.0)
+	_mix(knock, _env(_lowpass(_noise(n, 971), 1200.0), 0.0006, 30.0), 0.8)
+	_mix(knock, _env(_tone(_n(0.2), 320.0, 200.0), 0.0006, 30.0), 0.6, _n(0.12))
+	return _gain(knock, 1.1)
+
+# The next wave: a low horn out of the fog, rising.
+func _s_wave_horn() -> PackedFloat32Array:
+	var n := _n(1.8)
+	var horn := _tone(n, 82.0, 98.0, 1)
+	_mix(horn, _tone(n, 123.0, 147.0, 1), 0.5)
+	horn = _lowpass(horn, 700.0)
+	for i in n:
+		var t := float(i) / float(n)
+		horn[i] *= minf(t * 6.0, 1.0) * minf((1.0 - t) * 4.0, 1.0)
+	return _gain(horn, 0.8)
 
 # A longbow loosed: the string's deep thrum and the arrow's hiss away.
 func _s_bow() -> PackedFloat32Array:
