@@ -297,7 +297,7 @@ func _fight(delta: float) -> void:
 		_sweep_cd = HordeArms.SWEEP_CD * mod("sweep_cd")
 		_sweep_t = HordeArms.SWEEP_TIME
 		if rig != null:
-			rig.shot("swing")
+			rig.shot("swing2" if _sweep_seq % 2 == 0 and rig.has_clip("swing2") else "swing")
 		HordeArms.sweep(self, game, real)
 	if gun == "flamer":
 		_flamer(delta, real)
@@ -472,7 +472,8 @@ func _show(delta: float, speed: float) -> void:
 	var aim_yaw := atan2(-aim.x, -aim.z)
 	var want_legs := aim_yaw
 	var back := false
-	if speed > 0.6:
+	var strafes := rig != null and rig.strafes()
+	if speed > 0.6 and not strafes:
 		var move_yaw := atan2(-velocity.x, -velocity.z)
 		var off := wrapf(move_yaw - aim_yaw, -PI, PI)
 		if absf(off) > TWIST_MAX and rolling <= 0.0:
@@ -488,6 +489,13 @@ func _show(delta: float, speed: float) -> void:
 	var twist := clampf(wrapf(aim_yaw - _legs, -PI, PI), -TWIST_MAX, TWIST_MAX) if rolling <= 0.0 else 0.0
 	if rig != null:
 		rig.reverse = back
+		if strafes:
+			# The body faces the aim; the legs run whichever way it's going (forward, back
+			# or sideways clips, blended).
+			var v := Vector3(velocity.x, 0.0, velocity.z)
+			var fwd := Vector3(-sin(_legs), 0.0, -cos(_legs))
+			var right := Vector3(-fwd.z, 0.0, fwd.x)
+			rig.move_dir = Vector2(v.dot(right), v.dot(fwd)).normalized() if v.length() > 0.5 else Vector2(0.0, 1.0)
 		rig.locomote(speed / MODEL_SCALE if rolling <= 0.0 else 0.0)
 		rig.layer("spine", Vector3(0.0, twist * 0.4, 0.0) if absf(twist) > 0.01 else Vector3.ZERO)
 		rig.layer("chest", Vector3(0.0, twist * 0.4, 0.0) if absf(twist) > 0.01 else Vector3.ZERO)

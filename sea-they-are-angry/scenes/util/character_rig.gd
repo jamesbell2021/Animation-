@@ -27,7 +27,7 @@ const FULL_SHOTS := ["getup_back", "getup_front", "lunge", "stagger_back", "stag
 const GET_UPS := ["getup_back", "getup_front"]
 # The rig's own space against the model's (the model is turned round to face -Z).
 const TURN := Quaternion(Vector3.UP, PI)
-const NOT_ACTIVITIES := ["idle", "walk", "run", "sprint", "turn_l", "turn_r", "run_back", "strafe_l", "strafe_r"]
+const NOT_ACTIVITIES := ["idle", "walk", "run", "sprint", "turn_l", "turn_r", "run_back", "strafe_l", "strafe_r", "aim"]
 const UPPER_BONES := ["spine", "chest", "neck", "head", "upper_arm", "forearm", "hand", "fingers", "thumb"]
 # Turning on the spot: below this (rad/s) it just stands; by TURN_FULL it steps round.
 const TURN_FROM := 0.5
@@ -73,6 +73,12 @@ var _activities: Array[String] = []
 var _speed := 0.0
 ## Play the walk and run backwards (backing away from what the keeper faces).
 var reverse := false
+## Which way the body is moving against the way it faces: (0, 1) forward, (0, -1)
+## backing away, (1, 0) to its right. Used when the model has run_back and the strafes
+## (the fast game's keepers face where they aim, whichever way they run).
+var move_dir := Vector2(0.0, 1.0)
+var _dir2d := false
+var _shown_dir := Vector2(0.0, 1.0)
 var _blend := 0.0
 var _move := 0.0
 var _busy := 0.0
@@ -224,7 +230,21 @@ func _build_tree(lib: AnimationLibrary) -> AnimationNodeBlendTree:
 		bs.max_space = maxf(1.0, float(_loco.size() - 1))
 		for i in _loco.size():
 			bs.add_blend_point(_anim(_loco[i]), float(i))
-		bt.add_node(&"loco", bs)
+		_dir2d = clips.has("run_back") and clips.has("strafe_l") and clips.has("strafe_r")
+		if _dir2d:
+			# Forward is the walk-run-sprint blend; back and sideways have a clip each, all
+			# in step, blended by the way the body moves.
+			var d := AnimationNodeBlendSpace2D.new()
+			d.sync = true
+			d.min_space = Vector2(-1.0, -1.0)
+			d.max_space = Vector2(1.0, 1.0)
+			d.add_blend_point(bs, Vector2(0.0, 1.0))
+			d.add_blend_point(_anim("run_back"), Vector2(0.0, -1.0))
+			d.add_blend_point(_anim("strafe_l"), Vector2(-1.0, 0.0))
+			d.add_blend_point(_anim("strafe_r"), Vector2(1.0, 0.0))
+			bt.add_node(&"loco", d)
+		else:
+			bt.add_node(&"loco", bs)
 		bt.add_node(&"loco_ts", AnimationNodeTimeScale.new())
 		bt.connect_node(&"loco_ts", 0, &"loco")
 		var stand := &"idle"
@@ -299,6 +319,10 @@ func _build_tree(lib: AnimationLibrary) -> AnimationNodeBlendTree:
 		top = &"full"
 	bt.connect_node(&"output", 0, top)
 	return bt
+
+## Whether the model can run backwards and sideways (move_dir is then used).
+func strafes() -> bool:
+	return _dir2d
 
 func has_clips() -> bool:
 	return tree != null
@@ -404,7 +428,23 @@ func _run_clips(delta: float) -> void:
 			rate = (v / natural) / lerpf(per[i], per[i + 1], f)
 		_blend = move_toward(_blend, want_blend, delta * 3.0)
 		_move = move_toward(_move, move, delta * 4.0)
-		tree.set("parameters/loco/blend_position", _blend)
+		if _dir2d:
+			var md := move_dir.limit_length(1.0)
+			if md.length() < 0.05:
+				md = Vector2(0.0, 1.0)
+			_shown_dir = _shown_dir.lerp(md, 1.0 - exp(-delta * 10.0))
+			tree.set("parameters/loco/blend_position", _shown_dir)
+			tree.set("parameters/loco/0/blend_position", _blend)
+			# Each way has its own stride: pace the cycle by the mix of them.
+			var wf := maxf(_shown_dir.y, 0.0)
+			var wb := maxf(-_shown_dir.y, 0.0)
+			var ws := absf(_shown_dir.x)
+			var tot := maxf(wf + wb + ws, 0.001)
+			var rb := (v / maxf(0.2, float(clips["run_back"].get("speed", 3.0)))) / maxf(0.1, float(clips["run_back"].get("period", 1.0)))
+			var rs := (v / maxf(0.2, float(clips["strafe_l"].get("speed", 2.5)))) / maxf(0.1, float(clips["strafe_l"].get("period", 1.0)))
+			rate = clampf((wf * rate + wb * rb + ws * rs) / tot, 0.0, 2.6)
+		else:
+			tree.set("parameters/loco/blend_position", _blend)
 		tree.set("parameters/loco_ts/scale", -rate if reverse else rate)
 		tree.set("parameters/move/blend_amount", _smooth(_move))
 		_run_turns(delta)
