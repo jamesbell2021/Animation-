@@ -31,6 +31,7 @@ const RETARGET := 0.5
 ## A pale sea-glow on their skin, so they read against the dark hull at night.
 const GLOW_DROWNED := Color(0.45, 0.7, 0.75)
 const GLOW_BLOATED := Color(0.5, 0.75, 0.4)
+const SHEEN := 0.55
 
 ## "drowned" or "bloated".
 var kind := "drowned"
@@ -94,7 +95,8 @@ func _build() -> void:
 		if _load_rig("bloated", _visual):
 			rig.mass = 4.0
 			rig.thickness = 1.5
-			rig.tint(Color.WHITE, GLOW_BLOATED, 0.35)
+			_wet()
+			rig.tint(Color.WHITE, GLOW_BLOATED, SHEEN)
 			_rig_eye("eye.L", Color(0.8, 1.0, 0.35), 0.32)
 			_rig_eye("eye.R", Color(0.8, 1.0, 0.35), 0.32)
 		else:
@@ -104,13 +106,28 @@ func _build() -> void:
 		if _load_rig("smotherer", _visual):
 			rig.mass = 2.0
 			rig.thickness = 0.7
-			rig.tint(Color.WHITE, GLOW_DROWNED, 0.3)
+			_wet()
+			rig.tint(Color.WHITE, GLOW_DROWNED, SHEEN)
 			_rig_eye("eye.L", Color(0.75, 0.9, 1.0), 0.26, 10.0)
 			_rig_eye("eye.R", Color(0.75, 0.9, 1.0), 0.26, 10.0)
 		else:
 			Geo.box(_visual, Vector3(0.42, 1.8, 0.3), Color(0.62, 0.68, 0.66), Vector3(0.0, 0.9, 0.0))
 		Geo.cyl_shape(self, 0.35, 1.9, Vector3(0.0, 0.95, 0.0))
 	_build_mark()
+
+# Streaming wet out of the sea: their skin shines at its edges, and the glow on it is the
+# skin's own pattern, not a flat wash that would hide how they're modelled.
+func _wet() -> void:
+	var m := rig.material as StandardMaterial3D
+	if m == null:
+		return
+	m.emission_texture = m.albedo_texture
+	m.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+	m.roughness *= 0.5
+	m.metallic_specular = 0.6
+	m.rim_enabled = true
+	m.rim = 0.9
+	m.rim_tint = 0.3
 
 # A mark over the gunwale where it clings: half of them come up her far side, where the
 # hull hides them from the camera. Pale while it swims, reddening as it climbs.
@@ -361,7 +378,7 @@ func _tick_Bloat(_delta: float) -> void:
 	velocity = Vector3.ZERO
 	var k := clampf(state_t / BLOAT_TIME, 0.0, 1.0)
 	if rig != null:
-		rig.tint(Color.WHITE.lerp(Color(1.6, 1.8, 1.3), k), Color(0.8, 1.0, 0.6), k * 1.2)
+		rig.tint(Color.WHITE.lerp(Color(1.6, 1.8, 1.3), k), Color(0.8, 1.0, 0.6), k * 3.6)
 	var s := 1.0 + 0.3 * k * absf(sin(state_t * 12.0))
 	_visual.scale = Vector3(s, s, s)
 	if state_t >= BLOAT_TIME:

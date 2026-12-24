@@ -157,6 +157,35 @@ The camera can now come down from overhead to third person, so the world has to 
 - **The sky and the far distance** (`art/source/textures/build_sky.py`, `scenes/world/backdrop.gd`): stars, the Milky Way, a moon where the night's light comes from, and low moonlit cloud by night; broken cloud by day. The sea runs to the horizon; hills stand behind Kirkhaven and headlands hold its bay; from the rock the mainland is a low line to the north. Fog thins the sky but does not blank it.
 - **Boats** (`scenes/util/boat_kit.gd`): a lofted carvel hull with sheer, a raked stem, a cruiser stern (the Mary Ann) or a transom (the inshore boats), keel and rudder, a rubbing strake, bulwarks with stanchions and a capping rail, a deck planked fore and aft; a boarded wheelhouse with framed windows, a funnel or an exhaust stack, mast and derrick, bitts, tyre fenders on lanyards, sidelight boards, name and number on the bow. Black over red lead with a white strake for the Mary Ann; the others in their own colours. A boat is one mesh for each material.
 
+### The rock, the camp and the Escape
+
+| The holm from the bridge, before | After |
+|---|---|
+| ![before](screenshots/env_rock_bridge_before.png) | ![after](screenshots/env_rock_bridge_after.png) |
+
+| The shed, before | After |
+|---|---|
+| ![before](screenshots/env_rock_shed_before.png) | ![after](screenshots/env_rock_shed_after.png) |
+
+| The camp, before | After |
+|---|---|
+| ![before](screenshots/env_rock_holm_before.png) | ![after](screenshots/env_rock_holm_after.png) |
+
+| The crossing, before | After |
+|---|---|
+| ![before](screenshots/env_escape_side_before.png) | ![after](screenshots/env_escape_side_after.png) |
+
+| Under way in a heavy sea | An arm |
+|---|---|
+| ![under way](screenshots/env_escape_underway_after.png) | ![arm](screenshots/env_escape_arm_after.png) |
+
+- **The ground is never moved; rock is stood against it.** `RockKit` (`scenes/util/rock_kit.gd`) makes bedded, jointed stones; `RockDress` (`scenes/world/rock_dress.gd`) sets them along the crag, the shore and the holm's cliffs, with turf that breaks over the edge in tongues. None of it collides. Rock is dark and wet up to the tide's reach, weed below that, a crust of barnacles between.
+- **Build with `MeshKit`, then fold with `Bake`.** `MeshKit` (`scenes/util/mesh_kit.gd`) draws bevelled timber, plate, rope, wire and sacking into one mesh for each material. `Bake.fold` (`scenes/util/bake.gd`) merges the still parts of a thing that's already built; pass it whatever moves, fades, lights up or is broken, and it leaves those alone. This took the rock's overhead view from about 4,850 draw calls to about 1,370.
+- **The Escape's sea** (`shaders/escape_sea.gdshader`) is told what's in it: the Mary Ann, the nearest rocks (`reefs`) and where an arm will land (`slicks`). It breaks white on the first two and lies flat over the last, so the warning ring always shows.
+- **Skerries** are tilted beds, a long back and a broken edge, not boulders.
+- **The arm** is one mesh bent by its shader (`shaders/sea_arm.gdshader`): wet slate skin with rust blotches, a pale belly, two rows of suckers that glow.
+- **Glow on skin is the skin's own pattern** (emission multiplied by its texture), never a flat wash.
+
 ## The holm and the old camp
 
 The holm should read as a real North Sea islet beside the lighthouse's crag, and its camp as a Second World War internment camp that's been left to the weather for forty years.
