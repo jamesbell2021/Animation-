@@ -408,25 +408,22 @@ static func _coursed(px: int, cols: int, rows: int, stone: Vector2, o: Dictionar
 	return [ImageTexture.create_from_image(albedo), ImageTexture.create_from_image(normal)]
 
 # A stone surface: its texture tinted by the vertices (see HALF), lit like any other.
-static func _stone_mat(key: String, tex: Array, roughness: float, bump: float) -> StandardMaterial3D:
+static func _stone_mat(key: String, tex: Array, roughness: float, bump: float, hold: float = 1.0) -> ShaderMaterial:
 	if _made.has(key):
 		return _made[key]
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = tex[0]
-	# Twice over (in linear light), to undo the halved vertex colours.
-	m.albedo_color = Color(1.353, 1.353, 1.353)
-	m.vertex_color_use_as_albedo = true
-	m.normal_enabled = true
-	m.normal_texture = tex[1]
-	m.normal_scale = bump
-	m.roughness = roughness
-	m.metallic_specular = 0.4
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	# Wet stone (shaders/wet_stone.gdshader): how wet comes from the game's global "wet".
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/wet_stone.gdshader")
+	m.set_shader_parameter("albedo_tex", tex[0])
+	m.set_shader_parameter("normal_tex", tex[1])
+	m.set_shader_parameter("bump", bump)
+	m.set_shader_parameter("dry_rough", roughness)
+	m.set_shader_parameter("hold", hold)
 	_made[key] = m
 	return m
 
 ## Granite setts, about 30 cm by 16: greys, a pink and a blue among them.
-static func sett_mat() -> StandardMaterial3D:
+static func sett_mat() -> ShaderMaterial:
 	if not _made.has("setts"):
 		var tex := _coursed(32 if _headless() else 512, 16, 30, Vector2(0.3, 0.16), {
 			"seed": 1987, "joint": 0.026, "shoulder": 0.03, "jitter": 0.22, "vary": 0.12, "grain": 0.3, "relief": 1.4,
@@ -435,30 +432,29 @@ static func sett_mat() -> StandardMaterial3D:
 				Color(0.5, 0.48, 0.44), Color(0.54, 0.54, 0.53), Color(0.39, 0.39, 0.4)],
 		})
 		var m := _stone_mat("setts", tex, 0.86, 1.0)
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-		m.alpha_scissor_threshold = SCISSOR
+		m.set_shader_parameter("scissor", SCISSOR)
 	return _made["setts"]
 
 ## Big worn flagstones for the pavements.
-static func flag_mat() -> StandardMaterial3D:
+static func flag_mat() -> ShaderMaterial:
 	if not _made.has("flags"):
 		var tex := _coursed(32 if _headless() else 256, 4, 6, Vector2(0.9, 0.6), {
 			"seed": 31, "joint": 0.022, "shoulder": 0.02, "jitter": 0.24, "vary": 0.13, "grain": 0.2, "relief": 0.8,
 			"worn": 0.22, "cracks": 0.2, "joint_col": Color(0.16, 0.15, 0.13),
 			"palette": [Color(0.56, 0.55, 0.51), Color(0.6, 0.57, 0.5), Color(0.5, 0.52, 0.52), Color(0.62, 0.57, 0.48)],
 		})
-		_stone_mat("flags", tex, 0.8, 0.9)
+		_stone_mat("flags", tex, 0.8, 0.9, 0.7)
 	return _made["flags"]
 
 ## Large dressed blocks: the pier's deck, the kerbs, the sills at the slip heads.
-static func block_mat() -> StandardMaterial3D:
+static func block_mat() -> ShaderMaterial:
 	if not _made.has("blocks"):
 		var tex := _coursed(32 if _headless() else 256, 4, 7, Vector2(BLOCK_TILE / 4.0, BLOCK_TILE / 7.0), {
 			"seed": 77, "joint": 0.026, "shoulder": 0.035, "jitter": 0.24, "vary": 0.08, "grain": 0.36, "relief": 0.9,
 			"worn": 0.12, "cracks": 0.06, "round": 0.02, "joint_col": Color(0.17, 0.165, 0.15),
 			"palette": [Color(0.5, 0.495, 0.47), Color(0.53, 0.515, 0.485), Color(0.47, 0.47, 0.46), Color(0.52, 0.5, 0.46)],
 		})
-		_stone_mat("blocks", tex, 0.9, 1.0)
+		_stone_mat("blocks", tex, 0.9, 1.0, 0.85)
 	return _made["blocks"]
 
 # Dirt on the stones: colour and strength from the vertices, drawn before the fog.
@@ -479,8 +475,8 @@ static func _wet_mat() -> StandardMaterial3D:
 		var m := StandardMaterial3D.new()
 		m.vertex_color_use_as_albedo = true
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.roughness = 0.2
-		m.metallic_specular = 1.0
+		m.roughness = 0.04
+		m.metallic_specular = 0.7
 		m.render_priority = -1
 		_made["wet"] = m
 	return _made["wet"]

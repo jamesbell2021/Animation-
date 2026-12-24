@@ -55,6 +55,9 @@ var rag: CharacterRig
 var fly := Vector3.ZERO
 var fly_y := 0.0
 var fly_t := 0.0
+## Where the kick's arc has it, and whether it has come down yet.
+var arc := Vector3.ZERO
+var touched := false
 var bowled := {}
 var last_open := Vector3.ZERO
 

@@ -32,6 +32,13 @@ var third: Array[bool] = []
 var yaw: Array[float] = []
 var pitch: Array[float] = []
 var _blend: Array[float] = []
+## Third person's own easing: where the camera's hung (it trails the keeper a little), how
+## far out it stands (in quickly when a wall comes between, out again slowly), and how
+## much it opens up as they run.
+var _hang: Array[Vector3] = []
+var _dist: Array[float] = []
+var _open: Array[float] = []
+var _attr: Array[CameraAttributesPractical] = []
 var _focus: Array[Vector3] = []
 var _containers: Array[SubViewportContainer] = []
 var _subs: Array[SubViewport] = []
@@ -92,6 +99,16 @@ func setup(n: int) -> void:
 		yaw.append(0.0)
 		pitch.append(0.12)
 		_blend.append(0.0)
+		_hang.append(Vector3.INF)
+		_dist.append(1.0)
+		_open.append(0.0)
+		# The far end of the street goes soft in third person (High graphics only).
+		var at := CameraAttributesPractical.new()
+		at.dof_blur_far_distance = 24.0
+		at.dof_blur_far_transition = 26.0
+		at.dof_blur_amount = 0.045
+		cams[i].attributes = at
+		_attr.append(at)
 
 func _exit_tree() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -159,7 +176,16 @@ func snap_to(seat: int, p: Vector3) -> void:
 	if seat < _focus.size():
 		_focus[seat] = p
 
+var _sheen := -1.0
+
 func _process(delta: float) -> void:
+	var low := 0.0
+	for b in _blend:
+		low = maxf(low, b)
+	if not is_equal_approx(low, _sheen):
+		_sheen = low
+		for l in get_tree().get_nodes_in_group("street_lamps"):
+			l.set_sheen(low)
 	for i in cams.size():
 		if i >= targets.size() or not is_instance_valid(targets[i]):
 			continue
@@ -180,7 +206,12 @@ func _process(delta: float) -> void:
 		var off := OFFSET * (SPLIT_PULL if split() else 1.0)
 		var over_pos := _focus[i] + off
 		var over_look := _focus[i] + Vector3(0.0, 0.8, 0.0)
+		_attr[i].dof_blur_far_enabled = _blend[i] > 0.6 and Settings.quality >= 2
+		# Their own name and ring are in the way from behind.
+		if not split():
+			f.show_marks(_blend[i] < 0.5)
 		if _blend[i] <= 0.0:
+			_hang[i] = Vector3.INF
 			cam.fov = FOV
 			cam.position = over_pos
 			cam.look_at(over_look, Vector3.UP)
@@ -190,17 +221,34 @@ func _process(delta: float) -> void:
 		# pulled in if a wall is in the way.
 		var fwd := forward(i)
 		var right := Vector3(-fwd.z, 0.0, fwd.x)
-		var head := f.global_position + Vector3(0.0, 1.5, 0.0)
+		if _hang[i] == Vector3.INF or _hang[i].distance_to(f.global_position) > 4.0:
+			_hang[i] = f.global_position
+		_hang[i] = _hang[i].lerp(f.global_position, 1.0 - exp(-delta * 13.0))
+		var stand := _hang[i]
+		var head := f.global_position + Vector3(0.0, 1.5, 0.0) + right * SIDE * 0.5
 		var back := BACK * cos(pitch[i])
-		var third_pos := f.global_position - fwd * back + right * SIDE + Vector3(0.0, UP + BACK * sin(pitch[i]) * 0.9, 0.0)
+		var third_pos := stand - fwd * back + right * SIDE + Vector3(0.0, UP + BACK * sin(pitch[i]) * 0.9, 0.0)
+		# A wall in the way: feel for it with a ball, not a thread, so the camera never
+		# clips a corner; come in at once, and ease back out when it's clear.
 		var space := cam.get_world_3d().direct_space_state
-		var q := PhysicsRayQueryParameters3D.create(head, third_pos, 4 | 1)
-		var hit := space.intersect_ray(q)
-		if not hit.is_empty():
-			third_pos = head.lerp(hit["position"], 0.85)
-		var third_look := f.global_position + fwd * 7.0 + Vector3(0.0, 1.3 - 5.0 * sin(pitch[i]), 0.0)
+		var ball := SphereShape3D.new()
+		ball.radius = 0.28
+		var q := PhysicsShapeQueryParameters3D.new()
+		q.shape = ball
+		q.collision_mask = 4 | 1
+		q.transform = Transform3D(Basis.IDENTITY, head)
+		q.motion = third_pos - head
+		var clear_to: float = space.cast_motion(q)[0]
+		if clear_to < _dist[i]:
+			_dist[i] = lerpf(_dist[i], clear_to, 1.0 - exp(-delta * 30.0))
+		else:
+			_dist[i] = move_toward(_dist[i], clear_to, delta * 1.6)
+		third_pos = head.lerp(third_pos, maxf(_dist[i], 0.12))
+		var third_look := stand + fwd * 7.0 + right * SIDE * 0.35 + Vector3(0.0, 1.3 - 5.0 * sin(pitch[i]), 0.0)
+		var run := clampf(Vector2(f.velocity.x, f.velocity.z).length() / Fighter.SPEED, 0.0, 1.6)
+		_open[i] = lerpf(_open[i], run, 1.0 - exp(-delta * 4.0))
 		var k := _blend[i] * _blend[i] * (3.0 - 2.0 * _blend[i])
-		cam.fov = lerpf(FOV, THIRD_FOV, k)
+		cam.fov = lerpf(FOV, THIRD_FOV + 5.0 * _open[i], k)
 		cam.position = over_pos.lerp(third_pos, k)
 		cam.look_at(over_look.lerp(third_look, k), Vector3.UP)
 		cam.rotation.z = roll

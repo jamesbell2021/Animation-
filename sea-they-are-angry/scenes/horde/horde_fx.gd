@@ -15,11 +15,28 @@ var _flashes: Array[OmniLight3D] = []
 var _cards: Array[MeshInstance3D] = []
 var _flash_t := PackedFloat32Array()
 var _next_flash := 0
+## Fire standing out of the muzzle for an instant (the fire shader's jet, laid down the aim).
+var _tongues: Array = []
+var _next_tongue := 0
+## Where a shot strikes stone: streaks of spark thrown back off it, and a puff of dust.
+var _sparks: Array[GPUParticles3D] = []
+var _dust: Array[GPUParticles3D] = []
+var _next_spark := 0
+## Gun smoke, drifting off the muzzle.
+var _reek: Array[GPUParticles3D] = []
+var _next_reek := 0
+## Spent brass: thrown out, bounced, and left lying.
+const BRASS := 140
+var _brass: MultiMesh
+var _brass_at: Array = []
+var _next_brass := 0
+var field: HordeField
 var _arcs: Array = []
 var _rings: Array = []
 
 func _ready() -> void:
 	name = "HordeFx"
+	_build_more()
 	var box := BoxMesh.new()
 	box.size = Vector3(0.05, 0.05, 1.0)
 	_tracer_t.resize(TRACERS)
@@ -63,6 +80,125 @@ func _ready() -> void:
 		add_child(c)
 		_cards.append(c)
 
+func _exit_tree() -> void:
+	for t: Array in _tongues:
+		if is_instance_valid(t[0]):
+			(t[0] as Node).queue_free()
+
+func _build_more() -> void:
+	for i in 6:
+		_tongues.append([PixelFire.jet(self), 0.0, 0.0])
+	var streak := BoxMesh.new()
+	streak.size = Vector3(0.018, 0.22, 0.018)
+	for i in 10:
+		_sparks.append(_burst(streak, 9, 0.3, 9.0, true, Color(1.0, 0.6, 0.22, 0.9), 1.5))
+		_dust.append(_burst(FX.soft_puff(), 5, 0.7, -0.3, false, Color(0.6, 0.58, 0.54, 0.5), 0.0))
+	for i in 8:
+		_reek.append(_burst(FX.soft_puff(), 4, 0.9, -0.7, false, Color(0.62, 0.64, 0.7, 0.32), 0.0))
+	_brass = MultiMesh.new()
+	_brass.transform_format = MultiMesh.TRANSFORM_3D
+	_brass.use_colors = true
+	var c := CylinderMesh.new()
+	c.top_radius = 0.016
+	c.bottom_radius = 0.016
+	c.height = 0.06
+	c.radial_segments = 6
+	c.rings = 0
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.metallic = 0.8
+	m.roughness = 0.3
+	c.material = m
+	_brass.mesh = c
+	_brass.instance_count = BRASS
+	for i in BRASS:
+		_brass.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO))
+		_brass_at.append(null)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = _brass
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.custom_aabb = AABB(Vector3(-70, -6, -70), Vector3(140, 24, 140))
+	add_child(mmi)
+
+# A pooled one-shot emitter. `along`: each piece laid along the way it flies (a streak).
+func _burst(mesh: Mesh, amount: int, life: float, gravity: float, along: bool, colour: Color, glow: float) -> GPUParticles3D:
+	var pm := ParticleProcessMaterial.new()
+	pm.spread = 45.0
+	pm.initial_velocity_min = 3.0 if along else 0.4
+	pm.initial_velocity_max = 9.0 if along else 1.6
+	pm.gravity = Vector3(0.0, -gravity, 0.0)
+	pm.scale_min = 0.5
+	pm.scale_max = 1.2
+	pm.particle_flag_align_y = along
+	pm.color_ramp = FX._fade(colour)
+	if not along:
+		pm.scale_curve = FX._grow()
+		pm.angle_min = -180.0
+		pm.angle_max = 180.0
+		pm.damping_min = 1.0
+		pm.damping_max = 2.0
+	var p := GPUParticles3D.new()
+	p.process_material = pm
+	p.draw_pass_1 = mesh
+	if glow > 0.0:
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.vertex_color_use_as_albedo = true
+		m.albedo_color = Color(glow, glow, glow)
+		p.material_override = m
+	p.amount = amount
+	p.lifetime = life
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.emitting = false
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.visibility_aabb = AABB(Vector3(-4, -3, -4), Vector3(8, 7, 8))
+	add_child(p)
+	return p
+
+func _set_off(p: GPUParticles3D, at: Vector3, dir: Vector3) -> void:
+	(p.process_material as ParticleProcessMaterial).direction = dir
+	p.global_position = at
+	p.restart()
+	p.emitting = true
+
+## A shot striking a wall: `dir` the way it was going.
+func strike(at: Vector3, dir: Vector3) -> void:
+	var back := (-dir + Vector3.UP * 0.5).normalized()
+	_set_off(_sparks[_next_spark], at - dir * 0.15, back)
+	_set_off(_dust[_next_spark], at - dir * 0.2, back)
+	_next_spark = (_next_spark + 1) % _sparks.size()
+
+## A spent case out of the gun's right side.
+func eject(at: Vector3, right: Vector3, big: bool) -> void:
+	var i := _next_brass
+	_next_brass = (_next_brass + 1) % BRASS
+	_brass_at[i] = [at, right * randf_range(1.4, 2.6) + Vector3(randf_range(-0.4, 0.4), randf_range(1.6, 2.8), randf_range(-0.4, 0.4)),
+		Vector3(randf_range(-14.0, 14.0), randf_range(-14.0, 14.0), randf_range(-14.0, 14.0)), Vector3.ZERO, 0, 1.5 if big else 1.0]
+	_brass.set_instance_color(i, Color(0.75, 0.16, 0.12) if big else Color(0.95, 0.74, 0.32))
+
+func _run_brass(delta: float) -> void:
+	for i in BRASS:
+		var b = _brass_at[i]
+		if b == null:
+			continue
+		b[1] += Vector3.DOWN * 12.0 * delta
+		b[0] += b[1] * delta
+		b[3] += b[2] * delta
+		var floor_y: float = field.height(b[0].x, b[0].z) + 0.03 if field != null and field.is_open(b[0].x, b[0].z) else -50.0
+		if b[0].y < floor_y:
+			b[0].y = floor_y
+			b[4] += 1
+			b[1] = Vector3(b[1].x * 0.45, absf(b[1].y) * 0.35, b[1].z * 0.45)
+			b[2] *= 0.5
+		var rest: bool = b[4] >= 3
+		var e: Vector3 = b[3] if not rest else Vector3(PI * 0.5, b[3].y, 0.0)
+		_brass.set_instance_transform(i, Transform3D(Basis.from_euler(e).scaled(Vector3.ONE * float(b[5])), b[0]))
+		if rest or b[0].y < -10.0:
+			_brass_at[i] = null
+
 static func _star() -> ImageTexture:
 	var n := 48
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
@@ -95,14 +231,25 @@ func tracer(a: Vector3, b: Vector3, color: Color, life: float = 0.08) -> void:
 	mi.visible = true
 
 ## A muzzle flash at a gun's tip.
-func flash(at: Vector3, dir: Vector3) -> void:
+func flash(at: Vector3, dir: Vector3, size: float = 1.0) -> void:
+	var t: Array = _tongues[_next_tongue]
+	_next_tongue = (_next_tongue + 1) % _tongues.size()
+	t[1] = 0.06
+	PixelFire.aim_jet(t[0], at - dir * 0.05, dir, 0.62 * size * randf_range(0.8, 1.2), 0.34 * size)
+	((t[0] as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("brightness", 1.6)
+	(t[0] as MeshInstance3D).set_instance_shader_parameter("seed", randf() * 10.0)
+	(t[0] as MeshInstance3D).visible = true
+	_set_off(_reek[_next_reek], at + dir * 0.3, dir)
+	_next_reek = (_next_reek + 1) % _reek.size()
 	var i := _next_flash
 	_next_flash = (_next_flash + 1) % FLASHES
 	_flash_t[i] = 0.07
-	_flashes[i].global_position = at + dir * 0.2
-	_flashes[i].light_energy = 2.2
+	# Back from the muzzle and up: it lights the shooter and the street, and doesn't burn
+	# a white hole in a wall they stand close to.
+	_flashes[i].global_position = at - dir * 0.6 + Vector3(0.0, 0.5, 0.0)
+	_flashes[i].light_energy = 1.5
 	_cards[i].global_position = at + dir * 0.15
-	_cards[i].scale = Vector3.ONE * randf_range(0.8, 1.25)
+	_cards[i].scale = Vector3.ONE * randf_range(0.55, 0.85) * size
 	_cards[i].visible = true
 
 ## The boathook's sweep: a pale fan over the ground, gone in a blink.
@@ -157,6 +304,12 @@ func ring(at: Vector3, radius: float, color: Color, life: float = 0.35) -> void:
 	_rings.append([mi, life, life, radius])
 
 func _process(delta: float) -> void:
+	_run_brass(delta)
+	for t: Array in _tongues:
+		if float(t[1]) > 0.0:
+			t[1] = float(t[1]) - delta
+			if float(t[1]) <= 0.0:
+				(t[0] as MeshInstance3D).visible = false
 	for i in TRACERS:
 		if _tracer_t[i] > 0.0:
 			_tracer_t[i] -= delta

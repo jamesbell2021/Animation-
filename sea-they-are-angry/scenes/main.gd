@@ -87,8 +87,8 @@ const WEATHER_LIGHT := [
 
 var _lighting := [
 	{"bg": Color(0.60, 0.67, 0.72), "amb": Color(0.62, 0.68, 0.76), "amb_e": 0.55, "sun": Color(1.0, 0.92, 0.78), "sun_e": 1.3, "fog": 0.0013, "vfog": 0.0035, "tint": Color(0.70, 0.75, 0.80)},
-	{"bg": Color(0.34, 0.31, 0.38), "amb": Color(0.52, 0.44, 0.52), "amb_e": 0.38, "sun": Color(1.0, 0.58, 0.36), "sun_e": 0.8, "fog": 0.005, "vfog": 0.019, "tint": Color(0.52, 0.42, 0.44)},
-	{"bg": Color(0.02, 0.04, 0.07), "amb": Color(0.22, 0.34, 0.46), "amb_e": 0.62, "sun": Color(0.5, 0.66, 0.92), "sun_e": 0.7, "fog": 0.006, "vfog": 0.018, "tint": Color(0.08, 0.16, 0.19)},
+	{"bg": Color(0.34, 0.31, 0.38), "amb": Color(0.44, 0.46, 0.64), "amb_e": 0.66, "sun": Color(1.0, 0.66, 0.44), "sun_e": 1.15, "fog": 0.005, "vfog": 0.019, "tint": Color(0.52, 0.42, 0.44)},
+	{"bg": Color(0.02, 0.04, 0.07), "amb": Color(0.22, 0.34, 0.54), "amb_e": 0.78, "sun": Color(0.54, 0.69, 1.0), "sun_e": 0.95, "fog": 0.006, "vfog": 0.018, "tint": Color(0.08, 0.16, 0.19)},
 	{"bg": Color(0.52, 0.50, 0.55), "amb": Color(0.60, 0.55, 0.60), "amb_e": 0.42, "sun": Color(1.0, 0.74, 0.58), "sun_e": 0.95, "fog": 0.004, "vfog": 0.013, "tint": Color(0.62, 0.56, 0.58)},
 ]
 
@@ -1403,6 +1403,8 @@ func _apply_lighting(p: int, duration: float) -> void:
 		# A clear night is moonlit: silver light that throws real shadows.
 		if p == Cycle.Phase.NIGHT and w.has("moon"):
 			cfg["sun"] = w["moon"]
+	# The town's stones: damp by day, soaked by night (shaders/wet_stone.gdshader).
+	RenderingServer.global_shader_parameter_set("wet", [0.35, 0.7, 1.0, 0.8][p])
 	_apply_sky(p, duration, p == Cycle.Phase.NIGHT and Run.active and Weather.tonight() != Weather.Kind.CLEAR)
 	if _tween and _tween.is_valid():
 		_tween.kill()

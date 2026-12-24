@@ -1,0 +1,14 @@
+shader_type spatial;
+// Moonlight along a keeper's edge: drawn over their own material (as its next pass), it
+// lifts them off a dark street without touching the colours of their clothes. Strongest
+// on what faces up and away, as light from the sky would be.
+render_mode unshaded, blend_add, depth_draw_never, cull_back, shadows_disabled;
+
+uniform vec3 color : source_color = vec3(0.45, 0.62, 0.95);
+uniform float energy = 0.55;
+
+void fragment() {
+	float f = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 2.8);
+	vec3 n = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	ALBEDO = color * energy * f * (0.35 + 0.65 * clamp(n.y * 0.6 + 0.4, 0.0, 1.0));
+}

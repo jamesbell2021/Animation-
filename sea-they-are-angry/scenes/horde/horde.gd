@@ -116,8 +116,16 @@ func _ready() -> void:
 	_apply_lighting(Cycle.Phase.NIGHT, 0.0)
 	atmosphere.apply(Cycle.Phase.NIGHT, 0.0)
 	# A fight wants to be seen: a brighter night than the story's, and thinner air.
-	_env.ambient_light_energy *= 1.7
-	_sun.light_energy *= 1.6
+	# Cold and blue where the lamps don't reach, warm where they do: the concept sheet's
+	# night.
+	_env.ambient_light_color = Color(0.24, 0.36, 0.60)
+	_env.ambient_light_energy *= 1.8
+	_sun.light_color = Color(0.56, 0.70, 1.0)
+	_sun.light_energy *= 1.9
+	_env.tonemap_exposure = 1.0
+	_env.tonemap_white = 6.0
+	_env.glow_intensity = 0.55
+	_env.glow_hdr_threshold = 1.2
 	_env.volumetric_fog_density *= 0.3
 	_env.fog_density *= 0.4
 	_env.adjustment_saturation = 0.95
@@ -128,6 +136,7 @@ func _ready() -> void:
 
 	field = HordeField.new()
 	fx = HordeFx.new()
+	fx.field = field
 	add_child(fx)
 	swarm = Swarm.new()
 	swarm.field = field

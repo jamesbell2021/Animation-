@@ -104,6 +104,11 @@ func _ready() -> void:
 	rig = CharacterRig.create(Players.MODELS[slot % Players.MODELS.size()])
 	if rig != null:
 		rig.scale = Vector3.ONE * MODEL_SCALE
+		# Moonlight along their edge, so they stand off a dark street.
+		if rig.material != null:
+			var rim := ShaderMaterial.new()
+			rim.shader = load("res://shaders/rim.gdshader")
+			rig.material.next_pass = rim
 		_pose.add_child(rig)
 	else:
 		Geo.cyl(_pose, 0.35, 1.6, Players.color_of(slot), Vector3(0.0, 0.8, 0.0))
@@ -167,9 +172,10 @@ func _build_marks() -> void:
 	add_child(_tag)
 	# A lantern's worth of light, so the keeper and what's at their feet read at night.
 	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.8, 0.55)
-	l.light_energy = 1.6
-	l.omni_range = 7.5
+	l.light_color = Color(1.0, 0.9, 0.76)
+	l.light_energy = 1.3
+	l.omni_range = 6.5
+	l.light_specular = 0.2
 	l.position = Vector3(0.0, 1.9, 0.0)
 	add_child(l)
 
@@ -186,6 +192,13 @@ func _build_flame() -> void:
 	_flame_sound.bus = "SFX"
 	_flame_sound.unit_size = 9.0
 	add_child(_flame_sound)
+
+## The ring at their feet and the name over their head (off in their own third person).
+var marks := true
+
+func show_marks(on: bool) -> void:
+	marks = on
+	_tag.visible = on
 
 func set_tag(text: String) -> void:
 	_tag.text = text
@@ -485,7 +498,7 @@ func _see_through(delta: float) -> void:
 func _show(delta: float, speed: float) -> void:
 	_see_through(delta)
 	_tag.modulate.a = 1.0
-	_ring.visible = not down
+	_ring.visible = not down and marks
 	if down:
 		return
 	if rig != null and rig.is_ragdoll():

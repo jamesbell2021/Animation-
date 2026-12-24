@@ -9,12 +9,15 @@ const LIGHT_RADIUS := 6.0
 const FOG_RADIUS := 8.5
 ## Diesel a lit lamp draws from the generator, a second.
 const DRAW := 0.016
-const SODIUM := Color(1.0, 0.60, 0.22)
+## Warm, but with blue enough left in it that a navy coat under it is still navy.
+const SODIUM := Color(1.0, 0.74, 0.44)
 const WHITE := Color(1.0, 0.95, 0.85)
 ## Godot's lights fall off with distance as well as range: from 4 m up, a pool on the
 ## ground wants this much. A long range and a soft falloff: the pool fades into the
 ## dark, it does not stop at an edge, and the stone under the lamp is not burnt white.
-const ENERGY := 10.0
+const ENERGY := 6.4
+const SHEEN_ABOVE := 0.06
+const SHEEN_ALONG := 0.45
 const RANGE := 14.0
 const FALLOFF := 1.2
 ## While the kirk bell rings, every lit lamp flares: wider, and it burns like the beam.
@@ -68,12 +71,16 @@ func _build() -> void:
 	_light.omni_attenuation = FALLOFF
 	_light.light_energy = 0.0
 	_light.shadow_enabled = false
-	_light.light_volumetric_fog_energy = 2.4
+	_light.light_volumetric_fog_energy = 3.2
+	# From overhead its image in the wet stones is a white glare at the post's foot; seen
+	# along the street it's what makes them wet. HordeCam turns it up in third person.
+	_light.light_specular = SHEEN_ABOVE
+	_light.light_size = 0.12
 	_light.position = to_local(bulb.global_position) + Vector3(0.0, -0.25, 0.0) if bulb != null else Vector3(0.0, HEIGHT - 0.4, 0.4)
 	_light.add_to_group("flicker_lights")
 	add_child(_light)
 	# A halo round the head, so a burning lamp reads from above.
-	_halo = Look.glint(self, _light.position + Vector3(0.0, 0.3, 0.0), SODIUM.lerp(Color.WHITE, 0.2), 1.0)
+	_halo = Look.glint(self, _light.position + Vector3(0.0, 0.3, 0.0), SODIUM.lerp(Color.WHITE, 0.2), 0.75)
 	_halo.visible = false
 	# A small tell-tale on the fuse box: green when it's switched in.
 	_tell = MeshInstance3D.new()
@@ -90,6 +97,10 @@ func _build() -> void:
 	_tell.position = Vector3(0.0, 0.95, 0.16)
 	add_child(_tell)
 	Geo.cyl_shape(self, 0.16, 2.2, Vector3(0.0, 1.1, 0.0))
+
+## How strongly the lamp lies in the wet street: 0 seen from above, 1 along it.
+func set_sheen(k: float) -> void:
+	_light.light_specular = lerpf(SHEEN_ABOVE, SHEEN_ALONG, k)
 
 func display_name() -> String:
 	return label
@@ -144,7 +155,7 @@ func _physics_process(delta: float) -> void:
 	_light.omni_range = RANGE * (1.0 + 0.35 * hot)
 	if _lens_mat != null:
 		_lens_mat.emission = SODIUM.lerp(WHITE, hot)
-		_lens_mat.emission_energy_multiplier = 3.2 * _level * (1.0 + hot)
+		_lens_mat.emission_energy_multiplier = 2.6 * _level * (1.0 + hot)
 	(_tell.material_override as StandardMaterial3D).emission_energy_multiplier = 2.0 if on and hp > 0 else 0.0
 	if _halo != null:
 		_halo.visible = _level > 0.05

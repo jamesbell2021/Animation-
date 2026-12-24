@@ -26,6 +26,9 @@ var _hint: Label
 var _light_bar: ProgressBar
 var _light_label: Label
 var _seat: Array = []
+var _kirk_icon: HordeIcon
+var _light_icon: HordeIcon
+var _guns := {}
 var _end: Control
 var _kirk_seen := 0.0
 var _kirk_flash := 0.0
@@ -59,12 +62,19 @@ func _ready() -> void:
 	_kirk_label.position.y = 56.0
 	_kirk_label.text = "the kirk doors"
 	_root.add_child(_kirk_label)
+	_kirk_icon = HordeIcon.make("door", 24.0, Color(0.85, 0.72, 0.45))
+	_kirk_icon.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_kirk_icon.position = Vector2(-182.0, 37.0)
+	_root.add_child(_kirk_icon)
 	_light_bar = _bar(Color(1.0, 0.86, 0.55), Color(0.0, 0.0, 0.0, 0.5))
 	_light_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_light_bar.custom_minimum_size = Vector2(260.0, 10.0)
 	_light_bar.size = Vector2(260.0, 10.0)
 	_light_bar.position = Vector2(-130.0, -52.0)
 	_root.add_child(_light_bar)
+	_light_icon = HordeIcon.make("light", 34.0, GOLD)
+	_light_icon.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_root.add_child(_light_icon)
 	_light_label = _label(16, DIM)
 	_light_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_light_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -72,12 +82,19 @@ func _ready() -> void:
 	_light_label.position.y = -56.0
 	_root.add_child(_light_label)
 	_level = _label(16, Color(0.5, 0.95, 0.88))
-	_level.position = Vector2(12.0, 10.0)
+	_level.position = Vector2(36.0, 11.0)
 	_root.add_child(_level)
+	var glass_icon := HordeIcon.make("glass", 20.0, Color(0.35, 0.95, 0.85))
+	glass_icon.position = Vector2(12.0, 11.0)
+	_root.add_child(glass_icon)
 	_scrap = _label(20, GOLD)
 	_scrap.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_scrap.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_scrap.position = Vector2(-14.0, 10.0)
+	_scrap.position = Vector2(-42.0, 9.0)
+	var scrap_icon := HordeIcon.make("scrap", 24.0, GOLD)
+	scrap_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	scrap_icon.position = Vector2(-38.0, 10.0)
+	_root.add_child(scrap_icon)
 	_scrap.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_root.add_child(_scrap)
 	_combo = _label(30, GOLD)
@@ -156,6 +173,22 @@ func _bar(fill: Color, back: Color) -> ProgressBar:
 	b.add_theme_stylebox_override("background", g)
 	return b
 
+func _picture(size_px: Vector2, at: Vector2) -> TextureRect:
+	var t := TextureRect.new()
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.size = size_px
+	t.position = at
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t
+
+# A gun's silhouette (art/ui/guns, rendered from its model).
+func _gun_picture(kind: String) -> Texture2D:
+	if not _guns.has(kind):
+		var path := "res://art/ui/guns/%s.png" % kind
+		_guns[kind] = load(path) if ResourceLoader.exists(path) else null
+	return _guns[kind]
+
 func _build_seat(i: int) -> Dictionary:
 	var f: Fighter = game.seats[i]
 	var d := {}
@@ -173,10 +206,36 @@ func _build_seat(i: int) -> Dictionary:
 	hp.position = Vector2(14.0, -50.0)
 	box.add_child(hp)
 	d["hp"] = hp
-	var gun := _label(18, PALE)
-	gun.position = Vector2(14.0, -34.0)
+	# What's in hand: its own shape, and what's left in it. The other gun, small and dim
+	# behind it; petrol bombs as bottles.
+	var gun := _label(24, PALE)
+	gun.position = Vector2(134.0, -36.0)
 	box.add_child(gun)
 	d["gun"] = gun
+	var pic := _picture(Vector2(114.0, 38.0), Vector2(12.0, -40.0))
+	box.add_child(pic)
+	d["pic"] = pic
+	var other := _picture(Vector2(66.0, 22.0), Vector2(200.0, -30.0))
+	other.modulate = Color(1.0, 1.0, 1.0, 0.45)
+	box.add_child(other)
+	d["other"] = other
+	var bombs: Array = []
+	for n in 5:
+		var bi := HordeIcon.make("bomb", 22.0, Color(0.62, 0.8, 0.6))
+		bi.position = Vector2(252.0 + 18.0 * float(n), -58.0)
+		box.add_child(bi)
+		bombs.append(bi)
+	d["bombs"] = bombs
+	# Third person: a small mark where the shot will go.
+	var dot := Control.new()
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dot.draw.connect(func() -> void:
+		dot.draw_arc(Vector2.ZERO, 9.0, 0.0, TAU, 24, Color(0.0, 0.0, 0.0, 0.5), 3.5, true)
+		dot.draw_arc(Vector2.ZERO, 9.0, 0.0, TAU, 24, Color(1.0, 0.95, 0.85, 0.9), 1.6, true)
+		dot.draw_circle(Vector2.ZERO, 1.8, Color(1.0, 0.95, 0.85)))
+	dot.visible = false
+	_root.add_child(dot)
+	d["dot"] = dot
 	var toast := _label(20, GOLD)
 	toast.position = Vector2(14.0, -108.0)
 	toast.modulate.a = 0.0
@@ -331,17 +390,22 @@ func _process(delta: float) -> void:
 	_kirk_flash = maxf(0.0, _kirk_flash - delta * 1.5)
 	_kirk_label.text = "THE KIRK DOORS!" if _kirk_flash > 0.0 else "the kirk doors"
 	_kirk_label.add_theme_color_override("font_color", DIM.lerp(RED, _kirk_flash))
+	_kirk_label.visible = _kirk_flash > 0.0 or game.time < 20.0
+	_kirk_icon.set_tint(Color(0.85, 0.72, 0.45).lerp(RED, maxf(_kirk_flash, 1.0 - smoothstep(0.0, 0.35, k))))
 	(_kirk_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = Color(0.85, 0.72, 0.45).lerp(RED, maxf(_kirk_flash, 1.0 - smoothstep(0.0, 0.35, k)))
 	_xp.value = float(game.xp) / float(maxi(1, game.xp_needed()))
-	_level.text = "crew level %d" % game.level
-	_scrap.text = "scrap %d" % game.scrap
+	_level.text = "%d" % game.level
+	_scrap.text = "%d" % game.scrap
 	_combo.text = "x%d" % game.combo if game.combo >= 5 else ""
 	# Two on one screen: clear of the second keeper's corner.
 	_light_bar.position.y = -126.0 if game.cam.split() else -52.0
 	_light_label.position.y = -130.0 if game.cam.split() else -56.0
 	_light_bar.value = game.light.left / HordeLight.TIME if game.light.active() else game.light.charge
 	var full: bool = game.light.ready_to_take()
-	_light_label.text = "THE LIGHT IS YOURS" if game.light.active() else ("the light  ·  %s" % ("B" if HordeInput.on_pad(0) else "E") if full else "the light")
+	_light_icon.position = Vector2(-172.0, _light_bar.position.y - 13.0)
+	_light_icon.set_tint(GOLD if full or game.light.active() else Color(0.55, 0.56, 0.58))
+	_light_icon.modulate.a = 0.65 + 0.35 * sin(Time.get_ticks_msec() / 130.0) if full else 1.0
+	_light_label.text = "THE LIGHT IS YOURS" if game.light.active() else ("take the light  ·  %s" % ("B" if HordeInput.on_pad(0) else "E") if full else "")
 	_light_label.add_theme_color_override("font_color", GOLD if full or game.light.active() else DIM)
 	_light_label.modulate.a = 0.6 + 0.4 * sin(Time.get_ticks_msec() / 130.0) if full else 1.0
 	_combo.modulate.a = clampf(game.combo_t / 0.6, 0.0, 1.0) if not HordeNet.is_client() else 1.0
@@ -367,15 +431,19 @@ func _show_seat(i: int, delta: float, _size: Vector2) -> void:
 	var box: Control = d["box"]
 	box.position = Vector2(r.position.x, r.end.y)
 	(d["hp"] as ProgressBar).value = float(f.hp) / float(maxi(1, f.max_hp))
-	var g: Dictionary = HordeArms.GUNS[f.gun]
-	var text := String(g["name"])
-	if f.gun != "revolver":
-		text += "  %d" % f.ammo
-	elif f.found != "":
-		text += "   (%s %d)" % [HordeArms.GUNS[f.found]["name"], f.ammo]
-	if f.bombs > 0:
-		text += "    bombs %d" % f.bombs
-	(d["gun"] as Label).text = text
+	(d["pic"] as TextureRect).texture = _gun_picture(f.gun)
+	(d["gun"] as Label).text = "∞" if f.gun == "revolver" else str(f.ammo)
+	(d["gun"] as Label).add_theme_color_override("font_color", RED if f.gun != "revolver" and f.ammo <= maxi(3, int(float(HordeArms.GUNS[f.gun]["ammo"]) * 0.15)) else PALE)
+	var spare := f.found if f.gun == "revolver" else "revolver"
+	(d["other"] as TextureRect).visible = spare != ""
+	if spare != "":
+		(d["other"] as TextureRect).texture = _gun_picture(spare)
+	for n in 5:
+		((d["bombs"] as Array)[n] as Control).visible = n < f.bombs
+	var dot: Control = d["dot"]
+	dot.visible = game.cam.third[i] and not f.down and not f.building and _end == null
+	if dot.visible:
+		dot.position = game.cam.to_screen(i, f.muzzle() + f.aim * game.cam.reach(i))
 	d["toast_t"] = maxf(0.0, float(d["toast_t"]) - delta)
 	(d["toast"] as Label).modulate.a = clampf(float(d["toast_t"]) / 0.4, 0.0, 1.0)
 	var down: Label = d["down"]

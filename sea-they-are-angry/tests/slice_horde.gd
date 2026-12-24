@@ -126,7 +126,7 @@ func _go() -> void:
 	arms.kick(f, g, true)
 	check(kicked.state == 6, "a kick lifts a drowned man off his feet")
 	await _until(func() -> bool: return kicked.state != 6, 400)
-	check(kicked.state == 7 and kicked.pos.x > kx + 4.0, "he lands well away, and lies there (%.1f m)" % (kicked.pos.x - kx))
+	check(kicked.state == 7 and kicked.pos.x > kx + 5.0 and kicked.pos.x < kx + 14.0, "he lands well away, and lies there (%.1f m)" % (kicked.pos.x - kx))
 	check(kicked.hp < 500, "the worse for it (%d)" % kicked.hp)
 	await _until(func() -> bool: return kicked.state == 1, 300)
 	check(kicked.state == 1, "then gets up")

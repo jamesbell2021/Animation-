@@ -14,11 +14,11 @@ const GUNS := {
 	"revolver": {"name": "Webley revolver", "rate": 5.5, "dmg": 15, "pellets": 1, "spread": 2.5, "reach": 22.0, "pierce": 1, "push": 1.2, "width": 0.3, "ammo": 0,
 		"sound": "revolver", "db": -3.0, "kick": 0.05, "shake": 0.05, "tracer": Color(1.0, 0.86, 0.55)},
 	"shotgun": {"name": "Shotgun", "rate": 1.7, "dmg": 11, "pellets": 9, "spread": 30.0, "reach": 12.0, "pierce": 2, "push": 4.0, "width": 0.35, "ammo": 36,
-		"sound": "shotgun", "db": 3.0, "kick": 0.16, "shake": 0.22, "tracer": Color(1.0, 0.8, 0.5)},
+		"sound": "shotgun", "db": 3.0, "kick": 0.16, "shake": 0.22, "flash": 1.9, "brass": 2, "tracer": Color(1.0, 0.8, 0.5)},
 	"sten": {"name": "Sten gun", "rate": 13.0, "dmg": 10, "pellets": 1, "spread": 7.0, "reach": 19.0, "pierce": 1, "push": 0.8, "width": 0.3, "ammo": 260,
-		"sound": "sten", "db": -4.0, "kick": 0.04, "shake": 0.04, "tracer": Color(1.0, 0.9, 0.6)},
+		"sound": "sten", "db": -4.0, "kick": 0.04, "shake": 0.04, "flash": 0.9, "brass": 1, "tracer": Color(1.0, 0.9, 0.6)},
 	"harpoon": {"name": "Harpoon gun", "rate": 1.25, "dmg": 110, "pellets": 1, "spread": 0.0, "reach": 28.0, "pierce": 12, "push": 5.0, "width": 0.55, "ammo": 24,
-		"sound": "harpoon", "db": 0.0, "kick": 0.2, "shake": 0.18, "tracer": Color(0.75, 0.9, 1.0)},
+		"sound": "harpoon", "db": 0.0, "kick": 0.2, "shake": 0.18, "flash": 0.7, "tracer": Color(0.75, 0.9, 1.0)},
 	"flamer": {"name": "Flamer", "rate": 0.0, "dps": 70.0, "reach": 7.0, "half": 17.0, "burn": 3.0, "ammo": 100, "use": 9.0, "sound": "flamer"},
 }
 const ORDER := ["shotgun", "sten", "harpoon", "flamer"]
@@ -48,6 +48,7 @@ static func fire(f: Fighter, game: Node, real: bool) -> void:
 	var swarm: Swarm = game.swarm
 	var hits := {}
 	var dirs := {}
+	var struck := 0
 	for i in pellets:
 		var a := 0.0
 		if pellets > 1:
@@ -66,10 +67,15 @@ static func fire(f: Fighter, game: Node, real: bool) -> void:
 		if got.size() < int(g["pierce"]) + int(f.mod("pierce")):
 			end = reach
 		game.fx.tracer(from, from + d * end, g["tracer"], 0.09 if pellets == 1 else 0.05)
+		if end >= reach and reach < float(g["reach"]) - 0.5 and struck < 3:
+			struck += 1
+			game.fx.strike(from + d * reach, d)
 	if real:
 		for m: Mob in hits:
 			swarm.hurt(m, hits[m], dirs[m], f.slot, float(g["push"]) * f.mod("push"))
-	game.fx.flash(from, aim)
+	game.fx.flash(from, aim, float(g.get("flash", 1.0)))
+	if g.has("brass"):
+		game.fx.eject(f.global_position + Vector3(0.0, 1.25, 0.0) + aim * 0.35, aim.cross(Vector3.UP).normalized(), int(g["brass"]) == 2)
 	Audio.sfx(String(g["sound"]), from, float(g["db"]), 0.07)
 	f.kick(float(g["kick"]))
 	if f.local:

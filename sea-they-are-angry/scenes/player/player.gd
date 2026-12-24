@@ -219,6 +219,12 @@ func _ready() -> void:
 	rig = CharacterRig.create(Players.MODELS[idx % Players.MODELS.size()])
 	if rig != null:
 		_pose.add_child(rig)
+		# Moonlight along their edge (shaders/rim.gdshader), so they stand off dark ground.
+		if rig.material != null:
+			var rim := ShaderMaterial.new()
+			rim.shader = load("res://shaders/rim.gdshader")
+			rim.set_shader_parameter("energy", 0.35)
+			rig.material.next_pass = rim
 		# Tools are held in the right hand, pointing forward.
 		rig.attach_aligned("hand.R", _hook_pivot, Vector3(0.0, -0.05, -0.02))
 		rig.got_up.connect(_on_got_up)

@@ -30,6 +30,8 @@ var _fire_n := 0
 var _smokes: Array[GPUParticles3D] = []
 var _smoke_n := 0
 var _debris: Array[GPUParticles3D] = []
+var _billows: Array[GPUParticles3D] = []
+var _streaks: Array[GPUParticles3D] = []
 var _lights: Array[OmniLight3D] = []
 var _light_t := PackedFloat32Array()
 ## Slime on the glass: [seat rect-less] blobs the HUD draws (HordeHud reads and ages them).
@@ -37,20 +39,47 @@ var lens: Array = []
 
 func _ready() -> void:
 	name = "HordeGore"
+	# Slime flies as strings, laid along the way it's thrown; meat as torn lumps.
 	var drop := SphereMesh.new()
-	drop.radius = 0.07
-	drop.height = 0.2
+	drop.radius = 0.022
+	drop.height = 0.26
 	drop.radial_segments = 6
-	drop.rings = 3
-	var chunk := BoxMesh.new()
-	chunk.size = Vector3(0.16, 0.1, 0.13)
+	drop.rings = 4
+	var chunk := _lump(0.62)
 	var puff := FX.soft_puff()
 	for i in SPRAYS:
-		_sprays.append(_emitter(drop, 46, 0.9, 14.0, 0.5, 1.5, false))
-		_chunks.append(_emitter(chunk, 14, 1.3, 13.0, 0.6, 1.7, false))
+		var spray := _emitter(drop, 64, 0.75, 15.0, 0.4, 1.5, false)
+		(spray.process_material as ParticleProcessMaterial).particle_flag_align_y = true
+		_sprays.append(spray)
+		_chunks.append(_emitter(chunk, 12, 1.2, 14.0, 0.4, 1.25, false))
 		_mists.append(_emitter(puff, 7, 0.8, -0.4, 0.7, 1.6, true))
 	for i in BLASTS:
-		_debris.append(_emitter(chunk, 60, 1.6, 12.0, 0.7, 2.2, false))
+		_debris.append(_emitter(chunk, 46, 1.5, 13.0, 0.4, 1.5, false))
+		# The fireball: rolling billows of the fire shader, burning down to smoke.
+		var bq := QuadMesh.new()
+		bq.size = Vector2.ONE
+		var bl := _emitter(bq, 20, 0.95, -2.5, 1.8, 3.4, true)
+		bl.material_override = PixelFire.material(2)
+		var bpm := bl.process_material as ParticleProcessMaterial
+		bpm.scale_curve = FX._grow()
+		bpm.damping_min = 5.0
+		bpm.damping_max = 9.0
+		bpm.angular_velocity_min = 0.0
+		bpm.angular_velocity_max = 0.0
+		_billows.append(bl)
+		# Burning scraps thrown out in arcs.
+		var sm := BoxMesh.new()
+		sm.size = Vector3(0.035, 0.42, 0.035)
+		var st := _emitter(sm, 34, 0.9, 11.0, 0.5, 1.2, false)
+		(st.process_material as ParticleProcessMaterial).particle_flag_align_y = true
+		var smat := StandardMaterial3D.new()
+		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		smat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		smat.vertex_color_use_as_albedo = true
+		smat.albedo_color = Color(5.0, 2.6, 0.9)
+		st.material_override = smat
+		_streaks.append(st)
 		var l := OmniLight3D.new()
 		l.light_color = Color(1.0, 0.6, 0.25)
 		l.omni_range = 16.0
@@ -78,6 +107,9 @@ func _ready() -> void:
 	for i in SMOKES:
 		var sm := _emitter(puff, 26, 3.4, -1.1, 1.4, 3.4, true)
 		sm.explosiveness = 0.35
+		# Lit, so the fire under it and the lamps show in it.
+		(sm.material_override as StandardMaterial3D).shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+		(sm.material_override as StandardMaterial3D).roughness = 1.0
 		(sm.process_material as ParticleProcessMaterial).spread = 28.0
 		_smokes.append(sm)
 	_build_stains()
@@ -189,10 +221,19 @@ func blast(at: Vector3, radius: float) -> void:
 	var i := _fire_n
 	_fire_n = (_fire_n + 1) % BLASTS
 	var fb: Array = _fireballs[i]
-	fb[1] = 0.45
-	fb[2] = radius
+	fb[1] = 0.22
+	fb[2] = radius * 0.55
 	(fb[0] as MeshInstance3D).global_position = at + Vector3(0.0, 0.8, 0.0)
 	(fb[0] as MeshInstance3D).visible = true
+	_fire(_billows[i], at + Vector3(0.0, 0.6, 0.0), Vector3.UP, Color.WHITE, radius * 2.4, 85.0)
+	_fire(_streaks[i], at + Vector3(0.0, 0.5, 0.0), Vector3.UP, Color.WHITE, 14.0, 70.0)
+	# Near the quay's edge the sea jumps too.
+	if field != null:
+		for n in 4:
+			var wa := TAU * float(n) / 4.0
+			var w := at + Vector3(cos(wa), 0.0, sin(wa)) * radius * 0.9
+			if not field.is_open(w.x, w.z) and Terrain.height_at(w.x, w.z) < Terrain.SEA_LEVEL:
+				FX.splash(get_parent(), Vector3(w.x, Terrain.SEA_LEVEL, w.z), 1.8)
 	_lights[i].global_position = at + Vector3(0.0, 1.6, 0.0)
 	_lights[i].light_energy = 7.0
 	_lights[i].omni_range = radius * 4.5
@@ -200,7 +241,7 @@ func blast(at: Vector3, radius: float) -> void:
 	_fire(_debris[i], at + Vector3(0.0, 0.4, 0.0), Vector3.UP, Color(0.12, 0.1, 0.09), 13.0, 75.0)
 	var s := _smokes[_smoke_n]
 	_smoke_n = (_smoke_n + 1) % SMOKES
-	_fire(s, at + Vector3(0.0, 0.6, 0.0), Vector3.UP, Color(0.1, 0.1, 0.11, 0.6), 3.6, 28.0)
+	_fire(s, at + Vector3(0.0, 0.6, 0.0), Vector3.UP, Color(0.34, 0.33, 0.33, 0.75), 3.6, 28.0)
 	stain(at, Color(0.02, 0.02, 0.02), radius * 1.5, 0.95)
 	for n in 10:
 		var a := randf() * TAU
@@ -254,19 +295,37 @@ func streak(at: Vector3, dir: Vector3, colour: Color, length: float) -> void:
 	_stains.set_instance_color(_stain_n, Color(colour.r * 0.85, colour.g * 0.85, colour.b * 0.85, 0.85))
 	_stain_n = (_stain_n + 1) % STAINS
 
+# A torn lump of something: a squashed ball pushed in and out, smooth and wet.
+static func _lump(size: float) -> ArrayMesh:
+	var ball := SphereMesh.new()
+	ball.radius = 0.11 * size
+	ball.height = 0.2 * size
+	ball.radial_segments = 9
+	ball.rings = 5
+	var a := ball.get_mesh_arrays()
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var noise := FastNoiseLite.new()
+	noise.seed = 23
+	noise.frequency = 9.0 / size
+	for i in v.size():
+		var p := v[i]
+		var k := 1.0 + 0.75 * noise.get_noise_3dv(p)
+		v[i] = Vector3(p.x * 1.35 * k, maxf(p.y, -0.05 * size) * 0.7 * k, p.z * k)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in v.size():
+		st.set_smooth_group(0)
+		st.add_vertex(v[i])
+	for i: int in a[Mesh.ARRAY_INDEX]:
+		st.add_index(i)
+	st.generate_normals()
+	return st.commit()
+
 func _build_litter() -> void:
 	_litter = MultiMesh.new()
 	_litter.transform_format = MultiMesh.TRANSFORM_3D
 	_litter.use_colors = true
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# A ragged lump: a squashed, lopsided octahedron.
-	var pts := [Vector3(0.0, 0.11, 0.0), Vector3(0.16, 0.02, 0.03), Vector3(-0.03, 0.03, 0.13), Vector3(-0.14, 0.01, -0.02), Vector3(0.02, 0.02, -0.12), Vector3(0.0, -0.03, 0.0)]
-	for f: Array in [[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 1], [5, 2, 1], [5, 3, 2], [5, 4, 3], [5, 1, 4]]:
-		for k: int in f:
-			st.add_vertex(pts[k])
-	st.generate_normals()
-	var mesh := st.commit()
+	var mesh := _lump(0.75)
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 0.25
@@ -317,7 +376,7 @@ func _process(delta: float) -> void:
 			continue
 		fb[1] = float(fb[1]) - delta
 		var ball: MeshInstance3D = fb[0]
-		var k := 1.0 - clampf(float(fb[1]) / 0.45, 0.0, 1.0)
+		var k := 1.0 - clampf(float(fb[1]) / 0.22, 0.0, 1.0)
 		var s := float(fb[2]) * (0.25 + 0.75 * (1.0 - (1.0 - k) * (1.0 - k)))
 		ball.scale = Vector3(s, s * 0.8, s)
 		var mat := ball.material_override as StandardMaterial3D

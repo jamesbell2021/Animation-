@@ -46,8 +46,9 @@ const BURST_MOB := 70
 const BURST_BUILT := 60
 ## The chest kick: how hard it sends them (m/s along and up), what it does to them, and
 ## how long they lie where they land.
-const KICK_SPEED := 26.0
-const KICK_UP := 9.0
+const KICK_SPEED := 11.5
+const KICK_UP := 8.0
+const KICK_FALL := 19.0
 const KICK_DMG := 18
 const KICK_LAND_DMG := 14
 const KICK_DOWN_TIME := 1.3
@@ -615,6 +616,8 @@ func kick(m: Mob, dir: Vector3, by: int, power: float = 1.0) -> bool:
 	m.moving = 0.0
 	m.bowled = {}
 	m.last_open = m.pos
+	m.touched = false
+	m.arc = m.pos + Vector3(0.0, 0.9, 0.0)
 	var w := float(cfg["weight"])
 	var speed := KICK_SPEED * power / sqrt(w)
 	m.fly = flat * speed
@@ -649,22 +652,44 @@ func _fly(m: Mob, delta: float) -> void:
 	m.fly_t += delta
 	var sea := Terrain.SEA_LEVEL
 	if m.rag != null and is_instance_valid(m.rag):
-		# The boot carries it for the first instant, so every part of it leaves together
-		# and it flies an arc (left to itself a limp body folds and drags its feet).
-		if m.fly_t < 0.22:
-			var v := m.fly + Vector3(0.0, m.fly_y - 12.0 * m.fly_t, 0.0)
-			for b in m.rag._bodies.values():
-				(b as PhysicalBone3D).linear_velocity = v
+		# It flies the arc the boot gave it: every part is drawn along with it, limp about
+		# that (left to the physics alone, the same kick went four metres or twenty-seven).
 		var c := m.rag.ragdoll_centre()
-		m.pos = Vector3(c.x, m.pos.y, c.z)
-		if field.is_open(c.x, c.z):
-			m.last_open = Vector3(c.x, field.height(c.x, c.z), c.z)
-			m.pos.y = m.last_open.y
-		if c.y < sea - 0.25:
-			_sink(m, c)
+		if not m.touched:
+			m.fly_y -= KICK_FALL * delta
+			var step := Vector3(m.fly.x, m.fly_y, m.fly.z) * delta
+			var to := m.arc + step
+			var open_there := field.is_open(to.x, to.z)
+			var floor_y := field.height(to.x, to.z) if open_there else Terrain.height_at(to.x, to.z)
+			if not open_there and floor_y > sea + 0.3 and HarbourMap._blocked(to.x, to.z):
+				# Into a wall: it slaps against it and drops.
+				m.fly = -m.fly * 0.2
+				to = m.arc
+				Audio.sfx("thunk", c, 0.0, 0.2)
+			m.arc = to
+			var v := Vector3(m.fly.x, m.fly_y, m.fly.z) + (m.arc - c) * 9.0
+			for b in m.rag._bodies.values():
+				var pb := b as PhysicalBone3D
+				pb.linear_velocity = pb.linear_velocity.lerp(v, 0.55)
+			if open_there:
+				m.last_open = Vector3(to.x, floor_y, to.z)
+			if m.arc.y < sea - 0.2:
+				_sink(m, m.arc)
+				return
+			if m.fly_y < 0.0 and m.arc.y <= floor_y + 0.3 and floor_y >= sea - 0.2:
+				# Down: it skids a little and lies.
+				m.touched = true
+				m.fly_t = 0.0
+				Audio.sfx("thunk", m.arc, -1.0, 0.2)
+				for b in m.rag._bodies.values():
+					(b as PhysicalBone3D).linear_velocity *= 0.35
+			m.pos = Vector3(m.arc.x, m.last_open.y, m.arc.z)
+			_bowl(m, m.arc)
 			return
-		_bowl(m, c)
-		if (m.fly_t > 0.5 and m.rag.ragdoll_speed() < 0.9) or m.t <= 0.0:
+		for b in m.rag._bodies.values():
+			var pb := b as PhysicalBone3D
+			pb.linear_velocity = Vector3(pb.linear_velocity.x * 0.9, pb.linear_velocity.y, pb.linear_velocity.z * 0.9).limit_length(5.0)
+		if m.fly_t > 0.55 or m.t <= 0.0:
 			_land(m)
 		return
 	# No bones to go limp: a tumble through the air.
