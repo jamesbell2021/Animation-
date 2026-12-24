@@ -10,6 +10,9 @@ The rules are the original's, unchanged. What's new is everything you see and he
 
 Open `project.godot` in Godot 4.3 and press F5. The first time, let the editor finish importing.
 
+The textures and sounds are in Git LFS, so clone with Git LFS installed (or run `git lfs pull`). On the very first
+import Godot reports once that it can't find the font; that's only because it hasn't imported it yet.
+
 Builds (needs the 4.3 export templates; make the folders first):
 
 ```
