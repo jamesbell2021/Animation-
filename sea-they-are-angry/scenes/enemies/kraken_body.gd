@@ -128,6 +128,10 @@ class Arm:
 	var near_land := false
 	# How far each point of the seen arm is held up off the ground.
 	var lift := PackedFloat32Array()
+	# How far it is drawn aside to lie under its wound mark, and about which point.
+	var pull := Vector3.ZERO
+	var pull_speed := Vector3.ZERO
+	var pull_at := 16.0
 	# How far the corners its points make are rounded off: not at all as a blow lands.
 	var smooth := 1.0
 	var ground := PackedFloat32Array()
@@ -1184,6 +1188,9 @@ func _step_shown(a: Arm, i: int, delta: float) -> void:
 				# The pair before its eyes lie low, so as not to hide them.
 				for k in [1, 2]:
 					aim[k].y = minf(aim[k].y, maxf(Terrain.SEA_LEVEL - 0.55 * float(3 - k), a.ground[k] + 0.4))
+	if a.wound != Vector3.INF and a.act == Act.NONE:
+		# Where it can be cut it lies along the ground, not curled up off it.
+		curl *= 0.15
 	if _rear > 0.01 and i < 2:
 		# Reared, the pair before its face part, and the beak is there between them.
 		var lat := Vector3(-a.out.z, 0.0, a.out.x) * (-1.0 if i == 0 else 1.0)
@@ -1351,6 +1358,7 @@ func _sweep(a: Arm, i: int, inside: Transform3D, delta: float) -> void:
 			back[r + 1] = turn * back[r + 1]
 	_lift(a, spine, where, 1.0 - _hauled() if a.grip < 0.5 else 0.0, delta)
 	var ends := maxf(a.grown, STUMP) if a.stump else 1.0
+	_under_wound(a, spine, delta)
 	# Drawn out it thins, drawn in it thickens: there is only so much of it.
 	var girth := clampf(pow(maxf(length, 0.5) / (ARM_NATURAL * ends), -0.45), 0.78, 1.16)
 	girth *= 1.0 if a.stump else lerpf(0.5, 1.0, a.grown * _emerge)
@@ -1457,6 +1465,35 @@ func _wrap(a: Arm, line: PackedVector3Array, spine: PackedVector3Array) -> float
 	for r in SPINE:
 		spine[r] = spine[r].lerp(out[r], close)
 	return length
+
+# Where the wound shows is where a weapon finds it, so the arm that is seen lies there.
+func _under_wound(a: Arm, spine: PackedVector3Array, delta: float) -> void:
+	var want := Vector3.ZERO
+	if a.wound != Vector3.INF and a.grip <= 0.0 and a.act != Act.STRIKE:
+		var best := INF
+		var near := 16
+		for r in range(8, SPINE):
+			var d := Vector2(spine[r].x - a.wound.x, spine[r].z - a.wound.z).length_squared()
+			if d < best:
+				best = d
+				near = r
+		want = a.wound - spine[near]
+		var down := want.y + 0.6 * lerpf(ARM_THICK, ARM_TIP, float(near) / float(SPINE - 1))
+		want.y = 0.0
+		want = want.limit_length(3.0)
+		want.y = clampf(down, -1.8, 0.0)
+		a.pull_at = lerpf(a.pull_at, float(near), 1.0 - exp(-5.0 * delta)) if a.pull.length_squared() > 0.01 else float(near)
+	var left := minf(delta, 0.2)
+	while left > 0.0:
+		var h := minf(left, 0.02)
+		left -= h
+		a.pull_speed += ((want - a.pull) * 72.0 - a.pull_speed * 17.0) * h
+		a.pull += a.pull_speed * h
+	if a.pull.length_squared() < 0.0001:
+		return
+	for r in range(2, SPINE):
+		var away := clampf(absf(float(r) - a.pull_at) / 9.0, 0.0, 1.0)
+		spine[r] += a.pull * (0.5 + 0.5 * cos(PI * away)) * smoothstep(1.0, 6.0, float(r))
 
 # Clear of the ground: what the land pushes up it pushes up gently, over its neighbours
 # too, so an arm goes over an edge in a curve.
