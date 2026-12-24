@@ -10,7 +10,10 @@ const WINDUP := 2
 const RECOVER := 3
 const SWELL := 4
 const STAGGER := 5
-const DYING := 6
+## Kicked: in the air (a ragdoll, or tumbling), then lying where it came down.
+const FLYING := 6
+const DOWN := 7
+const DYING := 8
 
 var id := 0
 var kind := "drowned"
@@ -45,6 +48,15 @@ var toppling := false
 ## How it died: thrown which way, and whether there was anything left of it.
 var death_dir := Vector3.ZERO
 var blown := false
+## Kicked into the sea: gone, with a splash and nothing else.
+var sunk := false
+## While it flies: its ragdoll (the ones with a man's bones), or its speed (the rest).
+var rag: CharacterRig
+var fly := Vector3.ZERO
+var fly_y := 0.0
+var fly_t := 0.0
+var bowled := {}
+var last_open := Vector3.ZERO
 
 var body: Node3D
 var mesh: MeshInstance3D

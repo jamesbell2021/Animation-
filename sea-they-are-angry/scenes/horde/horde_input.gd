@@ -8,15 +8,16 @@ extends RefCounted
 ##   keyboard and mouse: WASD move, the mouse aims, left button fires, right button
 ##     sweeps the boathook, Space rolls, B builds (wheel or Q/E choose, left places,
 ##     right puts it away), Tab changes guns, F throws a petrol bomb, R mends, E takes
-##     the harbour light when it's charged, V goes between overhead and third person
+##     the harbour light when it's charged, V goes between overhead and third person,
+##     Q (or the middle button) kicks
 ##   gamepad: left stick moves, right stick aims (and fires when pushed right over, or
-##     the right trigger), LB sweeps, A or RB rolls, Y builds (d-pad chooses, RT places,
+##     the right trigger), LB sweeps, A rolls, Y builds (d-pad chooses, RT places,
 ##     B puts it away), X changes guns, LT throws, d-pad down mends, B takes the light, a click of
-##     the right stick goes between overhead and third person
+##     the right stick goes between overhead and third person, RB kicks
 
 const KEYBOARD := -1
 const ACTIONS := ["left", "right", "up", "down", "aim_left", "aim_right", "aim_up", "aim_down",
-	"fire", "sweep", "roll", "build", "next", "prev", "swap", "throw", "mend", "light", "view", "pick1", "pick2", "pick3", "cancel"]
+	"fire", "sweep", "roll", "build", "next", "prev", "swap", "throw", "mend", "light", "view", "kick", "pick1", "pick2", "pick3", "cancel"]
 ## The right stick pushed this far fires as well as aims.
 const STICK_FIRE := 0.82
 const STICK_AIM := 0.3
@@ -84,6 +85,8 @@ static func _bind(seat: int, device: int) -> void:
 		_key(seat, "mend", KEY_R)
 		_key(seat, "light", KEY_E)
 		_key(seat, "view", KEY_V)
+		_key(seat, "kick", KEY_Q)
+		_mouse(seat, "kick", MOUSE_BUTTON_MIDDLE)
 		_key(seat, "pick1", KEY_1)
 		_key(seat, "pick2", KEY_2)
 		_key(seat, "pick3", KEY_3)
@@ -100,7 +103,7 @@ static func _bind(seat: int, device: int) -> void:
 	_axis(seat, "fire", device, JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	_button(seat, "sweep", device, JOY_BUTTON_LEFT_SHOULDER)
 	_button(seat, "roll", device, JOY_BUTTON_A)
-	_button(seat, "roll", device, JOY_BUTTON_RIGHT_SHOULDER)
+	_button(seat, "kick", device, JOY_BUTTON_RIGHT_SHOULDER)
 	_button(seat, "build", device, JOY_BUTTON_Y)
 	_button(seat, "next", device, JOY_BUTTON_DPAD_RIGHT)
 	_button(seat, "prev", device, JOY_BUTTON_DPAD_LEFT)
@@ -153,7 +156,7 @@ static func on_pad(seat: int) -> bool:
 
 static func blank() -> Dictionary:
 	return {"move": Vector2.ZERO, "aim": Vector3.ZERO, "point": Vector3.INF, "fire": false, "sweep": false, "roll": false,
-		"build": false, "next": false, "prev": false, "swap": false, "throw": false, "mend": false, "light": false, "view": false, "stick": Vector2.ZERO, "pick": 0, "cancel": false}
+		"build": false, "next": false, "prev": false, "swap": false, "throw": false, "mend": false, "light": false, "view": false, "kick": false, "stick": Vector2.ZERO, "pick": 0, "cancel": false}
 
 ## This frame's controls for a seat. `mouse_point`: where the mouse meets the ground in
 ## that seat's view (INF if it doesn't); `from`: where the keeper stands.
@@ -180,7 +183,7 @@ static func read(seat: int, from: Vector3, mouse_point: Vector3) -> Dictionary:
 		c["point"] = mouse_point
 		if d.length() > 0.15:
 			c["aim"] = d.normalized()
-	for a: String in ["sweep", "roll", "build", "next", "prev", "swap", "throw", "mend", "light", "view", "cancel"]:
+	for a: String in ["sweep", "roll", "build", "next", "prev", "swap", "throw", "mend", "light", "view", "kick", "cancel"]:
 		c[a] = Input.is_action_just_pressed(act(s, a))
 	for i in 3:
 		if Input.is_action_just_pressed(act(s, "pick%d" % (i + 1))):

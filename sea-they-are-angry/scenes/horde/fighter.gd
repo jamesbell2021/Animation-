@@ -83,6 +83,10 @@ var _fire_seq := 0
 var _seen_seq := 0
 var _sweep_seq := 0
 var _seen_sweep := 0
+var _kick_seq := 0
+var _seen_kick := 0
+var _kick_cd := 0.0
+var _kick_t := 0.0
 
 func _ready() -> void:
 	add_to_group("fighters")
@@ -206,6 +210,8 @@ func _physics_process(delta: float) -> void:
 	_sweep_cd = maxf(0.0, _sweep_cd - delta)
 	_sweep_t = maxf(0.0, _sweep_t - delta)
 	_roll_cd = maxf(0.0, _roll_cd - delta)
+	_kick_cd = maxf(0.0, _kick_cd - delta)
+	_kick_t = maxf(0.0, _kick_t - delta)
 	_throw_cd = maxf(0.0, _throw_cd - delta)
 	_kick = move_toward(_kick, 0.0, delta * 1.6)
 	if down:
@@ -287,6 +293,8 @@ func _fight(delta: float) -> void:
 			Audio.sfx("creak", global_position, -10.0, 0.2)
 		if ctl["sweep"] and _sweep_cd <= 0.0 and can_act() and not building:
 			_sweep_seq += 1
+		if ctl["kick"] and _kick_cd <= 0.0 and can_act() and not building:
+			_kick_seq += 1
 		if ctl["throw"] and bombs > 0 and _throw_cd <= 0.0 and can_act() and game != null:
 			_throw_cd = 0.6
 			var to := point if point != Vector3.INF else global_position + aim * 9.0
@@ -299,6 +307,15 @@ func _fight(delta: float) -> void:
 		if rig != null:
 			rig.shot("swing2" if _sweep_seq % 2 == 0 and rig.has_clip("swing2") else "swing")
 		HordeArms.sweep(self, game, real)
+	# The kick, counted like the sweep.
+	if _kick_seq != _seen_kick:
+		_seen_kick = _kick_seq
+		_kick_cd = HordeArms.KICK_CD
+		_kick_t = HordeArms.KICK_TIME
+		_push += aim * 5.0
+		if rig != null and rig.has_clip("kick"):
+			rig.shot("kick")
+		HordeArms.kick(self, game, real)
 	if gun == "flamer":
 		_flamer(delta, real)
 		return
@@ -508,6 +525,17 @@ func _show(delta: float, speed: float) -> void:
 		else:
 			_pose.rotation.x = 0.0
 			_pose.position.y = 0.0
+		# The kick, where the model has no clip for it: the right leg driven out from the
+		# hip, the body thrown back behind it.
+		if _kick_t > 0.0 and not rig.has_clip("kick"):
+			var kk := sin((1.0 - _kick_t / HordeArms.KICK_TIME) * PI)
+			rig.layer("thigh.R", Vector3(-1.5 * kk, 0.0, 0.0))
+			rig.layer("shin.R", Vector3(0.35 * kk, 0.0, 0.0))
+			rig.layer("hips", Vector3(0.3 * kk, 0.0, 0.0))
+		elif not rig.has_clip("kick"):
+			rig.layer("thigh.R", Vector3.ZERO)
+			rig.layer("shin.R", Vector3.ZERO)
+			rig.layer("hips", Vector3.ZERO)
 		rig.tint(Color(1.0, 0.45, 0.4) if _hurt_t > 0.0 else Color.WHITE)
 	# What's in hand.
 	var sweeping := _sweep_t > 0.0
@@ -545,7 +573,7 @@ func _show(delta: float, speed: float) -> void:
 ## What the other machines need to show this keeper.
 func snap() -> Array:
 	return [global_position, atan2(aim.x, aim.z), hp, max_hp, HordeArms.GUNS.keys().find(gun), ammo,
-		(1 if firing else 0) | (2 if down else 0) | (4 if rolling > 0.0 else 0) | (8 if building else 0), _sweep_seq, bombs, kills, revive]
+		(1 if firing else 0) | (2 if down else 0) | (4 if rolling > 0.0 else 0) | (8 if building else 0), _sweep_seq, bombs, kills, revive, _kick_seq]
 
 ## `own`: this machine plays this keeper, so where it stands and what it does are its
 ## own; only what the host decides (health, down, ammunition) is taken.
@@ -575,6 +603,8 @@ func apply(a: Array, own: bool) -> void:
 	building = int(a[6]) & 8 != 0
 	_sweep_seq = int(a[7])
 	bombs = int(a[8])
+	if a.size() > 11:
+		_kick_seq = int(a[11])
 
 ## The host: what a keeper on another machine says of itself (it moves itself).
 func apply_owner(a: Array) -> void:
@@ -583,6 +613,8 @@ func apply_owner(a: Array) -> void:
 	aim = Vector3(sin(yaw), 0.0, cos(yaw))
 	if a.size() > 5:
 		point = a[5]
+	if a.size() > 6:
+		_kick_seq = int(a[6])
 	var g := int(a[2])
 	gun = HordeArms.GUNS.keys()[clampi(g, 0, HordeArms.GUNS.size() - 1)]
 	if gun != "revolver" and gun != found:
@@ -597,4 +629,4 @@ func apply_owner(a: Array) -> void:
 
 func owner_snap() -> Array:
 	return [global_position, atan2(aim.x, aim.z), HordeArms.GUNS.keys().find(gun),
-		(1 if firing else 0) | (4 if rolling > 0.0 else 0) | (8 if building else 0), _sweep_seq, point]
+		(1 if firing else 0) | (4 if rolling > 0.0 else 0) | (8 if building else 0), _sweep_seq, point, _kick_seq]

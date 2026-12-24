@@ -344,8 +344,8 @@ func _process(delta: float) -> void:
 	_banner_sub.modulate.a = a
 	_hint.text = ""
 	if game.wave <= 1 and game.time < 26.0 and _end == null:
-		_hint.text = "Left stick move · right stick aim and fire · LB boathook · A roll · Y build · LT bomb" if HordeInput.on_pad(0) and game.seats.size() == 1 \
-			else ("WASD move · mouse aim · hold left button to fire · right button boathook · Space roll · E the light · B build · F bomb · Tab gun · V view" if game.seats.size() == 1 else "")
+		_hint.text = "Left stick move · right stick aim and fire · LB boathook · RB kick · A roll · Y build · LT bomb" if HordeInput.on_pad(0) and game.seats.size() == 1 \
+			else ("WASD move · mouse aim · hold left button to fire · right button boathook · Q kick · Space roll · E the light · B build · F bomb · Tab gun · V view" if game.seats.size() == 1 else "")
 	for i in _seat.size():
 		_show_seat(i, delta, size)
 		if not (game.picks[i] as Array).is_empty():

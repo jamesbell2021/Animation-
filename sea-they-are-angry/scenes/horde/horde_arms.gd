@@ -109,6 +109,33 @@ static func sweep(f: Fighter, game: Node, real: bool) -> void:
 			Feel.shake(0.12 + 0.03 * minf(hit, 6.0))
 			Feel.hitstop(0.035)
 
+## The chest kick: the nearest few in front, off their feet and away.
+const KICK_REACH := 2.4
+const KICK_ARC := 40.0
+const KICK_MOST := 3
+const KICK_CD := 0.9
+const KICK_TIME := 0.28
+
+static func kick(f: Fighter, game: Node, real: bool) -> void:
+	Audio.sfx("swing", f.global_position, 1.0, 0.2)
+	if not real:
+		return
+	var swarm: Swarm = game.swarm
+	var got: Array = swarm.in_cone(f.global_position, f.aim, KICK_REACH, KICK_ARC)
+	got.sort_custom(func(a: Mob, b: Mob) -> bool: return Geo.flat_dist(a.pos, f.global_position) < Geo.flat_dist(b.pos, f.global_position))
+	var n := 0
+	for m: Mob in got:
+		if n >= KICK_MOST:
+			break
+		var d := (m.pos - f.global_position)
+		d.y = 0.0
+		# Mostly the way the keeper faces, a little the way it stood.
+		swarm.kick(m, (f.aim * 2.0 + d.normalized()).normalized(), f.slot, f.mod("push"))
+		n += 1
+	if n > 0 and f.local:
+		Feel.shake(0.3)
+		Feel.hitstop(0.05)
+
 # ---- how they look ----
 
 ## A gun to hold: built along -Z from the grip, with "Tip" at its muzzle and "Fore"

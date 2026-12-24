@@ -14,6 +14,10 @@ that moves is in `scenes/horde`.
   fires for as long as it's held.
 - **The boathook** (right button, LB) sweeps everything within three metres in front
   back off its feet. It is always there and never runs out: it is how you make room.
+- **The chest kick** (Q or the middle button, RB) boots the nearest few in front of you
+  off their feet: they fly as ragdolls, bowl over what they pass through, and lie
+  winded where they land. Kicked off the quay they go into the sea and that is the end
+  of them. A crab is too heavy to lift: it only rocks back.
 - **A roll** (Space, A) takes you through a gap unharmed.
 - **The revolver** never runs dry. **Crates** wash up between waves and fall from the
   dead: a shotgun, a Sten, a harpoon gun (through a whole line of them) or the flamer,

@@ -95,7 +95,7 @@ func _go() -> void:
 	check(m.hp < hp0, "a revolver shot hits what it's aimed at (%d -> %d)" % [hp0, m.hp])
 	arms.fire(f, g, true)
 	arms.fire(f, g, true)
-	check(m.state >= 6, "three kill a drowned man")
+	check(m.state >= 8, "three kill a drowned man")
 	check(g.swarm.kills == 1 and g.loot.items.size() >= 1, "and he leaves sea-glass")
 	# A wall stops a bullet: the pub stands north of the start.
 	var reach: float = g.swarm.shot_reach(f.global_position + Vector3(0.0, 1.0, 0.0), Vector3(0.0, 0.0, -1.0), 22.0)
@@ -113,9 +113,40 @@ func _go() -> void:
 	await _wait(20)
 	var thrown := 0
 	for c in crowd:
-		if c.state >= 6 or c.pos.x > x0 + 0.8:
+		if c.state >= 8 or c.pos.x > x0 + 0.8:
 			thrown += 1
 	check(thrown >= 4, "the boathook's sweep throws a crowd back (%d of 5)" % thrown)
+	# The chest kick.
+	g.swarm.clear()
+	var kicked = g.swarm.spawn("drowned", f.global_position + Vector3(1.4, 0.0, 0.0))
+	kicked.state = 1
+	kicked.speed = 0.0
+	kicked.hp = 500
+	var kx: float = kicked.pos.x
+	arms.kick(f, g, true)
+	check(kicked.state == 6, "a kick lifts a drowned man off his feet")
+	await _until(func() -> bool: return kicked.state != 6, 400)
+	check(kicked.state == 7 and kicked.pos.x > kx + 4.0, "he lands well away, and lies there (%.1f m)" % (kicked.pos.x - kx))
+	check(kicked.hp < 500, "the worse for it (%d)" % kicked.hp)
+	await _until(func() -> bool: return kicked.state == 1, 300)
+	check(kicked.state == 1, "then gets up")
+	# Over the quay's edge is the sea.
+	g.swarm.clear()
+	var edge := Vector3(-8.0, 0.0, 5.0)
+	f.global_position = Vector3(edge.x, field.height(edge.x, edge.z), edge.z - 1.4)
+	_aim = Vector3(0.0, 0.0, 1.0)
+	await _wait(4)
+	var swimmer = g.swarm.spawn("drowned", edge)
+	swimmer.state = 1
+	swimmer.speed = 0.0
+	swimmer.hp = 500
+	var kills0: int = g.swarm.kills
+	arms.kick(f, g, true)
+	await _until(func() -> bool: return swimmer.sunk or swimmer.state == 7, 500)
+	check(swimmer.sunk and g.swarm.kills == kills0 + 1, "kicked off the quay, it's gone into the sea")
+	_aim = Vector3(1.0, 0.0, 0.0)
+	f.global_position = Vector3(-1.5, field.height(-1.5, 2.2), 2.2)
+	await _wait(4)
 	# The roll.
 	g.swarm.clear()
 	f.hp = f.max_hp
@@ -137,6 +168,8 @@ func _go() -> void:
 	var build = g.build
 	var at: Vector3 = Vector3(-10.0, 0.0, 2.0)
 	var cells: Array = build.cells_for("barricade", at, true)
+	f.perks = {}
+	g.loot.clear()
 	var scrap0: int = g.scrap
 	check(g.place(f, "barricade", cells, true), "a barricade is built")
 	check(g.scrap == scrap0 - 3, "for three scrap (%d -> %d)" % [scrap0, g.scrap])
@@ -165,7 +198,7 @@ func _go() -> void:
 	await _wait(10)
 	var dead := 0
 	for c in near:
-		if c.state >= 6:
+		if c.state >= 8:
 			dead += 1
 	check(dead >= 5, "a petrol drum takes a crowd with it (%d of 6)" % dead)
 	check(not build.fires.is_empty(), "and leaves the ground burning")
@@ -190,7 +223,7 @@ func _go() -> void:
 	await _wait(90)
 	var popped := 0
 	for c in lit:
-		if c.state >= 6:
+		if c.state >= 8:
 			popped += 1
 	check(popped == 6 and light.pops >= 4, "what it falls on burns and bursts (%d of 6, %d burst)" % [popped, light.pops])
 	await _wait(400)

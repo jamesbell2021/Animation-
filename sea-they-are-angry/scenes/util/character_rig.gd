@@ -55,6 +55,8 @@ var mesh: MeshInstance3D
 var material: StandardMaterial3D
 var physics := HUMANOID
 var mass := 2.5
+## The fastest a ragdoll's parts may go (a kicked creature is let fly; the rest are not).
+var max_speed := MAX_SPEED
 ## Scales the capsules for bigger or smaller bodies than a keeper.
 var thickness := 1.0
 var _rest := {}
@@ -688,7 +690,7 @@ func _physics_process(delta: float) -> void:
 	var wild := false
 	for b in _bodies.values():
 		var pb := b as PhysicalBone3D
-		if pb.linear_velocity.length() > BLOWUP_SPEED or pb.angular_velocity.length() > BLOWUP_SPIN:
+		if pb.linear_velocity.length() > maxf(BLOWUP_SPEED, max_speed * 2.0) or pb.angular_velocity.length() > BLOWUP_SPIN:
 			wild = true
 			break
 	for b in _bodies.values():
@@ -697,11 +699,11 @@ func _physics_process(delta: float) -> void:
 			# Stop the whirling; let it keep falling (a body knocked off the lantern still
 			# has to reach the ground).
 			pb.angular_velocity = Vector3.ZERO
-			if pb.linear_velocity.length() > MAX_SPEED:
-				pb.linear_velocity = pb.linear_velocity.normalized() * MAX_SPEED
+			if pb.linear_velocity.length() > max_speed:
+				pb.linear_velocity = pb.linear_velocity.normalized() * max_speed
 			continue
-		if pb.linear_velocity.length() > MAX_SPEED:
-			pb.linear_velocity = pb.linear_velocity.normalized() * MAX_SPEED
+		if pb.linear_velocity.length() > max_speed:
+			pb.linear_velocity = pb.linear_velocity.normalized() * max_speed
 		if pb.angular_velocity.length() > MAX_SPIN:
 			pb.angular_velocity = pb.angular_velocity.normalized() * MAX_SPIN
 

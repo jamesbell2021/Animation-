@@ -509,7 +509,7 @@ func _finish(won: bool) -> void:
 
 func _mess(m: Mob, _by: int) -> void:
 	var cfg: Dictionary = Swarm.KINDS[m.kind]
-	if cfg.get("bursts", false):
+	if cfg.get("bursts", false) or m.sunk:
 		return
 	gore.death(m.pos, m.death_dir, m.radius, cfg["ichor"], m.blown)
 	if m.kind == "crab":

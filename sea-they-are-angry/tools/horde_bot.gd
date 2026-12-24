@@ -71,6 +71,8 @@ static func ctl(game: Node, f: Fighter) -> Dictionary:
 		c["move"] = Vector2(0.4 if here.x >= 0.0 else -0.4, -1.0).normalized()
 	if close >= 3:
 		c["sweep"] = true
+	elif d < 2.2:
+		c["kick"] = true
 	if close >= 5 and float(_roll_t[key]) <= 0.0:
 		c["roll"] = true
 		_roll_t[key] = 1.4

@@ -65,6 +65,7 @@ func pages() -> Array:
 			["Mouse  ·  right stick", "Aim: the keeper faces where you point"],
 			["Left button  ·  RT", "Fire, for as long as it's held (a pad also fires with the right stick pushed right over)"],
 			["Right button  ·  LB", "Sweep the boathook: throws back everything within reach in front of you"],
+			["Q, middle button  ·  RB", "Chest kick: sends the nearest few flying, and into the sea if the quay's edge is behind them"],
 			["Space  ·  A", "Roll: nothing touches you on the way through"],
 			["E  ·  B", "Take the harbour light when its bar is full: the beam goes where you aim, and what it falls on burns and bursts"],
 			["Tab  ·  X", "Between the revolver and the gun you've found"],

@@ -44,6 +44,15 @@ const BURST_RADIUS := 3.4
 const BURST_KEEPER := 26
 const BURST_MOB := 70
 const BURST_BUILT := 60
+## The chest kick: how hard it sends them (m/s along and up), what it does to them, and
+## how long they lie where they land.
+const KICK_SPEED := 26.0
+const KICK_UP := 9.0
+const KICK_DMG := 18
+const KICK_LAND_DMG := 14
+const KICK_DOWN_TIME := 1.3
+const BOWL_DMG := 8
+const RAG_MODELS := ["drowned", "drowned_b", "drowned_c", "bloated", "smotherer"]
 const KNOCK_DECAY := 9.0
 const HASH := 1.6
 const MAX_FX_PER_SEC := 22.0
@@ -144,6 +153,7 @@ func _make_body(m: Mob) -> void:
 	if cfg.has("fallback_scale") and model == String((cfg["models"] as Array).back()):
 		s = float(cfg["fallback_scale"])
 	body.scale = Vector3.ONE * s
+	body.set_meta("model", model)
 	body.add_child(inst)
 	m.clips = info["clips"]
 	for mi in inst.find_children("*", "MeshInstance3D", true, false):
@@ -257,6 +267,8 @@ func _add(m: Mob) -> void:
 
 func clear() -> void:
 	for m in mobs:
+		if m.rag != null and is_instance_valid(m.rag):
+			m.rag.queue_free()
 		if is_instance_valid(m.body):
 			m.body.queue_free()
 	mobs.clear()
@@ -264,6 +276,8 @@ func clear() -> void:
 	alive = 0
 
 func _remove(m: Mob) -> void:
+	if m.rag != null and is_instance_valid(m.rag):
+		m.rag.queue_free()
 	if is_instance_valid(m.body):
 		m.body.queue_free()
 	_by_id.erase(m.id)
@@ -279,6 +293,7 @@ func _physics_process(delta: float) -> void:
 	if field == null:
 		return
 	_tick += 1
+	_voices(delta)
 	_refresh_fields(delta)
 	_rehash()
 	# A copy: a burst can kill others while we walk the list.
@@ -286,6 +301,20 @@ func _physics_process(delta: float) -> void:
 		_step(m, delta)
 		if is_instance_valid(m.body):
 			_place(m, delta)
+
+var _groan_t := 1.0
+
+# A horde is heard before it's seen: groans and clicks from somewhere in it, more the
+# more of them there are.
+func _voices(delta: float) -> void:
+	_groan_t -= delta
+	if _groan_t > 0.0 or mobs.is_empty():
+		return
+	_groan_t = randf_range(0.5, 1.3) * clampf(30.0 / float(maxi(alive, 6)), 0.35, 2.5)
+	var m: Mob = mobs[randi() % mobs.size()]
+	if m.state >= Mob.DYING:
+		return
+	Audio.sfx("squid_click" if m.kind == "squid" else ("crab_scuttle" if m.kind == "crab" else "groan"), m.pos, -9.0, 0.35)
 
 func _refresh_fields(delta: float) -> void:
 	_field_t -= delta
@@ -377,6 +406,16 @@ func _step(m: Mob, delta: float) -> void:
 			_knock(m, delta)
 			if m.t <= 0.0:
 				m.state = Mob.CHASE
+		Mob.FLYING:
+			_fly(m, delta)
+		Mob.DOWN:
+			m.t -= delta
+			if m.t <= 0.0:
+				m.state = Mob.CHASE
+				if is_instance_valid(m.body):
+					m.body.rotation.x = 0.0
+				if not _play(m, "getup_back", 2.2, 0.1):
+					_play(m, "idle")
 		Mob.DYING:
 			m.t -= delta
 			_knock(m, delta)
@@ -535,7 +574,7 @@ func hurt(m: Mob, dmg: int, dir: Vector3, by: int = -1, push: float = 1.0, quiet
 	m.flash = 1.0
 	m.last_by = by
 	var flat := Vector3(dir.x, 0.0, dir.z)
-	if flat.length_squared() > 0.0001:
+	if flat.length_squared() > 0.0001 and m.state < Mob.FLYING:
 		m.knock += flat.normalized() * push * 2.2 / float(cfg["weight"])
 	if not quiet:
 		_fx_hit(m, flat, cfg)
@@ -545,13 +584,158 @@ func hurt(m: Mob, dmg: int, dir: Vector3, by: int = -1, push: float = 1.0, quiet
 		_die(m, flat, by)
 		return
 	# A hard shove staggers: a swell or a claw is broken off.
-	if push >= 3.0 and float(cfg["weight"]) < 5.0 and m.state != Mob.EMERGE:
+	if push >= 3.0 and float(cfg["weight"]) < 5.0 and m.state != Mob.EMERGE and m.state < Mob.FLYING:
 		m.state = Mob.STAGGER
 		m.t = 0.35
 		if not _play(m, "stagger_back", 1.6, 0.05):
 			_play(m, "hit", 1.0, 0.05)
 	elif m.state == Mob.CHASE and m.clips.has("hit") and not quiet and randf() < 0.35:
 		pass
+
+# ---- the chest kick ----
+
+## A boot in the chest: it leaves the ground. The ones built like a man go limp and
+## fly as ragdolls; the rest tumble. Over the quay's edge is the sea, and that's the end
+## of it; on the stones it lies winded and gets up again. Too heavy to lift (a crab), it
+## only rocks back. True if it flew.
+func kick(m: Mob, dir: Vector3, by: int, power: float = 1.0) -> bool:
+	if m.state >= Mob.FLYING or m.state == Mob.EMERGE:
+		return false
+	var cfg: Dictionary = KINDS[m.kind]
+	var flat := Vector3(dir.x, 0.0, dir.z).normalized()
+	if float(cfg["weight"]) >= 5.0:
+		hurt(m, KICK_DMG, flat, by, 6.0)
+		return false
+	m.last_by = by
+	m.hp = maxi(1, m.hp - KICK_DMG)
+	m.flash = 1.0
+	m.state = Mob.FLYING
+	m.t = 3.2
+	m.fly_t = 0.0
+	m.moving = 0.0
+	m.bowled = {}
+	m.last_open = m.pos
+	var w := float(cfg["weight"])
+	var speed := KICK_SPEED * power / sqrt(w)
+	m.fly = flat * speed
+	m.fly_y = KICK_UP * power / sqrt(w)
+	m.yaw = atan2(flat.x, flat.z)
+	Audio.sfx("thunk", m.pos, 2.0, 0.15)
+	Audio.sfx("shriek", m.pos, -3.0, 0.3)
+	_fx_hit(m, flat, cfg)
+	var model := ""
+	if m.body != null and m.body.has_meta("model"):
+		model = String(m.body.get_meta("model"))
+	if model in RAG_MODELS:
+		var rig := CharacterRig.create(model)
+		if rig != null:
+			add_child(rig)
+			rig.global_transform = m.body.global_transform
+			rig.mass = 2.5 * w
+			rig.max_speed = 30.0
+			m.body.visible = false
+			m.rag = rig
+			# Every part of it thrown together, so it flies and doesn't just fold.
+			rig.ragdoll(Vector3.ZERO, "chest")
+			for b in rig._bodies.values():
+				(b as PhysicalBone3D).linear_velocity = m.fly + Vector3(0.0, m.fly_y, 0.0)
+				(b as PhysicalBone3D).angular_velocity = Vector3(randf_range(-6.0, 6.0), randf_range(-3.0, 3.0), randf_range(-6.0, 6.0))
+	if m.rag == null:
+		_play(m, "stagger_back", 1.0, 0.05)
+	return true
+
+func _fly(m: Mob, delta: float) -> void:
+	m.t -= delta
+	m.fly_t += delta
+	var sea := Terrain.SEA_LEVEL
+	if m.rag != null and is_instance_valid(m.rag):
+		var c := m.rag.ragdoll_centre()
+		m.pos = Vector3(c.x, m.pos.y, c.z)
+		if field.is_open(c.x, c.z):
+			m.last_open = Vector3(c.x, field.height(c.x, c.z), c.z)
+			m.pos.y = m.last_open.y
+		if c.y < sea - 0.25:
+			_sink(m, c)
+			return
+		_bowl(m, c)
+		if (m.fly_t > 0.5 and m.rag.ragdoll_speed() < 0.9) or m.t <= 0.0:
+			_land(m)
+		return
+	# No bones to go limp: a tumble through the air.
+	m.fly_y -= 22.0 * delta
+	m.pos.x += m.fly.x * delta
+	m.pos.z += m.fly.z * delta
+	m.pos.y += m.fly_y * delta
+	var open := field.is_open(m.pos.x, m.pos.z)
+	var ground := field.height(m.pos.x, m.pos.z) if open else Terrain.height_at(m.pos.x, m.pos.z)
+	if open:
+		m.last_open = Vector3(m.pos.x, ground, m.pos.z)
+	if is_instance_valid(m.body):
+		m.body.rotation.x += delta * 9.0
+	_bowl(m, m.pos)
+	if m.pos.y < sea - 0.25 and ground < sea:
+		_sink(m, m.pos)
+	elif m.pos.y <= ground and m.fly_y < 0.0:
+		if open:
+			m.pos.y = ground
+			_land(m)
+		elif ground >= sea:
+			# Into a wall or onto a roof: back down where it last had ground under it.
+			m.pos = m.last_open
+			_land(m)
+
+# What it flies through goes over like skittles.
+func _bowl(m: Mob, at: Vector3) -> void:
+	if at.y - field.height(at.x, at.z) > 1.8:
+		return
+	for o: Mob in _near(at):
+		if o == m or o.state >= Mob.FLYING or m.bowled.has(o) or Geo.flat_dist(o.pos, at) > 0.9 + o.radius:
+			continue
+		m.bowled[o] = true
+		hurt(o, BOWL_DMG, m.fly, m.last_by, 3.5)
+
+func _drop_rag(m: Mob) -> void:
+	if m.rag != null and is_instance_valid(m.rag):
+		m.rag.queue_free()
+	m.rag = null
+	if is_instance_valid(m.body):
+		m.body.visible = true
+
+func _land(m: Mob) -> void:
+	var face := m.rag.ragdoll_facing() if m.rag != null and is_instance_valid(m.rag) else m.fly
+	_drop_rag(m)
+	if not field.is_open(m.pos.x, m.pos.z):
+		m.pos = m.last_open
+	m.pos.y = field.height(m.pos.x, m.pos.z)
+	m.yaw = atan2(-face.x, -face.z)
+	m.knock = Vector3.ZERO
+	Audio.sfx("thunk", m.pos, -3.0, 0.2)
+	m.hp -= KICK_LAND_DMG
+	if m.hp <= 0:
+		m.state = Mob.CHASE
+		_die(m, m.fly, m.last_by)
+		return
+	m.state = Mob.DOWN
+	m.t = KICK_DOWN_TIME
+	# Flat on its back till it gets its wind.
+	if is_instance_valid(m.body):
+		m.body.rotation.x = -PI * 0.47
+	_play(m, "idle")
+	_place(m, 0.0)
+
+# Over the edge and under: a splash, and that's all.
+func _sink(m: Mob, at: Vector3) -> void:
+	_drop_rag(m)
+	FX.splash(get_parent(), Vector3(at.x, Terrain.SEA_LEVEL, at.z), 1.6)
+	Audio.sfx("splash", at, 3.0, 0.2)
+	m.sunk = true
+	m.state = Mob.DYING
+	m.hp = 0
+	m.pos = m.last_open
+	alive -= 1
+	kills += 1
+	killed.emit(m, m.last_by)
+	_remove(m)
 
 func set_alight(m: Mob, seconds: float, by: int) -> void:
 	m.burning = maxf(m.burning, seconds)
@@ -562,6 +746,10 @@ func slow(m: Mob, seconds: float) -> void:
 
 func _die(m: Mob, dir: Vector3, by: int) -> void:
 	var cfg: Dictionary = KINDS[m.kind]
+	if m.rag != null:
+		_drop_rag(m)
+		if not field.is_open(m.pos.x, m.pos.z):
+			m.pos = m.last_open
 	m.state = Mob.DYING
 	m.t = CORPSE_TIME
 	m.hp = 0
@@ -588,6 +776,9 @@ func _die(m: Mob, dir: Vector3, by: int) -> void:
 		m.fade = 1.0
 		Audio.sfx("burst", m.pos, -9.0, 0.35)
 	Audio.sfx("pop" if m.kind == "squid" or m.blown else "hit", m.pos, -6.0, 0.3)
+	# They don't go quietly.
+	if randf() < 0.4:
+		Audio.sfx("shriek", m.pos, -7.0, 0.4)
 	killed.emit(m, by)
 
 func _burst(m: Mob, by: int) -> void:
@@ -687,8 +878,12 @@ func _place(m: Mob, delta: float) -> void:
 	if m.state == Mob.EMERGE:
 		var k := clampf(m.t / EMERGE_TIME, 0.0, 1.0)
 		y -= EMERGE_DEPTH * k * k
+	if m.state == Mob.DOWN:
+		y += 0.25
 	m.body.position = Vector3(m.pos.x, y, m.pos.z)
 	m.body.rotation.y = m.yaw
+	if m.state == Mob.FLYING and m.rag != null:
+		return
 	if m.state == Mob.DYING and m.toppling:
 		m.body.rotation.x = move_toward(m.body.rotation.x, PI * 0.47, delta * 7.0)
 	if m.state == Mob.SWELL:
