@@ -6,14 +6,25 @@
   },
   "walk": {
    "loop": true,
-   "length": 1.2,
+   "length": 1.0,
    "period": 1.2,
-   "speed": 2.2
+   "speed": 2.1424233263082613
+  },
+  "run": {
+   "loop": true,
+   "length": 1.0,
+   "period": 0.9,
+   "speed": 7.913741471992985
   },
   "lunge": {
    "loop": false,
    "length": 0.9,
    "hit": 0.62
+  },
+  "claw": {
+   "loop": false,
+   "length": 0.5,
+   "hit": 0.25
   },
   "stagger_back": {
    "loop": false,
@@ -24,6 +35,14 @@
   "burn": {
    "loop": true,
    "length": 0.6
+  },
+  "die_back": {
+   "loop": false,
+   "length": 0.8
+  },
+  "die_front": {
+   "loop": false,
+   "length": 0.8
   }
  }
 }

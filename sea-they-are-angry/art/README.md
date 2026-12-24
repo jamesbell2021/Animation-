@@ -18,15 +18,18 @@ Blender 4.2 LTS. A full rebuild takes about two minutes on a CPU. After rebuildi
 | characters/hamish_keeper.glb | Hamish Fraser, engineer: boiler suit, rolled sleeves, flat cap | humanoid |
 | characters/mairi_keeper.glb | Mairi Campbell, gardener and runner: waxed jacket, auburn braid, cords, wellies | humanoid |
 | characters/ewan_keeper.glb | Ewan Reid, frontline: yellow oilskin coat and sou'wester | humanoid |
-| characters/bloated.glb | The Bloated Dead | humanoid |
-| characters/smotherer.glb | The Smotherer | humanoid |
-| characters/crab.glb | The Armoured Crab | body, 6 two-part legs, 2 claws |
+| characters/bloated.glb | The Bloated Dead: a drowned man swollen with seawater, a torn oilskin on one shoulder, barnacles, wrack | humanoid |
+| characters/smotherer.glb | The Smotherer: tall, all bone, long black-fingered arms, a mane of wrack to its waist | humanoid |
+| characters/drowned.glb | The Drowned, the horde's rank and file: a torn navy gansey, one sea boot | humanoid |
+| characters/drowned_b.glb | The Drowned in a sou'wester and a long oilskin coat in strips (same skeleton and clips) | humanoid |
+| characters/drowned_c.glb | The Drowned bare to the waist, ribs showing, a trawl net and wrack on him (same skeleton and clips) | humanoid |
+| characters/crab.glb | The Armoured Crab: a toothed, grooved carapace, a harpoon rusted into it, one crusher claw | body, 6 two-part legs, 2 claws |
 | characters/squid.glb | The Wall-Crawling Squid | mantle, 6 three-part arms |
 | characters/eel_head.glb | The Constrictor Eel's head (the body is a tube drawn in code) | none |
 | characters/*.json | Points the game needs (eyes, mouth), in the game's model space | |
 | characters/*.anims.json | The clips in each GLB: length, loop, and for walks the real period and speed; where a get-up starts | |
 
-How the script works:
+How the script works (the keepers; the creatures are made differently, see below):
 
 - **Bodies** come from a joint graph through Blender's skin modifier, with a radius per joint and subdivision. The same joints place the armature's bones, so the skeleton always fits.
 - **Heads** are sculpted in code from a dense sphere: the jaw narrows to a chin, with a brow ridge, sunken eye sockets, cheekbones, and (for the drowned) hollow cheeks. Noses, eyelids, ears, brows, beards (a mass plus hanging clumps), hair and hats are added on top.
@@ -35,6 +38,16 @@ How the script works:
 - **Materials** are procedural: two-colour noise with a knit, cable, weave, rib or stripe pattern. Curvature lightens raised edges and darkens creases, the way a hand-painted texture does, and a vertical grade lightens toward the head. Each character is baked with ambient occlusion into one 1024² texture, so it draws with a single material.
 - **Coordinates:** Z up, facing -Y, left is +X (bones named `.L`). Godot sees +Y up, facing +Z; `CharacterRig` turns the model round to face -Z.
 
+### The creatures: faceted, painted from clay
+
+The creatures follow the concept sheet (`docs/concept/keepers_reference_sheet.png`): flat-shaded planes, colour painted by hand with dark creases and worn light edges. They are built the way a low-poly sculptor works (the `lp_` helpers in `build_characters.py`):
+
+- **Clay.** A detailed model of overlapping solid parts: a skin-modifier figure with real anatomy (`lp_figure`: collar bones, forearms and calves that swell, a heel and a ball to the foot), plus lumps, bellies, ribs cut in (`lp_shape`), hems and folds where cloth is lifted off the skin (`lp_dress`), teeth, barnacles. Each part has a painted material (`cmat`: two tones in broad blotches, mottling, flecks, worn edges, a little painted top light).
+- **Low-poly.** `lp_fuse` voxel-remeshes the clay into one skin and collapses it to the triangle budget, which gives the planar, faceted look and keeps the silhouette. `lp_cut` puts edge loops through elbows and knees so they bend. Thin things a remesh would lose are modelled directly: fingers (`lp_hand`), rag strips and wrack (`lp_tatter`, `lp_weed`, `lp_ribbon`), legs and tentacles (`lp_loft`).
+- **Paint.** `lp_bake` ray-casts the clay's colour and ambient occlusion onto the low-poly's one texture, so detail the triangles cannot hold (ribs, wrinkles, knit, grooves in a shell) is painted in. Each facet's value is then nudged a little, like brushwork.
+- **Weights.** The fused skin gets automatic weights (with a by-distance fallback); direct parts follow named bones (`lp_bind`, `bind_rigid`). Skeletons, bone names and marker names are unchanged from the earlier models, so the game needs no change to load them.
+- **Budgets** (the build prints `TRIS name n`): Bloated, Smotherer, Squid at or under 6,000 triangles; Crab 5,000; each Drowned 3,500. Textures are 1024² (512² for the Drowned).
+
 ## Animation
 
 `source/characters/animate.py` authors every clip in code and the build bakes them into the GLBs, solved on each character's own skeleton. It is a port of Forged in Formation's crouch solver: every frame is solved and keyed, and feet and planted hands are placed by two-bone IK, so contacts don't slide.
@@ -42,6 +55,7 @@ How the script works:
 - Distances are in leg lengths, so steps fit each body.
 - Walk, run and sprint are one-second cycles in step; their real period and speed go in the `.anims.json`.
 - Humanoids have finger and thumb bones. Each clip says how tightly each hand closes (`grip=` in `humanoid_set`; the default for keepers is round the boathook and the lantern's bail).
+- The creatures also have, by the same names on every one of them: `run` (a fast gait whose `speed` in the `.anims.json` is the ground it really covers), `claw` (a 0.5 s attack, the blow at `hit` 0.25 s), and `die_back` and `die_front` (0.8 s collapses that end lying still, for deaths without physics; humanoids write where the `hips` end up). The Drowned add `emerge` (1.2 s, from lying to standing; `hips` is where it starts).
 - `turn_l` and `turn_r` step round on the spot; their `rate` (degrees a second) goes in the `.anims.json`. Blows that land partway through a clip (`strike`, the Squid's `lunge`) write their `hit` time there too, so the game deals the damage when the clip's blow lands.
 - `CharacterRig` plays the clips through an AnimationTree:
   - `locomote(speed)` picks and paces the walk, run or sprint. Standing and turning, it steps round at the rate the body turns.

@@ -5,10 +5,16 @@
    "length": 2.4
   },
   "walk": {
-   "period": 0.9,
-   "speed": 0.5926356617369603,
    "loop": true,
-   "length": 1.0
+   "length": 1.0,
+   "period": 0.5,
+   "speed": 1.1334157030719365
+  },
+  "run": {
+   "loop": true,
+   "length": 1.0,
+   "period": 0.34,
+   "speed": 2.9958604223835303
   },
   "rummage": {
    "loop": true,
@@ -27,6 +33,19 @@
   "slam": {
    "loop": false,
    "length": 1.0
+  },
+  "claw": {
+   "loop": false,
+   "length": 0.5,
+   "hit": 0.25
+  },
+  "die_back": {
+   "loop": false,
+   "length": 0.8
+  },
+  "die_front": {
+   "loop": false,
+   "length": 0.8
   }
  }
 }

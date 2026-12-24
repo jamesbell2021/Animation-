@@ -1037,11 +1037,24 @@ def bloated_idle(b):
     return pose
 
 
-def bloated_cycle(b, g):
+def bloated_cycle(b, g, run=False):
     """A shambling lurch: the right leg drags, the body rolls over each step, the arms
-    hang forward and swing late, the head lolls."""
+    hang forward and swing late, the head lolls. Running, it is a charge: the trunk
+    pitching over each stride with its own weight, the fists pumping wide of the belly,
+    the head down between the shoulders."""
     def pose(t):
         pos, lean, roll, yaw = g.pelvis(t)
+        if run:
+            heave = math.cos(4 * math.pi * t - 0.9)
+            c = math.cos(2 * math.pi * t)
+            b.hips(pos, pitch=lean + 3.0 * heave, roll=roll * 1.3, yaw=yaw)
+            over = g.legs(t)
+            b.trunk(spine=(9.0 + 5.0 * heave, -roll * 0.7, -yaw * 0.8 + 7.0 * c), chest=(8.0 + 4.0 * heave, -roll * 0.5, 9.0 * c), neck=(10.0, 0.0, 0.0))
+            a = arm_phase(t)
+            b.arm_swing("L", 16.0 + 38.0 * a, 26.0, 62.0 + 16.0 * a)
+            b.arm_swing("R", 16.0 - 38.0 * a, 26.0, 62.0 - 16.0 * a)
+            b.look(10.0, 8.0 * math.sin(2 * math.pi * t - 1.0), 0.0, amount=0.7)
+            return over
         b.hips(pos, pitch=lean, roll=roll * 1.3, yaw=yaw)
         over = g.legs(t)
         a = arm_phase(t)
@@ -1137,11 +1150,28 @@ def smotherer_idle(b):
     return pose
 
 
-def smotherer_cycle(b, g):
+def smotherer_cycle(b, g, run=False):
     """A stalking creep: low and hunched, long reaching strides, the long arms carried out
-    in front, hands loose, the head thrust forward and steady."""
+    in front, hands loose, the head thrust forward and steady. Running, it goes like a
+    spider: folded almost flat, the legs scissoring under it, the arms flung out ahead
+    in turn to rake the ground, the head held level and still."""
+    A = b.arm_len
+
     def pose(t):
         pos, lean, roll, yaw = g.pelvis(t)
+        if run:
+            c = math.cos(2 * math.pi * t)
+            b.hips(pos, pitch=lean, roll=roll * 1.3, yaw=yaw)
+            over = g.legs(t)
+            b.trunk(spine=(16.0, -roll * 0.6, -yaw * 0.9 + 8.0 * c), chest=(14.0, -roll * 0.5, 12.0 * c), neck=(-20.0, 0.0, 0.0))
+            for s, sx in SIDES:
+                ph = 2 * math.pi * t + (0.0 if s == "L" else math.pi)
+                reach = 0.5 + 0.5 * math.cos(ph)
+                w = Vector((sx * (0.22 - 0.1 * reach), -(0.2 + 0.66 * reach), -0.5 + 0.28 * max(0.0, math.sin(ph + 0.5)))) * A
+                over = max(over, b.arm_to(s, b.shoulder(s) + b.sk.W["hips"] @ body_q(-lean * 0.5) @ w, pole=b.sk.W["chest"] @ Vector((sx * 1.0, 0.5, 0.2))))
+                b.hand_turn(s, -40.0 + 50.0 * reach, 0.0, 0.0)
+            b.look(-6.0, 0.0, 0.0, amount=0.95)
+            return over
         b.hips(pos, pitch=lean, roll=roll, yaw=yaw)
         over = g.legs(t)
         a = arm_phase(t)
@@ -1213,22 +1243,24 @@ def smotherer_smother(b):
 
 def crab_clips(sk):
     """Six legs in two alternating tripods (front and back on one side with the middle on
-    the other), tips planted by IK; the body rides level, rocking a little."""
+    the other), tips planted by IK; the body rides level, rocking a little. Returns the
+    clips (name, seconds, pose, loop, frames) and their metadata."""
     legs = [(i, s) for i in range(3) for s in ("L", "R")]
     tips0 = {(i, s): sk.t0[f"leg{i}.{s}.tip"].copy() for i, s in legs}
     hip0 = {(i, s): sk.h0[f"leg{i}.{s}"].copy() for i, s in legs}
     reach = (tips0[(1, "L")] - hip0[(1, "L")]).length
-    travel = 0.32 * reach
+    root0 = sk.h0["body"].copy()
 
     def tripod(i, s):
         return 0.0 if (i % 2 == 0) == (s == "L") else 0.5
 
-    def pose_legs(t, travel, lift, stance=0.55):
+    def pose_legs(t, travel, lift, stance=0.55, tuck=0.0):
         over = -1.0
         for i, s in legs:
             sx = 1.0 if s == "L" else -1.0
             u = (t + tripod(i, s)) % 1.0
             tip = tips0[(i, s)].copy()
+            tip.x -= sx * tuck
             if u < stance:
                 k = u / stance
                 tip.y += -travel / 2 + travel * k
@@ -1241,23 +1273,45 @@ def crab_clips(sk):
             over = max(over, crab_leg(sk, i, s, tip, pole))
         return over
 
+    def root(pos=(0, 0, 0), pitch=0.0, roll=0.0, yaw=0.0):
+        sk.place_root(root0 + Vector(pos), body_q(pitch, roll, yaw))
+
+    def local(p):
+        """A point given in the body's own (rest) space, where the posed body has it."""
+        return sk.H["body"] + sk.W["body"] @ (Vector(p) - root0)
+
+    W_TRAVEL, W_PERIOD, W_STANCE = 0.34 * reach, 0.5, 0.55
+    R_TRAVEL, R_PERIOD, R_STANCE = 0.5 * reach, 0.34, 0.45
+
     def walk(t):
         rock = math.sin(4 * math.pi * t)
-        sk.place_root(sk.h0["body"] + Vector((0.0, 0.0, 0.02 * rock)), body_q(1.5 * rock, 2.0 * math.sin(2 * math.pi * t), 0.0))
-        over = pose_legs(t, travel, 0.16)
+        root((0.0, 0.0, 0.025 * rock), 1.5 * rock, 2.5 * math.sin(2 * math.pi * t), 2.0 * math.sin(2 * math.pi * t))
+        over = pose_legs(t, W_TRAVEL, 0.2, W_STANCE)
         claws(sk, t, 1.0)
+        return over
+
+    def run(t):
+        """A charge: low at the front, both claws up and wide, the legs a blur."""
+        rock = math.sin(4 * math.pi * t)
+        root((0.0, -0.05, -0.03 + 0.04 * rock), 7.0 + 2.5 * rock, 4.0 * math.sin(2 * math.pi * t), 3.0 * math.sin(2 * math.pi * t))
+        over = pose_legs(t, R_TRAVEL, 0.3, R_STANCE, tuck=0.06)
+        for side, ph in (("R", 0.0), ("L", 1.6)):
+            sx = 1.0 if side == "L" else -1.0
+            w = math.sin(4 * math.pi * t + ph)
+            sk.turn(f"claw_arm.{side}", -34.0 + 6.0 * w, 0.0, sx * (16.0 + 4.0 * w))
+            sk.turn(f"claw.{side}", -16.0 - 6.0 * w, 0.0, -sx * 10.0)
         return over
 
     def idle(t):
         w = math.sin(2 * math.pi * t)
-        sk.place_root(sk.h0["body"] + Vector((0.0, 0.0, -0.02 + 0.015 * w)), body_q(-1.0 * w, 0.0, 0.0))
+        root((0.0, 0.0, -0.02 + 0.015 * w), -1.0 * w)
         over = pose_legs(0.25, 0.0, 0.0)
         claws(sk, t, 0.35)
         return over
 
     def rummage(t):
         w = math.sin(2 * math.pi * t)
-        sk.place_root(sk.h0["body"] + Vector((0.0, -0.04, -0.06)), body_q(8.0 + 2.0 * w, 2.0 * w, 0.0))
+        root((0.0, -0.04, -0.06), 8.0 + 2.0 * w, 2.0 * w)
         over = pose_legs(0.25, 0.0, 0.0)
         # Both claws picking and tearing at what's in front, out of step.
         for side, ph, k in (("R", 0.0, 1.0), ("L", 0.4, 1.3)):
@@ -1267,14 +1321,16 @@ def crab_clips(sk):
         return over
 
     def recoil(t):
-        """Struck: the front of the shell rears up, the claws fly up and back, legs braced."""
-        k = keyed([(0.0, {"a": 0.0}), (0.1, {"a": 1.0}), (0.35, {"a": 0.6}), (0.7, {"a": 0.0})], t * 0.7)["a"]
-        sk.place_root(sk.h0["body"] + Vector((0.0, 0.05 * k, 0.06 * k)), body_q(-12.0 * k, 4.0 * k, 0.0))
+        """Struck: the front of the shell is knocked up and back on its legs, the claws
+        thrown wide, and it drops forward again past level before it settles."""
+        k = keyed([(0.0, {"a": 0.0}), (0.07, {"a": 1.0}), (0.3, {"a": 0.5}), (0.48, {"a": -0.25}), (0.7, {"a": 0.0})], t * 0.7)["a"]
+        up = max(0.0, k)
+        root((0.0, 0.09 * k, 0.08 * up - 0.03 * max(0.0, -k)), -16.0 * k, 5.0 * up)
         over = pose_legs(0.25, 0.0, 0.0)
         for side in ("L", "R"):
             sx = 1.0 if side == "L" else -1.0
-            sk.turn(f"claw_arm.{side}", -30.0 * k, 0.0, sx * 15.0 * k)
-            sk.turn(f"claw.{side}", -20.0 * k, 0.0, 0.0)
+            sk.turn(f"claw_arm.{side}", -36.0 * up, 0.0, sx * 26.0 * up)
+            sk.turn(f"claw.{side}", -24.0 * up, 0.0, 0.0)
         return over
 
     def windup(t):
@@ -1283,25 +1339,90 @@ def crab_clips(sk):
         shaking harder as it goes. The game cocks the big claw on top."""
         k = ease(t)
         shake = math.sin(t * 1.5 * 2 * math.pi * 9.0) * k * k
-        sk.place_root(sk.h0["body"] + Vector((0.0, 0.06 * k, -0.04 * k + 0.008 * shake)), body_q(-10.0 * k, 1.5 * shake, 0.0))
+        root((0.0, 0.08 * k, -0.04 * k + 0.01 * shake), -13.0 * k, 2.0 * shake)
         over = pose_legs(0.25, 0.0, 0.0)
-        sk.turn("claw_arm.L", -20.0 * k, 0.0, 10.0 * k)
-        sk.turn("claw.L", -15.0 * k, 0.0, 0.0)
+        sk.turn("claw_arm.L", -24.0 * k, 0.0, 12.0 * k)
+        sk.turn("claw.L", -18.0 * k, 0.0, 0.0)
         return over
 
     def slam(t):
-        """The slam and the recovery: the front of the shell crashes down with the claw,
-        then it heaves itself level again. 1.0 s."""
-        k = keyed([(0.0, {"a": -0.7}), (0.08, {"a": 1.0}), (0.3, {"a": 0.85}), (1.0, {"a": 0.0})], t)["a"]
-        sk.place_root(sk.h0["body"] + Vector((0.0, -0.06 * k, -0.06 * k)), body_q(12.0 * k, 0.0, 0.0))
+        """The slam and the recovery: the front of the shell crashes down with the claw
+        and bounces, then it heaves itself level again. 1.0 s."""
+        k = keyed([(0.0, {"a": -0.7}), (0.07, {"a": 1.15}), (0.16, {"a": 0.8}), (0.26, {"a": 0.95}), (0.5, {"a": 0.8}), (1.0, {"a": 0.0})], t)["a"]
+        root((0.0, -0.08 * k, -0.07 * k), 13.0 * k)
         over = pose_legs(0.25, 0.0, 0.0)
-        sk.turn("claw_arm.L", 12.0 * k, 0.0, -6.0 * k)
+        sk.turn("claw_arm.L", 14.0 * k, 0.0, -8.0 * k)
         return over
 
-    speed = travel / (0.55 * 0.9)
-    return [("idle", 2.4, idle, True), ("walk", 0.9, walk, True), ("rummage", 0.8, rummage, True),
-            ("stagger_back", 0.7, recoil, False), ("windup", 1.5, windup, False), ("slam", 1.0, slam, False)], \
-        {"walk": {"period": 0.9, "speed": speed}}
+    CLAW_T, CLAW_HIT = 0.5, 0.25
+
+    def claw(t):
+        """A quick hook with the crusher: drawn back and out as the shell twists away,
+        then swung flat across the front, the pincer snapping shut as it lands."""
+        k = keyed([(0.0, {"c": 0.0, "s": 0.0}), (0.12, {"c": 1.0, "s": 0.0}), (CLAW_HIT, {"c": 0.0, "s": 1.0}), (0.33, {"c": 0.0, "s": 0.85}),
+                   (CLAW_T, {"c": 0.0, "s": 0.0})], t * CLAW_T)
+        c, s = k["c"], k["s"]
+        root((0.0, 0.05 * c - 0.14 * s, -0.03 * (c + s)), 2.0 * c + 5.0 * s, -3.0 * c + 3.0 * s, -12.0 * c + 16.0 * s)
+        over = pose_legs(0.25, 0.0, 0.0)
+        sk.turn("claw_arm.R", -16.0 * c + 2.0 * s, 0.0, -34.0 * c + 46.0 * s)
+        sk.turn("claw.R", -12.0 * c, 0.0, -16.0 * c + 26.0 * s)
+        sk.turn("claw_arm.L", -10.0 * (c + s), 0.0, -14.0 * s)
+        return over
+
+    def die_front(t):
+        """Its legs go from under it: the front drops first, the shell slaps down flat
+        and bounces once, the legs slide out wide and the claws fall open."""
+        tt = t * 0.8
+        k = keyed([(0.0, {"d": 0.0, "p": 0.0}), (0.08, {"d": -0.12, "p": -5.0}), (0.3, {"d": 0.8, "p": 12.0}), (0.42, {"d": 1.0, "p": 2.0}),
+                   (0.52, {"d": 0.88, "p": -2.0}), (0.64, {"d": 1.0, "p": 0.0}), (0.8, {"d": 1.0, "p": 0.0})], tt)
+        d = k["d"]
+        root((0.0, -0.06 * d, -0.32 * d), k["p"], 3.0 * math.sin(math.pi * min(1.0, tt / 0.45)))
+        over = -1.0
+        spread = ease(min(1.0, tt / 0.5))
+        for i, s in legs:
+            sx = 1.0 if s == "L" else -1.0
+            tip = tips0[(i, s)] + Vector((sx * 0.2 * spread, (i - 1) * 0.1 * spread, 0.0))
+            over = max(over, crab_leg(sk, i, s, tip, Vector((sx * 0.6, 0.0, 1.0 - 0.75 * spread))))
+        for side in ("L", "R"):
+            sx = 1.0 if side == "L" else -1.0
+            dz = max(0.0, d)
+            sk.turn(f"claw_arm.{side}", -20.0 * max(0.0, -d) * 4.0 + 6.0 * dz, 0.0, sx * 22.0 * dz)
+            sk.turn(f"claw.{side}", 4.0 * dz, 0.0, sx * 8.0 * dz)
+        return over
+
+    def die_back(t):
+        """Thrown over: the front rears right up, it goes over onto its back, rocks on
+        the dome of its shell, and the legs fold in over its belly and stop."""
+        tt = t * 0.8
+        k = keyed([(0.0, {"f": 0.0, "z": 0.0, "y": 0.0}), (0.12, {"f": 30.0, "z": -0.02, "y": 0.02}), (0.34, {"f": 112.0, "z": -0.24, "y": 0.1}),
+                   (0.5, {"f": 174.0, "z": -0.27, "y": 0.16}), (0.6, {"f": 189.0, "z": -0.26, "y": 0.18}), (0.7, {"f": 176.0, "z": -0.27, "y": 0.18}),
+                   (0.8, {"f": 180.0, "z": -0.27, "y": 0.18})], tt)
+        root((0.0, k["y"], k["z"]), -k["f"])
+        curl = ease((tt - 0.2) / 0.5)
+        for i, s in legs:
+            sx = 1.0 if s == "L" else -1.0
+            rest = tips0[(i, s)]
+            open_ = rest + Vector((sx * 0.25, 0.0, 0.25))
+            shut = Vector((sx * 0.32, rest.y * 0.5, 0.22))
+            p = rest.lerp(open_, math.sin(math.pi * min(1.0, tt / 0.4))).lerp(shut, curl)
+            crab_leg(sk, i, s, local(p), sk.W["body"] @ Vector((sx * 0.6, 0.0, 1.0)))
+        fl = math.sin(math.pi * min(1.0, tt / 0.45))
+        for side in ("L", "R"):
+            sx = 1.0 if side == "L" else -1.0
+            sk.turn(f"claw_arm.{side}", -40.0 * fl + 30.0 * curl, 0.0, sx * (30.0 * fl - 20.0 * curl))
+            sk.turn(f"claw.{side}", -20.0 * fl + 35.0 * curl, 0.0, 0.0)
+        return -1.0
+
+    clips = [("idle", 2.4, idle, True, None), ("walk", 1.0, walk, True, CYCLE_FRAMES), ("run", 1.0, run, True, CYCLE_FRAMES),
+             ("rummage", 0.8, rummage, True, None), ("stagger_back", 0.7, recoil, False, None), ("windup", 1.5, windup, False, None),
+             ("slam", 1.0, slam, False, None), ("claw", CLAW_T, claw, False, None), ("die_back", 0.8, die_back, False, None),
+             ("die_front", 0.8, die_front, False, None)]
+    meta = {n: {"loop": l, "length": s} for n, s, p, l, f in clips}
+    meta["walk"].update(period=W_PERIOD, speed=W_TRAVEL / (W_STANCE * W_PERIOD))
+    meta["run"].update(period=R_PERIOD, speed=R_TRAVEL / (R_STANCE * R_PERIOD))
+    meta["stagger_back"].update(travel=0.25, slide=STAGGER_SLIDE)
+    meta["claw"]["hit"] = CLAW_HIT
+    return clips, meta
 
 
 def crab_leg(sk, i, s, tip, pole):
@@ -1329,7 +1450,8 @@ def claws(sk, t, amount):
 
 def squid_clips(sk):
     """Crawling: the arms reach forward in two alternating sets of three, grip, and drag
-    the body after them, curling as they lift; the mantle pulses with each pull."""
+    the body after them, curling as they lift; the mantle pulses with each pull. Returns
+    the clips (name, seconds, pose, loop, frames) and their metadata."""
     arms = [i for i in range(6) if sk.has(f"arm{i}.a")]
     info = {}
     for i in arms:
@@ -1337,7 +1459,12 @@ def squid_clips(sk):
         flat = Vector((d.x, d.y, 0.0)).normalized()
         # Lift turns the arm up in its own vertical plane; sweep swings it round
         # toward the front (which side that is depends on which way it points).
-        info[i] = {"lift": flat.cross(Z), "front": -flat.y, "side": 1.0 if flat.x >= 0 else -1.0}
+        info[i] = {"lift": flat.cross(Z), "front": -flat.y, "side": 1.0 if flat.x >= 0 else -1.0, "len": d.length}
+    root0 = sk.h0["mantle"].copy()
+    arm_len = sum(a["len"] for a in info.values()) / len(info)
+
+    def root(pos=(0, 0, 0), pitch=0.0, roll=0.0, yaw=0.0):
+        sk.place_root(root0 + Vector(pos), body_q(pitch, roll, yaw))
 
     def lift(i, seg, deg):
         sk.turn_axis(f"arm{i}.{seg}", info[i]["lift"], deg)
@@ -1346,29 +1473,38 @@ def squid_clips(sk):
         """+ swings the arm toward the front."""
         sk.turn_axis(f"arm{i}.{seg}", Z, -info[i]["side"] * deg)
 
-    def crawl(t):
-        strokes = 3
-        pulse = 0.5 - 0.5 * math.cos(2 * math.pi * t * strokes)
-        sk.place_root(sk.h0["mantle"] + Vector((0.0, -0.02 * pulse, 0.015 * pulse)), body_q(-3.0 * pulse, 0.0, 0.0))
-        for i in arms:
-            u = (t * strokes + (0.5 if i % 2 else 0.0)) % 1.0
-            if u < 0.55:
-                # Gripping: dragged back along the ground, the tip curled in to hold.
-                k = u / 0.55
-                sw, up, curl = lerp(1.0, -1.0, k), 0.0, 1.0
-            else:
-                k = (u - 0.55) / 0.45
-                sw, up, curl = lerp(-1.0, 1.0, ease(k)), math.sin(math.pi * k), 1.0 - math.sin(math.pi * k)
-            sweep(i, "a", 18.0 * sw)
-            lift(i, "a", 24.0 * up)
-            lift(i, "b", 10.0 * up - 14.0 * curl)
-            lift(i, "c", 6.0 * up - 22.0 * curl)
-            sweep(i, "c", 6.0 * math.sin(2 * math.pi * u))
-        return -1.0
+    STROKES = 3
+
+    def haul(swing, grip, up_deg, pulse_y, pulse_z, pitch, rise=0.0):
+        def pose(t):
+            pulse = 0.5 - 0.5 * math.cos(2 * math.pi * t * STROKES)
+            root((0.0, -pulse_y * pulse, rise + pulse_z * pulse), pitch * (0.4 + 0.6 * pulse))
+            for i in arms:
+                u = (t * STROKES + (0.5 if i % 2 else 0.0)) % 1.0
+                if u < grip:
+                    # Gripping: dragged back along the ground, the tip curled in to hold.
+                    k = u / grip
+                    sw, up, curl = lerp(1.0, -1.0, k), 0.0, 1.0
+                else:
+                    k = (u - grip) / (1.0 - grip)
+                    sw, up, curl = lerp(-1.0, 1.0, ease(k)), math.sin(math.pi * k), 1.0 - math.sin(math.pi * k)
+                sweep(i, "a", swing * sw)
+                lift(i, "a", up_deg * up - rise * 30.0)
+                lift(i, "b", 0.4 * up_deg * up - 14.0 * curl)
+                lift(i, "c", 0.25 * up_deg * up - 22.0 * curl - 20.0 * up * (up_deg / 40.0))
+                sweep(i, "c", 6.0 * math.sin(2 * math.pi * u))
+            return -1.0
+        # The ground an arm covers while it grips, over the time it grips for.
+        def speed(period):
+            return 2.0 * math.radians(swing) * arm_len * 0.9 / (grip * period / STROKES)
+        return pose, speed
+
+    crawl, crawl_speed = haul(15.0, 0.55, 24.0, 0.02, 0.015, -3.0)
+    dash, dash_speed = haul(34.0, 0.45, 32.0, 0.06, 0.05, -9.0, rise=0.06)
 
     def idle(t):
         w = math.sin(2 * math.pi * t)
-        sk.place_root(sk.h0["mantle"] + Vector((0.0, 0.0, 0.012 * w)), body_q(-2.0 * w, 0.0, 0.0))
+        root((0.0, 0.0, 0.012 * w), -2.0 * w)
         for i in arms:
             ph = i * 1.1
             for k, seg in enumerate(("a", "b", "c")):
@@ -1387,8 +1523,7 @@ def squid_clips(sk):
                    (0.9, {"coil": 0.0, "fling": 0.0, "snap": 0.0})], tt)
         coil, fling, snap = max(0.0, k["coil"]), max(0.0, k["fling"]), max(0.0, k["snap"])
         shake = math.sin(tt * 2 * math.pi * 16.0) * coil
-        sk.place_root(sk.h0["mantle"] + Vector((0.0, 0.06 * coil - 0.12 * fling, -0.04 * coil + 0.1 * fling * (1.0 - snap))),
-                      body_q(10.0 * coil - 14.0 * fling * (1.0 - snap), 1.5 * shake, 0.0))
+        root((0.0, 0.09 * coil - 0.16 * fling, -0.05 * coil + 0.12 * fling * (1.0 - snap)), 12.0 * coil - 16.0 * fling * (1.0 - snap), 1.5 * shake)
         for i in arms:
             if info[i]["front"] > -0.2:
                 lift(i, "a", 18.0 * coil + 50.0 * fling - 30.0 * snap)
@@ -1400,20 +1535,45 @@ def squid_clips(sk):
                 sweep(i, "a", 6.0 * coil - 10.0 * fling)
         return -1.0
 
-    def recoil(t):
-        """Struck: the mantle jerks up and back, every arm curls in, then it spreads again."""
-        k = keyed([(0.0, {"a": 0.0}), (0.08, {"a": 1.0}), (0.3, {"a": 0.7}), (0.6, {"a": 0.0})], t * 0.6)["a"]
-        sk.place_root(sk.h0["mantle"] + Vector((0.0, 0.06 * k, 0.07 * k)), body_q(-16.0 * k, 0.0, 0.0))
+    CLAW_T, CLAW_HIT = 0.5, 0.25
+
+    def claw(t):
+        """A lash: the two front arms whipped up and back over the head, then cracked
+        down and forward together, the tips last, as the mantle jerks in behind them."""
+        tt = t * CLAW_T
+        k = keyed([(0.0, {"c": 0.0, "s": 0.0}), (0.12, {"c": 1.0, "s": 0.0}), (CLAW_HIT, {"c": 0.0, "s": 1.0}), (0.34, {"c": 0.0, "s": 0.7}),
+                   (CLAW_T, {"c": 0.0, "s": 0.0})], tt)
+        c, s = max(0.0, k["c"]), max(0.0, k["s"])
+        late = max(0.0, keyed([(0.0, {"s": 0.0}), (0.17, {"s": 0.0}), (CLAW_HIT + 0.03, {"s": 1.0}), (0.38, {"s": 0.6}), (CLAW_T, {"s": 0.0})], tt)["s"])
+        root((0.0, 0.07 * c - 0.14 * s, 0.05 * c + 0.03 * s), -12.0 * c + 10.0 * s)
         for i in arms:
-            lift(i, "a", 20.0 * k)
-            lift(i, "b", -25.0 * k)
-            lift(i, "c", -40.0 * k)
+            if info[i]["front"] > 0.3:
+                lift(i, "a", 62.0 * c - 8.0 * s)
+                sweep(i, "a", -10.0 * c + 26.0 * s)
+                lift(i, "b", 30.0 * c - 12.0 * late)
+                lift(i, "c", 40.0 * c - 30.0 * late)
+            else:
+                lift(i, "a", -5.0 * c - 4.0 * s)
+                sweep(i, "a", 8.0 * c - 12.0 * s)
+                lift(i, "c", -14.0 * (c + s))
+        return -1.0
+
+    def recoil(t):
+        """Struck: the mantle is knocked up and back, every arm snatched in under it, and
+        it flattens out again past where it was before it settles."""
+        k = keyed([(0.0, {"a": 0.0}), (0.06, {"a": 1.0}), (0.26, {"a": 0.6}), (0.42, {"a": -0.2}), (0.6, {"a": 0.0})], t * 0.6)["a"]
+        up = max(0.0, k)
+        root((0.0, 0.1 * k, 0.09 * up - 0.02 * max(0.0, -k)), -20.0 * k, 6.0 * up)
+        for i in arms:
+            lift(i, "a", 24.0 * k)
+            lift(i, "b", -30.0 * up)
+            lift(i, "c", -46.0 * up)
         return -1.0
 
     def burn(t):
         """Seared by the beam: reared up off the ground, every arm thrashing and curling."""
         w = math.sin(2 * math.pi * t)
-        sk.place_root(sk.h0["mantle"] + Vector((0.0, 0.05, 0.1 + 0.02 * w)), body_q(-22.0 + 4.0 * w, 6.0 * math.sin(4 * math.pi * t), 0.0))
+        root((0.0, 0.05, 0.1 + 0.02 * w), -22.0 + 4.0 * w, 6.0 * math.sin(4 * math.pi * t))
         for i in arms:
             ph = 2 * math.pi * (t * 2.0 + i * 0.17)
             lift(i, "a", 25.0 + 15.0 * math.sin(ph))
@@ -1422,8 +1582,385 @@ def squid_clips(sk):
             lift(i, "c", -35.0 - 25.0 * math.sin(ph + 2.0))
         return -1.0
 
-    return [("idle", 2.0, idle, True), ("walk", 1.2, crawl, True), ("lunge", 0.9, lunge, False),
-            ("stagger_back", 0.6, recoil, False), ("burn", 0.6, burn, True)], {}
+    def die_back(t):
+        """Knocked back dead: the mantle is thrown up and over onto its side behind, the
+        arms fly up loose after it, fall, and lie where they land."""
+        tt = t * 0.8
+        k = keyed([(0.0, {"a": 0.0, "f": 0.0}), (0.1, {"a": 1.0, "f": 0.3}), (0.34, {"a": 0.7, "f": 1.0}), (0.5, {"a": 0.0, "f": 0.4}),
+                   (0.6, {"a": 0.08, "f": 0.0}), (0.7, {"a": 0.0}), (0.8, {"a": 0.0, "f": 0.0})], tt)
+        a, f = max(0.0, k["a"]), max(0.0, k["f"])
+        down = ease(tt / 0.5)
+        root((0.0, 0.22 * down, 0.08 * a - 0.14 * down), -16.0 * a + 6.0 * down, 24.0 * down)
+        for i in arms:
+            sgn = 1.0 if i % 2 else -1.0
+            lift(i, "a", 46.0 * f + (2.0 + 5.0 * sgn) * down * (1.0 - f))
+            lift(i, "b", 28.0 * f - 12.0 * down)
+            lift(i, "c", 30.0 * f - 34.0 * down)
+            sweep(i, "a", -18.0 * down * info[i]["front"])
+        return -1.0
+
+    def die_front(t):
+        """Dead where it stands: the mantle slaps down flat, and every arm curls in
+        tight under the head, shivers once and is still."""
+        tt = t * 0.8
+        k = keyed([(0.0, {"d": 0.0}), (0.08, {"d": -0.2}), (0.3, {"d": 1.0}), (0.4, {"d": 0.85}), (0.52, {"d": 1.0}), (0.8, {"d": 1.0})], tt)["d"]
+        curl = ease((tt - 0.1) / 0.45)
+        shiver = math.sin(tt * 2 * math.pi * 12.0) * bump(tt - 0.58, 0.07)
+        root((0.0, -0.05 * k, -0.13 * k), 8.0 * k, 3.0 * shiver)
+        for i in arms:
+            lift(i, "a", 16.0 * math.sin(math.pi * min(1.0, tt / 0.35)) + 3.0 * shiver)
+            sweep(i, "a", 22.0 * curl * (1.0 if info[i]["front"] < 0.3 else -0.4))
+            lift(i, "b", -52.0 * curl + 6.0 * shiver)
+            lift(i, "c", -80.0 * curl)
+        return -1.0
+
+    clips = [("idle", 2.0, idle, True, None), ("walk", 1.0, crawl, True, CYCLE_FRAMES), ("run", 1.0, dash, True, CYCLE_FRAMES),
+             ("lunge", 0.9, lunge, False, None), ("claw", CLAW_T, claw, False, None), ("stagger_back", 0.6, recoil, False, None),
+             ("burn", 0.6, burn, True, None), ("die_back", 0.8, die_back, False, None), ("die_front", 0.8, die_front, False, None)]
+    meta = {n: {"loop": l, "length": s} for n, s, p, l, f in clips}
+    meta["walk"].update(period=1.2, speed=crawl_speed(1.2))
+    meta["run"].update(period=0.9, speed=dash_speed(0.9))
+    meta["stagger_back"].update(travel=0.35, slide=STAGGER_SLIDE)
+    meta["lunge"]["hit"] = SQUID_HIT
+    meta["claw"]["hit"] = CLAW_HIT
+    return clips, meta
+
+
+# ---------------------------------------------------------------- the horde (humanoid creatures)
+#
+# The Drowned, the Bloated and the Smotherer share these: a quick claw, cheap deaths
+# that end lying still (so a horde can die without a hundred ragdolls), a haul up out
+# of the ground, and runs with honest speeds.
+
+def bump(d, r):
+    """A bell curve: 1 at d = 0, falling off over r."""
+    return math.exp(-(d / r) ** 2)
+
+
+def horde_claw(b, T=0.5, hit=0.25, both=False, reach=1.0, heavy=0.0, lean0=8.0, crouch=0.04):
+    """A raking swipe, T seconds, landing at `hit`: the arm is cocked back high and wide
+    while the body winds away from the blow (the tell, short as it is), then the whole
+    trunk throws it down and across and carries on through before it recovers. `both`
+    rakes with both arms, scissoring in (the Smotherer); `heavy` makes it a slower-
+    starting, deeper lurch (the Bloated)."""
+    A = b.arm_len
+    wind = hit * 0.5
+    keys = [
+        (0.0, {"w": (0.10, -0.06, -0.92), "tw": 0.0, "lean": lean0, "fwd": 0.0, "sink": 0.0, "o": (0.10, -0.04, -0.92)}),
+        (wind, {"w": (0.34, 0.16, 0.42), "tw": 26.0, "lean": lean0 - 14.0, "fwd": -0.05, "sink": 0.6, "o": (0.16, -0.22, -0.55)}),
+        (hit, {"w": (-0.18, -0.86 * reach, 0.02), "tw": -34.0, "lean": lean0 + 20.0 + 6.0 * heavy, "fwd": 0.16, "sink": 1.0,
+               "o": (0.24, 0.30, -0.55)}),
+        (hit + (T - hit) * 0.3, {"w": (-0.34, -0.5 * reach, -0.5), "tw": -40.0, "lean": lean0 + 16.0, "fwd": 0.12, "sink": 0.8, "o": (0.22, 0.26, -0.6)}),
+        (T, {"w": (0.10, -0.06, -0.92), "tw": 0.0, "lean": lean0, "fwd": 0.0, "sink": 0.0, "o": (0.10, -0.04, -0.92)}),
+    ]
+
+    def pose(t):
+        k = keyed(keys, t * T)
+        tw = 0.0 if both else k["tw"]
+        b.hips((0.0, -k["fwd"] * (0.6 + 0.4 * reach), -crouch - 0.05 * k["sink"]), pitch=k["lean"] * 0.4, yaw=tw * 0.3)
+        over = b.stand_feet(0.05, 10.0)
+        b.trunk(spine=(k["lean"] * 0.35, 0.0, tw * 0.3), chest=(k["lean"] * 0.3, 0.0, tw * 0.4), neck=(6.0, 0.0, 0.0))
+        for s, sx in SIDES:
+            lead = both or s == "R"
+            w = Vector(k["w"] if lead else k["o"])
+            # Offsets are for the right arm: mirror them for the left.
+            w = Vector((-w.x if s == "R" else w.x, w.y, w.z)) * A
+            if both and s == "L":
+                w.z -= 0.08 * A * math.sin(math.pi * min(1.0, t * T / max(hit, 1e-3)) * 0.5)
+            pole = b.sk.W["chest"] @ Vector((sx * 0.9, 0.5, 0.25 if lead else -0.3))
+            over = max(over, b.arm_to(s, b.shoulder(s) + b.sk.W["chest"] @ w, pole=pole))
+            if lead:
+                b.hand_turn(s, -30.0 + 70.0 * ease(t * T / hit), 0.0, 0.0)
+        b.look(8.0, 0.0, -tw * 0.3, amount=0.7)
+        return over
+    return pose
+
+
+def claw_grip(hit, T, rest):
+    """Fingers spread wide as the arm goes back, hooked as it comes through."""
+    def g(t):
+        tt = t * T
+        if tt < hit * 0.5:
+            return lerp(rest, -25.0, ease(tt / (hit * 0.5)))
+        if tt < hit:
+            return lerp(-25.0, 55.0, ease((tt - hit * 0.5) / (hit * 0.5)))
+        return lerp(55.0, rest, ease((tt - hit) / (T - hit)))
+    return g
+
+
+def horde_die_back(b, T=0.8, heavy=0.0):
+    """Killed from the front: the chest is thrown back, the knees go, it sits down hard
+    and the shoulders and head follow onto the ground. Ends flat on its back, still,
+    lying as getup_back starts. Returns (pose, where the hips end, T)."""
+    hz, L = b.hips0.z, b.leg_len
+    lie_y = 0.62 * L
+    sh = {s: b.shoulder0[s] for s, _ in SIDES}
+    ay = b.ankle0["L"].y
+    straight = lie_y - 0.04 - 0.97 * L
+    flat = gk((0, lie_y, 0.13 + 0.03 * heavy), (-88, 0, 0), (0, 0, 0), (0, 0, 0), (0.05, straight, 0.09), (-0.03, straight + 0.06, 0.09),
+              -55, -60, 0, 0, (sh["L"].x + 0.2, lie_y + 0.12, 0.05), (sh["R"].x - 0.12, lie_y + 0.3, 0.05))
+    keys = [
+        (0.00, gk((0, 0.0, hz - 0.02), (4, 0, 0))),
+        (0.10 * T, gk((0, 0.07, hz - 0.05), (-16, 0, 6), (-12, 0, 0), (-18, 0, 0), (0.0, ay, 0.1), (0.0, ay + 0.1, 0.1))),
+        (0.42 * T, gk((0, 0.36 * L, hz * 0.5), (-38, 0, 4), (4, 0, 0), (14, 0, 0), (0.04, ay - 0.02, 0.1), (-0.02, ay + 0.12, 0.1),
+                      -10, -5, 0.6, 0.6)),
+        (0.66 * T, gk((0, lie_y - 0.03, 0.17 + 0.03 * heavy), (-66, 0, 0), (10, 0, 0), (26, 0, 0), (0.05, straight + 0.2, 0.12), (-0.03, straight + 0.28, 0.14),
+                      -40, -40, 0, 0, None, (sh["R"].x - 0.16, lie_y + 0.2, 0.05))),
+        (0.82 * T, gk((0, lie_y, 0.13 + 0.03 * heavy), (-90, 0, 0), (-3, 0, 0), (-8, 0, 0), (0.05, straight + 0.04, 0.09), (-0.03, straight + 0.1, 0.09),
+                      -55, -60, 0, 0, (sh["L"].x + 0.2, lie_y + 0.12, 0.05), (sh["R"].x - 0.12, lie_y + 0.3, 0.05))),
+        (0.92 * T, flat),
+        (1.00 * T, flat),
+    ]
+    return getup_pose(b, keys, T), (0.0, lie_y, 0.13), T
+
+
+def horde_die_front(b, T=0.8, heavy=0.0):
+    """Killed from behind, or folding over a wound: it doubles up, the knees hit the
+    ground, and it pitches onto its face with one arm under it. Ends flat on its front,
+    still. Returns (pose, where the hips end, T)."""
+    hz, L = b.hips0.z, b.leg_len
+    sh = {s: b.shoulder0[s] for s, _ in SIDES}
+    ay = b.ankle0["L"].y
+    up = sh["L"].z - hz
+    thigh = (b.sk.h0["shin.L"] - b.sk.h0["thigh.L"]).length
+    kneel_hz = 0.06 + thigh + 0.04
+    end_y = -0.34 * L
+    back = end_y + 0.04 + 0.97 * L
+    hand_y = end_y - up * 0.8
+    flat = gk((0, end_y, 0.15 + 0.03 * heavy), (88, 0, 0), (0, 0, 0), (-28, 0, 14), (0.04, back, 0.08), (-0.05, back - 0.05, 0.08),
+              80, 80, -1, -1, (sh["L"].x + 0.16, hand_y - 0.12, 0.04), (sh["R"].x - 0.04, hand_y + 0.2, 0.04))
+    keys = [
+        (0.00, gk((0, 0.0, hz - 0.02), (4, 0, 0))),
+        (0.12 * T, gk((0, 0.03, hz - 0.07), (24, 0, -5), (20, 0, 0), (16, 0, 0), (0.0, ay, 0.1), (0.0, ay, 0.1))),
+        (0.40 * T, gk((0, -0.05, kneel_hz + 0.04), (30, 0, 0), (16, 0, 0), (10, 0, 0), (0.04, 0.36 * L, 0.1), (-0.05, 0.42 * L, 0.1),
+                      85, 95, -0.8, -0.8)),
+        (0.66 * T, gk((0, end_y * 0.8, 0.24), (70, 0, 0), (-4, 0, 0), (-24, 0, 6), (0.04, end_y * 0.8 + 0.8 * L, 0.09), (-0.05, end_y * 0.8 + 0.84 * L, 0.09),
+                      85, 85, -1, -1, (sh["L"].x + 0.14, hand_y - 0.1, 0.04), None)),
+        (0.82 * T, gk((0, end_y, 0.14 + 0.03 * heavy), (90, 0, 0), (3, 0, 0), (-18, 0, 14), (0.04, back, 0.08), (-0.05, back - 0.05, 0.08),
+                      80, 80, -1, -1, (sh["L"].x + 0.16, hand_y - 0.12, 0.04), (sh["R"].x - 0.04, hand_y + 0.2, 0.04))),
+        (0.92 * T, flat),
+        (1.00 * T, flat),
+    ]
+    return getup_pose(b, keys, T), (0.0, end_y, 0.15), T
+
+
+def horde_emerge(b, T=1.2):
+    """Hauling itself up out of the sea or the ground: face down, one arm then the other
+    thrown forward and hooked in, the chest dragged up over them, a knee under, and up
+    onto its feet already leaning into its first step. Starts lying with its hips behind
+    the origin and ends standing on it. Returns (pose, where the hips start, T)."""
+    hz, L = b.hips0.z, b.leg_len
+    lie_y = 0.5 * L
+    sh = {s: b.shoulder0[s] for s, _ in SIDES}
+    ay = b.ankle0["L"].y
+    up = sh["L"].z - hz
+    A = b.arm_len
+    back = lie_y + 0.04 + 0.97 * L
+    hy = lie_y - up
+    thigh = (b.sk.h0["shin.L"] - b.sk.h0["thigh.L"]).length
+    kneel_hz = 0.06 + thigh + 0.06
+    keys = [
+        (0.00, gk((0, lie_y, 0.15), (88, 0, 0), (0, 0, 0), (-10, 0, 0), (0.03, back, 0.08), (-0.03, back, 0.08),
+                  80, 80, -1, -1, (sh["L"].x + 0.1, hy + 0.1, 0.04), (sh["R"].x - 0.1, hy + 0.12, 0.04))),
+        (0.16 * T, gk((0, lie_y, 0.16), (84, 0, 8), (-8, 0, 0), (-34, 0, 0), (0.03, back, 0.08), (-0.03, back, 0.08),
+                      80, 80, -1, -1, (sh["L"].x + 0.1, hy + 0.1, 0.04), (sh["R"].x - 0.06, hy - 0.72 * A, 0.05))),
+        (0.34 * T, gk((0, lie_y - 0.12, 0.2), (72, 0, -8), (-16, 0, 0), (-36, 0, 0), (0.05, back - 0.1, 0.08), (-0.03, back - 0.14, 0.08),
+                      80, 80, -1, -1, (sh["L"].x + 0.08, hy - 0.66 * A, 0.05), (sh["R"].x - 0.06, hy - 0.72 * A, 0.05))),
+        (0.54 * T, gk((0, lie_y * 0.5, kneel_hz), (50, 0, 0), (-8, 0, 0), (-30, 0, 0),
+                      (0.05, lie_y * 0.5 + 0.42 * L, 0.1), (-0.05, lie_y * 0.5 + 0.46 * L, 0.1),
+                      100, 100, -1, -1, (sh["L"].x + 0.08, hy - 0.66 * A, 0.05), (sh["R"].x - 0.06, hy - 0.72 * A, 0.05))),
+        (0.72 * T, gk((0, lie_y * 0.3, kneel_hz + 0.1), (36, 0, 0), (8, 0, 0), (-22, 0, 0),
+                      (0.05, lie_y * 0.3 + 0.44 * L, 0.1), (-0.08, ay - 0.08, 0.1),
+                      100, 0, -1, 1, (sh["L"].x + 0.08, hy - 0.66 * A, 0.05), None)),
+        (0.88 * T, gk((0, 0.06, hz * 0.84), (26, 0, 0), (10, 0, 0), (-14, 0, 0), (0.05, 0.16, 0.16), (-0.07, ay - 0.04, 0.1),
+                      25, 0, 1, 1, None, None)),
+        (1.00 * T, gk((0, 0.0, hz - 0.03), (8, 0, 0), (6, 0, 0))),
+    ]
+    return getup_pose(b, keys, T), (0.0, lie_y, 0.15), T
+
+
+def drowned_idle(b):
+    """Standing as a hung thing stands: slumped, the head lolled on one shoulder, the
+    arms dead weight, swaying; now and then a jerk goes through it."""
+    def pose(t):
+        w = math.sin(2 * math.pi * t)
+        w2 = math.sin(4 * math.pi * t + 0.7)
+        jerk = bump(t - 0.62, 0.035)
+        b.hips((0.025 * w, 0.01 * w2, -0.05 - 0.01 * jerk), pitch=8.0 + 2.0 * w2, roll=-3.0 * w, yaw=4.0 * w)
+        over = b.stand_feet(0.03, 12.0)
+        b.trunk(spine=(12.0 + 2.0 * w2, 3.0 * w, 0.0), chest=(12.0 + 8.0 * jerk, 3.0 * w, 6.0 * jerk), neck=(16.0, 0.0, 0.0))
+        b.arm_swing("L", 6.0 + 4.0 * w2, 6.0, 12.0 + 10.0 * jerk)
+        b.arm_swing("R", 14.0 - 5.0 * w, 9.0, 34.0 + 6.0 * w2 + 14.0 * jerk)
+        b.look(24.0 - 10.0 * jerk, 24.0 + 5.0 * w + 12.0 * jerk, 8.0 * w, amount=0.75)
+        return over
+    return pose
+
+
+def drowned_cycle(b, g, run=False):
+    """Walking: a quick, broken shamble, one leg dragging, the head lolled, one arm half
+    up and reaching, the other dead. Running: a frantic lope, the body pitched right
+    forward, both arms out in front clawing at the air in turn, the head up and fixed
+    on its prey."""
+    A = b.arm_len
+
+    def pose(t):
+        pos, lean, roll, yaw = g.pelvis(t)
+        c = math.cos(2 * math.pi * t)
+        if run:
+            b.hips(pos, pitch=lean, roll=roll * 1.4, yaw=yaw)
+            over = g.legs(t)
+            b.trunk(spine=(10.0, -roll * 0.6, -yaw * 0.9 + 9.0 * c), chest=(10.0, -roll * 0.5, 12.0 * c), neck=(-14.0, 0.0, 0.0))
+            for s, sx in SIDES:
+                ph = 2 * math.pi * t + (0.0 if s == "L" else math.pi)
+                reach = 0.5 + 0.5 * math.cos(ph)            # 1 when this arm is furthest out
+                w = Vector((sx * (0.06 + 0.06 * (1 - reach)), -(0.52 + 0.36 * reach), 0.06 + 0.24 * math.sin(ph + 0.9))) * A
+                over = max(over, b.arm_to(s, b.shoulder(s) + b.sk.W["chest"] @ w, pole=b.sk.W["chest"] @ Vector((sx * 0.8, 0.4, -0.5))))
+                b.hand_turn(s, 30.0 - 50.0 * reach, 0.0, 0.0)
+            b.look(-4.0, 6.0 * c, 0.0, amount=0.9)
+            return over
+        b.hips(pos, pitch=lean, roll=roll * 1.5, yaw=yaw)
+        over = g.legs(t)
+        lag = math.cos(2 * math.pi * t - 1.0)
+        b.trunk(spine=(12.0, -roll * 0.8, 5.0 * c), chest=(10.0, -roll * 0.6, 6.0 * c), neck=(16.0, 0.0, 0.0))
+        b.arm_swing("L", 6.0 + 16.0 * lag, 7.0, 14.0 + 8.0 * lag)
+        w = Vector((-0.1, -0.62 + 0.06 * lag, 0.02 + 0.05 * math.sin(4 * math.pi * t))) * A
+        over = max(over, b.arm_to("R", b.shoulder("R") + b.sk.W["chest"] @ w, pole=b.sk.W["chest"] @ Vector((-0.8, 0.4, -0.5))))
+        b.hand_turn("R", -10.0, 0.0, 0.0)
+        b.look(14.0, 22.0 + 8.0 * math.sin(2 * math.pi * t - 0.8), 0.0, amount=0.7)
+        return over
+    return pose
+
+
+def horde_hit(b, lean0=8.0, arms=None, crouch=0.04):
+    """Shot or struck and not floored: the blow whips the chest and one shoulder back,
+    the head snaps after it, and it comes forward again harder than it went. 0.4 s."""
+    keys = [(0.0, {"p": 0.0, "a": 0.0}), (0.05, {"p": 1.0, "a": 0.7}), (0.12, {"p": 0.8, "a": 1.0}), (0.26, {"p": -0.25, "a": 0.3}),
+            (0.4, {"p": 0.0, "a": 0.0})]
+
+    def pose(t):
+        k = keyed(keys, t * 0.4)
+        p, a = k["p"], max(0.0, k["a"])
+        b.hips((0.0, 0.05 * p, -crouch - 0.03 * a), pitch=lean0 * 0.4 - 7.0 * p, yaw=8.0 * p)
+        over = b.stand_feet(0.04, 10.0)
+        b.trunk(spine=(lean0 * 0.35 - 12.0 * p, 5.0 * p, 10.0 * p), chest=(lean0 * 0.3 - 14.0 * p, 4.0 * p, 16.0 * p), neck=(-6.0 * p, 0.0, 0.0))
+        if arms:
+            arms(t)
+        b.sk.turn("upper_arm.R", 34.0 * a, 16.0 * a, 0.0)
+        b.sk.turn("upper_arm.L", 12.0 * a, -18.0 * a, 0.0)
+        b.sk.turn("forearm.R", -30.0 * a, 0.0, 0.0)
+        b.look(-22.0 * p, 10.0 * a, 26.0 * p, amount=0.8)
+        return over
+    return pose
+
+
+def creature_set(sk, kind):
+    """The clips of the humanoid creatures: "drowned" (all three looks), "bloated",
+    "smotherer"."""
+    b = Body(sk)
+    clips = []
+    meta = {"clips": {}}
+    hands = {"drowned": (32.0, 38.0), "bloated": (35.0, 35.0), "smotherer": (50.0, 50.0)}[kind]
+
+    def add(name, seconds, pose, loop, frames=None, grip=None, **info):
+        gl, gr = grip if grip is not None else hands
+        clips.append((name, seconds, gripping(b, pose, gl, gr), loop, frames))
+        meta["clips"][name] = dict(info, loop=loop, length=seconds if frames is None else frames / FPS)
+
+    def cycle(name, g, pose, **kw):
+        add(name, 1.0, pose, True, CYCLE_FRAMES, period=g.period, speed=g.speed, **kw)
+
+    def turns(upper, seconds, **kw):
+        for n, left in (("turn_l", True), ("turn_r", False)):
+            add(n, seconds, turn_step(b, left, upper, **kw), True, rate=TURN_STEP / seconds)
+
+    def deaths(heavy=0.0):
+        for n, fn in (("die_back", horde_die_back), ("die_front", horde_die_front)):
+            pose, hips, T = fn(b, 0.8, heavy)
+            add(n, T, pose, False, grip=(15.0, 15.0), hips=rig_space(hips))
+
+    open_hand = (8.0, 8.0)
+    if kind == "drowned":
+        walk = Gait(b, 0.84, 0.6, 0.86, 0.06, 0.02, 0.1, strike=8.0, toe_off=24.0, sway=0.045, list_=6.0, yaw=8.0, lean=12.0,
+                    width=0.02, drag={"side": "L", "lift": 0.3, "toe": 16.0})
+        run = Gait(b, 0.56, 0.25, 0.9, 0.11, 0.055, 0.34, strike=2.0, toe_off=42.0, heel=0.08, toe=0.42, runner=True,
+                   sway=0.02, list_=4.0, yaw=11.0, lean=27.0, kick=0.3)
+        add("idle", 3.0, drowned_idle(b), True)
+        cycle("walk", walk, drowned_cycle(b, walk))
+        cycle("run", run, drowned_cycle(b, run, run=True), grip=(-8.0, -8.0))
+        add("claw", 0.5, horde_claw(b, 0.5, 0.25, reach=1.0, lean0=10.0), False, grip=(30.0, claw_grip(0.25, 0.5, 38.0)), hit=0.25)
+        add("hit", 0.4, horde_hit(b, 10.0), False)
+        add("stagger_back", 0.7, stagger(b, True, 0.5, 0.7), False, travel=0.5, slide=STAGGER_SLIDE)
+
+        def clawing(t):
+            return 40.0 + 45.0 * (0.5 + 0.5 * math.sin(2 * math.pi * t * 2.0))
+        add("burn", 0.9, burn_writhe(b), True, grip=(clawing, clawing))
+        deaths()
+        gb, hb, tb = getup_back(b, slow=0.7)
+        gf, hf, tf = getup_front(b, slow=0.72)
+        em, he, te = horde_emerge(b, 1.2)
+        add("emerge", te, em, False, grip=(lambda t: lerp(70.0, 30.0, ease(t)), lambda t: lerp(70.0, 30.0, ease(t))), hips=rig_space(he))
+    elif kind == "bloated":
+        walk = Gait(b, 0.9, 0.64, 0.92, 0.07, 0.03, 0.09, strike=6.0, toe_off=18.0, sway=0.07, list_=8.0, yaw=8.0, lean=10.0,
+                    width=0.05, drag={"side": "R", "lift": 0.3, "toe": 16.0})
+        run = Gait(b, 0.62, 0.32, 0.79, 0.1, 0.045, 0.2, strike=3.0, toe_off=30.0, heel=0.1, toe=0.5, runner=True,
+                   sway=0.06, list_=8.0, yaw=11.0, lean=17.0, width=0.06, kick=0.1)
+        add("idle", 3.2, bloated_idle(b), True)
+        cycle("walk", walk, bloated_cycle(b, walk))
+        cycle("run", run, bloated_cycle(b, run, run=True), grip=(60.0, 60.0))
+
+        def bloated_arms(t):
+            for s, sx in SIDES:
+                b.arm_swing(s, 12.0 + 6.0 * math.sin(2 * math.pi * t + (0.0 if s == "L" else 2.0)), 14.0, 24.0)
+        turns(bloated_arms, 1.3, turn_out=14.0, lift=0.04, sink=0.04)
+
+        def spread(t):
+            return lerp(35.0, -25.0, ease(t))
+        add("bloat", 1.2, bloated_swell(b), False, grip=(spread, spread))
+
+        def clawing(t):
+            return 40.0 + 45.0 * (0.5 + 0.5 * math.sin(2 * math.pi * t * 2.0))
+        add("burn", 0.9, burn_writhe(b), True, grip=(clawing, clawing))
+        add("strike", 1.0, creature_strike(b, 0.9, 1.0), False, grip=(95.0, 95.0), hit=STRIKE_HIT * 1.0)
+        add("claw", 0.5, horde_claw(b, 0.5, 0.25, reach=0.8, heavy=1.0, lean0=10.0, crouch=0.05), False, grip=(35.0, claw_grip(0.25, 0.5, 35.0)), hit=0.25)
+        add("hit", 0.4, horde_hit(b, 10.0, lambda t: bloated_arms(0.0), crouch=0.05), False)
+        add("stagger_back", 0.9, stagger(b, True, 0.35, 0.9, heavy=1.0), False, travel=0.35, slide=STAGGER_SLIDE)
+        deaths(heavy=1.0)
+        gb, hb, tb = getup_back(b, slow=1.35, heavy=1.0)
+        gf, hf, tf = getup_front(b, slow=1.35, heavy=1.0)
+    else:  # smotherer
+        walk = Gait(b, 0.95, 0.62, 0.94, 0.1, 0.025, 0.14, strike=10.0, toe_off=28.0, sway=0.015, list_=3.0, yaw=7.0, lean=16.0)
+        run = Gait(b, 0.6, 0.27, 0.74, 0.17, 0.05, 0.3, strike=2.0, toe_off=40.0, heel=0.08, toe=0.42, runner=True,
+                   sway=0.02, list_=4.0, yaw=12.0, lean=30.0, kick=0.26)
+        add("idle", 3.0, smotherer_idle(b), True)
+        cycle("walk", walk, smotherer_cycle(b, walk))
+        cycle("run", run, smotherer_cycle(b, run, run=True), grip=(10.0, 10.0))
+
+        def smotherer_arms(t):
+            for s, sx in SIDES:
+                b.arm_swing(s, 26.0 + 6.0 * math.sin(2 * math.pi * t + (0.0 if s == "L" else 2.0)), 10.0, 32.0)
+                b.hand_turn(s, -20.0, 0.0, 0.0)
+        turns(smotherer_arms, 1.0, turn_out=10.0, lift=0.08, sink=0.06)
+        climb, rise = smotherer_climb(b)
+
+        def climb_grip(phase):
+            # Hooked into the stone while the hand holds, spread wide as it reaches.
+            def g(t):
+                u = (t - phase) % 1.0
+                return 75.0 if u < 0.6 else lerp(75.0, -20.0, math.sin(math.pi * (u - 0.6) / 0.4))
+            return g
+        add("climb", 1.0, climb, True, grip=(climb_grip(0.5), climb_grip(0.0)), rise=rise)
+        add("smother", 2.5, smotherer_smother(b), True, grip=(-12.0, -12.0))
+        add("strike", 0.95, creature_strike(b, 1.2, 0.95), False, grip=(65.0, 65.0), hit=STRIKE_HIT * 0.95)
+        add("claw", 0.5, horde_claw(b, 0.5, 0.25, both=True, reach=0.95, lean0=16.0, crouch=0.1), False,
+            grip=(claw_grip(0.25, 0.5, 50.0), claw_grip(0.25, 0.5, 50.0)), hit=0.25)
+        add("hit", 0.4, horde_hit(b, 16.0, lambda t: smotherer_arms(0.0), crouch=0.1), False)
+        add("stagger_back", 0.8, stagger(b, True, 0.45), False, travel=0.45, slide=STAGGER_SLIDE)
+        deaths()
+        gb, hb, tb = getup_back(b, slow=1.1)
+        gf, hf, tf = getup_front(b, slow=1.1)
+    add("getup_back", tb, gb, False, grip=open_hand, hips=rig_space(hb))
+    add("getup_front", tf, gf, False, grip=open_hand, hips=rig_space(hf))
+    return clips, meta
 
 
 # ---------------------------------------------------------------- the build
@@ -1484,54 +2021,6 @@ def humanoid_set(sk, kind):
         # Keepers are quick about it: being floored shouldn't cost too long.
         gb, hb, tb = getup_back(b, slow=0.82)
         gf, hf, tf = getup_front(b, slow=0.85)
-    elif kind == "bloated":
-        walk = Gait(b, 1.5, 0.66, 0.45, 0.07, 0.03, 0.08, strike=6.0, toe_off=18.0, sway=0.06, list_=7.0, yaw=8.0, lean=12.0,
-                    width=0.05, drag={"side": "R", "lift": 0.25, "toe": 18.0})
-        add("idle", 3.2, bloated_idle(b), True)
-        add("walk", 1.0, bloated_cycle(b, walk), True, CYCLE_FRAMES, period=walk.period, speed=walk.speed)
-
-        def bloated_arms(t):
-            for s, sx in SIDES:
-                b.arm_swing(s, 12.0 + 6.0 * math.sin(2 * math.pi * t + (0.0 if s == "L" else 2.0)), 14.0, 24.0)
-        turns(bloated_arms, 1.3, turn_out=14.0, lift=0.04, sink=0.04)
-
-        def spread(t):
-            return lerp(35.0, -25.0, ease(t))
-        add("bloat", 1.2, bloated_swell(b), False, grip=(spread, spread))
-
-        def clawing(t):
-            return 40.0 + 45.0 * (0.5 + 0.5 * math.sin(2 * math.pi * t * 2.0))
-        add("burn", 0.9, burn_writhe(b), True, grip=(clawing, clawing))
-        add("strike", 1.0, creature_strike(b, 0.9, 1.0), False, grip=(95.0, 95.0), hit=STRIKE_HIT * 1.0)
-        add("hit", 0.45, hit_react(b), False)
-        add("stagger_back", 0.9, stagger(b, True, 0.35, 0.9, heavy=1.0), False, travel=0.35, slide=STAGGER_SLIDE)
-        gb, hb, tb = getup_back(b, slow=1.35, heavy=1.0)
-        gf, hf, tf = getup_front(b, slow=1.35, heavy=1.0)
-    else:  # smotherer
-        walk = Gait(b, 1.15, 0.62, 0.7, 0.1, 0.025, 0.14, strike=10.0, toe_off=28.0, sway=0.015, list_=3.0, yaw=7.0, lean=16.0)
-        add("idle", 3.0, smotherer_idle(b), True)
-        add("walk", 1.0, smotherer_cycle(b, walk), True, CYCLE_FRAMES, period=walk.period, speed=walk.speed)
-
-        def smotherer_arms(t):
-            for s, sx in SIDES:
-                b.arm_swing(s, 26.0 + 6.0 * math.sin(2 * math.pi * t + (0.0 if s == "L" else 2.0)), 10.0, 32.0)
-                b.hand_turn(s, -20.0, 0.0, 0.0)
-        turns(smotherer_arms, 1.0, turn_out=10.0, lift=0.08, sink=0.06)
-        climb, rise = smotherer_climb(b)
-
-        def climb_grip(phase):
-            # Hooked into the stone while the hand holds, spread wide as it reaches.
-            def g(t):
-                u = (t - phase) % 1.0
-                return 75.0 if u < 0.6 else lerp(75.0, -20.0, math.sin(math.pi * (u - 0.6) / 0.4))
-            return g
-        add("climb", 1.0, climb, True, grip=(climb_grip(0.5), climb_grip(0.0)), rise=rise)
-        add("smother", 2.5, smotherer_smother(b), True, grip=(-12.0, -12.0))
-        add("strike", 0.95, creature_strike(b, 1.2, 0.95), False, grip=(65.0, 65.0), hit=STRIKE_HIT * 0.95)
-        add("hit", 0.45, hit_react(b), False)
-        add("stagger_back", 0.8, stagger(b, True, 0.45), False, travel=0.45, slide=STAGGER_SLIDE)
-        gb, hb, tb = getup_back(b, slow=1.1)
-        gf, hf, tf = getup_front(b, slow=1.1)
     # Hands flat to push up off the ground.
     add("getup_back", tb, gb, False, grip=open_hand, hips=rig_space(hb))
     add("getup_front", tf, gf, False, grip=open_hand, hips=rig_space(hf))
@@ -1550,21 +2039,16 @@ def build(name, rig):
     sk = Skel(rig)
     if name in KEEPERS:
         clips, meta = humanoid_set(sk, "keeper")
+    elif name.startswith("drowned"):
+        clips, meta = creature_set(sk, "drowned")
     elif name in ("bloated", "smotherer"):
-        clips, meta = humanoid_set(sk, name)
+        clips, meta = creature_set(sk, name)
     elif name == "crab":
-        cl, info = crab_clips(sk)
-        clips = [(n, s, p, l, CYCLE_FRAMES if n == "walk" else None) for n, s, p, l in cl]
-        meta = {"clips": {n: dict(info.get(n, {}), loop=l, length=(1.0 if n == "walk" else s)) for n, s, p, l in cl}}
-        meta["clips"]["stagger_back"].update(travel=0.25, slide=STAGGER_SLIDE)
+        clips, info = crab_clips(sk)
+        meta = {"clips": info}
     elif name == "squid":
-        cl, info = squid_clips(sk)
-        clips = [(n, s, p, l, None) for n, s, p, l in cl]
-        meta = {"clips": {n: dict(loop=l, length=s) for n, s, p, l in cl}}
-        meta["clips"]["stagger_back"].update(travel=0.35, slide=STAGGER_SLIDE)
-        meta["clips"]["lunge"]["hit"] = SQUID_HIT
-        meta["clips"]["walk"]["period"] = 1.2
-        meta["clips"]["walk"]["speed"] = 2.2
+        clips, info = squid_clips(sk)
+        meta = {"clips": info}
     else:
         return None
     for cname, seconds, pose, loop, frames in clips:
