@@ -68,7 +68,7 @@ static func mend_cost(cost: Dictionary, slot: int) -> Dictionary:
 static func color_of(idx: int) -> Color:
 	var list: Array = SAFE_COLORS if Settings.palette == 1 else COLORS
 	return list[idx % list.size()]
-const ACTIONS := ["move_left", "move_right", "move_up", "move_down", "aim_left", "aim_right", "aim_up", "aim_down", "attack", "interact", "operate", "beam_mode", "sprint", "jump", "flare", "use_dirty", "weapon_next", "weapon_prev"]
+const ACTIONS := ["move_left", "move_right", "move_up", "move_down", "aim_left", "aim_right", "aim_up", "aim_down", "attack", "interact", "operate", "beam_mode", "sprint", "jump", "flare", "use_dirty", "weapon_next", "weapon_prev", "kick"]
 
 var wanted := 1
 ## Fill the empty places with helper keepers run by the computer, so there are always
@@ -219,6 +219,7 @@ func bind_device(idx: int, device: int) -> void:
 		_key(idx, "use_dirty", KEY_APOSTROPHE)
 		_key(idx, "weapon_next", KEY_BRACKETRIGHT)
 		_key(idx, "weapon_prev", KEY_BRACKETLEFT)
+		_key(idx, "kick", KEY_L)
 		return
 	_axis(idx, "move_left", device, JOY_AXIS_LEFT_X, -1.0)
 	_axis(idx, "move_right", device, JOY_AXIS_LEFT_X, 1.0)
@@ -239,6 +240,7 @@ func bind_device(idx: int, device: int) -> void:
 	_button(idx, "use_dirty", device, JOY_BUTTON_LEFT_SHOULDER)
 	_button(idx, "weapon_next", device, JOY_BUTTON_DPAD_RIGHT)
 	_button(idx, "weapon_prev", device, JOY_BUTTON_DPAD_LEFT)
+	_button(idx, "kick", device, JOY_BUTTON_RIGHT_STICK)
 
 func _key(idx: int, a: String, key: Key) -> void:
 	var ev := InputEventKey.new()

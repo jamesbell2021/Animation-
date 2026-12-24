@@ -86,6 +86,7 @@ func pages() -> Array:
 			[k.call("beam_mode"), "The beam: wide slows them, focused burns"],
 			[k.call("flare"), "Fire a flare where you aim"],
 			[k.call("use_dirty"), "Pour dirty fuel in at the lighthouse"],
+			["C", "Chest kick: the creature in front of you leaves the ground, and goes into the sea if the edge is behind it"],
 			[k.call("sprint"), "Sprint"],
 			[k.call("jump"), "Jump (up a bank or a rock). Walk on into a fence and you climb over it"],
 			[k.call("skip"), "Skip the rest of the day"],

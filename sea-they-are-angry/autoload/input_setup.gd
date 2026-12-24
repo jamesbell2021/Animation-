@@ -25,6 +25,8 @@ func _ready() -> void:
 	_key("jump", KEY_SPACE)
 	_key("skip", KEY_ENTER)
 	_key("use_dirty", KEY_G)
+	# The chest kick.
+	_key("kick", KEY_C)
 	# How much the HUD shows: tap to step through full, slim and off; hold to put it all back.
 	# Keyboard only: a pad has no button to spare (the Settings menu has the same choice).
 	_key("hud_mode", KEY_H)
@@ -80,6 +82,7 @@ func set_pad(on: bool) -> void:
 	_pad_button("use_dirty", JOY_BUTTON_LEFT_SHOULDER)
 	_pad_button("weapon_next", JOY_BUTTON_DPAD_RIGHT)
 	_pad_button("weapon_prev", JOY_BUTTON_DPAD_LEFT)
+	_pad_button("kick", JOY_BUTTON_RIGHT_STICK)
 	_pad_button("skip", JOY_BUTTON_BACK)
 	# The free camera on a pad: the d-pad's up and down zoom, a stick pressed in turns it.
 	_pad_button("cam_zoom_in", JOY_BUTTON_DPAD_UP)

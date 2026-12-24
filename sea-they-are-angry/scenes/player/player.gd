@@ -12,6 +12,12 @@ const ATTACK_ARC_DEG := 60.0
 ## The step forward into a swing (m/s, fading with PUSH_DECAY: about a quarter of a metre).
 const LUNGE := 2.2
 const SWING_TIME := 0.2
+## The chest kick: the nearest few in front go limp and fly (a crab only rocks back).
+const KICK_RANGE := 2.4
+const KICK_ARC_DEG := 45.0
+const KICK_CD := 1.0
+const KICK_DMG := 12
+const KICK_MOST := 2
 const INTERACT_RANGE := 2.2
 # The boathook and interactions only reach things on roughly the keeper's own level,
 # so nothing is struck or repaired through the crag's walls.
@@ -734,6 +740,9 @@ func _physics_process(delta: float) -> void:
 			arsenal.tick(delta, _just("attack"), _held("attack"))
 		elif _just("attack") and _attack_cd <= 0.0:
 			_attack()
+		_kick_cd = maxf(0.0, _kick_cd - delta)
+		if _just("kick") and _kick_cd <= 0.0 and not indoors:
+			_kick()
 		if _just("flare"):
 			_fire_flare()
 		if _just("use_dirty"):
@@ -1074,6 +1083,52 @@ func _attack() -> void:
 			continue
 		e.take_damage(dmg, dir_to, self)
 	hit_push = 1.0
+
+# ---- the chest kick ----
+
+var _kick_cd := 0.0
+
+## A boot in the chest for the nearest creatures in front: they leave the ground as
+## ragdolls and land where they land (off a ledge or a quay, in the sea, and gone).
+func _kick() -> void:
+	_kick_cd = KICK_CD
+	var dir := _aim if ai else facing_dir()
+	if _clips():
+		rig.shot("kick" if rig.has_clip("kick") else "swing")
+	Audio.sfx("swing", global_position, 1.0, 0.2)
+	_push += Vector3(dir.x, 0.0, dir.z).normalized() * LUNGE
+	var got: Array = []
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if not (e is Enemy) or e.hp <= 0:
+			continue
+		var to: Vector3 = e.global_position - global_position
+		if absf(to.y) > REACH_HEIGHT:
+			continue
+		to.y = 0.0
+		var d := to.length()
+		if d > KICK_RANGE or (d > 0.6 and rad_to_deg(dir.angle_to(to / d)) > KICK_ARC_DEG):
+			continue
+		got.append([d, e])
+	got.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var n := 0
+	for row: Array in got:
+		if n >= KICK_MOST:
+			break
+		var e: Enemy = row[1]
+		n += 1
+		hit_kind = "kick"
+		hit_push = 2.0
+		e.take_damage(KICK_DMG, dir, self)
+		hit_kind = "hook"
+		hit_push = 1.0
+		if not is_instance_valid(e) or e.hp <= 0 or e.rig == null or not e.can_ragdoll():
+			continue
+		e.rig.max_speed = 22.0
+		e.knock_down((Vector3(dir.x, 0.0, dir.z).normalized() * 9.0 + Vector3(0.0, 4.0, 0.0)) * e.rig.mass * 10.0, 1.8)
+	if n > 0 and not ai:
+		Audio.sfx("thunk", global_position, 2.0, 0.15)
+		Feel.shake(0.3)
+		Feel.hitstop(0.05)
 
 # ---- the boathook as a harpoon ----
 
