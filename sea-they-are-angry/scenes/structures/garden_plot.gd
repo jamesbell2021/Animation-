@@ -67,8 +67,8 @@ func _init() -> void:
 		Props.haulm(ripe, at, 0.19, 0.34, LEAF if k % 2 == 0 else LEAF_DARK, k)
 		for j in 5:
 			var a := TAU * float(j) / 5.0
-			ripe.ball("cloth", Vector3(0.018, 0.01, 0.018), at + Vector3(0.05 + cos(a) * 0.022, 0.37, 0.02 + sin(a) * 0.022), FLOWER, 5, 3)
-		ripe.ball("cloth", Vector3(0.01, 0.014, 0.01), at + Vector3(0.05, 0.378, 0.02), Color(0.85, 0.65, 0.2), 5, 3)
+			ripe.ball("leaf", Vector3(0.018, 0.01, 0.018), at + Vector3(0.05 + cos(a) * 0.022, 0.37, 0.02 + sin(a) * 0.022), FLOWER, 5, 3)
+		ripe.ball("leaf", Vector3(0.01, 0.014, 0.01), at + Vector3(0.05, 0.378, 0.02), Color(0.85, 0.65, 0.2), 5, 3)
 	ripe.finish(_plants)
 
 func _ready() -> void:

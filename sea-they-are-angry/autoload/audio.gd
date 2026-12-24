@@ -161,7 +161,7 @@ func _ready() -> void:
 	Events.run_ended.connect(_on_run_ended)
 
 func _ensure_buses() -> void:
-	for bus in ["Music", "SFX"]:
+	for bus in ["Music", "SFX", "Ambience"]:
 		if AudioServer.get_bus_index(bus) == -1:
 			AudioServer.add_bus()
 			var i := AudioServer.bus_count - 1
@@ -186,6 +186,8 @@ func ambient_sfx(key: String, at: Vector3 = Vector3.INF, volume_db: float = 0.0,
 	_ambient = false
 
 var _ambient := false
+## The place's own sounds whoever sends them: on the "Sea, weather, wildlife" slider.
+const OF_THE_PLACE := ["gust", "thunder", "fog_roll"]
 
 func sfx(key: String, at: Vector3 = Vector3.INF, volume_db: float = 0.0, pitch_jitter: float = 0.08) -> void:
 	# On a LAN client, the game's sounds come from the host (Net.sfx_gate).
@@ -195,10 +197,12 @@ func sfx(key: String, at: Vector3 = Vector3.INF, volume_db: float = 0.0, pitch_j
 	if stream == null:
 		return
 	var pitch := 1.0 + _rng.randf_range(-pitch_jitter, pitch_jitter)
+	var bus := "Ambience" if _ambient or OF_THE_PLACE.has(key) else "SFX"
 	if at == Vector3.INF or not is_inside_tree():
 		var p := _pool2d[_next2d]
 		_next2d = (_next2d + 1) % POOL_2D
 		p.stream = stream
+		p.bus = bus
 		p.volume_db = volume_db
 		p.pitch_scale = pitch
 		p.play()
@@ -206,6 +210,7 @@ func sfx(key: String, at: Vector3 = Vector3.INF, volume_db: float = 0.0, pitch_j
 	var p3 := _pool3d[_next3d]
 	_next3d = (_next3d + 1) % POOL_3D
 	p3.stream = stream
+	p3.bus = bus
 	p3.volume_db = volume_db
 	p3.pitch_scale = pitch
 	p3.global_position = at
@@ -222,7 +227,7 @@ func loop(key: String, on: bool, volume_db: float = -10.0, fade: float = 2.0) ->
 	var p: AudioStreamPlayer = _loops.get(key)
 	if p == null:
 		p = AudioStreamPlayer.new()
-		p.bus = "Music" if key == "drone" else "SFX"
+		p.bus = "Music" if key == "drone" else "Ambience"
 		p.stream = stream
 		p.volume_db = -60.0
 		add_child(p)

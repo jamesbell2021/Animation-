@@ -145,9 +145,11 @@ func _process(delta: float) -> void:
 	_t += delta
 	# Riding the swell: a slow roll and pitch, more in a sea.
 	var sea := 1.0 + Weather.wind_now.length() * 0.15
-	rotation.x = sin(_t * 0.9) * 0.025 * sea
-	rotation.z = sin(_t * 0.7 + 1.3) * 0.045 * sea
-	position.y = Terrain.SEA_LEVEL + sin(_t * 1.1) * 0.06 * sea - 0.25
+	var at := global_position
+	rotation.x = sin(_t * 0.9) * 0.02 * sea
+	rotation.z = sin(_t * 0.7 + 1.3) * 0.03 * sea + (SeaWaves.height(at.x + 1.5, at.z) - SeaWaves.height(at.x - 1.5, at.z)) * 0.2
+	# (She's long: the short waves pass under her.)
+	position.y = Terrain.SEA_LEVEL + SeaWaves.height(at.x, at.z) * 0.6 - 0.25
 	if _moving:
 		_wake_t -= delta
 		if _wake_t <= 0.0:

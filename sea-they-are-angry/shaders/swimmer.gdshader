@@ -20,6 +20,8 @@ uniform bool alone = false;
 uniform vec4 lone = vec4(0.0, 0.5, 0.0, 1.0);
 uniform float bend = 0.0;
 
+#include "res://shaders/waves.gdshaderinc"
+
 varying float down;
 // How much of what's under water can be seen from here: looking across it, only sky.
 varying float clear;
@@ -42,7 +44,9 @@ void vertex() {
 	vec4 clip = PROJECTION_MATRIX * VIEW_MATRIX * w;
 	if (down > 0.0) {
 		vec3 eye = INV_VIEW_MATRIX[3].xyz;
-		float plane = sea_y + 0.16;
+		// (Just over whatever wave is above it.)
+		vec2 slope;
+		float plane = sea_y + sea_swell(w.xz, slope).y + 0.14 + 0.25 * storm;
 		if (eye.y > plane + 0.05) {
 			vec3 q = eye + (w.xyz - eye) * ((plane - eye.y) / (w.y - eye.y));
 			vec4 qc = PROJECTION_MATRIX * VIEW_MATRIX * vec4(q, 1.0);

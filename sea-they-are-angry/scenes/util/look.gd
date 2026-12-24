@@ -91,7 +91,6 @@ static func crag_mat() -> Material:
 			return terrain_mat()
 		_crag_mat = m.duplicate() as ShaderMaterial
 		_crag_mat.set_shader_parameter("strata", 1.0)
-		_crag_mat.set_shader_parameter("sea_y", Terrain.SEA_LEVEL)
 	return _crag_mat
 
 ## The ground's material: shaders/terrain.gdshader with the four ground textures.
@@ -103,6 +102,9 @@ static func terrain_mat() -> Material:
 		return vertex_mat(0.95)
 	var m := ShaderMaterial.new()
 	m.shader = sh
+	m.set_shader_parameter("sea_y", Terrain.SEA_LEVEL)
+	m.set_shader_parameter("washed", 1.0)
+	m.set_shader_parameter("foam_tex", mipped("res://art/textures/sea_foam.png"))
 	var means := {}
 	if FileAccess.file_exists("res://art/textures/terrain.json"):
 		var d = JSON.parse_string(FileAccess.get_file_as_string("res://art/textures/terrain.json"))

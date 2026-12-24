@@ -1,32 +1,37 @@
 shader_type spatial;
 render_mode cull_disabled;
-// Valheim-style grass tufts: vertex-coloured blades that sway in a gusting wind.
+// Grass, flowers and weeds in tufts: vertex-coloured blades that lean and shake in the
+// wind (wind.gdshaderinc). A gust shows as it crosses the ground: the blades it lays over
+// turn their pale backs up.
 // Normals point up so the field shades as one soft surface, not as cards.
-// In a storm (the global "storm", 0 to 1) the grass leans hard downwind, thrashes,
-// and gusts sweep across the island in bands.
 
-uniform float sway = 0.18;
-uniform float gust_speed = 1.6;
-global uniform float storm;
+// How much of the wind it feels (in a lee, less).
+uniform float sway = 1.0;
+
+#include "res://shaders/wind.gdshaderinc"
+
+varying float pale;
 
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float bend = VERTEX.y * VERTEX.y * 3.0;
-	float speed = gust_speed * (1.0 + storm * 1.8);
-	float amp = sway * (1.0 + storm * 2.4);
-	float gust = sin(TIME * speed + w.x * 0.45 + w.z * 0.3) * 0.7 + sin(TIME * 2.9 * (1.0 + storm) + w.x * 1.7 - w.z * 1.1) * 0.3;
-	// A band of gust rolling across the island from the west.
-	float sweep = smoothstep(0.35, 1.0, sin(TIME * 0.7 - w.x * 0.09 + w.z * 0.04)) * storm;
-	float lean = storm * 0.3 + sweep * 0.55;
-	VERTEX.x += (gust * amp + lean) * bend;
-	VERTEX.z += (gust * amp * 0.5 + lean * 0.35) * bend;
-	VERTEX.y -= lean * bend * 0.25;
-	NORMAL = vec3(0.0, 1.0, 0.0);
+	vec2 root = MODEL_MATRIX[3].xz;
+	float gust = wind_gust(root) * sway;
+	// Each blade bends over from its root, the taller the further, and never longer for it.
+	float tall = max(w.y - MODEL_MATRIX[3].y, 0.0);
+	vec2 push = wind_push(w.xz, gust) * sway;
+	float hard = length(push);
+	float over = min(hard * (0.35 + tall * 1.5), 1.05);
+	vec2 to = push / max(hard, 0.0001) * sin(over) * tall;
+	vec3 local = inverse(mat3(MODEL_MATRIX)) * vec3(to.x, (cos(over) - 1.0) * tall, to.y);
+	VERTEX += local;
+	pale = gust * smoothstep(0.05, 0.3, tall);
+	NORMAL = normalize(inverse(mat3(MODEL_MATRIX)) * vec3(0.0, 1.0, 0.0));
 }
 
 void fragment() {
 	// Vertex colours are sRGB; convert to linear like a vertex_color_is_srgb material.
-	ALBEDO = pow(COLOR.rgb, vec3(2.2));
-	ROUGHNESS = 0.95;
+	vec3 c = pow(COLOR.rgb, vec3(2.2));
+	ALBEDO = mix(c, c * 1.35 + vec3(0.012, 0.016, 0.010), pale * 0.75);
+	ROUGHNESS = mix(0.95, 0.7, pale);
 	SPECULAR = 0.2;
 }

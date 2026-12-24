@@ -243,8 +243,9 @@ func _process_flag(delta: float) -> void:
 	if _flag_holder == null:
 		return
 	_flag_t += delta * (0.6 + Weather.wind_now.length() * 0.5)
-	_flag_holder.rotation.y = 0.9 + sin(_flag_t * 3.1) * 0.25 + sin(_flag_t * 7.3) * 0.08
-	_flag_holder.rotation.x = sin(_flag_t * 4.7) * 0.06
+	# It streams down the wind, swinging a little; the waves along it are the shader's.
+	var w := Weather.wind_now
+	_flag_holder.rotation.y = atan2(-w.z, w.x) + sin(_flag_t * 0.9) * 0.16 + sin(_flag_t * 2.3) * 0.05
 
 # A path of concrete bays cast one after another, each settled its own way, its edges
 # broken and a dark joint between.
@@ -284,6 +285,7 @@ func _flagpole(at: Vector3) -> void:
 	add_child(holder)
 	holder.position = at + Vector3(0.0, 6.0, 0.0)
 	var f := MeshKit.new()
+	f.give = func(p: Vector3) -> float: return (p.x - 0.05) * 0.7
 	var red := Color(0.47, 0.2, 0.18)
 	var blue := Color(0.19, 0.22, 0.33)
 	var pale := Color(0.62, 0.6, 0.54)
@@ -308,8 +310,8 @@ func _flagpole(at: Vector3) -> void:
 			var b: Vector3 = pt.call(i + 1, j)
 			var c: Vector3 = pt.call(i + 1, j + 1)
 			var e: Vector3 = pt.call(i, j + 1)
-			f.quad("cloth", a, e, c, b, col)
-			f.quad("cloth", a, b, c, e, col)
+			f.quad("flag", a, e, c, b, col)
+			f.quad("flag", a, b, c, e, col)
 	f.finish(holder)
 	_flag_holder = holder
 

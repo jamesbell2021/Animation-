@@ -159,7 +159,11 @@ static func emitter(parent: Node, at: Vector3, mesh: Mesh, color: Color, amount:
 	var p := GPUParticles3D.new()
 	p.process_material = pm
 	p.draw_pass_1 = mesh
-	p.material_override = _mat(emissive, emissive > 0.0)
+	if mesh == _puff_mesh and emissive <= 0.0:
+		# (A puff is a ragged, soft one: a ball shows for what it is.)
+		p.draw_pass_1 = soft_puff()
+	else:
+		p.material_override = _mat(emissive, emissive > 0.0)
 	p.amount = amount
 	p.lifetime = lifetime
 	p.one_shot = one_shot
@@ -237,26 +241,35 @@ static func ripple(parent: Node, at: Vector3, size: float = 1.0) -> void:
 				var a := exp(-pow((r - 0.86) / 0.05, 2.0)) + 0.55 * exp(-pow((r - 0.62) / 0.045, 2.0)) + 0.25 * exp(-pow((r - 0.4) / 0.04, 2.0))
 				img.set_pixel(x, y, Color(1.0, 1.0, 1.0, clampf(a, 0.0, 1.0)))
 		_ring_tex = ImageTexture.create_from_image(img)
-	var q := QuadMesh.new()
+	_on_water(parent, at, _ring_tex, Color(0.78, 0.87, 0.9, 0.5), 0.25 * size, 3.4 * size, 2.2)
+
+# A sheet lying on the water and riding its waves, spreading from one width to another as
+# it fades.
+static func _on_water(parent: Node, at: Vector3, tex: Texture2D, tint: Color, from: float, to: float, seconds: float) -> void:
+	var q := PlaneMesh.new()
 	q.size = Vector2.ONE
-	q.orientation = PlaneMesh.FACE_Y
-	var m := StandardMaterial3D.new()
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_texture = _ring_tex
-	m.albedo_color = Color(0.78, 0.87, 0.9, 0.5)
-	m.roughness = 0.4
+	q.subdivide_width = 6
+	q.subdivide_depth = 6
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/on_water.gdshader")
 	m.render_priority = 2
-	var ring := MeshInstance3D.new()
-	ring.mesh = q
-	ring.material_override = m
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(ring)
-	ring.global_position = at + Vector3(0.0, 0.1, 0.0)
-	ring.scale = Vector3(0.25, 1.0, 0.25) * size
-	var tw := ring.create_tween().set_parallel(true)
-	tw.tween_property(ring, "scale", Vector3(3.4 * size, 1.0, 3.4 * size), 2.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
-	tw.tween_property(m, "albedo_color:a", 0.0, 2.2)
-	tw.chain().tween_callback(ring.queue_free)
+	m.set_shader_parameter("tex", tex)
+	m.set_shader_parameter("tint", tint)
+	m.set_shader_parameter("sea_y", at.y)
+	m.set_shader_parameter("calm", SeaWaves.calm_at(at.x, at.z))
+	var sheet := MeshInstance3D.new()
+	sheet.mesh = q
+	sheet.material_override = m
+	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sheet.custom_aabb = AABB(Vector3(-0.5, -1.5, -0.5), Vector3(1.0, 3.0, 1.0))
+	parent.add_child(sheet)
+	sheet.global_position = at
+	sheet.rotation.y = randf() * TAU
+	sheet.scale = Vector3(from, 1.0, from)
+	var tw := sheet.create_tween().set_parallel(true)
+	tw.tween_property(sheet, "scale", Vector3(to, 1.0, to), seconds).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.tween_method(func(a: float) -> void: m.set_shader_parameter("tint", Color(tint.r, tint.g, tint.b, a)), tint.a, 0.0, seconds).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(sheet.queue_free)
 
 static var _ring_tex: ImageTexture
 
@@ -284,28 +297,9 @@ static func plunge(parent: Node, at: Vector3) -> void:
 	_meshes()
 	_threads(parent, at, Color(0.7, 0.8, 0.85, 0.8), 110, 1.1, Vector3.UP, 42.0, 2.5, 6.5, 9.8, 0.8, 2.0)
 	_mist(parent, at, Color(0.82, 0.9, 0.94, 0.6), 12, 1.3, 65.0, 0.8, 2.6, 0.5, 1.2, 2.4)
-	var foam := MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = Vector2.ONE
-	q.orientation = PlaneMesh.FACE_Y
-	foam.mesh = q
-	var m := StandardMaterial3D.new()
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	soft_puff()
-	m.albedo_texture = _soft_tex
-	m.albedo_color = Color(0.8, 0.88, 0.9, 0.85)
-	m.roughness = 1.0
-	m.render_priority = 2
-	foam.material_override = m
-	foam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(foam)
-	foam.global_position = at + Vector3(0.0, 0.12, 0.0)
-	foam.rotation.y = randf() * TAU
-	foam.scale = Vector3(1.2, 1.0, 1.2)
-	var tw := foam.create_tween().set_parallel(true)
-	tw.tween_property(foam, "scale", Vector3(4.6, 1.0, 4.6), 2.6).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	tw.tween_property(m, "albedo_color:a", 0.0, 2.6).set_ease(Tween.EASE_IN)
-	tw.chain().tween_callback(foam.queue_free)
+	_on_water(parent, Vector3(at.x, Terrain.SEA_LEVEL, at.z), _soft_tex, Color(0.8, 0.88, 0.9, 0.85), 1.2, 4.8, 2.6)
+	_sheet(parent, at, 1.0, 8)
 	if parent.is_inside_tree():
 		parent.get_tree().create_timer(0.16).timeout.connect(func() -> void:
 			if is_instance_valid(parent) and parent.is_inside_tree():
@@ -405,12 +399,78 @@ static func chimney_smoke(parent: Node, at: Vector3) -> GPUParticles3D:
 
 ## Spray thrown up where swell hits the rocks.
 static func sea_spray(parent: Node, at: Vector3) -> void:
-	_meshes()
-	emitter(parent, at, _drop_mesh, Color(0.85, 0.92, 0.95, 0.85), 22, 1.1, Vector3.UP, 30.0, 2.0, 4.0, 7.0, 0.8, 1.6, true, false, 0.0, Vector3(0.6, 0.1, 0.6))
+	_sheet(parent, at, 0.7, 5)
+	_threads(parent, at, Color(0.85, 0.92, 0.95, 0.8), 34, 1.0, Vector3.UP, 34.0, 1.8, 4.2, 8.0, 0.5, 1.3)
 
-## A wave breaking against the cliff foot: a tall burst of white water and drifting spume.
-static func breaker(parent: Node, at: Vector3, size: float = 1.0) -> void:
-	_meshes()
-	emitter(parent, at, _drop_mesh, Color(0.88, 0.93, 0.96, 0.9), int(40 * size), 1.4, Vector3(0.0, 1.0, 0.0), 22.0, 4.0 * size, 7.5 * size, 9.0, 1.0, 2.2, true, false, 0.0, Vector3(1.2, 0.2, 1.2))
-	emitter(parent, at + Vector3(0.0, 0.5, 0.0), _puff_mesh, Color(0.86, 0.9, 0.93, 0.22), int(3 + 2 * size), 1.4, Vector3(0.3, 1.0, 0.1).normalized(), 40.0, 1.0, 2.0 * size, -0.2, 0.35, 0.8, true, true)
+## A wave breaking against the cliff foot: torn sheets of white water thrown up it, drops
+## flung out of them, spume drifting off down the wind and the foam it leaves. `out`: the
+## way off the rock.
+static func breaker(parent: Node, at: Vector3, size: float = 1.0, out: Vector3 = Vector3.ZERO) -> void:
+	_sheet(parent, at, size, int(6 + 7 * size), out)
+	_threads(parent, at + Vector3(0.0, 0.2, 0.0), Color(0.88, 0.93, 0.96, 0.85), int(60 * size), 1.3, (Vector3.UP * 1.6 + out).normalized(), 30.0, 2.6 * size + 1.0, 6.8 * size + 1.0, 9.0, 0.6, 1.9)
+	var p := emitter(parent, at + Vector3(0.0, 0.5, 0.0), soft_puff(), Color(0.86, 0.9, 0.93, 0.20), int(4 + 5 * size), 1.9, (Vector3.UP + Weather.WIND_DIR * 0.8).normalized(), 34.0, 0.8, 2.4 * size + 0.4, 0.5, 0.9 * size, 2.1 * size, true, true)
+	if p:
+		p.material_override = null
+	soft_puff()
+	if size > 0.5:
+		_on_water(parent, Vector3(at.x, Terrain.SEA_LEVEL, at.z) + out * 0.6 * size, _soft_tex, Color(0.84, 0.9, 0.91, 0.7), 1.0 * size, 3.6 * size, 2.8)
 
+static var _sheet_mesh: QuadMesh
+
+# Water torn up off the sea: a few ragged white sheets, each a different piece of one
+# picture (holes and strings and thrown drops), rising, spreading and falling back.
+static func _sheet(parent: Node, at: Vector3, size: float, amount: int, out: Vector3 = Vector3.ZERO) -> void:
+	if _sheet_mesh == null:
+		var n := 96
+		var img := Image.create(n * 2, n * 2, false, Image.FORMAT_RGBA8)
+		var web := FastNoiseLite.new()
+		web.noise_type = FastNoiseLite.TYPE_CELLULAR
+		web.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+		web.frequency = 0.075
+		var warp := FastNoiseLite.new()
+		warp.frequency = 0.045
+		warp.fractal_octaves = 3
+		for f in 4:
+			web.seed = 90 + f
+			warp.seed = 40 + f
+			for y in n:
+				for x in n:
+					var u := (float(x) + 0.5) / float(n) * 2.0 - 1.0
+					# From its foot (v 1) up to where it's flung to pieces (v 0).
+					var v := (float(y) + 0.5) / float(n)
+					var wx := float(x) + warp.get_noise_2d(x, y) * 26.0
+					var wy := float(y) * 0.55 + warp.get_noise_2d(y + 300.0, x) * 20.0
+					var string := clampf(1.0 - (web.get_noise_2d(wx, wy) + 1.0) * 2.6, 0.0, 1.0)
+					var body := warp.get_noise_2d(float(x) * 1.7 + 900.0, float(y) * 0.9) * 0.5 + 0.5
+					var edge := 1.0 - smoothstep(0.35 + 0.25 * body, 0.95, absf(u) / (0.55 + 0.4 * (1.0 - v)))
+					edge *= smoothstep(0.02, 0.35, v + (body - 0.5) * 0.5) * (1.0 - smoothstep(0.86, 1.0, v))
+					var a := clampf(maxf(string, smoothstep(0.52, 0.8, body * (0.55 + 0.6 * v))) * edge, 0.0, 1.0)
+					img.set_pixel(x + n * (f % 2), y + n * (f / 2), Color(1.0, 1.0, 1.0, a))
+		img.generate_mipmaps()
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = ImageTexture.create_from_image(img)
+		m.vertex_color_use_as_albedo = true
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		m.billboard_keep_scale = true
+		m.particles_anim_h_frames = 2
+		m.particles_anim_v_frames = 2
+		m.particles_anim_loop = false
+		m.roughness = 0.85
+		m.proximity_fade_enabled = true
+		m.proximity_fade_distance = 0.25
+		_sheet_mesh = QuadMesh.new()
+		_sheet_mesh.size = Vector2(1.0, 1.25)
+		_sheet_mesh.material = m
+	var p := emitter(parent, at, _sheet_mesh, Color(0.88, 0.93, 0.95, 0.85), amount, 0.95 + 0.25 * size, (Vector3.UP * 2.0 + out).normalized(), 20.0,
+		1.6 * size + 0.8, 4.6 * size + 0.8, 9.0, 0.55 * size, 1.25 * size, true, true, 0.0, Vector3(0.35, 0.05, 0.35) * size)
+	if p == null:
+		return
+	p.material_override = null
+	var pm := p.process_material as ParticleProcessMaterial
+	pm.angular_velocity_min = -25.0
+	pm.angular_velocity_max = 25.0
+	pm.angle_min = -16.0
+	pm.angle_max = 16.0
+	pm.anim_offset_min = 0.0
+	pm.anim_offset_max = 1.0

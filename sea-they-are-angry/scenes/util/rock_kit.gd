@@ -232,6 +232,7 @@ func _both(a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color) -> void:
 ## A cushion of sea thrift: a green dome of fine leaf with its pink heads on it (`heads`:
 ## which way each leans, its height in y).
 func thrift(at: Vector3, size: float, heads: PackedVector3Array, seed_value: int) -> void:
+	var from := _v.size()
 	var green := Color(0.25, 0.36, 0.17)
 	var pink := Color(0.93, 0.55, 0.70)
 	var prev := PackedVector3Array()
@@ -263,3 +264,8 @@ func thrift(at: Vector3, size: float, heads: PackedVector3Array, seed_value: int
 			var c := _col(pink, 0.85 + 0.3 * _h(seed_value, i, 3))
 			_tri(top + Vector3(0.0, r * 0.8, 0.0), p, q, c, pink, pink)
 			_tri(top - Vector3(0.0, r * 0.7, 0.0), q, p, _col(pink, 0.6), pink, pink)
+	# The cushion sits tight; the heads nod (alpha: shaders/foliage.gdshader).
+	for k in range(from, _v.size()):
+		var c := _c[k]
+		c.a = clampf((_v[k].y - at.y - 0.09 * size) * 2.4, 0.0, 1.0)
+		_c[k] = c

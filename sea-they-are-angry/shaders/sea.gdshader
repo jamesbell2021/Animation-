@@ -1,75 +1,80 @@
 shader_type spatial;
-// Cheap North Sea: two layered swells, shallow-to-deep colour by distance from
-// the island, a broken foam band on the shoreline, and a fresnel sheen.
-// In a storm (the global "storm", 0 to 1) the swell heaves, the water darkens,
-// whitecaps spread across it and the surf at the cliffs widens and churns.
+// The North Sea round the rock and in the harbour.
+//
+// Out from the land, five trains of real waves (waves.gdshaderinc), with the wind's own
+// ripples over them (art/textures/sea_ripples.png). Coming in to a shore they turn to it,
+// bunch up, stand and break: the crest goes over white, and the foam it leaves lies in
+// lace on the water until the next. In a storm (the global "storm", 0 to 1) the swell
+// heaves, whitecaps break out over all of it, and the surf runs wide.
 
-uniform vec3 deep_color : source_color = vec3(0.03, 0.09, 0.11);
-uniform vec3 shallow_color : source_color = vec3(0.07, 0.20, 0.19);
-uniform vec3 foam_color : source_color = vec3(0.66, 0.71, 0.70);
-uniform float shore_radius = 16.6;
-// The holm's shore: a rounded box (Terrain.HOLM_*), its waterline a little past the clifftop.
-uniform vec2 holm_c = vec2(48.5, 3.0);
-uniform vec2 holm_half = vec2(16.5, 13.5);
-uniform float holm_round = 5.0;
-uniform float holm_shore = 1.1;
-// The holm's real waterline, baked from the terrain (Terrain.holm_shore_texture): signed
-// metres from it over the rect (x, z, width, depth). Used instead of the box when set.
-uniform sampler2D holm_shore_tex : filter_linear, repeat_disable;
-uniform vec4 holm_shore_rect = vec4(24.0, -30.0, 56.0, 62.0);
-uniform float use_holm_tex = 0.0;
-// Gull Rock's waterline, baked the same way (Terrain.islet_shore_texture).
-uniform sampler2D islet_shore_tex : filter_linear, repeat_disable;
-uniform vec4 islet_shore_rect = vec4(8.0, -56.0, 32.0, 32.0);
+// (Colours are linear: a shader's own defaults aren't converted.)
+uniform vec3 deep_color : source_color = vec3(0.017, 0.043, 0.050);
+uniform vec3 shallow_color : source_color = vec3(0.050, 0.092, 0.080);
+// Light coming through the thin top of a wave.
+uniform vec3 crest_color : source_color = vec3(0.075, 0.170, 0.145);
+uniform vec3 foam_color : source_color = vec3(0.60, 0.64, 0.64);
+uniform sampler2D ripple_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D foam_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+// How far off the shore is, in up to three places: pictures of it baked from the ground
+// (Terrain.shore_picture), metres, negative ashore, and the rect each covers (x, z,
+// width, depth).
+uniform sampler2D shore_0 : filter_linear, repeat_disable;
+uniform sampler2D shore_1 : filter_linear, repeat_disable;
+uniform sampler2D shore_2 : filter_linear, repeat_disable;
+uniform vec4 shore_rect_0 = vec4(9000.0, 9000.0, 1.0, 1.0);
+uniform vec4 shore_rect_1 = vec4(9000.0, 9000.0, 1.0, 1.0);
+uniform vec4 shore_rect_2 = vec4(9000.0, 9000.0, 1.0, 1.0);
 // The rowing boat (RowingBoat): its place (x, z), the cos and sin of its heading, and
 // its half length and half beam. The sea isn't drawn inside its hull, so it stays dry.
 uniform vec4 boat_at = vec4(0.0, 0.0, 1.0, 0.0);
 uniform vec2 boat_half = vec2(0.0, 0.0);
-uniform float foam_width = 0.4;
-uniform float swell = 0.09;
 // 0 by day, 1 at night: faint bioluminescent specks in the swell.
 uniform float night_glow = 0.0;
-global uniform float storm;
+
+#include "res://shaders/waves.gdshaderinc"
 
 varying vec3 world_pos;
+// Where this water was before the waves moved it.
+varying vec2 still;
+varying float lift;
 
-float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+float off_one(sampler2D map, vec4 r, vec2 p) {
+	vec2 uv = (p - r.xy) / r.zw;
+	vec2 outside = max(max(-uv, uv - vec2(1.0)), vec2(0.0)) * r.zw;
+	return textureLod(map, clamp(uv, vec2(0.0), vec2(1.0)), 0.0).r + length(outside);
 }
 
-float noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
-
-// How far out from the nearest shore (the main island's ring, the holm's, or Gull Rock's): negative ashore.
+// How far out from the nearest shore: negative ashore.
 float shore_dist(vec2 p) {
-	float main_d = length(p) - shore_radius;
-	vec2 q = abs(p - holm_c) - (holm_half - vec2(holm_round));
-	float holm_d = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - holm_round - holm_shore;
-	if (use_holm_tex > 0.5) {
-		vec2 uv = (p - holm_shore_rect.xy) / holm_shore_rect.zw;
-		vec2 outside = max(max(-uv, uv - vec2(1.0)), vec2(0.0)) * holm_shore_rect.zw;
-		holm_d = texture(holm_shore_tex, clamp(uv, vec2(0.0), vec2(1.0))).r + length(outside);
-	}
-	vec2 iuv = (p - islet_shore_rect.xy) / islet_shore_rect.zw;
-	vec2 iout = max(max(-iuv, iuv - vec2(1.0)), vec2(0.0)) * islet_shore_rect.zw;
-	float islet_d = texture(islet_shore_tex, clamp(iuv, vec2(0.0), vec2(1.0))).r + length(iout);
-	return min(min(main_d, holm_d), islet_d);
+	return min(min(off_one(shore_0, shore_rect_0, p), off_one(shore_1, shore_rect_1, p)), off_one(shore_2, shore_rect_2, p));
+}
+
+// (How much of the sea gets in: waves.gdshaderinc's shelter_at.)
+// The breaking wave at p, `sd` metres off: its height, before it falls over.
+float surf_height(vec2 p, float sd, float ph) {
+	float stand = smoothstep(8.5, 1.9, sd) * smoothstep(0.1, 1.5, sd);
+	float c = 0.5 + 0.5 * sin(ph);
+	// Long flat troughs between narrow crests.
+	return pow(c, 3.2) * stand * surf_size(ph) * surf_run(p) * (0.17 + 0.52 * min(storm, 1.0)) * shelter_at(p);
 }
 
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	// Swells calm down as they reach the beach.
+	still = w.xz;
 	float off = shore_dist(w.xz);
-	float calm = smoothstep(-0.6, 5.4, off) * 0.7 + 0.3;
-	float sp = 1.0 + storm * 0.9;
-	float h = sin(w.x * 0.35 + TIME * 0.9 * sp) * 0.6 + sin(w.z * 0.47 - TIME * 1.1 * sp) * 0.4 + sin((w.x + w.z) * 1.1 + TIME * 1.7 * sp) * 0.2;
-	// Storm rollers: long swells marching in from the north-west.
-	h += sin(w.x * 0.16 - w.z * 0.21 + TIME * 1.3) * storm * 1.6;
-	VERTEX.y += h * swell * (1.0 + storm * 5.0) * calm;
+	float shelter = shelter_at(w.xz);
+	vec2 slope;
+	// The open swell dies in the shallows and the surf takes over from it.
+	float open = smoothstep(-0.5, 6.0, off) * 0.88 + 0.12;
+	vec3 m = sea_swell(w.xz, slope) * open * mix(1.0, shelter, 0.7);
+	// (Not sideways by a shore: the water would pull away from it.)
+	VERTEX.xz += m.xz * smoothstep(1.0, 5.0, off);
+	float h = m.y;
+	if (off < 9.0) {
+		h += surf_height(w.xz, off, surf_phase(w.xz, off));
+	}
+	lift = h;
+	VERTEX.y += h;
 	// Well up on the rock it's drawn down out of sight: a flat ledge lies so near the sea's
 	// level that the swell would show through it in scraps.
 	VERTEX.y -= smoothstep(-0.35, -1.3, off) * 0.7;
@@ -87,41 +92,100 @@ void fragment() {
 			discard;
 		}
 	}
-	float sd = shore_dist(world_pos.xz);
-	float depth = smoothstep(0.0, 9.0, sd);
-	vec3 col = mix(shallow_color, deep_color, depth) * (1.0 - storm * 0.35);
-	// Foam: a band at the shoreline that breathes in and out, broken up by noise.
-	// The storm drives it wider and further up and down the rocks.
-	float edge = sin(TIME * (0.7 + storm * 1.6) + (world_pos.x + world_pos.z) * 0.35) * (0.25 + storm * 0.9);
-	float band = 1.0 - smoothstep(0.0, foam_width * (1.0 + storm * 3.0), abs(sd - edge));
-	// (None on the scraps of water left standing in the hollows of a ledge.)
-	band *= smoothstep(-0.55 - storm * 1.6, -0.15 - storm * 0.9, sd);
-	float speck = noise(world_pos.xz * 2.2 + vec2(TIME * 0.3, -TIME * 0.2));
-	float foam = band * smoothstep(0.35, 0.75, speck + band * 0.35);
-	// Whitecaps out at sea: stretched along the wind, broken up into lace, faint on a
-	// calm sea and growing with the storm. (Hard, opaque blobs read as litter from above.)
-	vec2 cp = vec2(world_pos.x * 0.32 + world_pos.z * 0.1, world_pos.z * 0.85) + vec2(TIME * (0.15 + storm * 0.5), TIME * (0.11 + storm * 0.3));
-	float lace = smoothstep(0.3, 0.8, noise(world_pos.xz * 3.1 + vec2(TIME * 0.4, 0.0)));
-	float caps = smoothstep(0.86 - storm * 0.12, 1.0, noise(cp)) * lace * depth * (0.16 + storm * 0.55);
-	// Streaks of spume blown across the water.
-	caps += smoothstep(0.7, 0.95, noise(vec2(world_pos.x * 0.25 + world_pos.z * 0.6, world_pos.z * 2.5) + vec2(TIME * 0.8, 0.0))) * storm * 0.12 * depth;
-	col = mix(col, foam_color, clamp(foam + caps, 0.0, 1.0));
-	// Small moving ripples: a normal map built from two scrolling noise fields.
-	vec2 rp = world_pos.xz * 1.3;
-	float e = 0.08;
-	float n0 = noise(rp + vec2(TIME * 0.35, TIME * 0.2)) + noise(rp * 2.3 - vec2(TIME * 0.5, -TIME * 0.3)) * 0.5;
-	float nx = noise(rp + vec2(e, 0.0) + vec2(TIME * 0.35, TIME * 0.2)) + noise((rp + vec2(e, 0.0)) * 2.3 - vec2(TIME * 0.5, -TIME * 0.3)) * 0.5;
-	float nz = noise(rp + vec2(0.0, e) + vec2(TIME * 0.35, TIME * 0.2)) + noise((rp + vec2(0.0, e)) * 2.3 - vec2(TIME * 0.5, -TIME * 0.3)) * 0.5;
-	NORMAL_MAP = normalize(vec3((n0 - nx) * 2.2, (n0 - nz) * 2.2, 1.0)) * 0.5 + 0.5;
-	NORMAL_MAP_DEPTH = 1.0;
-	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
-	ALBEDO = col + fres * 0.06;
-	ROUGHNESS = mix(0.12, 0.85, clamp(foam + caps, 0.0, 1.0));
-	// Sparse, small, slowly pulsing specks; brightest in the wake of the swell.
-	float specks = smoothstep(0.955, 0.99, noise(world_pos.xz * 9.0 + vec2(TIME * 0.12, -TIME * 0.09)));
-	specks *= smoothstep(0.3, 0.9, noise(world_pos.xz * 0.35 + vec2(TIME * 0.05, 0.0)));
-	specks *= 0.5 + 0.5 * sin(TIME * 1.3 + world_pos.x * 0.9 + world_pos.z * 0.7);
-	EMISSION = vec3(0.15, 0.8, 0.7) * specks * night_glow * 0.9;
-	SPECULAR = 0.55;
+	float sd = shore_dist(still);
+	// It ends in a ragged edge where it meets the land: up the beach from there it's the
+	// wash the ground itself draws (waves.gdshaderinc's sea_wash).
+	if (sd < -0.35 - 0.3 * sea_noise(still * 1.7)) {
+		discard;
+	}
+	float st = clamp(storm, 0.0, 1.2);
+	float far = length(world_pos - CAMERA_POSITION_WORLD);
+	float shelter = shelter_at(still);
+	float calm = mix(1.0, shelter, 0.6);
+
+	// ---- the surface ----
+	vec2 slope;
+	sea_swell(still, slope);
+	float open = smoothstep(-0.5, 6.0, sd) * 0.88 + 0.12;
+	slope *= open * calm;
+	// Two sizes of the wind's ripples crossing, so neither is seen to repeat.
+	vec2 wind = vec2(0.965, 0.262);
+	vec4 r1 = texture(ripple_tex, still / 11.0 - wind * sea_t * 0.042);
+	vec4 r2 = texture(ripple_tex, vec2(still.y, -still.x) / 4.3 - vec2(0.5, -0.8) * sea_t * 0.05);
+	vec4 r3 = texture(ripple_tex, still / 37.0 - wind * sea_t * 0.021 + 0.37);
+	// Cat's paws: the wind roughens the water in patches that run down it.
+	float paw = 0.55 + 0.9 * sea_noise(still * 0.09 - wind * sea_t * 0.22);
+	float rough = (0.13 + 0.16 * st) * paw * calm;
+	slope += ((r1.rg * 2.0 - 1.0) + (r2.rg * 2.0 - 1.0).yx * vec2(-1.0, 1.0) * 0.55 + (r3.rg * 2.0 - 1.0) * 0.8) * rough * mix(1.0, 0.4, smoothstep(30.0, 120.0, far));
+
+	// ---- the surf ----
+	float ph = surf_phase(still, sd);
+	float age = surf_age(ph);
+	float big = surf_size(ph) * surf_run(still);
+	if (sd < 9.0 && sd > -1.0) {
+		// The breaking wave's own slope.
+		float h0 = surf_height(still, sd, ph);
+		vec2 px = still + vec2(0.3, 0.0);
+		vec2 pz = still + vec2(0.0, 0.3);
+		float dx = shore_dist(px);
+		float dz = shore_dist(pz);
+		slope += (vec2(surf_height(px, dx, surf_phase(px, dx)), surf_height(pz, dz, surf_phase(pz, dz))) - h0) / 0.3;
+	}
+	// Where it breaks: further out the bigger it is.
+	float near = smoothstep(2.4 + 2.6 * st + big, 0.7, sd) * smoothstep(-0.9 - st, -0.1, sd);
+	float amount = near * mix(0.45, 1.0, big) * mix(0.35, 1.0, shelter);
+	// The face of it, just before the crest.
+	float face = smoothstep(0.86, 0.97, age) * smoothstep(8.0, 2.0, sd) * smoothstep(-0.3, 0.8, sd);
+	// White as it goes over, then thinning until the next.
+	float white = exp(-age * 5.5);
+	float left = exp(-age * 1.7);
+
+	// ---- foam ----
+	vec2 fp = still * 0.42 + slope * 0.06 - wind * sea_t * 0.012;
+	vec3 f1 = texture(foam_tex, fp).rgb;
+	vec3 f2 = texture(foam_tex, vec2(-fp.y, fp.x) * 1.9 + 0.31).rgb;
+	float lace = clamp(f1.g * 0.75 + f2.g * 0.45, 0.0, 1.0);
+	float thick = f1.r * 0.6 + f2.r * 0.4;
+	float cover = amount * white * 1.25;
+	float foam = smoothstep(1.0 - cover, 1.35 - cover, thick * 0.8 + lace * 0.35) * smoothstep(0.0, 0.12, cover);
+	float thin = amount * left;
+	foam = max(foam, smoothstep(1.02 - thin * 0.95, 1.3 - thin * 0.95, lace + 0.18 * f1.b) * 0.8 * smoothstep(0.02, 0.25, thin));
+	// A last white thread along the water's very edge.
+	float edge = smoothstep(0.34, 0.05, abs(sd + 0.05 - 0.12 * sin(ph))) * (0.35 + 0.65 * f2.r) * mix(0.4, 1.0, shelter);
+	foam = max(foam, edge * 0.75);
+	// Whitecaps: only on crests, only when it blows, and streaks of spume down the wind.
+	float crest = smoothstep(0.16 + 0.28 * st, 0.30 + 0.60 * st, lift + (r1.b - 0.5) * 0.14);
+	float cap = crest * smoothstep(0.12, 0.55, st) * smoothstep(3.0, 9.0, sd) * calm;
+	foam = max(foam, smoothstep(1.0 - cap * 0.85, 1.35 - cap * 0.85, lace * 0.7 + r1.a * 0.5) * smoothstep(0.02, 0.3, cap));
+	vec2 along = vec2(dot(still, wind), dot(still, vec2(-wind.y, wind.x)));
+	float streak = texture(foam_tex, vec2(along.x * 0.035 - sea_t * 0.02, along.y * 0.32)).g;
+	foam = max(foam, smoothstep(0.55, 1.0, streak) * smoothstep(0.35, 1.0, st) * 0.35 * smoothstep(1.0, 6.0, sd));
+	foam = clamp(foam, 0.0, 1.0);
+
+	// ---- colour ----
+	float depth = smoothstep(0.0, 11.0, sd + (r3.b - 0.5) * 3.0);
+	vec3 col = mix(shallow_color, deep_color, depth) * (1.0 - st * 0.3);
+	// Thin at the top, the light comes through it green.
+	face *= clamp(big * shelter * (0.45 + st), 0.0, 1.0);
+	float through = clamp(lift * (2.6 - 1.7 * min(st, 1.0)), 0.0, 1.0) * 0.45 + face * 0.55;
+	col = mix(col, crest_color * (1.0 - st * 0.35), clamp(through, 0.0, 0.8));
+	// The shadow under a wave that's standing up.
+	col *= 1.0 - 0.4 * clamp(big * shelter * (0.3 + st), 0.0, 1.0) * smoothstep(0.62, 0.84, age) * smoothstep(0.94, 0.84, age) * smoothstep(6.0, 1.5, sd) * smoothstep(-0.2, 0.8, sd);
+	vec3 white_c = foam_color * mix(0.8, 1.0, thick);
+	ALBEDO = mix(col, white_c, foam);
+
+	vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
+	n = normalize(mix(n, vec3(0.0, 1.0, 0.0), foam * 0.5) + vec3((f1.r - 0.5) * 0.5, 0.0, (f2.r - 0.5) * 0.5) * foam);
+	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	// Far off, the ripples too small to see still scatter the light.
+	ROUGHNESS = mix(0.07 + 0.10 * paw * calm + 0.16 * smoothstep(15.0, 90.0, far), 0.9, foam);
+	SPECULAR = mix(0.5, 0.2, foam);
 	METALLIC = 0.0;
+	// Sparse, small, slowly pulsing specks; brightest in the wake of the swell.
+	float specks = smoothstep(0.955, 0.99, sea_noise(still * 9.0 + vec2(sea_t * 0.12, -sea_t * 0.09)));
+	specks *= smoothstep(0.3, 0.9, sea_noise(still * 0.35 + vec2(sea_t * 0.05, 0.0)));
+	specks *= 0.5 + 0.5 * sin(sea_t * 1.3 + still.x * 0.9 + still.y * 0.7);
+	// Where a wave goes over at night, the same light in the break of it.
+	float stirred = amount * white * thick * 0.35;
+	EMISSION = vec3(0.15, 0.8, 0.7) * (specks * 0.9 + stirred * 0.5) * night_glow;
 }

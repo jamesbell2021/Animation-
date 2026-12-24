@@ -8,7 +8,7 @@ signal closed
 const GOLD := Color(1.0, 0.78, 0.42)
 const PALE := Color(0.9, 0.92, 0.95)
 const DIM := Color(0.7, 0.75, 0.8)
-const BUS_NAMES := {"Master": "Volume", "Music": "Music", "SFX": "Sounds"}
+const BUS_NAMES := {"Master": "Volume", "Music": "Music", "SFX": "Sounds", "Ambience": "Sea, weather, wildlife"}
 
 var _box: VBoxContainer
 var _scroll: ScrollContainer
@@ -179,7 +179,7 @@ func _slider(text: String, bus: String) -> void:
 	row.add_theme_constant_override("separation", 20)
 	_box.add_child(row)
 	var l := _label(row, text, 24, PALE)
-	l.custom_minimum_size = Vector2(220, 0)
+	l.custom_minimum_size = Vector2(290, 0)
 	l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	var s := HSlider.new()
 	s.min_value = 0.0

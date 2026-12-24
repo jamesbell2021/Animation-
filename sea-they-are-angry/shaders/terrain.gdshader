@@ -33,7 +33,13 @@ uniform float bump = 1.0;
 // joints, tears the turf's edge where it breaks over the rock, and lays the tide's band
 // round the foot: a pale line of barnacles, then dark, wet and weedy down to the water.
 uniform float strata = 0.0;
-uniform float sea_y = 0.0;
+uniform float sea_y = -0.35;
+// The waves run up it (off for ground far from any sea).
+uniform float washed = 0.0;
+
+uniform sampler2D foam_tex : filter_linear_mipmap, repeat_enable;
+
+#include "res://shaders/waves.gdshaderinc"
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -160,10 +166,23 @@ void fragment() {
 		wet = max(wet, reach * w_rock);
 		wet = max(wet, (1.0 - smoothstep(0.1, 0.4, up)) * w_shingle * 0.8);
 	}
-	ALBEDO = clamp(paint * det, vec3(0.0), vec3(1.0));
+	vec3 look = clamp(paint * det, vec3(0.0), vec3(1.0));
+	float white = 0.0;
+	float film = 0.0;
+	if (washed > 0.5) {
+		vec3 wash = sea_wash(wpos, sea_y, foam_tex);
+		look *= mix(1.0, 0.55, wash.x * (1.0 - wet * 0.7));
+		wet = max(wet, wash.x);
+		film = wash.z;
+		look = mix(look, look * 0.6 + vec3(0.022, 0.045, 0.042), film * 0.7);
+		white = wash.y;
+		look = mix(look, vec3(0.58, 0.62, 0.62), white);
+	}
+	ALBEDO = look;
 
 	vec3 nw = normalize(gn * w_grass + dn * w_dirt + sn * w_shingle + rn * w_rock + n * 0.001);
+	nw = normalize(mix(nw, n, film * 0.7));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
-	ROUGHNESS = mix(0.92 - 0.1 * w_shingle, 0.35, wet);
+	ROUGHNESS = mix(mix(mix(0.92 - 0.1 * w_shingle, 0.35, wet), 0.10, film), 0.85, white);
 	SPECULAR = mix(0.3, 0.6, wet);
 }

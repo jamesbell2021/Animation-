@@ -233,14 +233,9 @@ func _build_harbour_sea() -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/sea.gdshader")
 	sea.material_override = mat
-	# One shore map for the whole front (it goes in the holm's slot); no rock, no islet.
-	var rect := Rect2(-58.0, -2.0, 118.0, 44.0)
-	mat.set_shader_parameter("shore_radius", -4000.0)
-	mat.set_shader_parameter("holm_shore_tex", Terrain._shore_texture(rect, Terrain.height_at))
-	mat.set_shader_parameter("holm_shore_rect", Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
-	mat.set_shader_parameter("use_holm_tex", 1.0)
-	mat.set_shader_parameter("islet_shore_tex", Terrain._shore_texture(Rect2(9000.0, 9000.0, 2.0, 2.0), Terrain.height_at))
-	mat.set_shader_parameter("islet_shore_rect", Vector4(9000.0, 9000.0, 2.0, 2.0))
+	# One shore map for the whole front. Behind the arms of rock and the pier the sea comes
+	# in small; past the light it's open.
+	SeaWaves.set_place(mat, [[Rect2(-58.0, -2.0, 118.0, 44.0), Terrain.height_at]], 0.5, Vector2(24.0, 46.0))
 	_sea_mat = mat
 	sea.position = Vector3(0.0, Terrain.SEA_LEVEL, 58.0)
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -562,8 +557,8 @@ func _process(delta: float) -> void:
 	_bob += delta
 	for i in _boats.size():
 		var b: Node3D = _boats[i]
-		b.position.y = Terrain.SEA_LEVEL - 0.25 + sin(_bob * 0.9 + float(i) * 1.7) * 0.07
-		b.rotation.z = sin(_bob * 0.7 + float(i) * 2.3) * 0.035
+		b.position.y = SeaWaves.y(b.position) - 0.25
+		b.rotation.z = sin(_bob * 0.7 + float(i) * 2.3) * 0.03 + SeaWaves.height(b.position.x + 1.0, b.position.z) * 0.12
 	_rescue_step(delta)
 	_cine_step(delta)
 	if not Run.active:

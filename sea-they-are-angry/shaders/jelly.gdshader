@@ -6,6 +6,8 @@ render_mode cull_disabled, depth_draw_never;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
 uniform float sea_y = -0.35;
+#include "res://shaders/waves.gdshaderinc"
+
 varying float rim;
 varying float there;
 
@@ -23,7 +25,8 @@ void vertex() {
 	there = INSTANCE_CUSTOM.w * smoothstep(0.16, 0.5, normalize(INV_VIEW_MATRIX[3].xyz - w.xyz).y);
 	vec4 clip = PROJECTION_MATRIX * VIEW_MATRIX * w;
 	vec3 eye = INV_VIEW_MATRIX[3].xyz;
-	float plane = sea_y + 0.16;
+	vec2 slope;
+	float plane = sea_y + sea_swell(w.xz, slope).y + 0.14 + 0.25 * storm;
 	if (w.y < plane && eye.y > plane + 0.05) {
 		vec3 q = eye + (w.xyz - eye) * ((plane - eye.y) / (w.y - eye.y));
 		vec4 qc = PROJECTION_MATRIX * VIEW_MATRIX * vec4(q, 1.0);

@@ -301,8 +301,8 @@ func _stand(delta: float) -> void:
 	if afloat:
 		# Riding the swell.
 		_bob += delta
-		global_position.y = perch.y + 0.05 * sin(_bob * 1.3 + perch.x) + 0.02 * sin(_bob * 2.9)
-		rotation.z = 0.07 * sin(_bob * 1.1 + perch.z)
+		global_position.y = perch.y + SeaWaves.height(perch.x, perch.z)
+		rotation.z = 0.05 * sin(_bob * 1.1 + perch.z)
 	match _pose:
 		"call":
 			_body.rotation.x = lerpf(_body.rotation.x, 0.32, minf(1.0, delta * 8.0))

@@ -15,7 +15,7 @@ const QUALITY_BLURBS := [
 ]
 const SIZES := [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)]
 const SCALES := [0.5, 0.67, 0.77, 0.85, 1.0]
-const VOLUMES := ["Master", "Music", "SFX"]
+const VOLUMES := ["Master", "Music", "SFX", "Ambience"]
 ## The controls that can be changed, in the order the menu lists them, with their names.
 ## The number keys for the weapons, Esc for pause and the gamepads stay as they are.
 const REBINDABLE := [
@@ -32,7 +32,7 @@ var RESERVED: Array[String] = ["key:%d" % KEY_1, "key:%d" % KEY_2, "key:%d" % KE
 ## Bindings that stay alongside whatever key is chosen.
 const EXTRAS := {"weapon_next": "mouse:5"}
 
-var volumes := {"Master": 1.0, "Music": 0.8, "SFX": 1.0}
+var volumes := {"Master": 1.0, "Music": 0.8, "SFX": 1.0, "Ambience": 1.0}
 var fullscreen := false
 var size_idx := 1
 var quality := 2

@@ -1121,7 +1121,7 @@ func _islet_thrift(rng: RandomNumberGenerator) -> void:
 			var a := rng.randf() * TAU
 			heads.append(Vector3(sin(a), rng.randf(), cos(a)))
 		k.thrift(w, size, heads, i)
-	var mi := k.build(self, "Thrift", HarbourProps.paint())
+	var mi := k.build(self, "Thrift", MeshKit.soft("leaf"))
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 # The boat at the east beach's jetty, with its line out to Gull Rock.
@@ -1282,16 +1282,12 @@ func _build_sea() -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/sea.gdshader")
 	sea.material_override = mat
-	mat.set_shader_parameter("holm_c", Terrain.HOLM_C)
-	mat.set_shader_parameter("holm_half", Terrain.HOLM_HALF)
-	mat.set_shader_parameter("holm_round", Terrain.HOLM_ROUND)
-	mat.set_shader_parameter("holm_shore_tex", Terrain.holm_shore_texture())
-	var r := Terrain.SHORE_RECT
-	mat.set_shader_parameter("holm_shore_rect", Vector4(r.position.x, r.position.y, r.size.x, r.size.y))
-	mat.set_shader_parameter("use_holm_tex", 1.0)
-	mat.set_shader_parameter("islet_shore_tex", Terrain.islet_shore_texture())
-	var ir := Terrain.ISLET_SHORE_RECT
-	mat.set_shader_parameter("islet_shore_rect", Vector4(ir.position.x, ir.position.y, ir.size.x, ir.size.y))
+	# The three shores, baked from the ground itself: the rock's, the holm's and Gull Rock's.
+	SeaWaves.set_place(mat, [
+		[Rect2(-24.0, -24.0, 48.0, 48.0), Terrain._main_height],
+		[Terrain.SHORE_RECT, Terrain._holm_height],
+		[Terrain.ISLET_SHORE_RECT, Terrain._islet_height],
+	])
 	_sea_mat = mat
 	sea.position = Vector3(24.0, Terrain.SEA_LEVEL, 0.0)
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -264,9 +264,10 @@ func _process(delta: float) -> void:
 	# The fog banks drift slowly round the rock.
 	if Terrain.chapter != 2:
 		_ring.rotation.y += delta * 0.012
-	_buoy.position.y = Terrain.SEA_LEVEL + sin(_t * 1.1) * 0.12
-	_buoy.rotation.z = sin(_t * 0.9) * 0.12
-	_buoy.rotation.x = sin(_t * 0.7 + 1.0) * 0.08
+	_buoy.position.y = SeaWaves.y(_buoy.position)
+	var lie := SeaWaves.up(_buoy.position.x, _buoy.position.z, 1.0)
+	_buoy.rotation.z = sin(_t * 0.9) * 0.06 - lie.x * 1.2
+	_buoy.rotation.x = sin(_t * 0.7 + 1.0) * 0.04 + lie.z * 1.2
 	if sea_mat:
 		sea_mat.set_shader_parameter("night_glow", _glow)
 	var dark := _phase == Cycle.Phase.NIGHT or _phase == Cycle.Phase.DUSK

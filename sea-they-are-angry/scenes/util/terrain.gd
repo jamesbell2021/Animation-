@@ -443,16 +443,11 @@ static func _holm_height(x: float, z: float) -> float:
 const SHORE_RECT := Rect2(24.0, -30.0, 56.0, 62.0)
 const SHORE_STEP := 0.5
 
-static func holm_shore_texture() -> ImageTexture:
-	return _shore_texture(SHORE_RECT, _holm_height)
-
 ## The same for Gull Rock's patch of sea.
 const ISLET_SHORE_RECT := Rect2(8.0, -56.0, 32.0, 32.0)
 
-static func islet_shore_texture() -> ImageTexture:
-	return _shore_texture(ISLET_SHORE_RECT, _islet_height)
-
-static func _shore_texture(rect: Rect2, height_fn: Callable) -> ImageTexture:
+## A picture of how far off a shore is, all over `rect`: metres, negative ashore.
+static func shore_picture(rect: Rect2, height_fn: Callable) -> Image:
 	var w := int(rect.size.x / SHORE_STEP)
 	var hgt := int(rect.size.y / SHORE_STEP)
 	var n := w * hgt
@@ -491,13 +486,25 @@ static func _shore_texture(rect: Rect2, height_fn: Callable) -> ImageTexture:
 		land[k] = 1 - open[k]
 	var to_land := _chamfer(land, w, hgt, 1)
 	var to_sea := _chamfer(land, w, hgt, 0)
+	var dist := PackedFloat32Array()
+	dist.resize(n)
+	for k in n:
+		dist[k] = (to_land[k] - 0.5) * SHORE_STEP if land[k] == 0 else -(to_sea[k] - 0.5) * SHORE_STEP
+	# Smoothed a little: the surf follows these lines, and they come out of a grid.
 	var img := Image.create(w, hgt, false, Image.FORMAT_RF)
 	for j in hgt:
 		for i in w:
-			var k := j * w + i
-			var d: float = (to_land[k] - 0.5) * SHORE_STEP if land[k] == 0 else -(to_sea[k] - 0.5) * SHORE_STEP
-			img.set_pixel(i, j, Color(d, 0.0, 0.0))
-	return ImageTexture.create_from_image(img)
+			var sum := 0.0
+			var by := 0.0
+			for dj in range(-1, 2):
+				for di in range(-1, 2):
+					if i + di < 0 or i + di >= w or j + dj < 0 or j + dj >= hgt:
+						continue
+					var f := 4.0 / float((1 + absi(di)) * (1 + absi(dj)))
+					sum += dist[(j + dj) * w + i + di] * f
+					by += f
+			img.set_pixel(i, j, Color(sum / by, 0.0, 0.0))
+	return img
 
 # Distance in cells from each cell to the nearest cell whose land flag is `target`
 # (two-pass chamfer, 1 and 1.414).

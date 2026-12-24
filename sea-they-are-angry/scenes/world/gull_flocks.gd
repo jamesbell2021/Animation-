@@ -59,7 +59,7 @@ func _ready() -> void:
 	name = "Gulls"
 	for i in 3:
 		var p := AudioStreamPlayer3D.new()
-		p.bus = "SFX"
+		p.bus = "Ambience"
 		p.unit_size = 16.0
 		p.max_distance = 70.0
 		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE

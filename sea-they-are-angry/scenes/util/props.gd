@@ -151,6 +151,7 @@ static func washing_line(b: MeshKit, a: Vector3, c: Vector3) -> void:
 ## A cloth pegged by its top edge at `top`, `w` along the line and `h` down: it hangs in
 ## folds, deeper at the foot. `shirt`: with sleeves.
 static func hung(b: MeshKit, top: Vector3, along: Vector3, face: Vector3, w: float, h: float, col: Color, salt: int, shirt: bool = false) -> void:
+	b.give = func(p: Vector3) -> float: return top.y - p.y
 	var nx := 8
 	var ny := 4
 	var at := func(i: int, j: int) -> Vector3:
@@ -163,15 +164,16 @@ static func hung(b: MeshKit, top: Vector3, along: Vector3, face: Vector3, w: flo
 			var p: Array = [at.call(i, j + 1), at.call(i + 1, j + 1), at.call(i + 1, j), at.call(i, j)]
 			var n: Vector3 = ((p[1] as Vector3) - p[0]).cross((p[3] as Vector3) - p[0]).normalized()
 			var cc := col.darkened(0.16) if (i + salt) % 3 == 0 else col
-			b.quad("cloth", p[0], p[1], p[2], p[3], cc)
-			b.quad("cloth", p[1], p[0], p[3], p[2], cc.darkened(0.12))
+			b.quad("pegged", p[0], p[1], p[2], p[3], cc)
+			b.quad("pegged", p[1], p[0], p[3], p[2], cc.darkened(0.12))
 	if shirt:
 		for s: float in [-1.0, 1.0]:
 			var sh := top + along * s * w * 0.44 - Vector3(0.0, 0.05, 0.0)
 			var cuff := sh + along * s * 0.1 - Vector3(0.0, h * 0.62, 0.0) + face * 0.08
-			b.rod("cloth", sh, cuff, 0.06, col.darkened(0.08), 6, 0.042)
+			b.rod("pegged", sh, cuff, 0.06, col.darkened(0.08), 6, 0.042)
 	for s: float in [-0.4, 0.0, 0.4]:
 		b.box("beam", Vector3(0.016, 0.07, 0.016), top + along * s * w + Vector3(0.0, 0.0, 0.0), Color(0.62, 0.52, 0.38))
+	b.give = Callable()
 
 ## Clumps of heather, sea thrift and buttercups through the grass.
 static func flowers(parent: Node, count: int) -> void:
@@ -268,20 +270,27 @@ static func leaf(b: MeshKit, at: Vector3, dir: Vector3, length: float, width: fl
 	for s: float in [-1.0, 1.0]:
 		var e := m + side * s + fold
 		for q: Array in [[at, m, e, low], [m, t, e, col if s > 0.0 else rib]]:
-			b.tri("cloth", q[0], q[1], q[2], q[3])
-			b.tri("cloth", q[0], q[2], q[1], (q[3] as Color).darkened(0.18))
+			b.tri("leaf", q[0], q[1], q[2], q[3])
+			b.tri("leaf", q[0], q[2], q[1], (q[3] as Color).darkened(0.18))
 
 static func _salt(s: int, k: int) -> float:
 	return fposmod(sin(float(s) * 12.9898 + float(k) * 78.233) * 43758.5453, 1.0)
 
+# From here on the mesh gives in the wind by its height over `at` (and by how far a leaf
+# reaches out).
+static func _rooted(b: MeshKit, at: Vector3) -> void:
+	b.give = func(p: Vector3) -> float: return maxf(p.y - at.y, 0.0) + Vector2(p.x - at.x, p.z - at.z).length() * 0.3
+
 ## A seedling: two pairs of small leaves.
 static func sprout(b: MeshKit, at: Vector3, size: float, col: Color, seed_value: int) -> void:
+	_rooted(b, at)
 	for k in 4:
 		var a := TAU * float(k) / 4.0 + _salt(seed_value, 1) * TAU
 		leaf(b, at + Vector3(0.0, 0.03 * float(k / 2), 0.0), Vector3(cos(a), 0.0, sin(a)), size * (0.8 + 0.4 * _salt(seed_value, k)), size * 0.45, size * 0.6, size * 0.25, col)
 
 ## A bushy plant: leaves all round a stem, tier over tier.
-static func haulm(b: MeshKit, at: Vector3, r: float, h: float, col: Color, seed_value: int, leaves: int = 18) -> void:
+static func haulm(b: MeshKit, at: Vector3, r: float, h: float, col: Color, seed_value: int, leaves: int = 18, root_y: float = INF) -> void:
+	_rooted(b, at if root_y == INF else Vector3(at.x, root_y, at.z))
 	for k in leaves:
 		var t := float(k) / float(leaves)
 		var a := float(k) * 2.4 + _salt(seed_value, 3) * TAU
@@ -290,6 +299,7 @@ static func haulm(b: MeshKit, at: Vector3, r: float, h: float, col: Color, seed_
 
 ## A cabbage: broad outer leaves lying open, the inner ones wrapped into a head.
 static func cabbage(b: MeshKit, at: Vector3, r: float, col: Color, seed_value: int) -> void:
+	_rooted(b, at)
 	b.ball("cloth", Vector3(r * 0.55, r * 0.5, r * 0.55), at + Vector3(0.0, r * 0.45, 0.0), col.lightened(0.16), 10, 6)
 	for k in 12:
 		var a := float(k) * 2.4 + _salt(seed_value, 5) * TAU

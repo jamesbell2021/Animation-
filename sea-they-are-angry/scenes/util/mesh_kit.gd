@@ -34,6 +34,29 @@ const SURFACES := {
 ## Laid level whichever way a wall runs, not along the longest side.
 const COURSED := ["brick", "stone", "concrete", "slate"]
 
+## What gives in the wind (shaders/foliage.gdshader): growing leaves, washing pegged on a
+## line, a flag. While `give` is set, it says how much a point gives: metres of stem or
+## cloth between it and where it's held.
+const SOFT := {"leaf": 0, "pegged": 1, "flag": 2}
+var give := Callable()
+
+static var _soft := {}
+
+static func soft(key: String, sway: float = 1.0) -> ShaderMaterial:
+	var id := "%s%.2f" % [key, sway]
+	if not _soft.has(id):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/foliage.gdshader")
+		m.set_shader_parameter("hung", SOFT[key])
+		m.set_shader_parameter("sway", sway)
+		_soft[id] = m
+	return _soft[id]
+
+func _corner(st: SurfaceTool, p: Vector3, n: Vector3, t: Vector3, uv: Vector2, col: Color) -> void:
+	if give.is_valid():
+		col.a = clampf(float(give.call(p)), 0.0, 1.0)
+	super(st, p, n, t, uv, col)
+
 static var _surf := {}
 static var _turned: ImageTexture
 
@@ -233,6 +256,8 @@ func finish(parent: Node3D, mats: Dictionary = {}, shadows: bool = true) -> Dict
 	for key: String in _tools:
 		if not all.has(key) and SURFACES.has(key):
 			all[key] = surface(key)
+		elif not all.has(key) and SOFT.has(key):
+			all[key] = soft(key)
 	var out := build(parent, all)
 	if not shadows:
 		for k in out:

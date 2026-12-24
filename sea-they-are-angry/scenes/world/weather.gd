@@ -52,7 +52,6 @@ var _watcher_eyes: MultiMeshInstance3D
 var _strike_t := 20.0
 var _gust_t := 6.0
 var _gust := 0.0
-var _breaker_t := 1.0
 var _crash_t := 2.0
 var _audio_t := 0.0
 
@@ -121,6 +120,10 @@ func _build_rain() -> void:
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.albedo_color = Color(0.72, 0.78, 0.88, 0.32)
+	# (A drop right by the lens is a bar across the picture.)
+	mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	mat.distance_fade_min_distance = 1.5
+	mat.distance_fade_max_distance = 7.0
 	drop.material = mat
 	_rain = GPUParticles3D.new()
 	_rain.name = "Rain"
@@ -223,6 +226,7 @@ func _process(delta: float) -> void:
 	# The wind never quite settles: it freshens and eases over half a minute or so, and
 	# veers and backs a few tens of degrees either side of its quarter over minutes.
 	_wind_t += delta
+	SeaWaves.tick(delta, clampf(storm + _gust * 0.35, 0.0, 1.2))
 	var veer := sin(_wind_t * 0.031) * 0.38 + sin(_wind_t * 0.0127 + 1.3) * 0.22
 	var breathe := 1.0 + 0.35 * sin(_wind_t * 0.23) * (0.6 + 0.4 * sin(_wind_t * 0.071 + 0.5))
 	wind_now = WIND_DIR.rotated(Vector3.UP, veer) * ((0.7 + storm * 5.0) * breathe + _gust * 3.5)
@@ -248,24 +252,62 @@ func _apply_storm() -> void:
 		Audio.loop_volume("rain", lerpf(-60.0, -8.0, rain))
 		Audio.loop_volume("wind", lerpf(Audio.WIND_CALM, Audio.WIND_STORM, clampf(storm + _gust * 0.4, 0.0, 1.0)))
 
-# Waves breaking on the cliffs and rolling up the beaches, more and bigger in a storm.
-func _breakers(delta: float) -> void:
-	_breaker_t -= delta
-	if _breaker_t <= 0.0:
-		_breaker_t = lerpf(1.6, 0.32, storm) * randf_range(0.6, 1.4)
-		var a := randf() * 360.0
-		var r := Terrain.coast_radius(a) + Terrain.CLIFF_WIDTH * 0.8
-		var p := Terrain.at_angle(a, r)
+# Waves breaking on the cliffs and running up the beaches: at places picked all round the
+# shore, each in its own time with the surf that's drawn there (SeaWaves.surf_phase), and
+# as big as that wave was.
+const BREAKS := 26
+var _breaks: Array = []
+
+func _pick_breaks() -> void:
+	for i in BREAKS:
+		var p := Vector3.ZERO
+		var out := Vector3.ZERO
 		if Terrain.chapter == 2:
-			# Kirkhaven: against the quay wall and up the slips.
-			p = Vector3(randf_range(HarbourMap.WEST, HarbourMap.STRAND_X), 0.0, HarbourMap.QUAY_Z + 0.9)
-		p.y = Terrain.SEA_LEVEL
-		if Terrain.beach_weight(p.x, p.z) > 0.3:
-			FX.ambient = true
-			FX.splash(get_parent(), p, 0.6 + storm * 0.6)
-			FX.ambient = false
+			# Kirkhaven: along the quay's wall, the pier's sides and its head.
+			var k := i % 3
+			if k == 0:
+				p = Vector3(randf_range(HarbourMap.WEST, HarbourMap.STRAND_X), 0.0, HarbourMap.QUAY_Z + 0.75)
+				out = Vector3.BACK
+			elif k == 1:
+				p = Vector3(randf_range(-1.0, 1.0) * HarbourMap.PIER_HEAD_HALF, 0.0, HarbourMap.PIER_END + 0.45)
+				out = Vector3.BACK
+			else:
+				var s := 1.0 if i % 2 == 0 else -1.0
+				p = Vector3(s * (HarbourMap.PIER_HEAD_HALF + 0.45), 0.0, randf_range(HarbourMap.PIER_HEAD_FROM + 1.0, HarbourMap.PIER_END - 0.5))
+				out = Vector3(s, 0.0, 0.0)
 		else:
-			FX.breaker(get_parent(), p, 0.6 + storm * 1.6)
+			var a := (float(i) + randf()) / float(BREAKS) * TAU
+			var c := Vector2.ZERO if i % 3 != 2 else Terrain.HOLM_C
+			out = Vector3(sin(a), 0.0, cos(a))
+			# In from the open sea to the first of the shore.
+			var r := 34.0
+			while r > 8.0 and SeaWaves.shore_dist(c + Vector2(out.x, out.z) * r) > 0.35:
+				r -= 0.25
+			p = Vector3(c.x + out.x * r, 0.0, c.y + out.z * r)
+		p.y = Terrain.SEA_LEVEL
+		# Where the rock stands up out of the sea it's thrown up it; on a beach it only runs.
+		var in_ := p - out * 1.1
+		var steep := Terrain.chapter == 2 or Terrain.height_at(in_.x, in_.z) > Terrain.SEA_LEVEL + 0.55
+		_breaks.append([p, out, steep, SeaWaves.surf_age(SeaWaves.surf_phase(Vector2(p.x, p.z), 0.0))])
+
+func _breakers(delta: float) -> void:
+	if _breaks.is_empty():
+		_pick_breaks()
+	for b: Array in _breaks:
+		var at: Vector3 = b[0]
+		var ph := SeaWaves.surf_phase(Vector2(at.x, at.z), 0.0)
+		var age := SeaWaves.surf_age(ph)
+		var broke := age < float(b[3]) - 0.5
+		b[3] = age
+		if not broke or not bool(b[2]):
+			continue
+		var big := SeaWaves.surf_size(ph) * SeaWaves.shelter_at(Vector2(at.x, at.z))
+		if big * (0.75 + storm) < 0.62:
+			continue
+		if storm < 0.3:
+			FX.sea_spray(get_parent(), at)
+		else:
+			FX.breaker(get_parent(), at, big * (0.45 + storm * 1.15), b[1])
 	_crash_t -= delta
 	if _crash_t <= 0.0 and storm > 0.4:
 		_crash_t = randf_range(1.5, 3.5)

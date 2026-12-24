@@ -305,30 +305,20 @@ func _place(delta: float) -> void:
 	elif state == State.MOORED:
 		want = _moor_yaw[side]
 	_yaw = lerp_angle(_yaw, want, minf(1.0, delta * (1.6 if moving else 0.8))) if delta > 0.0 else want
-	var y := Terrain.SEA_LEVEL + swell_at(at.x, at.z)
+	var y := SeaWaves.y(at)
 	global_position = Vector3(at.x, y, at.z)
 	rotation.y = _yaw
 	# Pitch and roll on the swell.
 	var e := 0.8
 	var fwd := Vector3(-sin(_yaw), 0.0, -cos(_yaw))
 	var right := Vector3(cos(_yaw), 0.0, -sin(_yaw))
-	var pitch := (swell_at(at.x + fwd.x * e, at.z + fwd.z * e) - swell_at(at.x - fwd.x * e, at.z - fwd.z * e)) / (2.0 * e)
-	var roll := (swell_at(at.x + right.x * e, at.z + right.z * e) - swell_at(at.x - right.x * e, at.z - right.z * e)) / (2.0 * e)
+	var pitch := (SeaWaves.height(at.x + fwd.x * e, at.z + fwd.z * e) - SeaWaves.height(at.x - fwd.x * e, at.z - fwd.z * e)) / (2.0 * e)
+	var roll := (SeaWaves.height(at.x + right.x * e, at.z + right.z * e) - SeaWaves.height(at.x - right.x * e, at.z - right.z * e)) / (2.0 * e)
 	_hull.rotation = Vector3(atan(pitch) * 0.8, 0.0, -atan(roll) * 0.8)
 	if sea_mat != null:
 		sea_mat.set_shader_parameter("boat_at", Vector4(at.x, at.z, cos(_yaw), sin(_yaw)))
 		sea_mat.set_shader_parameter("boat_half", Vector2(LENGTH * 0.5, BEAM * 0.5))
 	_pose_oars()
-
-## The sea's height here, as sea.gdshader moves it (so the boat rides its swell).
-static func swell_at(x: float, z: float) -> float:
-	# The shader's TIME, which wraps every hour.
-	var t := fmod(Time.get_ticks_msec() / 1000.0, 3600.0)
-	var storm := clampf(Weather.storm_now, 0.0, 1.2)
-	var sp := 1.0 + storm * 0.9
-	var h := sin(x * 0.35 + t * 0.9 * sp) * 0.6 + sin(z * 0.47 - t * 1.1 * sp) * 0.4 + sin((x + z) * 1.1 + t * 1.7 * sp) * 0.2
-	h += sin(x * 0.16 - z * 0.21 + t * 1.3) * storm * 1.6
-	return h * 0.09 * (1.0 + storm * 5.0)
 
 func _pose_oars() -> void:
 	var rowing := state == State.ROWING

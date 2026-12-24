@@ -48,7 +48,7 @@ func _ready() -> void:
 				# A staked tomato: a tall leafy plant, red trusses on it.
 				ripe.bevelled("beam", Vector3(0.028, 0.95, 0.028), Vector3(x, 0.7, z), Color(0.5, 0.42, 0.3), Basis.IDENTITY, 0.004)
 				for tier in 4:
-					Props.haulm(ripe, Vector3(x, 0.32 + 0.2 * float(tier), z), 0.2 - 0.025 * float(tier), 0.16, LEAF, salt + tier, 8)
+					Props.haulm(ripe, Vector3(x, 0.32 + 0.2 * float(tier), z), 0.2 - 0.025 * float(tier), 0.16, LEAF, salt + tier, 8, 0.2)
 				for j in 3:
 					for m in 3:
 						ripe.ball("paint", Vector3(0.036, 0.033, 0.036), Vector3(x + 0.1 * float(j - 1) + 0.03 * float(m - 1), 0.55 + 0.18 * float(j) - 0.035 * float(m % 2), z + 0.13), FRUIT, 8, 5)
@@ -57,8 +57,10 @@ func _ready() -> void:
 			else:
 				# A curl of kale.
 				Props.haulm(ripe, Vector3(x, 0.2, z), 0.17, 0.26, LEAF_PALE, salt, 12)
-	young.finish(_shoots, {}, false)
-	ripe.finish(_plants)
+	# (Under glass there's only a draught.)
+	var still := {"leaf": MeshKit.soft("leaf", 0.12)} if under_glass else {}
+	young.finish(_shoots, still, false)
+	ripe.finish(_plants, still)
 	Cycle.phase_changed.connect(_on_phase)
 	refresh()
 

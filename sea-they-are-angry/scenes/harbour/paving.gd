@@ -419,6 +419,7 @@ static func _stone_mat(key: String, tex: Array, roughness: float, bump: float, h
 	m.set_shader_parameter("bump", bump)
 	m.set_shader_parameter("dry_rough", roughness)
 	m.set_shader_parameter("hold", hold)
+	m.set_shader_parameter("foam_tex", Look.mipped("res://art/textures/sea_foam.png"))
 	_made[key] = m
 	return m
 

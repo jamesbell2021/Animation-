@@ -53,3 +53,15 @@ wet={
 "type": "float",
 "value": 0.35
 }
+sea_t={
+"type": "float",
+"value": 0.0
+}
+wind_t={
+"type": "float",
+"value": 0.0
+}
+sea_shelter={
+"type": "vec3",
+"value": Vector3(1, 100000, 100001)
+}

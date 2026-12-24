@@ -15,6 +15,10 @@ uniform float scissor = 0.0;
 // How readily water stands on it (setts between their crowns; a sloped pavement less).
 uniform float hold = 1.0;
 global uniform float wet;
+uniform sampler2D foam_tex : filter_linear_mipmap, repeat_enable;
+uniform float sea_y = -0.35;
+
+#include "res://shaders/waves.gdshaderinc"
 
 varying vec3 wp;
 
@@ -50,6 +54,13 @@ void fragment() {
 	ALBEDO = base * mix(1.0, 0.5, damp) * mix(1.0, 0.42, pool);
 	ROUGHNESS = mix(mix(dry_rough, 0.34, damp), 0.045, pool);
 	SPECULAR = mix(0.4, 0.62, damp);
+	// Down the slips, the sea.
+	if (wp.y < sea_y + 1.3) {
+		vec3 wash = sea_wash(wp, sea_y, foam_tex);
+		ALBEDO *= mix(1.0, 0.6, wash.x * (1.0 - damp * 0.6));
+		ALBEDO = mix(ALBEDO, vec3(0.58, 0.62, 0.62), wash.y);
+		ROUGHNESS = mix(mix(ROUGHNESS, 0.1, max(wash.z, wash.x * 0.6)), 0.85, wash.y);
+	}
 	NORMAL_MAP = texture(normal_tex, UV).rgb;
 	NORMAL_MAP_DEPTH = bump * mix(1.0, 0.75, damp) * mix(1.0, 0.04, pool);
 }

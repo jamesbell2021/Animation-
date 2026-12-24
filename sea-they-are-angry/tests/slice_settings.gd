@@ -74,6 +74,18 @@ func _go() -> void:
 	St.set_volume("SFX", 0.0)
 	check(AudioServer.is_bus_mute(AudioServer.get_bus_index("SFX")), "sounds at nothing: muted")
 	St.set_volume("SFX", 1.0)
+	St.set_volume("Ambience", 0.0)
+	check(AudioServer.is_bus_mute(AudioServer.get_bus_index("Ambience")) and not AudioServer.is_bus_mute(AudioServer.get_bus_index("SFX")), "the sea and the birds have a slider of their own")
+	St.set_volume("Ambience", 1.0)
+	var au := root.get_node("Audio")
+	au.ambient_sfx("gull_call", Vector3.ZERO)
+	au.sfx("hammer", Vector3.ZERO)
+	var buses: Array = au._pool3d.filter(func(p) -> bool: return p.playing or p.stream != null).map(func(p) -> String: return "%s" % p.bus)
+	check(buses.has("Ambience") and buses.has("SFX"), "a gull is on it, a hammer isn't")
+	var page = load("res://scenes/ui/settings_menu.gd").new()
+	root.add_child(page)
+	check(page.find_children("*", "HSlider", true, false).size() == St.VOLUMES.size(), "the settings screen has a slider for each (%d)" % St.VOLUMES.size())
+	page.queue_free()
 	St.set_volume("Music", 0.8)
 
 	# The game: graphics on the real sky and sun, a pad for keeper one.
