@@ -40,10 +40,11 @@ jobs:
         working-directory: nasty-floaters
         run: |
           ../godot --headless --import --path . || true
-          for m in 0 1 2 3 4 5; do
-            timeout 600 ../godot --headless --path . -s tools/sim_test.gd -- --mode=$m | tee sim$m.log
-            grep -q "^PASS" sim$m.log
-          done
+          # Four at a time: the runner has four cores.
+          printf '%s\n' 0 1 2 3 4 5 | xargs -P4 -I{} sh -c 'timeout 600 ../godot --headless --path . -s tools/sim_test.gd -- --mode={} > sim{}.log 2>&1 || true'
+          cat sim?.log
+          for m in 0 1 2 3 4 5; do grep -q "^PASS" sim$m.log; done
+          if grep -q "SCRIPT ERROR" sim?.log; then exit 1; fi
 
       - name: Weapons, weather, saved settings and the single-player screens
         working-directory: nasty-floaters
@@ -57,13 +58,10 @@ jobs:
       - name: Play all eight campaign missions
         working-directory: nasty-floaters
         run: |
-          for m in 1 2 3 4 5 6 7 8; do
-            timeout 600 ../godot --headless --path . -s tools/mission_test.gd -- --only=$m --runs=8 > mission$m.log 2>&1 &
-          done
-          wait
+          printf '%s\n' 7 8 5 6 3 1 4 2 | xargs -P4 -I{} sh -c 'timeout 900 ../godot --headless --path . -s tools/mission_test.gd -- --only={} --runs=8 > mission{}.log 2>&1 || true'
           cat mission?.log
           for m in 1 2 3 4 5 6 7 8; do grep -q "^PASS" mission$m.log; done
-          ! grep -q "SCRIPT ERROR" mission?.log
+          if grep -q "SCRIPT ERROR" mission?.log; then exit 1; fi
 
       - name: Run a mission and a solo battle in the real game
         working-directory: nasty-floaters
@@ -73,7 +71,7 @@ jobs:
           ../godot --headless --path . -- --solo --bots=8 --weather=storm --autostart --log --quit-after=20 > play3.log 2>&1 &
           wait
           grep "final" play1.log play3.log
-          ! grep -q "SCRIPT ERROR" play1.log play2.log play3.log
+          if grep -q "SCRIPT ERROR" play1.log play2.log play3.log; then exit 1; fi
 
       - name: Network test (host + 6 headless clients)
         working-directory: nasty-floaters

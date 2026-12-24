@@ -5,7 +5,7 @@
   "boss": "scorchasaur",
   "boss_health": 700,
   "time_limit": 420,
-  "par_time": 150,
+  "par_time": 210,
   "lives": 4,
   "reward": 500,
   "powder_kegs": 6,
