@@ -6,19 +6,37 @@
   },
   "walk": {
    "period": 0.92,
-   "speed": 0.9069566182798938,
+   "speed": 0.9489535707571501,
    "loop": true,
    "length": 1.0
   },
   "run": {
    "period": 0.62,
-   "speed": 4.6466468109216565,
+   "speed": 4.5,
    "loop": true,
    "length": 1.0
   },
   "sprint": {
    "period": 0.54,
-   "speed": 6.8169941896854755,
+   "speed": 6.5,
+   "loop": true,
+   "length": 1.0
+  },
+  "run_back": {
+   "period": 0.62,
+   "speed": 3.157612859098083,
+   "loop": true,
+   "length": 1.0
+  },
+  "strafe_l": {
+   "period": 0.62,
+   "speed": 2.5602266425119593,
+   "loop": true,
+   "length": 1.0
+  },
+  "strafe_r": {
+   "period": 0.62,
+   "speed": 2.5602266425119593,
    "loop": true,
    "length": 1.0
   },
@@ -33,8 +51,31 @@
    "length": 0.8
   },
   "swing": {
+   "hit": 0.12,
    "loop": false,
-   "length": 0.55
+   "length": 0.36
+  },
+  "swing2": {
+   "hit": 0.12,
+   "loop": false,
+   "length": 0.36
+  },
+  "swing3": {
+   "hit": 0.2,
+   "loop": false,
+   "length": 0.5
+  },
+  "aim": {
+   "loop": true,
+   "length": 2.0
+  },
+  "fire": {
+   "loop": false,
+   "length": 0.18
+  },
+  "roll": {
+   "loop": false,
+   "length": 0.5
   },
   "hammer": {
    "loop": true,
@@ -78,11 +119,29 @@
    "loop": true,
    "length": 0.8
   },
+  "die_back": {
+   "hips": [
+    -0.0,
+    0.13,
+    0.4921
+   ],
+   "loop": false,
+   "length": 0.8
+  },
+  "die_front": {
+   "hips": [
+    -0.0,
+    0.15,
+    -0.4453
+   ],
+   "loop": false,
+   "length": 0.8
+  },
   "getup_back": {
    "hips": [
     -0.0,
     0.13,
-    0.4565
+    0.4921
    ],
    "loop": false,
    "length": 1.394
@@ -91,7 +150,7 @@
    "hips": [
     -0.0,
     0.15,
-    0.3681
+    0.3968
    ],
    "loop": false,
    "length": 1.36

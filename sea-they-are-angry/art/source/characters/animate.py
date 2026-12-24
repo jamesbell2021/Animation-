@@ -1,7 +1,8 @@
 """The characters' animation clips, authored in code and baked into their GLBs.
 
 Imported by build_characters.py: export() calls build(name, rig) and the clips go out
-in the GLB with the skeleton (CharacterRig plays them in the game).
+in the GLB with the skeleton (CharacterRig plays them in the game). The keepers' own
+clips are in keeper_clips.py, which uses the solver and the gaits here.
 
 The method follows Forged in Formation's crouch solver (Formnation,
 Art/Characters/crouch_solver.py and build_human_anims.py): poses are solved, not
@@ -567,204 +568,7 @@ def turn_step(b, left, upper, turn_out=6.0, lift=0.07, sink=0.0):
     return pose
 
 
-# ---------------------------------------------------------------- the keepers
-
-KEEPER_LOOK = 2.0
-
-
-def keeper_carry(b, t=0.0, swing=0.0, sway=0.0):
-    """The keeper's hands: the boathook in the right, carried pointing forward and up;
-    the lantern hanging from the left, a little forward of the hip."""
-    b.arm_swing("R", 10.0 - 8.0 * swing, 2.0, 52.0 + 6.0 * swing, twist=8.0)
-    b.tool("R", body_q(-16.0 - 4.0 * swing, 0.0, 6.0) @ FWD)
-    b.arm_swing("L", 6.0 + 9.0 * swing, 4.0, 28.0 + 8.0 * swing, twist=6.0)
-    # The lantern hangs plumb, swinging a little behind the arm.
-    b.hand_world("L", body_q(sway, 0.0, 0.0))
-
-
-def keeper_idle(b):
-    def pose(t):
-        w = math.sin(2 * math.pi * t)
-        w2 = math.sin(4 * math.pi * t + 0.6)
-        breath = math.sin(2 * math.pi * t * 2.0)
-        b.hips((0.012 * w, 0.0, -0.012 - 0.004 * w2), pitch=2.0, roll=-1.5 * w, yaw=2.0 * w)
-        over = b.stand_feet(0.01)
-        b.trunk(spine=(1.0 + 0.6 * breath, 1.0 * w, -1.0 * w), chest=(-0.5 - 1.2 * breath, 0.6 * w, -1.0 * w))
-        keeper_carry(b, t, 0.0, 2.0 * w)
-        b.look(4.0 + 2.0 * w2, 0.0, 8.0 * math.sin(2 * math.pi * t + 1.0), amount=0.85)
-        return over
-    return pose
-
-
-def keeper_cycle(b, g, arms=1.0, chest_twist=6.0, head_pitch=4.0, run=False):
-    def pose(t):
-        pos, lean, roll, yaw = g.pelvis(t)
-        b.hips(pos, pitch=lean, roll=roll, yaw=yaw)
-        over = g.legs(t)
-        a = arm_phase(t)
-        tw = chest_twist * math.cos(2 * math.pi * t)
-        b.trunk(spine=(lean * 0.3, -roll * 0.5, tw * 0.5), chest=(lean * 0.2, -roll * 0.4, tw * 0.6))
-        if run:
-            # Arms bent and pumping; the hook carried higher across the body.
-            b.arm_swing("R", 18.0 - 32.0 * a * arms, 2.0, 88.0 + 10.0 * a, twist=10.0)
-            b.tool("R", body_q(-30.0 + 8.0 * a, 0.0, 12.0) @ FWD)
-            b.arm_swing("L", 10.0 + 30.0 * a * arms, 3.0, 70.0 + 15.0 * a, twist=8.0)
-            b.hand_world("L", body_q(-12.0 * a, 0.0, 0.0))
-        else:
-            keeper_carry(b, t, a * arms, -7.0 * math.sin(2 * math.pi * t))
-        b.look(head_pitch, 0.0, 0.0, amount=0.9)
-        return over
-    return pose
-
-
-def keeper_swing(b):
-    """The boathook: wound back over the right shoulder, chopped across and down in
-    front, followed through to the left, and back to the carry. 0.55 s; the blow lands
-    at about 0.15 s (the game deals it on the click)."""
-    keys = [
-        (0.00, {"lean": 2.0, "twist": 0.0, "wrist": (-0.27, -0.16, 0.95), "dir": (-0.2, -0.85, 0.5), "lf": 0.0}),
-        (0.08, {"lean": -4.0, "twist": -32.0, "wrist": (-0.36, 0.02, 1.42), "dir": (-0.35, 0.35, 0.87), "lf": 0.3}),
-        (0.18, {"lean": 12.0, "twist": 18.0, "wrist": (-0.08, -0.52, 1.02), "dir": (0.25, -0.9, -0.25), "lf": 1.0}),
-        (0.30, {"lean": 14.0, "twist": 34.0, "wrist": (0.18, -0.42, 0.78), "dir": (0.75, -0.55, -0.35), "lf": 0.8}),
-        (0.55, {"lean": 2.0, "twist": 0.0, "wrist": (-0.27, -0.16, 0.95), "dir": (-0.2, -0.85, 0.5), "lf": 0.0}),
-    ]
-    return keyed_upper(b, keys, 0.55)
-
-
-def keyed_upper(b, keys, seconds, legs=None):
-    """Arm-led actions on a standing body: the right hand to a wrist point (scaled to the
-    body), the tool along a direction, the trunk turning into it."""
-    sh = b.shoulder0["R"]
-    scale = b.hips0.z / 0.84
-
-    def pose(t):
-        k = keyed(keys, t * seconds)
-        b.hips((0.0, 0.01 * k.get("lf", 0.0), -0.03 * k.get("lf", 0.0)), pitch=k["lean"] * 0.3, yaw=k["twist"] * 0.25)
-        over = b.stand_feet(0.03) if legs is None else legs(t)
-        b.trunk(spine=(k["lean"] * 0.4, 0.0, k["twist"] * 0.35), chest=(k["lean"] * 0.3, 0.0, k["twist"] * 0.4))
-        w = Vector(k["wrist"])
-        target = Vector((w.x * scale, w.y * scale, w.z * scale))
-        b.arm_to("R", target, pole=b.sk.W["chest"] @ Vector((-0.8, 0.6, -0.3)))
-        b.tool("R", Vector(k["dir"]))
-        # The lantern arm goes out for balance as the blow comes round.
-        lf = k.get("lf", 0.0)
-        b.arm_swing("L", 10.0 + 10.0 * lf, 14.0 + 16.0 * lf, 35.0 + 20.0 * lf)
-        b.hand_world("L", body_q(-6.0 * lf, 0.0, 0.0))
-        b.look(6.0, 0.0, -k["twist"] * 0.4, amount=0.7)
-        return over
-    return pose
-
-
-def keeper_hammer(b):
-    """One hammer blow (the game loops it): raised high over the right shoulder, brought
-    down hard to land at 65% of the cycle, a small rebound. The keeper stands square to
-    the work, knees bent, the left hand steadying it."""
-    scale = b.hips0.z / 0.84
-    keys = [
-        (0.00, {"w": (-0.2, -0.4, 0.9), "d": (0.0, -0.6, -0.8), "lean": 16.0}),
-        (0.30, {"w": (-0.24, -0.18, 1.32), "d": (-0.1, 0.25, 0.97), "lean": 6.0}),
-        (0.55, {"w": (-0.24, -0.12, 1.42), "d": (-0.1, 0.55, 0.83), "lean": 4.0}),
-        (0.65, {"w": (-0.18, -0.5, 0.82), "d": (0.0, -0.55, -0.83), "lean": 20.0}),
-        (0.78, {"w": (-0.19, -0.47, 0.86), "d": (0.0, -0.75, -0.66), "lean": 18.0}),
-        (1.00, {"w": (-0.2, -0.4, 0.9), "d": (0.0, -0.6, -0.8), "lean": 16.0}),
-    ]
-
-    def pose(t):
-        k = keyed(keys, t)
-        b.hips((0.0, 0.03, -0.08), pitch=k["lean"] * 0.4)
-        over = 0.0
-        for s, sx in SIDES:
-            a, q = b.foot_pose(s, "flat", 0.0, yaw=sx * 10.0, at=Vector((sx * 0.06, (-0.08 if s == "L" else 0.1), 0.0)))
-            over = max(over, b.leg(s, a, q))
-        b.trunk(spine=(k["lean"] * 0.4, 0.0, -4.0), chest=(k["lean"] * 0.3, 0.0, -4.0))
-        w = Vector(k["w"]) * scale
-        b.arm_to("R", w, pole=b.sk.W["chest"] @ Vector((-0.8, 0.4, -0.4)))
-        b.tool("R", Vector(k["d"]))
-        b.arm_to("L", Vector((0.18, -0.48, 0.92)) * scale, pole=b.sk.W["chest"] @ Vector((0.9, 0.3, -0.4)))
-        b.hand_turn("L", 30.0, 0.0, 0.0)
-        b.look(30.0, 0.0, 0.0, amount=0.8)
-        return over
-    return pose
-
-
-def keeper_pour(b):
-    """The oil can: lifted to the lamp's filler at chest height, tipped, held while it
-    glugs, and lowered. 0.9 s (the game's POUR_TIME), then held."""
-    scale = b.hips0.z / 0.84
-    keys = [
-        (0.00, {"w": (-0.24, -0.2, 0.9), "tip": 0.0, "lean": 3.0}),
-        (0.25, {"w": (-0.12, -0.45, 1.18), "tip": 10.0, "lean": 8.0}),
-        (0.45, {"w": (-0.06, -0.5, 1.2), "tip": 70.0, "lean": 10.0}),
-        (0.85, {"w": (-0.05, -0.5, 1.19), "tip": 80.0, "lean": 10.0}),
-        (1.00, {"w": (-0.06, -0.5, 1.2), "tip": 75.0, "lean": 10.0}),
-    ]
-
-    def pose(t):
-        k = keyed(keys, t * 0.9)
-        b.hips((0.0, 0.0, -0.02), pitch=k["lean"] * 0.3)
-        over = b.stand_feet(0.03)
-        b.trunk(spine=(k["lean"] * 0.4, 0.0, 6.0), chest=(k["lean"] * 0.3, 0.0, 6.0))
-        b.arm_to("R", Vector(k["w"]) * scale, pole=b.sk.W["chest"] @ Vector((-0.9, 0.3, -0.3)))
-        b.tool("R", body_q(0.0, 0.0, 10.0) @ FWD, up=body_q(0.0, -k["tip"], 0.0) @ Z)
-        # The left hand comes under the can to steady it.
-        b.arm_to("L", Vector((0.0, -0.42, 1.08)) * scale, pole=b.sk.W["chest"] @ Vector((0.9, 0.3, -0.4)))
-        b.hand_turn("L", -40.0, 0.0, -30.0)
-        b.look(14.0, 0.0, -6.0, amount=0.8)
-        return over
-    return pose
-
-
-def keeper_climb(b):
-    """Up a ladder in front: hands on the rails, feet on the rungs, the right hand and
-    left foot climbing together and then the other pair. In place: one cycle lifts the
-    keeper two rungs (CLIMB_RISE), so the game plays it at climb speed / that."""
-    rung = 0.3
-    rise = 2 * rung
-    lad = -0.36   # the ladder's face, in front of the hips (y)
-    sh = b.shoulder0
-
-    def limb_path(t, phase, base_z, x, reach):
-        """A hand or foot: on a rung going down at climb speed for 70% of the cycle, then
-        lifted to the rung two above."""
-        u = (t - phase) % 1.0
-        if u < 0.7:
-            z = base_z + rise * 0.5 - rise * (u / 0.7)
-            return Vector((x, lad, z)), True
-        v = (u - 0.7) / 0.3
-        z = lerp(base_z - rise * 0.5, base_z + rise * 0.5, ease(v))
-        return Vector((x, lad + reach * math.sin(math.pi * v), z)), False
-
-    def pose(t):
-        bobz = 0.02 * math.cos(4 * math.pi * t)
-        b.hips((0.0, 0.04, -0.06 + bobz), pitch=8.0, roll=3.0 * math.sin(2 * math.pi * t))
-        over = 0.0
-        for s, sx, ph in (("L", 1.0, 0.5), ("R", -1.0, 0.0)):
-            hand, _ = limb_path(t, ph, sh[s].z + 0.06, sx * (sh[s].x * 0.9), 0.1)
-            over = max(over, b.arm_to(s, hand, pole=b.sk.W["chest"] @ Vector((sx * 1.0, 0.4, -0.6))))
-            b.hand_turn(s, -50.0, 0.0, 0.0)
-        for s, sx, ph in (("L", 1.0, 0.0), ("R", -1.0, 0.5)):
-            p, planted = limb_path(t, ph, 0.32, sx * 0.1, 0.14)
-            p.y = lad + 0.12 + (0.0 if planted else p.y - lad)
-            q = body_q(0.0 if planted else -15.0, 0.0, sx * 8.0)
-            over = max(over, b.leg(s, p, q, pole=b.sk.W["hips"] @ Vector((sx * 0.3, -1.0, 0.3))))
-        b.trunk(spine=(4.0, 0.0, 0.0), chest=(2.0, 0.0, 0.0))
-        b.look(-12.0, 0.0, 0.0, amount=0.7)
-        return over
-    return pose, rise
-
-
-def keeper_flare(b):
-    """Firing the flare gun: the right arm up and out toward the target, a kick of
-    recoil, and down. 0.6 s."""
-    keys = [
-        (0.00, {"lean": 2.0, "twist": 0.0, "wrist": (-0.27, -0.16, 0.95), "dir": (-0.2, -0.85, 0.5), "lf": 0.0}),
-        (0.14, {"lean": -6.0, "twist": -8.0, "wrist": (-0.2, -0.55, 1.55), "dir": (-0.1, -0.7, 0.7), "lf": 0.4}),
-        (0.20, {"lean": -9.0, "twist": -10.0, "wrist": (-0.22, -0.45, 1.68), "dir": (-0.1, -0.5, 0.86), "lf": 0.5}),
-        (0.38, {"lean": -6.0, "twist": -8.0, "wrist": (-0.2, -0.55, 1.55), "dir": (-0.1, -0.7, 0.7), "lf": 0.4}),
-        (0.60, {"lean": 2.0, "twist": 0.0, "wrist": (-0.27, -0.16, 0.95), "dir": (-0.2, -0.85, 0.5), "lf": 0.0}),
-    ]
-    return keyed_upper(b, keys, 0.6)
-
+# ---------------------------------------------------------------- knocks and falls
 
 def hit_react(b, carry=None, scale_t=1.0):
     """A blow that doesn't floor: the chest snaps back, the head down and away, the arms
@@ -835,51 +639,6 @@ def stagger(b, back=True, travel=0.5, seconds=0.8, carry=None, heavy=0.0):
             for s, _ in SIDES:
                 b.arm_swing(s, 32.0 * a * sgn + 6.0, 10.0 + 28.0 * a, 20.0 + 40.0 * a)
         b.look(10.0 * p * sgn, 0.0, 0.0, amount=0.4)
-        return over
-    return pose
-
-
-def keeper_throw(b):
-    """Hurling the boathook up like a harpoon: drawn back over the shoulder, the body
-    leaning away, then thrown up and forward. It leaves the hand at THROW_RELEASE."""
-    up = (-0.2, -0.85, 0.5)
-    keys = [
-        (0.00, {"lean": 2.0, "twist": 0.0, "wrist": (-0.27, -0.16, 0.95), "dir": up, "lf": 0.0}),
-        (0.22, {"lean": -12.0, "twist": -32.0, "wrist": (-0.3, 0.22, 1.5), "dir": (0.0, -0.45, 0.89), "lf": 0.6}),
-        (0.32, {"lean": 4.0, "twist": 8.0, "wrist": (-0.18, -0.4, 1.68), "dir": (0.0, -0.45, 0.89), "lf": 1.0}),
-        (0.45, {"lean": 14.0, "twist": 24.0, "wrist": (-0.04, -0.45, 1.15), "dir": (0.1, -0.9, -0.1), "lf": 0.8}),
-        (0.80, {"lean": 2.0, "twist": 0.0, "wrist": (-0.27, -0.16, 0.95), "dir": up, "lf": 0.0}),
-    ]
-    return keyed_upper(b, keys, 0.8)
-
-
-def keeper_hit_arms(b, a):
-    keeper_carry(b, 0.0, 0.0, 0.0)
-    b.sk.turn("upper_arm.R", -14.0 * a, -8.0 * a, 0.0)
-    b.sk.turn("upper_arm.L", -18.0 * a, 10.0 * a, 0.0)
-
-
-def kneel_work(b):
-    """Down on the left knee beside a fallen keeper, both hands on them, pressing and
-    shaking: a 0.8 s loop (holding interact to revive)."""
-    scale = b.hips0.z / 0.84
-
-    def pose(t):
-        push = 0.5 - 0.5 * math.cos(2 * math.pi * t)
-        hz = b.hip_z
-        b.hips((0.0, 0.08, -(hz * 0.48) - 0.02 * push), pitch=22.0 + 6.0 * push)
-        over = 0.0
-        # Left knee down: shin flat on the ground behind; right foot planted forward.
-        ak, qk = b.foot_pose("L", "flat", 55.0, at=Vector((0.03, 0.42, 0.06)))
-        over = max(over, b.leg("L", ak, qk, pole=b.sk.W["hips"] @ Vector((0.1, -1.0, -0.4))))
-        af, qf = b.foot_pose("R", "flat", 0.0, yaw=-8.0, at=Vector((-0.05, -0.22, 0.0)))
-        over = max(over, b.leg("R", af, qf))
-        b.trunk(spine=(10.0 + 4.0 * push, 0.0, 0.0), chest=(8.0 + 4.0 * push, 0.0, 0.0))
-        for s, sx in SIDES:
-            w = Vector((sx * 0.1, -0.42, 0.36 - 0.05 * push)) * scale
-            over = max(over, b.arm_to(s, w, pole=b.sk.W["chest"] @ Vector((sx * 1.0, 0.3, 0.0))))
-            b.hand_turn(s, 40.0, 0.0, 0.0)
-        b.look(45.0, 0.0, 0.0, amount=0.8)
         return over
     return pose
 
@@ -1432,13 +1191,13 @@ KEEPERS = ("callum_keeper", "hamish_keeper", "mairi_keeper", "ewan_keeper")
 
 
 def humanoid_set(sk, kind):
+    """The drowned's clips (the keepers' are keeper_clips.py's)."""
     b = Body(sk)
     clips = []   # (name, seconds, pose, loop, frames)
     meta = {"clips": {}}
-    # How the hands close unless a clip says otherwise: a keeper's right hand round the
-    # boathook and the left round the lantern's bail; the drowned's hang half-curled, the
-    # Smotherer's hooked like claws.
-    hands = {"keeper": (75.0, 85.0), "bloated": (35.0, 35.0), "smotherer": (50.0, 50.0)}[kind]
+    # How the hands close unless a clip says otherwise: the drowned's hang half-curled,
+    # the Smotherer's hooked like claws.
+    hands = {"bloated": (35.0, 35.0), "smotherer": (50.0, 50.0)}[kind]
 
     def add(name, seconds, pose, loop, frames=None, grip=None, **info):
         gl, gr = grip if grip is not None else hands
@@ -1450,41 +1209,7 @@ def humanoid_set(sk, kind):
             add(n, seconds, turn_step(b, left, upper, **kw), True, rate=TURN_STEP / seconds)
 
     open_hand = (8.0, 8.0)
-    if kind == "keeper":
-        walk = Gait(b, 0.92, 0.6, 0.68, 0.012, 0.012, 0.12, strike=14.0, toe_off=32.0, sway=0.022, list_=3.0, yaw=6.0, lean=3.0)
-        # Keepers move at 4.5 m/s, 6.5 sprinting: long-striding runs with short contact
-        # and a real flight phase, so the clips' natural speeds match the game's.
-        run = Gait(b, 0.62, 0.23, 0.9, 0.08, 0.05, 0.36, strike=4.0, toe_off=40.0, heel=0.08, toe=0.45, runner=True,
-                   sway=0.012, list_=2.5, yaw=9.0, lean=12.0, kick=0.3)
-        sprint = Gait(b, 0.54, 0.2, 1.0, 0.09, 0.055, 0.44, strike=2.0, toe_off=45.0, heel=0.06, toe=0.4, runner=True,
-                      sway=0.01, list_=2.0, yaw=11.0, lean=17.0, kick=0.36)
-        add("idle", 4.0, keeper_idle(b), True)
-        add("walk", 1.0, keeper_cycle(b, walk), True, CYCLE_FRAMES, period=walk.period, speed=walk.speed)
-        add("run", 1.0, keeper_cycle(b, run, run=True, chest_twist=10.0, head_pitch=6.0), True, CYCLE_FRAMES, period=run.period, speed=run.speed)
-        add("sprint", 1.0, keeper_cycle(b, sprint, run=True, arms=1.3, chest_twist=12.0, head_pitch=8.0), True, CYCLE_FRAMES,
-            period=sprint.period, speed=sprint.speed)
-        turns(lambda t: keeper_carry(b, t, 0.0, 3.0 * math.sin(2 * math.pi * t)), 0.8)
-        add("swing", 0.55, keeper_swing(b), False)
-        # The left hand lies open on the work to steady it.
-        add("hammer", 0.34, keeper_hammer(b), True, grip=(20.0, 90.0))
-        add("pour", 0.9, keeper_pour(b), False, grip=(15.0, 85.0))
-        climb, rise = keeper_climb(b)
-        add("climb", 1.2, climb, True, grip=(90.0, 90.0), rise=rise)
-        add("flare", 0.6, keeper_flare(b), False, grip=(75.0, 95.0))
-        add("hit", 0.45, hit_react(b, keeper_hit_arms), False)
-        add("stagger_back", 0.8, stagger(b, True, 0.5, carry=keeper_carry), False, travel=0.5, slide=STAGGER_SLIDE)
-        add("stagger_fwd", 0.8, stagger(b, False, 0.5, carry=keeper_carry), False, travel=0.5, slide=STAGGER_SLIDE)
-        # The hand opens as the boathook leaves it.
-        let_go = THROW_RELEASE / 0.8
-
-        def throw_grip(t):
-            return 85.0 if t < let_go else lerp(85.0, -10.0, ease((t - let_go) / 0.12))
-        add("throw", 0.8, keeper_throw(b), False, grip=(75.0, throw_grip), release=THROW_RELEASE)
-        add("revive", 0.8, kneel_work(b), True, grip=(15.0, 15.0))
-        # Keepers are quick about it: being floored shouldn't cost too long.
-        gb, hb, tb = getup_back(b, slow=0.82)
-        gf, hf, tf = getup_front(b, slow=0.85)
-    elif kind == "bloated":
+    if kind == "bloated":
         walk = Gait(b, 1.5, 0.66, 0.45, 0.07, 0.03, 0.08, strike=6.0, toe_off=18.0, sway=0.06, list_=7.0, yaw=8.0, lean=12.0,
                     width=0.05, drag={"side": "R", "lift": 0.25, "toe": 18.0})
         add("idle", 3.2, bloated_idle(b), True)
@@ -1549,7 +1274,8 @@ def build(name, rig):
     .anims.json, or None if it has no clips."""
     sk = Skel(rig)
     if name in KEEPERS:
-        clips, meta = humanoid_set(sk, "keeper")
+        import keeper_clips
+        clips, meta = keeper_clips.keeper_set(sk)
     elif name in ("bloated", "smotherer"):
         clips, meta = humanoid_set(sk, name)
     elif name == "crab":

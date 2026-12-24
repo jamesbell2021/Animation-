@@ -2,7 +2,7 @@
 
 ## Characters (rigged, in the game)
 
-Every character is built by one Blender script, `source/characters/build_characters.py`, and loaded by `scenes/util/character_rig.gd`:
+Every character is built through one Blender script, `source/characters/build_characters.py` (the four keepers' own builders are in `build_keepers.py` beside it), and loaded by `scenes/util/character_rig.gd`:
 
 ```
 blender -b -P art/source/characters/build_characters.py -- art/characters            # all of them
@@ -14,10 +14,10 @@ Blender 4.2 LTS. A full rebuild takes about two minutes on a CPU. After rebuildi
 
 | File | What it is | Rig |
 |---|---|---|
-| characters/callum_keeper.glb | Callum MacLeod, principal keeper: navy cable gansey, red watch cap, grey beard | humanoid |
-| characters/hamish_keeper.glb | Hamish Fraser, engineer: boiler suit, rolled sleeves, flat cap | humanoid |
-| characters/mairi_keeper.glb | Mairi Campbell, gardener and runner: waxed jacket, auburn braid, cords, wellies | humanoid |
-| characters/ewan_keeper.glb | Ewan Reid, frontline: yellow oilskin coat and sou'wester | humanoid |
+| characters/callum_keeper.glb | Callum MacLeod, lamp keeper: navy peacoat over a cream cable-knit jumper, navy knit cap, grey beard, brass keys, green wellingtons | humanoid |
+| characters/hamish_keeper.glb | Hamish Fraser, engineer: olive wax jacket, belt with a hammer, khaki trousers, steel-toe boots, red hair and beard | humanoid |
+| characters/mairi_keeper.glb | Mairi Campbell, gardener and runner: green checked shirt, canvas satchel, auburn braid, green wellingtons | humanoid |
+| characters/ewan_keeper.glb | Ewan Reid, the young one: navy smock with its hood down, orange life-jacket straps, dark wellingtons | humanoid |
 | characters/bloated.glb | The Bloated Dead | humanoid |
 | characters/smotherer.glb | The Smotherer | humanoid |
 | characters/crab.glb | The Armoured Crab | body, 6 two-part legs, 2 claws |
@@ -26,7 +26,7 @@ Blender 4.2 LTS. A full rebuild takes about two minutes on a CPU. After rebuildi
 | characters/*.json | Points the game needs (eyes, mouth), in the game's model space | |
 | characters/*.anims.json | The clips in each GLB: length, loop, and for walks the real period and speed; where a get-up starts | |
 
-How the script works:
+How the script works (the drowned and the creatures; the keepers are below):
 
 - **Bodies** come from a joint graph through Blender's skin modifier, with a radius per joint and subdivision. The same joints place the armature's bones, so the skeleton always fits.
 - **Heads** are sculpted in code from a dense sphere: the jaw narrows to a chin, with a brow ridge, sunken eye sockets, cheekbones, and (for the drowned) hollow cheeks. Noses, eyelids, ears, brows, beards (a mass plus hanging clumps), hair and hats are added on top.
@@ -35,12 +35,23 @@ How the script works:
 - **Materials** are procedural: two-colour noise with a knit, cable, weave, rib or stripe pattern. Curvature lightens raised edges and darkens creases, the way a hand-painted texture does, and a vertical grade lightens toward the head. Each character is baked with ambient occlusion into one 1024² texture, so it draws with a single material.
 - **Coordinates:** Z up, facing -Y, left is +X (bones named `.L`). Godot sees +Y up, facing +Z; `CharacterRig` turns the model round to face -Z.
 
+### The keepers
+
+`build_keepers.py` builds the keepers to `docs/concept/keepers_reference_sheet.png`, faceted and flat-shaded:
+
+- **Forms, then facets.** Each garment is a sweep of cross-sections along the bones (a coat is stacked sections that know their own surface, so pockets, buttons, belts and straps are laid on it). Cloth folds are pushed in as ridged noise, then the form is cut down to a few hundred flat triangles. Heads, boots, hair and beards are overlapping shapes fused into one skin first.
+- **Pieces.** A keeper is one mesh of separate pieces (coat, sleeves, trousers, boots, hands with fingers and a thumb, head, hair, kit). Weights come from the joints (`w_torso`, `w_arm`, `w_leg`, `w_boot`), so nothing needs to be watertight.
+- **Paint.** One flat colour per material, times a tone painted per facet (lighter facing up and forward, darker in creases, lighter on raised edges), with ambient occlusion baked on top. The cable knit and the checks are the only patterns.
+- **Parts.** UV2 carries each triangle's part (`PARTS`, the same list as `scenes/people/outfits.gd`): that is how the villagers' outfits repaint or take off a coat, a collar, a satchel.
+- **Size.** Built at 1.76 m and scaled per keeper; about seven and a half heads tall; about 4,500 triangles each.
+
 ## Animation
 
 `source/characters/animate.py` authors every clip in code and the build bakes them into the GLBs, solved on each character's own skeleton. It is a port of Forged in Formation's crouch solver: every frame is solved and keyed, and feet and planted hands are placed by two-bone IK, so contacts don't slide.
 
 - Distances are in leg lengths, so steps fit each body.
 - Walk, run and sprint are one-second cycles in step; their real period and speed go in the `.anims.json`.
+- The keepers' clips are in `keeper_clips.py`. Besides the above they have `run_back`, `strafe_l` and `strafe_r` (cycles in step with the run, for moving one way while facing another), `aim` and `fire` (a long gun held and its kick, upper body), `swing`, `swing2` and `swing3` (forehand, backhand, overhead finisher, each with its `hit` time), `roll` (a dodge roll) and `die_back` and `die_front` (collapses that end lying still).
 - Humanoids have finger and thumb bones. Each clip says how tightly each hand closes (`grip=` in `humanoid_set`; the default for keepers is round the boathook and the lantern's bail).
 - `turn_l` and `turn_r` step round on the spot; their `rate` (degrees a second) goes in the `.anims.json`. Blows that land partway through a clip (`strike`, the Squid's `lunge`) write their `hit` time there too, so the game deals the damage when the clip's blow lands.
 - `CharacterRig` plays the clips through an AnimationTree:

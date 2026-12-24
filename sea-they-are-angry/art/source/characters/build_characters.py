@@ -16,6 +16,9 @@ Every character is made the same way, so they can be rebuilt and tweaked from he
    runs, tool work, get-ups, the creatures' gaits). The game plays the clips, layers a
    little code on top, and swaps the bones to physics for ragdolls.
 
+The four keepers are built by build_keepers.py (faceted low-poly, to the concept sheet);
+this script runs them with the rest.
+
 Blender coordinates: Z up, the character faces -Y, its left is +X (bone names .L).
 """
 
@@ -31,6 +34,7 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import animate  # noqa: E402
+import build_keepers  # noqa: E402
 
 ARGV = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 PREVIEW = "--preview" in ARGV
@@ -802,58 +806,6 @@ def finish(name, body, rig, parts):
         preview(name, [body])
 
 
-def build_callum():
-    """Callum MacLeod, principal keeper: navy cable-knit gansey, dark oilskin trousers,
-    sea boots, a big grey-shot beard and a rolled red wool watch cap."""
-    name = "callum_keeper"
-    hs = 1.15
-    p = {"height": 1.0, "width": 1.08, "girth": 1.08, "head": hs}
-    mats = keeper_mats(
-        pmat("jumper", *KNIT_NAVY, scale=60, pattern='cables', pscale=55, pstrength=0.5, form=1.6),
-        pmat("trousers", (0.13, 0.12, 0.10), (0.22, 0.2, 0.17), scale=25, pattern='weave', pscale=90, pstrength=0.25, rough=0.5, form=1.4),
-        {
-            "beard": pmat("beard", (0.3, 0.28, 0.26), (0.66, 0.64, 0.6), scale=120, detail=8, lo=0.25, hi=0.8, pattern='stripes', pscale=220, pstrength=0.35, form=1.8),
-            "hair": pmat("hair", (0.3, 0.28, 0.26), (0.55, 0.53, 0.5), scale=120, detail=8, pattern='stripes', pscale=200, pstrength=0.35, form=1.6),
-            "cap": pmat("cap", (0.42, 0.09, 0.07), (0.62, 0.16, 0.12), scale=60, pattern='ribs', pscale=160, pstrength=0.45, form=1.6),
-        })
-    body, P = keeper_body(name, p, mats, keeper_region(None))
-    rig = make_armature(name, P, HUMANOID_BONES)
-    bind_auto(body, rig)
-    C, dims = head_frame(P, hs)
-    head = sculpt_head("head", C, dims, mats["skin"], {"jaw": 1.1, "brow": 1.2, "cheeks": 1.0, "chin": 1.0})
-    bind_rigid(head, "head")
-    parts = [head] + head_parts(C, dims, mats, {"nose": 1.15, "brows": "beard"})
-    parts += beard(C, dims, mats["beard"], "full", seed=3)
-    parts.append(hair_back(C, dims, mats["hair"], low=-0.35))
-    a, b, c = dims
-    crown = dome("cap", Vector(C) + Vector((0, 0.008, c * 0.28)), (a * 1.14, b * 1.1, c * 0.95), cut=0.0, mat=mats["cap"])
-    crown = roughen(crown, 0.004, 0.02)
-    brim = ring("brim", Vector(C) + Vector((0, 0.008, c * 0.36)), a * 1.1, 0.024, (1.0, b / a, 1.0), mat=mats["cap"])
-    for o in (crown, brim):
-        bind_rigid(o, "head")
-    parts += [crown, brim]
-    # Gansey: rib at the hem and cuffs, a turned-down roll collar, a yoke seam.
-    hem = ring("hem", P["hips"] + Vector((0, 0.0, 0.025)), 0.172, 0.024, (1.02, 0.78, 1.0), mat=mats["jumper"])
-    collar = ring("collar", P["neck"] + Vector((0, 0.004, 0.0)), 0.066, 0.026, mat=mats["jumper"])
-    bind_rigid(hem, "hips")
-    bind_rigid(collar, "neck")
-    parts += [hem, collar]
-    for s, side in ((1, "L"), (-1, "R")):
-        w, e = P["wrist." + side], P["elbow." + side]
-        d = (e - w).normalized()
-        cuff = tube("cuff", w + d * 0.0, w + d * 0.055, 0.05, 0.054, 14, mats["jumper"])
-        bind_rigid(cuff, "forearm." + side)
-        parts.append(cuff)
-        parts += boots(P, mats, side)
-    belt = ring("belt", P["hips"] + Vector((0, 0.0, -0.03)), 0.168, 0.02, (1.02, 0.76, 0.7), mat=mats["leather"])
-    buckle = box("buckle", P["hips"] + Vector((0, -0.132, -0.03)), (0.05, 0.012, 0.04), mats["brass"], 0.004)
-    knife = box("sheath", P["hips"] + Vector((-0.15, -0.06, -0.09)), (0.03, 0.02, 0.15), mats["leather"], 0.008)
-    for o in (belt, buckle, knife):
-        bind_rigid(o, "hips")
-    parts += [belt, buckle, knife]
-    finish(name, body, rig, parts)
-
-
 def skirt(name, P, top, bottom, r_top, r_bot, mat, depth=0.8):
     """A coat skirt from the waist down: each side follows its thigh more toward the hem."""
     a = Vector((0, 0.01, top))
@@ -876,180 +828,6 @@ def skirt(name, P, top, bottom, r_top, r_bot, mat, depth=0.8):
             tr.add([v.index], k * -side, 'REPLACE')
             hips.add([v.index], 1.0 - k * -side, 'REPLACE')
     return ob
-
-
-def cuffs(P, mats, key, r=0.05, at_elbow=False):
-    parts = []
-    for side in ("L", "R"):
-        w, e = P["wrist." + side], P["elbow." + side]
-        d = (e - w).normalized()
-        if at_elbow:
-            cuff = tube("cuff", e - d * 0.02, e + d * 0.04, r + 0.008, r + 0.01, 14, mats[key])
-            bind_rigid(cuff, "upper_arm." + side)
-        else:
-            cuff = tube("cuff", w, w + d * 0.055, r, r + 0.004, 14, mats[key])
-            bind_rigid(cuff, "forearm." + side)
-        parts.append(cuff)
-    return parts
-
-
-def build_hamish():
-    """Hamish Fraser, engineer: stocky, in a blue-grey boiler suit with the sleeves rolled
-    to the elbow, a tweed flat cap, a short dark beard and a big moustache."""
-    name = "hamish_keeper"
-    hs = 1.13
-    p = {"height": 0.97, "width": 1.14, "girth": 1.2, "head": hs, "arms": 0.97}
-    suit = pmat("suit", (0.22, 0.27, 0.32), (0.32, 0.38, 0.43), scale=35, pattern='weave', pscale=110, pstrength=0.2, rough=0.7, form=1.5)
-    mats = keeper_mats(suit, suit, {
-        "beard": pmat("beard", (0.08, 0.06, 0.05), (0.2, 0.15, 0.11), scale=120, detail=8, pattern='stripes', pscale=220, pstrength=0.35, form=1.8),
-        "tweed": pmat("tweed", (0.28, 0.24, 0.17), (0.42, 0.36, 0.26), scale=90, detail=8, pattern='weave', pscale=140, pstrength=0.35, form=1.4),
-        "oil": pmat("oil", (0.12, 0.12, 0.13), (0.3, 0.3, 0.32), scale=40, rough=0.3, form=1.6),
-    })
-    mats["skin"] = pmat("skin", (0.7, 0.47, 0.37), (0.84, 0.6, 0.48), scale=22, lo=0.35, hi=0.75, form=1.3)
-    body, P = keeper_body(name, p, mats, keeper_region(rolled=True))
-    rig = make_armature(name, P, HUMANOID_BONES)
-    bind_auto(body, rig)
-    C, dims = head_frame(P, hs)
-    a, b, c = dims
-    head = sculpt_head("head", C, dims, mats["skin"], {"jaw": 1.3, "brow": 1.0, "cheeks": 1.3, "chin": 0.8})
-    bind_rigid(head, "head")
-    parts = [head] + head_parts(C, dims, mats, {"nose": 1.3, "brows": "beard"})
-    parts += beard(C, dims, mats["beard"], "short", seed=5)
-    parts.append(hair_back(C, dims, mats["beard"], low=-0.3))
-    # Flat cap: a squashed crown leaning forward over a stiff peak.
-    crown = blob("cap", Vector(C) + Vector((0, -0.008, c * 0.6)), (a * 1.2, b * 1.22, c * 0.5), 24, 12, mats["tweed"])
-    crown = roughen(crown, 0.003, 0.02)
-    peak = box("peak", Vector(C) + Vector((0, -b * 1.05, c * 0.46)), (a * 1.6, 0.07, 0.012), mats["tweed"], 0.006, rot=(0.18, 0, 0))
-    for o in (crown, peak):
-        bind_rigid(o, "head")
-    parts += [crown, peak]
-    # Boiler suit: a collar, chest pockets, sleeves rolled to the elbow, a work belt.
-    collar = ring("collar", P["neck"] + Vector((0, 0.006, -0.01)), 0.072, 0.02, mat=mats["jumper"])
-    bind_rigid(collar, "neck")
-    parts.append(collar)
-    for s in (1, -1):
-        pk = box("pocket", P["chest"] + Vector((s * 0.09, -0.142, 0.06)), (0.075, 0.012, 0.085), mats["jumper"], 0.003)
-        flap = box("flap", P["chest"] + Vector((s * 0.09, -0.15, 0.1)), (0.08, 0.012, 0.025), mats["jumper"], 0.003)
-        for o in (pk, flap):
-            bind_rigid(o, "chest")
-            parts.append(o)
-    parts += cuffs(P, mats, "jumper", 0.058, at_elbow=True)
-    for side in ("L", "R"):
-        parts += boots(P, mats, side, top=0.2)
-    belt = ring("belt", P["hips"] + Vector((0, 0.0, -0.02)), 0.18, 0.022, (1.02, 0.76, 0.7), mat=mats["leather"])
-    buckle = box("buckle", P["hips"] + Vector((0, -0.142, -0.02)), (0.055, 0.012, 0.045), mats["brass"], 0.004)
-    spanner = box("spanner", P["hips"] + Vector((0.17, -0.07, -0.1)), (0.02, 0.012, 0.2), mats["oil"], 0.004)
-    rag = box("rag", P["hips"] + Vector((-0.16, 0.06, -0.1)), (0.05, 0.02, 0.14), mats["tweed"], 0.01)
-    for o in (belt, buckle, spanner, rag):
-        bind_rigid(o, "hips")
-    parts += [belt, buckle, spanner, rag]
-    finish(name, body, rig, parts)
-
-
-def build_mairi():
-    """Mairi Campbell, gardener and runner: lighter build, auburn hair in a bun and a
-    long braid, a green waxed jacket over a cream jumper, cord trousers, green wellies."""
-    name = "mairi_keeper"
-    hs = 1.1
-    p = {"height": 0.96, "width": 0.98, "girth": 0.95, "head": hs, "arms": 0.96}
-    jacket = pmat("jacket", (0.14, 0.2, 0.13), (0.24, 0.3, 0.18), scale=28, rough=0.45, form=1.6)
-    cords = pmat("cords", (0.3, 0.2, 0.12), (0.42, 0.3, 0.18), scale=30, pattern='ribs', pscale=260, pstrength=0.3, form=1.4)
-    mats = keeper_mats(jacket, cords, {
-        "hair": pmat("hair", (0.36, 0.13, 0.06), (0.62, 0.27, 0.12), scale=120, detail=8, pattern='stripes', pscale=220, pstrength=0.4, form=1.8),
-        "cream": pmat("cream", (0.72, 0.68, 0.58), (0.86, 0.82, 0.72), scale=60, pattern='ribs', pscale=160, pstrength=0.3, form=1.4),
-    })
-    mats["boots"] = pmat("boots", (0.06, 0.16, 0.08), (0.12, 0.26, 0.14), scale=18, rough=0.35, form=1.4)
-    mats["skin"] = pmat("skin", (0.74, 0.55, 0.45), (0.88, 0.68, 0.57), scale=22, lo=0.35, hi=0.75, form=1.2)
-    body, P = keeper_body(name, p, mats, keeper_region())
-    rig = make_armature(name, P, HUMANOID_BONES)
-    bind_auto(body, rig)
-    C, dims = head_frame(P, hs)
-    a, b, c = dims
-    head = sculpt_head("head", C, dims, mats["skin"], {"jaw": 0.85, "brow": 0.6, "cheeks": 1.1, "chin": 0.7})
-    bind_rigid(head, "head")
-    parts = [head] + head_parts(C, dims, mats, {"nose": 0.9, "brows": "hair", "brow_size": 0.7})
-    # Hair: a full cap of hair with a side parting, a bun and a braid down the back.
-    hair = dome("hair", Vector(C) + Vector((0, 0.006, -c * 0.02)), (a * 1.08, b * 1.07, c * 1.07), cut=-0.35, mat=mats["hair"], segs=28, rings=16)
-    bm = bmesh.new()
-    bm.from_mesh(hair.data)
-    # Off the face: a hairline high on the forehead, swept back at the temples.
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if (v.co - Vector(C)).y < -b * 0.5 and (v.co - Vector(C)).z < c * 0.5], context='VERTS')
-    bm.to_mesh(hair.data)
-    bm.free()
-    hair = roughen(hair, 0.005, 0.02)
-    bun = roughen(blob("bun", Vector(C) + Vector((0, b * 0.95, c * 0.25)), (0.05, 0.045, 0.05), 14, 10, mats["hair"]), 0.004, 0.015)
-    parts += [hair, bun]
-    for k in range(7):
-        seg = blob("braid", Vector(C) + Vector((0.006 * (-1) ** k, b * 1.02 + 0.012 * k, -c * 0.25 - 0.042 * k)), (0.03 - 0.002 * k, 0.026, 0.032), 10, 8, mats["hair"])
-        parts.append(seg)
-    for o in [hair, bun] + parts[-7:]:
-        bind_rigid(o, "head")
-    # Jumper roll neck under the jacket, the jacket's collar, pockets and cuffs.
-    neck = ring("rollneck", P["neck"] + Vector((0, 0.004, 0.0)), 0.062, 0.028, mat=mats["cream"])
-    bind_rigid(neck, "neck")
-    jcollar = ring("jcollar", P["neck"] + Vector((0, 0.01, -0.035)), 0.088, 0.02, (1.0, 1.0, 1.0), mat=mats["jumper"])
-    bind_rigid(jcollar, "chest")
-    parts += [neck, jcollar]
-    hem = skirt("jskirt", P, P["hips"].z + 0.02, P["hips"].z - 0.17, 0.175, 0.19, mats["jumper"], depth=0.78)
-    parts.append(hem)
-    for s in (1, -1):
-        pk = box("pocket", P["hips"] + Vector((s * 0.12, -0.14, -0.07)), (0.09, 0.03, 0.08), mats["jumper"], 0.01)
-        bind_rigid(pk, "hips")
-        parts.append(pk)
-    parts += cuffs(P, mats, "cream", 0.046)
-    for side in ("L", "R"):
-        parts += boots(P, mats, side, top=0.3)
-    finish(name, body, rig, parts)
-
-
-def build_ewan():
-    """Ewan Reid, frontline: tall and young, a yellow oilskin coat to the knee buttoned
-    up, a sou'wester, dark stubble."""
-    name = "ewan_keeper"
-    hs = 1.12
-    p = {"height": 1.04, "width": 1.06, "girth": 1.02, "head": hs}
-    oilskin = pmat("oilskin", (0.72, 0.52, 0.06), (0.9, 0.7, 0.14), scale=25, rough=0.3, form=1.8)
-    mats = keeper_mats(oilskin, pmat("trousers", (0.1, 0.1, 0.1), (0.2, 0.19, 0.17), scale=25, pattern='weave', pscale=90, pstrength=0.25, form=1.4), {
-        "beard": pmat("stubble", (0.2, 0.14, 0.1), (0.32, 0.22, 0.15), scale=200, detail=8, form=0.8),
-        "hair": pmat("hair", (0.12, 0.08, 0.05), (0.26, 0.17, 0.1), scale=120, detail=8, pattern='stripes', pscale=220, pstrength=0.4, form=1.8),
-        "toggle": pmat("toggle", (0.15, 0.1, 0.06), (0.3, 0.2, 0.12), scale=40, form=1.4),
-    })
-    body, P = keeper_body(name, p, mats, keeper_region())
-    rig = make_armature(name, P, HUMANOID_BONES)
-    bind_auto(body, rig)
-    C, dims = head_frame(P, hs)
-    a, b, c = dims
-    head = sculpt_head("head", C, dims, mats["skin"], {"jaw": 1.15, "brow": 0.9, "cheeks": 0.9, "chin": 1.2})
-    bind_rigid(head, "head")
-    parts = [head] + head_parts(C, dims, mats, {"nose": 1.0, "brows": "hair"})
-    parts += beard(C, dims, mats["beard"], "short", seed=7)
-    parts.append(hair_back(C, dims, mats["hair"], low=-0.25))
-    # Sou'wester: a rounded crown and a brim that sweeps down longer at the back.
-    crown = dome("hat", Vector(C) + Vector((0, 0.01, c * 0.3)), (a * 1.16, b * 1.12, c * 0.9), cut=0.0, mat=mats["jumper"])
-    brim = tube("brim", Vector(C) + Vector((0, 0.02, c * 0.33)), Vector(C) + Vector((0, 0.03, c * 0.26)), a * 1.12, a * 1.55, 28, mats["jumper"], caps=False)
-    brim = subdivide(brim, 1)
-    for v in brim.data.vertices:
-        back = max(0.0, v.co.y - C[1])
-        v.co.z -= back * 0.45
-        v.co.y += back * 0.25
-    brim.data.update()
-    for o in (crown, brim):
-        bind_rigid(o, "head")
-    parts += [crown, brim]
-    # The coat: a high collar, toggles down the front, a long skirt to the knee.
-    collar = tube("collar", P["neck"] + Vector((0, 0.01, -0.04)), P["neck"] + Vector((0, 0.01, 0.06)), 0.09, 0.085, 20, mats["jumper"], caps=False)
-    bind_rigid(collar, "neck")
-    parts.append(collar)
-    for k in range(4):
-        tg = box("toggle", P["spine"] + Vector((0, -0.135 - 0.005 * k, 0.17 - 0.1 * k)), (0.035, 0.016, 0.014), mats["toggle"], 0.005)
-        bind_rigid(tg, "spine" if k > 1 else "chest")
-        parts.append(tg)
-    coat = skirt("coat", P, P["hips"].z + 0.03, P["knee.L"].z - 0.02, 0.18, 0.22, mats["jumper"], depth=0.8)
-    parts.append(coat)
-    parts += cuffs(P, mats, "jumper", 0.058)
-    for side in ("L", "R"):
-        parts += boots(P, mats, side, top=0.28)
-    finish(name, body, rig, parts)
 
 
 # ---------------------------------------------------------------- the drowned
@@ -1460,11 +1238,9 @@ BUILDERS = {
     "squid": build_squid,
     "bloated": build_bloated,
     "smotherer": build_smotherer,
-    "callum_keeper": build_callum,
-    "hamish_keeper": build_hamish,
-    "mairi_keeper": build_mairi,
-    "ewan_keeper": build_ewan,
 }
+# The four keepers have their own script (faceted, to the concept sheet).
+BUILDERS.update(build_keepers.BUILDERS)
 
 if __name__ == "__main__":
     for n, fn in BUILDERS.items():

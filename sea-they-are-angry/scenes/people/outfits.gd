@@ -15,18 +15,13 @@ const RES := 512
 const BLEED := 2.5
 
 ## The parts a keeper's model is told apart into. A look paints or hides them by name.
-## "coat" is whatever they wear on top, "tails" a coat's skirt, "trim" what is sewn on
-## its chest, "hem" what is sewn on at the hips (a rib, pockets), "kit" what hangs from
-## the belt, "forearms" bare arms below a rolled sleeve.
+## "coat" is whatever they wear on top, "trim" what is sewn or worn on its chest (pockets,
+## the jumper in a coat's opening, a life jacket), "hem" what is sewn on at the hips,
+## "kit" what hangs from the belt or a strap, "forearms" bare arms below a short sleeve.
+## The order is the keepers' build's too (build_keepers.py PARTS): keep them the same.
 const PARTS := ["", "skin", "forearms", "eyes", "brows", "hair", "bun", "braid", "beard", "hat",
 	"collar", "trim", "hem", "buttons", "cuffs", "belt", "buckle", "kit", "tails", "boots", "soles",
 	"coat", "trousers"]
-## The colour of each keeper's hat in their texture (hair is known by the eyebrows).
-const HATS := {
-	"callum_keeper": Color(0.46, 0.09, 0.06),
-	"hamish_keeper": Color(0.3, 0.25, 0.17),
-	"ewan_keeper": Color(0.8, 0.6, 0.08),
-}
 
 const BLACK := Color(0.07, 0.07, 0.08)
 const WHITE := Color(0.93, 0.93, 0.9)
@@ -54,10 +49,11 @@ const LOOKS := {
 		"label": Color(0.86, 0.86, 0.9),
 		"paint": {"coat": BLACK, "tails": BLACK, "cuffs": BLACK, "buttons": Color(0.16, 0.16, 0.17),
 			"trousers": Color(0.09, 0.09, 0.1), "hair": Color(0.45, 0.45, 0.46), "brows": Color(0.45, 0.45, 0.46),
-			"skin": [Color(0.8, 0.6, 0.5), 0.3]},
-		"hide": ["hat", "beard", "collar"],
+			"hem": BLACK, "skin": [Color(0.8, 0.6, 0.5), 0.6]},
+		"hide": ["collar", "trim", "belt", "buckle"],
+		"skirt": {"from": 0.0, "to": -0.42, "wide": Vector2(0.2, 0.235), "deep": 0.82, "colour": BLACK},
 		"props": [
-			["neck", "cyl", Vector3(0.0, 0.085, 0.012), Vector3(0.074, 0.045, 0.07), Vector3.ZERO, WHITE],
+			["neck", "cyl", Vector3(0.0, 0.1, 0.008), Vector3(0.064, 0.04, 0.06), Vector3.ZERO, WHITE],
 			["hand.L", "box", Vector3(0.0, -0.1, -0.02), Vector3(0.034, 0.2, 0.15), Vector3.ZERO, Color(0.78, 0.64, 0.3)],
 			["hand.L", "box", Vector3(0.022, -0.1, -0.017), Vector3(0.01, 0.215, 0.165), Vector3.ZERO, Color(0.05, 0.05, 0.06)],
 			["hand.L", "box", Vector3(-0.022, -0.1, -0.017), Vector3(0.01, 0.215, 0.165), Vector3.ZERO, Color(0.05, 0.05, 0.06)],
@@ -65,26 +61,29 @@ const LOOKS := {
 		],
 	},
 	# The chandler: a brown shop coat to the knee, a sea-green headscarf
-	# (not the rust red it might have been: the head keeper's cap is red).
+	# (not the rust red it might have been: Mairi's own hair is auburn).
 	"rennie": {
 		"label": Color(0.9, 0.8, 0.62),
-		"paint": {"coat": [Color(0.46, 0.3, 0.16), 0.6], "tails": Color(0.46, 0.3, 0.16), "trim": Color(0.4, 0.26, 0.14), "hem": Color(0.36, 0.23, 0.12),
+		"paint": {"coat": [Color(0.46, 0.3, 0.16), 0.6], "tails": Color(0.46, 0.3, 0.16), "trim": Color(0.4, 0.26, 0.14), "collar": Color(0.4, 0.26, 0.14),
+			"cuffs": Color(0.4, 0.26, 0.14), "buttons": Color(0.2, 0.13, 0.07),
 			"trousers": Color(0.2, 0.2, 0.23), "boots": Color(0.1, 0.09, 0.08), "hair": Color(0.3, 0.2, 0.12), "brows": Color(0.3, 0.2, 0.12)},
-		"hide": ["bun", "braid"],
+		"hide": ["braid", "kit", "hem"],
 		"skirt": {"from": 0.02, "to": -0.4, "wide": Vector2(0.19, 0.235), "deep": 0.82, "colour": Color(0.46, 0.3, 0.16)},
 		"props": [
-			["head", "ball", Vector3(0.0, 0.118, 0.035), Vector3(0.23, 0.26, 0.235), Vector3.ZERO, SEA_GREEN],
-			["head", "ball", Vector3(0.0, 0.02, 0.105), Vector3(0.16, 0.14, 0.07), Vector3(25.0, 0.0, 0.0), SEA_GREEN],
+			["head", "ball", Vector3(0.0, 0.088, 0.03), Vector3(0.185, 0.22, 0.2), Vector3.ZERO, SEA_GREEN],
+			["head", "ball", Vector3(0.0, 0.0, 0.092), Vector3(0.13, 0.12, 0.06), Vector3(25.0, 0.0, 0.0), SEA_GREEN],
 		],
 	},
 	# The engineer: a bright blue boiler suit, white ice-plant boots, a sandy beard.
 	"coull": {
 		"label": Color(0.62, 0.76, 1.0),
 		"paint": {"coat": Color(0.16, 0.3, 0.62), "trousers": Color(0.16, 0.3, 0.62), "trim": Color(0.14, 0.27, 0.56),
-			"cuffs": Color(0.14, 0.27, 0.56), "collar": Color(0.14, 0.27, 0.56), "hat": Color(0.1, 0.1, 0.11),
+			"cuffs": Color(0.14, 0.27, 0.56), "collar": Color(0.14, 0.27, 0.56), "hem": Color(0.14, 0.27, 0.56),
 			"boots": Color(0.86, 0.86, 0.8), "beard": Color(0.74, 0.4, 0.14), "hair": Color(0.58, 0.31, 0.12), "brows": Color(0.6, 0.33, 0.12)},
 		"hide": ["kit"],
 		"props": [
+			["head", "ball", Vector3(0.0, 0.158, 0.004), Vector3(0.205, 0.08, 0.25), Vector3(-7.0, 0.0, 0.0), Color(0.1, 0.1, 0.11)],
+			["head", "box", Vector3(0.0, 0.136, -0.122), Vector3(0.14, 0.012, 0.08), Vector3(-12.0, 0.0, 0.0), Color(0.08, 0.08, 0.09)],
 			["hips", "box", Vector3(0.17, -0.13, 0.07), Vector3(0.08, 0.2, 0.035), Vector3(0.0, 0.0, 6.0), Color(0.8, 0.16, 0.1)],
 			["hips", "box", Vector3(-0.185, -0.12, -0.05), Vector3(0.022, 0.24, 0.035), Vector3.ZERO, Color(0.62, 0.64, 0.68)],
 			["hips", "box", Vector3(-0.185, -0.25, -0.05), Vector3(0.024, 0.05, 0.07), Vector3.ZERO, Color(0.62, 0.64, 0.68)],
@@ -96,9 +95,10 @@ const LOOKS := {
 		"paint": {"coat": Color(0.45, 0.1, 0.16), "tails": Color(0.45, 0.1, 0.16), "trim": Color(0.45, 0.1, 0.16), "collar": WHITE, "cuffs": WHITE,
 			"trousers": Color(0.14, 0.13, 0.14), "boots": Color(0.08, 0.08, 0.08),
 			"hair": Color(0.13, 0.1, 0.09), "bun": Color(0.13, 0.1, 0.09), "brows": Color(0.13, 0.1, 0.09)},
-		"hide": ["braid", "hem"],
+		"hide": ["braid", "hem", "kit"],
 		"skirt": {"from": 0.02, "to": -0.46, "wide": Vector2(0.19, 0.29), "deep": 0.85, "colour": Color(0.36, 0.08, 0.13), "apron": WHITE},
 		"props": [
+			["head", "ball", Vector3(0.0, 0.1, 0.1), Vector3(0.09, 0.085, 0.085), Vector3.ZERO, Color(0.13, 0.1, 0.09)],
 			["chest", "box", Vector3(0.0, -0.02, -0.125), Vector3(0.2, 0.24, 0.03), Vector3(4.0, 0.0, 0.0), WHITE],
 			["hips", "box", Vector3(0.0, 0.01, 0.16), Vector3(0.18, 0.06, 0.03), Vector3.ZERO, WHITE],
 			["hips", "box", Vector3(0.0, -0.08, 0.175), Vector3(0.07, 0.15, 0.02), Vector3(-8.0, 0.0, 0.0), WHITE],
@@ -110,35 +110,40 @@ const LOOKS := {
 		"paint": {"coat": [Color(0.56, 0.72, 0.88), 0.5], "tails": Color(0.56, 0.72, 0.88), "trim": Color(0.56, 0.72, 0.88), "collar": WHITE, "cuffs": WHITE,
 			"trousers": Color(0.13, 0.13, 0.16), "boots": Color(0.08, 0.08, 0.08),
 			"hair": Color(0.68, 0.66, 0.62), "bun": Color(0.68, 0.66, 0.62), "brows": Color(0.5, 0.48, 0.45)},
-		"hide": ["braid", "hem"],
+		"hide": ["braid", "hem", "kit"],
 		"skirt": {"from": 0.02, "to": -0.44, "wide": Vector2(0.19, 0.27), "deep": 0.85, "colour": Color(0.56, 0.72, 0.88)},
 		"props": [
 			["chest", "cyl", Vector3(0.0, 0.03, 0.005), Vector3(0.29, 0.3, 0.085), Vector3.ZERO, NAVY, Vector3(1.0, 1.0, 0.68)],
-			["head", "cyl", Vector3(0.0, 0.238, 0.01), Vector3(0.092, 0.055, 0.082), Vector3(-8.0, 0.0, 0.0), WHITE],
+			["head", "cyl", Vector3(0.0, 0.19, 0.01), Vector3(0.078, 0.048, 0.07), Vector3(-8.0, 0.0, 0.0), WHITE],
 		],
 	},
 	# The harbour master: a navy uniform coat with brass buttons, a white-topped cap.
 	"geddes": {
 		"label": Color(0.7, 0.76, 1.0),
-		"paint": {"coat": NAVY, "tails": NAVY, "collar": NAVY, "cuffs": NAVY, "buttons": BRASS,
+		"paint": {"coat": NAVY, "hem": NAVY, "cuffs": NAVY,
 			"trousers": Color(0.07, 0.08, 0.13), "hair": Color(0.5, 0.5, 0.5), "beard": Color(0.6, 0.6, 0.58), "brows": Color(0.4, 0.4, 0.4)},
-		"hide": ["hat"],
+		"hide": ["trim", "belt", "buckle", "collar"],
 		"props": [
-			["head", "cyl", Vector3(0.0, 0.19, 0.0), Vector3(0.108, 0.05, 0.11), Vector3(-5.0, 0.0, 0.0), Color(0.06, 0.07, 0.12)],
-			["head", "cyl", Vector3(0.0, 0.235, 0.004), Vector3(0.112, 0.045, 0.15), Vector3(-5.0, 0.0, 0.0), WHITE],
-			["head", "box", Vector3(0.0, 0.168, -0.135), Vector3(0.17, 0.012, 0.09), Vector3(-14.0, 0.0, 0.0), Color(0.04, 0.04, 0.05)],
-			["head", "box", Vector3(0.0, 0.195, -0.112), Vector3(0.04, 0.035, 0.012), Vector3.ZERO, BRASS],
+			["head", "cyl", Vector3(0.0, 0.158, 0.0), Vector3(0.093, 0.044, 0.095), Vector3(-5.0, 0.0, 0.0), Color(0.06, 0.07, 0.12)],
+			["head", "cyl", Vector3(0.0, 0.197, 0.004), Vector3(0.097, 0.04, 0.128), Vector3(-5.0, 0.0, 0.0), WHITE],
+			["head", "box", Vector3(0.0, 0.14, -0.118), Vector3(0.15, 0.012, 0.08), Vector3(-14.0, 0.0, 0.0), Color(0.04, 0.04, 0.05)],
+			["head", "box", Vector3(0.0, 0.163, -0.097), Vector3(0.036, 0.03, 0.012), Vector3.ZERO, BRASS],
+			["chest", "box", Vector3(0.04, 0.05, -0.142), Vector3(0.024, 0.024, 0.014), Vector3.ZERO, BRASS],
+			["chest", "box", Vector3(-0.04, 0.05, -0.142), Vector3(0.024, 0.024, 0.014), Vector3.ZERO, BRASS],
+			["chest", "box", Vector3(0.04, -0.05, -0.14), Vector3(0.024, 0.024, 0.014), Vector3.ZERO, BRASS],
+			["chest", "box", Vector3(-0.04, -0.05, -0.14), Vector3(0.024, 0.024, 0.014), Vector3.ZERO, BRASS],
+			["neck", "cyl", Vector3(0.0, 0.085, 0.008), Vector3(0.066, 0.05, 0.062), Vector3.ZERO, WHITE],
 		],
 	},
 	# The net-mender: a cream Aran jumper, a dark flat cap, a white beard, twine in a coil.
 	"main": {
 		"label": Color(1.0, 0.95, 0.8),
-		"paint": {"coat": [Color(0.87, 0.82, 0.68), 0.7], "hem": Color(0.82, 0.77, 0.63), "cuffs": Color(0.82, 0.77, 0.63), "collar": Color(0.82, 0.77, 0.63),
+		"paint": {"coat": [Color(0.87, 0.82, 0.68), 0.7], "trim": Color(0.87, 0.82, 0.68), "hem": Color(0.82, 0.77, 0.63), "cuffs": Color(0.82, 0.77, 0.63), "collar": Color(0.82, 0.77, 0.63),
 			"trousers": Color(0.24, 0.2, 0.17), "beard": Color(0.84, 0.84, 0.82), "hair": Color(0.66, 0.66, 0.65), "brows": Color(0.7, 0.7, 0.68)},
-		"hide": ["hat", "kit"],
+		"hide": ["hat", "kit", "buttons"],
 		"props": [
-			["head", "ball", Vector3(0.0, 0.2, 0.005), Vector3(0.255, 0.1, 0.3), Vector3(-7.0, 0.0, 0.0), Color(0.14, 0.14, 0.16)],
-			["head", "box", Vector3(0.0, 0.17, -0.14), Vector3(0.16, 0.014, 0.09), Vector3(-12.0, 0.0, 0.0), Color(0.12, 0.12, 0.14)],
+			["head", "ball", Vector3(0.0, 0.158, 0.004), Vector3(0.205, 0.08, 0.25), Vector3(-7.0, 0.0, 0.0), Color(0.14, 0.14, 0.16)],
+			["head", "box", Vector3(0.0, 0.136, -0.12), Vector3(0.14, 0.012, 0.08), Vector3(-12.0, 0.0, 0.0), Color(0.12, 0.12, 0.14)],
 			["chest", "ring", Vector3(0.02, -0.02, 0.0), Vector3(0.22, 0.04, 0.74), Vector3(0.0, 0.0, -52.0), Color(0.62, 0.48, 0.27)],
 			["chest", "ring", Vector3(0.04, -0.04, 0.0), Vector3(0.235, 0.03, 0.74), Vector3(0.0, 0.0, -45.0), Color(0.45, 0.33, 0.17)],
 		],
@@ -150,10 +155,13 @@ const LOOKS := {
 		"model": 1,
 		"label": Color(1.0, 0.9, 0.5),
 		"paint": {"coat": [Color(0.86, 0.66, 0.12), 0.75], "tails": Color(0.86, 0.66, 0.12), "trim": Color(0.8, 0.6, 0.1), "cuffs": Color(0.8, 0.6, 0.1),
-			"collar": NAVY, "trousers": [Color(0.84, 0.64, 0.12), 0.7], "boots": Color(0.08, 0.08, 0.09), "hat": Color(0.86, 0.66, 0.12),
+			"hem": Color(0.8, 0.6, 0.1), "buttons": Color(0.3, 0.22, 0.05), "collar": NAVY, "trousers": [Color(0.84, 0.64, 0.12), 0.7], "boots": Color(0.08, 0.08, 0.09), "hat": Color(0.86, 0.66, 0.12),
 			"beard": Color(0.62, 0.62, 0.6), "hair": Color(0.55, 0.55, 0.54), "brows": Color(0.5, 0.5, 0.5)},
 		"hide": ["kit"],
-		"props": [],
+		"props": [
+			["head", "ball", Vector3(0.0, 0.128, 0.012), Vector3(0.2, 0.17, 0.245), Vector3.ZERO, Color(0.86, 0.66, 0.12)],
+			["head", "cyl", Vector3(0.0, 0.118, 0.03), Vector3(0.16, 0.014, 0.125), Vector3(-14.0, 0.0, 0.0), Color(0.8, 0.6, 0.1), Vector3(1.0, 1.0, 1.25)],
+		],
 	},
 }
 
@@ -228,7 +236,10 @@ static func _base(model: String, rig: CharacterRig) -> Dictionary:
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	var tri_part := _tell_parts(model, rig, verts, uvs, idx, arrays[Mesh.ARRAY_BONES], arrays[Mesh.ARRAY_WEIGHTS], img)
+	var uv2: Variant = arrays[Mesh.ARRAY_TEX_UV2]
+	if not (uv2 is PackedVector2Array) or (uv2 as PackedVector2Array).size() != verts.size():
+		return out
+	var tri_part := _tell_parts(uv2, idx)
 	# How bright each part is painted, to keep its shading under a new colour.
 	var total := PackedFloat32Array()
 	var count := PackedInt32Array()
@@ -252,177 +263,15 @@ static func _base(model: String, rig: CharacterRig) -> Dictionary:
 static func _sample(img: Image, uv: Vector2) -> Color:
 	return img.get_pixel(clampi(int(uv.x * RES), 0, RES - 1), clampi(int(uv.y * RES), 0, RES - 1))
 
-static func _is_skin(c: Color) -> bool:
-	return c.h > 0.01 and c.h < 0.09 and c.s > 0.28 and c.s < 0.5 and c.v > 0.35
-
-static func _apart(a: Color, b: Color) -> float:
-	return Vector3(a.r - b.r, a.g - b.g, a.b - b.b).length()
-
-static func _find(parent: PackedInt32Array, i: int) -> int:
-	while parent[i] != i:
-		parent[i] = parent[parent[i]]
-		i = parent[i]
-	return i
-
-# The part (an index into PARTS) of every triangle. The models are built of separate
-# pieces (a hat, a boot, each lock of a beard) joined into one mesh: find the pieces,
-# then name each by the bone it hangs on, its colour and where it sits.
-static func _tell_parts(model: String, rig: CharacterRig, verts: PackedVector3Array, uvs: PackedVector2Array, idx: PackedInt32Array, bones: PackedInt32Array, weights: PackedFloat32Array, img: Image) -> PackedByteArray:
-	var skel := rig.skeleton
-	var skin := rig.mesh.skin
-	var per := bones.size() / maxi(1, verts.size())
-	# Pieces: vertices at the same place are one, and so is all that a triangle joins.
-	var parent := PackedInt32Array()
-	parent.resize(verts.size())
-	var seen := {}
-	for i in verts.size():
-		var at := Vector3i((verts[i] * 20000.0).round())
-		if seen.has(at):
-			parent[i] = seen[at]
-		else:
-			seen[at] = i
-			parent[i] = i
-	for t in range(0, idx.size(), 3):
-		var ra := _find(parent, idx[t])
-		for j in [1, 2]:
-			var rb := _find(parent, idx[t + j])
-			if rb != ra:
-				parent[rb] = ra
-	var pieces := {}
-	for i in verts.size():
-		var r := _find(parent, i)
-		if not pieces.has(r):
-			pieces[r] = {"n": 0, "lo": verts[i], "hi": verts[i], "sum": Vector3.ZERO, "bones": {}, "part": 0}
-		var pc: Dictionary = pieces[r]
-		pc["n"] += 1
-		pc["lo"] = (pc["lo"] as Vector3).min(verts[i])
-		pc["hi"] = (pc["hi"] as Vector3).max(verts[i])
-		var c := _sample(img, uvs[i])
-		pc["sum"] += Vector3(c.r, c.g, c.b)
-		var b := _bone_of(i, per, bones, weights, skin, skel)
-		pc["bones"][b] = int(pc["bones"].get(b, 0)) + 1
-	# Model space: the model faces +Z and its left is +X (the rig turns it round).
-	var eyes: Array[Vector3] = []
-	for k: String in ["eye.L", "eye.R"]:
-		if rig.markers.has(k):
-			var m: Vector3 = rig.markers[k]
-			eyes.append(Vector3(-m.x, m.y, -m.z))
-	var hb := skel.find_bone("head")
-	var eye_y: float = eyes[0].y if not eyes.is_empty() else (skel.get_bone_global_rest(hb).origin.y + 0.1 if hb >= 0 else 1.55)
-	var hips := skel.find_bone("hips")
-	var hips_y: float = skel.get_bone_global_rest(hips).origin.y if hips >= 0 else 0.84
-	# First the body (the one big piece that bends), triangle by triangle.
+# The part (an index into PARTS) of every triangle. The keepers' build writes it into the
+# mesh's second UV channel (art/source/characters/build_keepers.py, join_pieces): every
+# vertex of a piece carries (part + 0.5) / 32 in UV2.x.
+static func _tell_parts(uv2: PackedVector2Array, idx: PackedInt32Array) -> PackedByteArray:
 	var tri_part := PackedByteArray()
 	tri_part.resize(idx.size() / 3)
-	var coat_sum := Vector3.ZERO
-	var coat_n := 0
-	for pc: Dictionary in pieces.values():
-		var top := 0
-		var top_bone := ""
-		for b: String in pc["bones"]:
-			if int(pc["bones"][b]) > top:
-				top = int(pc["bones"][b])
-				top_bone = b
-		pc["bone"] = top_bone if top >= int(pc["n"] * 0.98) else ""
-		var sum: Vector3 = pc["sum"] / float(pc["n"])
-		pc["colour"] = Color(sum.x, sum.y, sum.z)
-		if pc["bone"] == "":
-			pc["part"] = -1 if int(pc["n"]) >= 1000 else PARTS.find("tails")
 	for t in tri_part.size():
-		var i0 := idx[t * 3]
-		if int(pieces[_find(parent, i0)]["part"]) != -1:
-			continue
-		var i1 := idx[t * 3 + 1]
-		var i2 := idx[t * 3 + 2]
-		var mid := (verts[i0] + verts[i1] + verts[i2]) / 3.0
-		var c := _sample(img, (uvs[i0] + uvs[i1] + uvs[i2]) / 3.0)
-		var part := "coat"
-		if _is_skin(c):
-			var b := _bone_of(i0, per, bones, weights, skin, skel)
-			part = "forearms" if b.begins_with("forearm") or b.begins_with("upper_arm") else "skin"
-		elif mid.y < 0.3 and absf(mid.x) < 0.22:
-			part = "boots"
-		elif mid.y < hips_y - 0.02 and absf(mid.x) < 0.25:
-			part = "trousers"
-		else:
-			coat_sum += Vector3(c.r, c.g, c.b)
-			coat_n += 1
-		tri_part[t] = PARTS.find(part)
-	var coat := Color(coat_sum.x, coat_sum.y, coat_sum.z) / float(maxi(1, coat_n))
-	# The eyebrows next: they are the colour of the hair, which tells hair from hat.
-	var brow_sum := Vector3.ZERO
-	var brow_n := 0
-	for pc: Dictionary in pieces.values():
-		if pc["bone"] != "head":
-			continue
-		var ctr: Vector3 = (pc["lo"] + pc["hi"]) * 0.5
-		var size: Vector3 = pc["hi"] - pc["lo"]
-		for e in eyes:
-			if size.x < 0.06 and size.y < 0.04 and ctr.distance_to(e) < 0.035:
-				var brow := ctr.y > e.y + 0.014 and not _is_skin(pc["colour"])
-				pc["part"] = PARTS.find("brows" if brow else "eyes")
-				if brow:
-					brow_sum += pc["sum"] / float(pc["n"])
-					brow_n += 1
-	var hair := Color(brow_sum.x, brow_sum.y, brow_sum.z) / float(maxi(1, brow_n))
-	# Then every other piece.
-	for pc: Dictionary in pieces.values():
-		if int(pc["part"]) != 0:
-			continue
-		var called := "trim"
-		var bone: String = pc["bone"]
-		var c: Color = pc["colour"]
-		var ctr: Vector3 = (pc["lo"] + pc["hi"]) * 0.5
-		var size: Vector3 = pc["hi"] - pc["lo"]
-		var like_coat := _apart(c, coat) < 0.1
-		if bone == "head":
-			if _is_skin(c):
-				called = "skin"
-			elif HATS.has(model) and (brow_n == 0 or _apart(c, HATS[model]) < _apart(c, hair)):
-				called = "hat"
-			elif ctr.z > 0.0 and ctr.y < eye_y - 0.01:
-				called = "beard"
-			elif ctr.z < -0.08:
-				called = "braid" if ctr.y < eye_y - 0.02 else "bun"
-			else:
-				called = "hair"
-		elif bone == "neck":
-			called = "collar"
-		elif bone.begins_with("forearm") or bone.begins_with("upper_arm") or bone.begins_with("hand"):
-			called = "cuffs"
-		elif bone.begins_with("shin") or bone.begins_with("foot") or bone.begins_with("thigh"):
-			called = "soles" if (pc["hi"] as Vector3).y < 0.06 else "boots"
-		elif bone == "hips" and like_coat:
-			called = "hem"
-		elif bone == "hips":
-			if size.x > 0.3:
-				called = "belt"
-			elif ctr.z > 0.1 and absf(ctr.x) < 0.05:
-				called = "buckle"
-			else:
-				called = "kit"
-		elif not like_coat:
-			called = "buttons"
-		pc["part"] = PARTS.find(called)
-	for t in tri_part.size():
-		var part := int(pieces[_find(parent, idx[t * 3])]["part"])
-		if part > 0:
-			tri_part[t] = part
+		tri_part[t] = clampi(int(uv2[idx[t * 3]].x * 32.0), 0, PARTS.size() - 1)
 	return tri_part
-
-# The bone a vertex mostly follows.
-static func _bone_of(i: int, per: int, bones: PackedInt32Array, weights: PackedFloat32Array, skin: Skin, skel: Skeleton3D) -> String:
-	var best := 0
-	for j in range(1, per):
-		if weights[i * per + j] > weights[i * per + best]:
-			best = j
-	var b := bones[i * per + best]
-	if skin == null:
-		return skel.get_bone_name(b)
-	if b >= skin.get_bind_count():
-		return ""
-	var n := String(skin.get_bind_name(b))
-	return n if n != "" else skel.get_bone_name(skin.get_bind_bone(b))
 
 # Which part each texel of the texture belongs to: every triangle drawn into a map by
 # its texture coordinates, a little past its edges.
