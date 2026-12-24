@@ -48,6 +48,15 @@ func shake(amount: float, at: Vector3 = Vector3.INF) -> void:
 		amount *= 1.0 - smoothstep(NEAR, FAR, best)
 	trauma = minf(1.0, trauma + amount)
 
+## Shake the pad in somebody's hands: its light motor and its heavy one (0 to 1 each).
+## Goes with the camera's shake in Settings, and off with it.
+func rumble(light: float, heavy: float, seconds: float) -> void:
+	if not Settings.shake or not live():
+		return
+	var k := float(Settings.SHAKE_SCALE[Settings.shake_level])
+	for d in Input.get_connected_joypads():
+		Input.start_joy_vibration(d, clampf(light * k, 0.0, 1.0), clampf(heavy * k, 0.0, 1.0), seconds)
+
 ## How long a blow freezes the world (real seconds): a solid one, a heavy one (a big
 ## arrow, a point-blank barrel, Callum's hook), a kill, and a heavy kill. Chip hits (under
 ## SOLID damage) don't stop it at all, and a new stop never stacks on one under way or
