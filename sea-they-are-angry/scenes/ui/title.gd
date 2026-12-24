@@ -10,6 +10,16 @@ signal rock_requested(players: int)
 const GOLD := Color(1.0, 0.78, 0.42)
 const PALE := Color(0.9, 0.92, 0.95)
 
+const SHADE_SHADER := """
+shader_type canvas_item;
+void fragment() {
+	float left = 1.0 - smoothstep(0.16, 0.62, UV.x + (UV.y - 0.5) * 0.06);
+	float foot = smoothstep(0.72, 1.0, UV.y) * 0.45;
+	float head = (1.0 - smoothstep(0.0, 0.18, UV.y)) * 0.25;
+	COLOR = vec4(0.015, 0.025, 0.05, clamp(left * 0.74 + foot + head, 0.0, 0.9));
+}
+"""
+
 var _keepers := 1
 var _keepers_btn: Button
 var _sea_btn: Button
@@ -30,12 +40,16 @@ func _ready() -> void:
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(root)
-	# Darken the left side so the menu reads over the scene.
+	# Dusk gathered on the left so the menu reads over the scene: it thins away toward
+	# the island with no edge to it (it was a slab), and the foot of the screen darkens.
 	var shade := ColorRect.new()
-	shade.color = Color(0.02, 0.03, 0.06, 0.62)
-	shade.anchor_bottom = 1.0
-	shade.offset_right = 640.0
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = SHADE_SHADER
+	var shade_mat := ShaderMaterial.new()
+	shade_mat.shader = sh
+	shade.material = shade_mat
 	root.add_child(shade)
 	var box := VBoxContainer.new()
 	box.position = Vector2(90, 70)
@@ -64,6 +78,16 @@ func _ready() -> void:
 	_fast_note = _label(box, "", 16, Color(0.75, 0.8, 0.85))
 	_fast_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_main_box = box
+	# The title comes up out of the dusk, then the menu a line at a time.
+	if DisplayServer.get_name() != "headless":
+		var rise := create_tween().set_parallel(true)
+		var kids := box.get_children()
+		for i in kids.size():
+			var c := kids[i] as CanvasItem
+			if c == null:
+				continue
+			c.modulate.a = 0.0
+			rise.tween_property(c, "modulate:a", 1.0, 1.4 if i < 2 else 0.5).set_delay(0.5 * float(i) if i < 2 else 1.3 + 0.09 * float(i))
 	# The story's page.
 	box = VBoxContainer.new()
 	box.position = Vector2(90, 70)
