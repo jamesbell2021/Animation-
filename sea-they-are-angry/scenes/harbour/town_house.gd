@@ -68,6 +68,8 @@ var seed_value := 0
 var allow_lean_to := true
 ## Whether the windows are (or are coming) lit: use set_lit().
 var lit := false
+## Where smoke leaves each chimney (in the house's own space), once it is built.
+var chimney_tops: Array[Vector3] = []
 
 var _glass: StandardMaterial3D
 var _lamp: OmniLight3D
@@ -306,6 +308,7 @@ func _chimney(b: HarbourProps.Batch, x: float, rng: RandomNumberGenerator) -> vo
 	var harled := rng.randf() < 0.5
 	b.box("wall" if harled else "stone", Vector3(0.62, top - low, 1.05), Vector3(x, (top + low) * 0.5, 0.0), Color(0.9, 0.88, 0.84) if harled else Color(0.6, 0.58, 0.54))
 	b.box("dressed", Vector3(0.74, 0.1, 1.17), Vector3(x, top + 0.05, 0.0), SILL_STONE.darkened(0.1))
+	chimney_tops.append(Vector3(x, top + 0.55, 0.0))
 	var pots := 1 + rng.randi() % 2 if _storeys == 1 else 2
 	var clay := Color(0.6, 0.34, 0.22) if rng.randf() < 0.6 else Color(0.7, 0.6, 0.44)
 	for i in pots:

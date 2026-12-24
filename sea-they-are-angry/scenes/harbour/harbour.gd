@@ -274,6 +274,9 @@ func _build_town() -> void:
 		house.lit = "swarm" in self
 		add_child(house)
 		houses.append(house)
+		# A fire in the grate of every third house that night.
+		if house.lit and i % 3 == 0 and not house.chimney_tops.is_empty():
+			FX.chimney_smoke(self, house.to_global(house.chimney_tops[0]))
 
 func _build_lamps() -> void:
 	for i in HarbourMap.LAMPS.size():
