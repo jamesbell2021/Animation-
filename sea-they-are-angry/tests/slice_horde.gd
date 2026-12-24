@@ -9,6 +9,15 @@ extends SceneTree
 ##   godot --headless --path . --script res://tests/slice_horde.gd
 
 var fails := 0
+var _aim := Vector3(1.0, 0.0, 0.0)
+
+# The controls while the test runs: aim where the test says, touch nothing else (so the
+# mouse, wherever it is, doesn't).
+func _pilot(_g: Node, f: Node) -> Dictionary:
+	var c: Dictionary = load("res://scenes/horde/horde_input.gd").blank()
+	c["aim"] = _aim
+	c["point"] = f.global_position + _aim * 6.0
+	return c
 
 func check(c: bool, w: String) -> void:
 	print(("PASS  " if c else "FAIL  ") + w)
@@ -47,6 +56,7 @@ func _go() -> void:
 	if g == null:
 		quit(1)
 		return
+	g.pilot = _pilot
 	await _wait(6)
 	var field = g.field
 	var f = g.fighters[0]
@@ -176,11 +186,6 @@ func _go() -> void:
 		lit.append(c)
 	f.point = f.global_position + Vector3(6.0, 0.0, 0.0)
 	f.ctl["point"] = f.point
-	g.pilot = func(_g: Node, ff: Node) -> Dictionary:
-		var c: Dictionary = load("res://scenes/horde/horde_input.gd").blank()
-		c["point"] = ff.global_position + Vector3(6.0, 0.0, 0.0)
-		c["aim"] = Vector3(1.0, 0.0, 0.0)
-		return c
 	check(light.take(f) and light.active(), "a keeper takes it")
 	await _wait(90)
 	var popped := 0
@@ -190,7 +195,6 @@ func _go() -> void:
 	check(popped == 6 and light.pops >= 4, "what it falls on burns and bursts (%d of 6, %d burst)" % [popped, light.pops])
 	await _wait(400)
 	check(not light.active() and light.charge < 0.5, "and it goes out, to be charged again")
-	g.pilot = Callable()
 	# A wave.
 	g.swarm.clear()
 	build.clear()
