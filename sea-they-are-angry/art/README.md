@@ -32,6 +32,7 @@ Blender 4.2 LTS. A full rebuild takes about two minutes on a CPU. After rebuildi
 | characters/drowned_c.glb | The Drowned bare to the waist, ribs showing, a trawl net and wrack on him (same skeleton and clips) | humanoid |
 | characters/crab.glb | The Armoured Crab: a toothed, grooved carapace, a harpoon rusted into it, one crusher claw | body, 6 two-part legs, 2 claws |
 | characters/squid.glb | The Wall-Crawling Squid | mantle, 6 three-part arms |
+| characters/kraken/kraken.glb (and its four pictures) | The Kraken: its head, eyelids, beak and one arm, which the game sweeps along a curve eight times over (`scenes/enemies/kraken_body.gd`). Made by `art/source/characters/build_kraken.py`, about ten minutes | none: the arms bend in a shader |
 | characters/eel_head.glb | The Constrictor Eel's head (the body is a tube drawn in code) | none |
 | characters/*.json | Points the game needs (eyes, mouth), in the game's model space | |
 | characters/*.anims.json | The clips in each GLB: length, loop, and for walks the real period and speed; where a get-up starts | |
