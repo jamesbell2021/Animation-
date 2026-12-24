@@ -94,7 +94,7 @@ const EYE_GLOW := 0.8
 const MILKY := Color(0.60, 0.64, 0.66)
 const ICHOR := Color(0.42, 0.58, 0.55)
 # Blinded, its hide blanches: every colour on it is multiplied toward this.
-const BLANCH := Color(1.55, 1.5, 1.4)
+const BLANCH := Color(1.25, 1.22, 1.16)
 
 # Degrees round from the way it faces, for each arm's root.
 const ARM_ANGLES := [-22.5, 22.5, -67.5, 67.5, -112.5, 112.5, -157.5, 157.5]
@@ -556,6 +556,10 @@ func _strings(amount: int, life: float) -> GPUParticles3D:
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 	m.billboard_keep_scale = true
 	m.roughness = 0.3
+	# None hangs across the view a hand's breadth from the camera.
+	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	m.distance_fade_min_distance = 5.0
+	m.distance_fade_max_distance = 13.0
 	quad.material = m
 	g.draw_pass_1 = quad
 	return g
