@@ -175,6 +175,8 @@ func _ready() -> void:
 	Audio.loop("waves", true, -16.0)
 	if quick:
 		phase_t = 0.5
+	# CUTSCENE: the opening (scenes/ui/horde_intro.gd). It skips itself for tests, LAN and Again.
+	HordeIntro.play(self)
 
 # ---- who's playing ----
 

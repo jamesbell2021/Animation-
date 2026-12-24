@@ -183,3 +183,10 @@ Use the same template for the creatures (Bloated Dead, Wall-Crawling Squid, Armo
 | The camp at night: searchlights sweeping, the huts lit, the warden up a tower |
 |---|
 | ![camp at night](screenshots/camp_night.png) |
+
+## The cut scenes
+
+The keeper's log, Hold the Town's opening and ending, the kraken's two set pieces, the
+end credits and the title were reworked on 2026-12-24: see [CUTSCENES.md](CUTSCENES.md).
+The rule they keep: pencil on the log's ruled paper is how the story is told, nothing
+in a cut scene stands still or silent, and nothing is said in a box.

@@ -10,8 +10,74 @@ const ART := "res://art/story/%s.png"
 const SEVEN := 7
 const COUNTS := ["none", "one", "two", "three", "four", "five", "six", "seven"]
 
+## A time counted from an entry's last letter (StoryPages.AFTER_WORDS): W + 0.3 is a
+## third of a second after the words are down.
+const W := 100.0
+
+## How each page is played (StoryPages reads it as the page's "dir"): what moves in the
+## drawing and what is heard under it. All of it optional.
+##   view   [x, y, scale, x, y, scale]: the slow move across the drawing, from and to
+##          (the middle of what shows, and how much of the drawing's width shows)
+##   rain   0 to 1 · storm: rain on the window, as shadow on the page, 0 to 1
+##   fog    [from, to, seconds, (from when)] · fog_dir: the way it travels
+##   dark   [from when, seconds, how deep]: the dark coming over from the west
+##   wash   [from when, seconds, the horizon]: the sky washed blue from the west
+##   beam   {"at", "len", "from"}: the light going round; with "to", held on one thing
+##   sway   degrees: the drawing rides, as a boat does · writhe: what lives in it stirs
+##   flash  [[when, how bright]]: lightning · jolt [[when, how hard]]: the drawing starts
+##   beds   {loop: dB}: what plays under the page · cues [[when, sound, dB]]: what
+##          sounds once ("-loop" as the sound stops that bed dead)
+##   lamp   the oil lamp's height (1 as usual) · sweep: a beam passes over the page
+const DIRECTION := {
+	"intro_1": {"view": [0.5, 0.5, 1.0, 0.56, 0.44, 0.8],
+		"beds": {"clock_tick": -13.0, "wind": -27.0}, "cues": [[1.2, "gull_call", -20.0]]},
+	"intro_2": {"view": [0.58, 0.5, 0.86, 0.44, 0.56, 0.86],
+		"beds": {"waves": -20.0, "wind": -28.0}, "cues": [[0.9, "gull_laugh", -17.0], [6.5, "gull_call", -20.0]]},
+	"intro_3": {"view": [0.5, 0.52, 1.0, 0.5, 0.44, 0.84], "fog": [0.0, 0.36, 9.0, 3.4], "fog_dir": Vector2(-1.0, 0.0),
+		"beds": {"clock_tick": -13.0, "wind": -19.0},
+		"cues": [[3.1, "-clock_tick"], [6.2, "foghorn", -14.0], [6.8, "fog_roll", -6.0]]},
+	"intro_4": {"view": [0.5, 0.5, 1.0, 0.44, 0.56, 0.66], "fog": [0.5, 0.08, 3.0, 2.2], "fog_dir": Vector2(-1.0, 0.0), "writhe": 0.8, "lamp": 0.5,
+		"beds": {"wind": -22.0, "drone": -20.0},
+		"cues": [[0.4, "heartbeat", -6.0], [1.8, "heartbeat", -5.0], [W + 0.15, "sting_deep", -3.0], [W + 0.9, "whisper", -10.0]],
+		"flash": [[W + 0.2, 1.0], [W + 0.5, 0.6]], "jolt": [[W + 0.2, 1.0]]},
+	"intro_5": {"view": [0.5, 0.5, 1.0, 0.46, 0.56, 0.8], "dark": [1.6, 6.5, 1.0],
+		"beds": {"wind": -17.0},
+		"cues": [[1.7, "lamp_off", -9.0], [2.9, "lamp_off", -10.0], [4.1, "lamp_off", -11.0], [5.3, "lamp_off", -12.0], [6.2, "kirk_bell", -12.0], [W + 0.2, "door_slam", -3.0]],
+		"jolt": [[W + 0.25, 0.5]]},
+	"intro_6": {"view": [0.5, 0.62, 0.8, 0.56, 0.42, 0.96],
+		"beds": {"waves": -19.0, "wind": -26.0}, "cues": [[1.4, "gull_call", -18.0], [W + 0.2, "sting_rise", -8.0]]},
+	"crossing_1": {"view": [0.5, 0.5, 1.0, 0.44, 0.56, 0.8], "rain": 0.85, "storm": 1.0, "fog": [0.05, 0.3, 9.0, 1.0], "fog_dir": Vector2(1.0, 0.0), "writhe": 0.6,
+		"beds": {"rain": -13.0, "wind": -13.0},
+		"flash": [[2.6, 1.0], [2.85, 0.7]], "jolt": [[2.6, 0.5]], "cues": [[2.9, "thunder", -5.0], [W + 0.2, "sting_deep", -6.0]]},
+	"crossing_2": {"view": [0.42, 0.5, 0.88, 0.54, 0.56, 0.88], "rain": 0.6, "storm": 0.8, "sway": 0.35,
+		"beds": {"rain": -15.0, "waves": -15.0}, "cues": [[1.6, "boat_horn", -9.0], [7.5, "thunder", -14.0]], "flash": [[7.2, 0.5]]},
+	"crossing_3": {"view": [0.56, 0.54, 0.94, 0.46, 0.5, 0.78], "sway": 1.3, "rain": 0.3, "fog": [0.3, 0.12, 8.0], "fog_dir": Vector2(-1.0, 0.0),
+		"beam": {"at": Vector2(0.46, 0.5), "len": 0.7, "from": 3.0},
+		"beds": {"waves": -9.0, "wind": -15.0}, "cues": [[2.2, "wave_crash", -10.0], [8.4, "splash", -10.0], [8.9, "groan", -12.0], [11.5, "wave_crash", -12.0]], "jolt": [[8.5, 0.5]]},
+	"crossing_4": {"view": [0.5, 0.5, 1.0, 0.48, 0.42, 0.82],
+		"beam": {"at": Vector2(0.46, 0.27), "len": 0.8, "from": 2.4},
+		"beds": {"waves": -15.0, "wind": -24.0, "light_hum": -26.0}, "cues": [[1.5, "gull_call", -18.0], [W + 0.2, "sting_rise", -9.0]]},
+	"diary_1": {"view": [0.5, 0.56, 1.0, 0.5, 0.44, 0.8], "rain": 0.7, "storm": 1.0, "writhe": 1.6, "lamp": 0.7,
+		"beds": {"rain": -15.0, "wind": -12.0},
+		"flash": [[1.3, 1.0], [1.5, 0.6], [W + 0.3, 0.9]], "jolt": [[1.3, 0.7], [W + 0.3, 1.0]],
+		"cues": [[0.7, "kraken_rise", -7.0], [1.6, "thunder", -5.0], [W + 0.3, "sting_deep", -4.0], [W + 0.7, "kraken_roar", -10.0]]},
+	"diary_2": {"view": [0.5, 0.5, 1.0, 0.6, 0.56, 0.74], "writhe": 1.0, "lamp": 0.7,
+		"beam": {"at": Vector2(0.28, 0.27), "to": Vector2(0.76, 0.71), "from": 2.6},
+		"beds": {"wind": -16.0, "light_hum": -17.0}, "cues": [[2.6, "ignite", -8.0], [3.4, "kraken_blind", -8.0], [W + 0.3, "sting_rise", -10.0]],
+		"flash": [[2.65, 0.5]], "jolt": [[3.4, 0.6]]},
+	"dusk_1": {"view": [0.5, 0.5, 1.0, 0.5, 0.58, 0.8], "dark": [2.5, 12.0, 0.75], "lamp": 0.8,
+		"beds": {"wind": -15.0, "waves": -15.0}, "cues": [[W + 0.6, "heartbeat", -4.0], [W + 2.0, "heartbeat", -3.0], [W + 3.4, "heartbeat", -2.0]]},
+	"after_1": {"view": [0.5, 0.52, 0.82, 0.5, 0.5, 1.0], "fog": [0.8, 0.0, 8.0, 1.5], "fog_dir": Vector2(1.0, 0.0),
+		"beds": {"waves": -17.0, "wind": -27.0}, "cues": [[1.5, "fog_roll", -10.0], [7.0, "gull_call", -17.0]]},
+	"after_2": {"view": [0.5, 0.58, 0.86, 0.5, 0.46, 1.0], "wash": [2.2, 7.0, 0.77],
+		"beds": {"waves": -18.0}, "cues": [[2.2, "sting_rise", -5.0], [5.0, "gull_call", -16.0], [7.5, "gull_laugh", -18.0]]},
+	"after_3": {"view": [0.5, 0.42, 0.9, 0.5, 0.56, 0.84],
+		"beds": {"waves": -21.0, "wind": -28.0}, "cues": [[1.2, "knock", -10.0], [9.0, "gull_call", -19.0]]},
+	"": {"lamp": 0.35, "sweep": true, "beds": {"waves": -22.0}, "cues": [[W, "sting_rise", -5.0]]},
+}
+
 static func _page(id: String, text: String, date: String = "") -> Dictionary:
-	return {"image": (ART % id) if id != "" else "", "text": text, "date": date}
+	return {"image": (ART % id) if id != "" else "", "text": text, "date": date, "dir": DIRECTION.get(id, {})}
 
 ## Before Act One: how Kirkhaven's light went out.
 static func intro() -> Array:

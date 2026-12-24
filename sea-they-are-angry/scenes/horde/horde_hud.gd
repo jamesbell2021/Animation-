@@ -246,6 +246,10 @@ func show_picks(seat: int, keys: Array) -> void:
 func finish(won: bool) -> void:
 	if _end != null:
 		return
+	# CUTSCENE: the ending is staged by scenes/ui/horde_end.gd; the plain card below is the fallback.
+	_end = HordeEnd.play(game, _root, won)
+	if _end != null:
+		return
 	_end = Control.new()
 	_end.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(_end)

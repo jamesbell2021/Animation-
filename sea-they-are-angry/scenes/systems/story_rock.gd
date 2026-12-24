@@ -186,6 +186,8 @@ func raise_kraken() -> void:
 	main.add_child(kraken)
 	kraken.died.connect(_on_kraken_dead)
 	kraken.phase_changed.connect(_on_kraken_phase)
+	# The set piece of its coming (scenes/ui/kraken_cine.gd; not headless).
+	KrakenCine.rise(main, kraken)
 	Audio.music("finale", 2.0)
 	main.hud.report("It has come.", [
 		"Off the east of the holm, the size of the holm. It will have the camp first, and then the light.",
@@ -210,6 +212,8 @@ func _on_kraken_phase(p: String) -> void:
 			# Its strength is gone: the night is won, even if the lamp gutters out while
 			# it goes down.
 			Run.active = false
+			# And of its going down: the camera stays on it until the sky.
+			KrakenCine.death(main, kraken, self)
 
 # It is dead: the fog goes out, the weather clears, the sky is blue.
 func _on_kraken_dead() -> void:
