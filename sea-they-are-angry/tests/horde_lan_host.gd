@@ -44,7 +44,10 @@ func _go() -> void:
 	m.speed = 0.0
 	check(await _until(func(): return m.state >= 6, 1800), "its shots kill here")
 	check(m.last_by == 1 and other.kills == 1, "and the kill is its own")
-	# A place to build: the client asks when it sees the scrap.
+	# A place to build: the client asks when it sees the scrap. (What the dead dropped is
+	# worth nothing here, or whoever walked over it would upset the sum.)
+	for it: Dictionary in g.loot.items:
+		it["value"] = 0
 	g.scrap = 50
 	check(await _until(func(): return g.build.built.size() == 1, 1800), "it builds a barricade here")
 	check(g.scrap == 47, "for the crew's scrap (%d)" % g.scrap)
