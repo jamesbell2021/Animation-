@@ -6,6 +6,8 @@ extends RefCounted
 var atlas_cells: int        # cells along one side of the atlas
 var transform := Transform3D.IDENTITY
 
+static var _atlases := {}
+
 var _v := PackedVector3Array()
 var _n := PackedVector3Array()
 var _c := PackedColorArray()
@@ -14,6 +16,16 @@ var _u := PackedVector2Array()
 
 func _init(cells: int) -> void:
 	atlas_cells = cells
+
+
+## A texture together with its half, quarter, eighth... size copies. Swatches are a power of two across and
+## start on a multiple of their size, so each copy averages a swatch only with itself.
+static func atlas(path: String) -> Texture2D:
+	if not _atlases.has(path):
+		var img: Image = load(path).get_image()
+		img.generate_mipmaps()
+		_atlases[path] = ImageTexture.create_from_image(img)
+	return _atlases[path]
 
 
 @warning_ignore("integer_division")
@@ -104,8 +116,8 @@ func _face(p: Array, n: Vector3, col: Color, cell: int) -> void:
 	vert(p[2], n, col, cell, Vector2(0.5, 0.8))
 
 
-## A box, optionally tapering towards the top.
-func box(centre: Vector3, size: Vector3, col: Color, cell: int, taper := 1.0, turn := Basis.IDENTITY, wash := 0.8) -> void:
+## A box, optionally tapering towards the top. One that stands on something needs no underside.
+func box(centre: Vector3, size: Vector3, col: Color, cell: int, taper := 1.0, turn := Basis.IDENTITY, wash := 0.8, underside := true) -> void:
 	var h := size * 0.5
 	var p: Array[Vector3] = []
 	for y: float in [-1.0, 1.0]:
@@ -117,7 +129,8 @@ func box(centre: Vector3, size: Vector3, col: Color, cell: int, taper := 1.0, tu
 		var j := (i + 1) % 4
 		quad(p[i], p[i + 4], p[j + 4], p[j], low, cell, col)
 	quad(p[4], p[7], p[6], p[5], col, cell)
-	quad(p[3], p[0], p[1], p[2], low, cell)
+	if underside:
+		quad(p[3], p[0], p[1], p[2], low, cell)
 
 
 ## A low-polygon ball, squashed or stretched by `scale`.
@@ -191,5 +204,17 @@ func mesh() -> ArrayMesh:
 	a[Mesh.ARRAY_NORMAL] = _n
 	a[Mesh.ARRAY_COLOR] = _c
 	a[Mesh.ARRAY_TEX_UV] = _u
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	# Each face's true normal, which the shader needs to keep it in its plane: see snap.gdshaderinc.
+	var flat := PackedFloat32Array()
+	flat.resize(_v.size() * 3)
+	var at := 0
+	for i in range(0, _v.size(), 3):
+		var n := (_v[i + 2] - _v[i]).cross(_v[i + 1] - _v[i]).normalized()
+		for j in 3:
+			flat[at] = n.x
+			flat[at + 1] = n.y
+			flat[at + 2] = n.z
+			at += 3
+	a[Mesh.ARRAY_CUSTOM0] = flat
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 	return m

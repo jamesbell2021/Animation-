@@ -134,7 +134,7 @@ def board():
     w = fractal(n, 5, 101)
     water = ramp(w * 0.8, ["1c3a4e", "24506a", "2e6480", "3e7e98"])
     crest = (np.abs(noise(n, 6, 105) - 0.5) < 0.03) & (noise(n, 9, 106) > 0.52)
-    water[crest] = [104, 156, 172]
+    water[crest] = [78, 134, 156]   # brighter than this, and the moat glitters like static as it slides
     t[10] = water
     t[11] = speck(ramp(fractal(n, 8, 111), ["1e1a18", "2a2420", "38302a", "463c34"]), 90, ["5e544c", "141010", "6a4428"])  # ash
     t[12] = planks(n, 2, 121, ["3a2416", "452a1a", "50311e", "5c3a24"], "22130c", joints=False)        # the table itself

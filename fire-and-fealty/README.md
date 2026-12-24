@@ -76,10 +76,12 @@ and stances from their names.
 
 **What makes it look like a PlayStation** (`shaders/`):
 
-- the 3D is drawn at 270 lines and blown up without smoothing;
-- vertices snap to whole pixels of that picture, so models shiver as the camera moves;
+- the 3D is drawn at about 360 lines and blown up without smoothing, by a whole number, so every pixel is the same size;
+- vertices snap to whole pixels of that picture, so models shiver as the camera moves (they slide along their own
+  faces to get there, which keeps thin layers from trading places: `snap.gdshaderinc`);
 - textures are mapped without perspective correction, so they swim (blended at 75%, because all of it is hard to play
   chess on);
+- far away, textures switch to smaller copies of themselves, so grass and stone don't boil;
 - light is worked out per vertex, from one lamp and the four nearest fires;
 - colour is cut to fifteen bits with a 4 x 4 ordered dither.
 
@@ -90,9 +92,13 @@ All of it can be turned up, down or off under Options.
 ```
 godot --headless --path . -s tests/parity_test.gd -- siege        rules, against recordings of the original
 godot --headless --path . -s tests/save_test.gd                   a saved battle carries on identically
+godot --headless --path . -s tests/layers_test.gd                 no two surfaces in the same place
 godot --headless --path . res://tests/input_test.tscn -- --no-splash           real clicks, keys and taps
 godot --headless --path . res://tests/playthrough.tscn -- --no-splash --play=tax,siege   whole battles through the view
 ```
+
+`layers_test` looks for faces that lie in exactly the same place, which flicker, on every board and figure.
+`flicker` counts the pixels that change and change back as the camera creeps along; it needs a display.
 
 `parity_test` replays 63 games, seven of each battle, and compares a hash of the whole state after every action with
 one recorded from the original JavaScript: 23,954 states, no differences.

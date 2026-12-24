@@ -542,6 +542,6 @@ func _process(delta: float) -> void:
 		if i < near.size():
 			var p := at(near[i])
 			crackle += 0.45 / (1.0 + p.distance_squared_to(focus) / 120.0)
-			v = Vector4(p.x, 1.5, p.z, 1.5 + 0.35 * sin(clock * 11.0 + i * 2.0) + 0.2 * sin(clock * 23.0 + i))
+			v = Vector4(p.x, 1.5, p.z, 1.5 + 0.14 * sin(clock * 7.0 + i * 2.0) + 0.08 * sin(clock * 17.0 + i))
 		RenderingServer.global_shader_parameter_set(["fire_a", "fire_b", "fire_c", "fire_d"][i], v)
 	Sound.fires(crackle)

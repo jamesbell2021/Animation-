@@ -26,7 +26,7 @@ static func material() -> ShaderMaterial:
 	if not _mat:
 		_mat = ShaderMaterial.new()
 		_mat.shader = load("res://shaders/ps1.gdshader")
-		_mat.set_shader_parameter("tex", load("res://textures/board.png"))
+		_mat.set_shader_parameter("tex", MeshKit.atlas("res://textures/board.png"))
 	return _mat
 
 
@@ -40,7 +40,8 @@ static func ghost_material() -> ShaderMaterial:
 static func water_material() -> ShaderMaterial:
 	if not _water:
 		_water = material().duplicate()
-		_water.set_shader_parameter("scroll", Vector2(1, 2))
+		# Texels a second. Not a multiple of each other, so that the two directions step in turn.
+		_water.set_shader_parameter("scroll", Vector2(0.9, 1.4))
 	return _water
 
 
@@ -161,22 +162,22 @@ func _tile(h: int) -> void:
 ## The faces a tile shows where the ground drops away: the board's edge, a rampart, a river bank.
 func _sides(h: int) -> void:
 	var t := b.ground[h]
-	var top := RAMPART if t == Board.P else (-0.14 if t == Board.W else 0.0)
+	var top := -0.14 if t == Board.W else 0.0
 	for i in 6:
 		var n := board.nb[h * 6 + i]
 		var edge_of_board: bool = n < 0 or board.grid[n] == Board.X
 		var p := _corner(h, i)
 		var q := _corner(h, i + 1)
-		if edge_of_board:
+		if t == Board.P:
+			# One face from the wall-walk down to whatever is outside: ground, water or the edge of the board.
+			if edge_of_board or b.ground[n] != Board.P:
+				var foot := -BASE if edge_of_board else (-0.3 if b.ground[n] == Board.W else -0.15)
+				k.quad(flat(Vector2(q.x, q.z), foot), flat(Vector2(q.x, q.z), RAMPART), flat(Vector2(p.x, p.z), RAMPART), flat(Vector2(p.x, p.z), foot), Color(0.62, 0.62, 0.6), STONE, Color(1.05, 1.05, 1))
+		elif edge_of_board:
 			var up := Vector3(0, top, 0)
 			k.quad(flat(Vector2(q.x, q.z), -BASE), q + up, p + up, flat(Vector2(p.x, p.z), -BASE), Color(0.7, 0.66, 0.6), EARTH, Color(1, 0.95, 0.85))
 		elif t != Board.W and b.ground[n] == Board.W:
 			k.quad(flat(Vector2(q.x, q.z), -0.3), q, p, flat(Vector2(p.x, p.z), -0.3), Color(0.5, 0.5, 0.45), EARTH, Color(0.95, 0.95, 0.8))
-		if t == Board.P and (edge_of_board or b.ground[n] != Board.P):
-			var a := flat(Vector2(q.x, q.z))
-			var c := flat(Vector2(p.x, p.z))
-			var up := Vector3(0, RAMPART, 0)
-			k.quad(a - Vector3(0, 0.15, 0), a + up, c + up, c - Vector3(0, 0.15, 0), Color(0.62, 0.62, 0.6), STONE, Color(1.05, 1.05, 1))
 
 
 # ---------------------------------------------------------------- things on the ground
@@ -280,18 +281,23 @@ func _edge(h: int, i: int, n: int) -> void:
 		_scars(h, i, p, q, hits, high_h, high_n)
 
 
-func _wall(p: Vector3, q: Vector3, y: float, tall: float, thick: float, swatch: int, paint: Color) -> void:
+## `hangs` is for lintels and parapets that can be seen from below.
+func _wall(p: Vector3, q: Vector3, y: float, tall: float, thick: float, swatch: int, paint: Color, hangs := false) -> void:
 	var along := (q - p).normalized()
 	var mid := (p + q) * 0.5 + Vector3(0, y + tall * 0.5, 0)
-	k.box(mid, Vector3(p.distance_to(q) + thick * 0.55, tall, thick), paint, swatch, 1.0, Basis(along, Vector3.UP, along.cross(Vector3.UP)), 0.7)
+	# Walls run three ways, and where two meet at a corner their ends overlap. If their tops were level, the
+	# graphics card would pick one or the other afresh every frame and the corner would flicker, so each
+	# direction is built a hair taller than the last.
+	var hair := 0.012 * posmod(roundi(atan2(along.z, along.x) / (PI / 3)), 3)
+	k.box(mid, Vector3(p.distance_to(q) + thick * 0.55, tall + hair * 2.0, thick), paint, swatch, 1.0, Basis(along, Vector3.UP, along.cross(Vector3.UP)), 0.7, hangs)
 
 
 func _battlement(p: Vector3, q: Vector3, inside: Vector3) -> void:
-	var inward := (inside - (p + q) * 0.5).normalized() * 0.09
+	var inward := (inside - (p + q) * 0.5).normalized() * 0.098   # just behind the face of the rampart
 	inward.y = 0
 	_wall(p + inward, q + inward, RAMPART, 0.2, 0.18, STONE, Color(1, 1, 0.97))
-	for t: float in [0.2, 0.55, 0.9]:
-		_wall(p.lerp(q, t - 0.12) + inward, p.lerp(q, t + 0.1) + inward, RAMPART + 0.2, 0.24, 0.18, STONE, Color(1.08, 1.08, 1.04))
+	for t: float in [0.2, 0.54, 0.87]:
+		_wall(p.lerp(q, t - 0.12) + inward, p.lerp(q, t + 0.1) + inward, RAMPART + 0.2, 0.24, 0.192, STONE, Color(1.08, 1.08, 1.04))
 
 
 func _gate(p: Vector3, q: Vector3) -> void:
@@ -301,9 +307,9 @@ func _gate(p: Vector3, q: Vector3) -> void:
 	for y: float in [0.25, 0.65, 1.05]:
 		_wall(p, q, y, 0.09, 0.1, STONE, iron)
 	_wall(p.lerp(q, 0.47), p.lerp(q, 0.53), 0, 1.25, 0.12, STONE, iron)
-	_wall(p, q, 1.25, 0.6, 0.34, STONE, Color.WHITE)
+	_wall(p, q, 1.25, 0.6, 0.34, STONE, Color.WHITE, true)
 	for t: float in [0.15, 0.5, 0.85]:
-		_wall(p.lerp(q, t - 0.12), p.lerp(q, t + 0.12), 1.85, 0.2, 0.34, STONE, Color(1.08, 1.08, 1.04))
+		_wall(p.lerp(q, t - 0.04), p.lerp(q, t + 0.04), 1.85, 0.2, 0.352, STONE, Color(1.08, 1.08, 1.04))
 	for x: Vector3 in [p, q]:
 		k.tube(x - Vector3(0, 0.1, 0), x + Vector3(0, 2.15, 0), 0.24, 0.22, 6, Color.WHITE, STONE, 0.7)
 
@@ -312,7 +318,8 @@ func _stairs(p: Vector3, q: Vector3, low: Vector3) -> void:
 	var out := (low - (p + q) * 0.5).normalized()
 	for i in 5:
 		var tall := RAMPART * (1.0 - (i + 0.5) / 5.5)
-		_wall(p.lerp(q, 0.15) + out * (0.09 + i * 0.13), p.lerp(q, 0.85) + out * (0.09 + i * 0.13), 0, tall, 0.14, STONE, Color(1.1, 1.08, 1.02))
+		var wide := 0.35 + i * 0.008   # each step a hair wider than the one above, so their ends aren't level
+		_wall(p.lerp(q, 0.5 - wide) + out * (0.09 + i * 0.13), p.lerp(q, 0.5 + wide) + out * (0.09 + i * 0.13), 0, tall, 0.14, STONE, Color(1.1, 1.08, 1.02))
 
 
 ## A slope: a grassed bank along the edge, with the earth showing.
@@ -333,7 +340,7 @@ func _door(p: Vector3, q: Vector3, wall: int) -> void:
 	_wall(p.lerp(q, 0.76), q, 0, ROOM_WALL, 0.13, wall, Color.WHITE)
 	for t: float in [0.26, 0.74]:
 		_wall(p.lerp(q, t - 0.035), p.lerp(q, t + 0.035), 0, ROOM_WALL + 0.04, 0.2, PLANKS, paint)
-	_wall(p.lerp(q, 0.22), p.lerp(q, 0.78), ROOM_WALL - 0.1, 0.16, 0.2, PLANKS, paint)
+	_wall(p.lerp(q, 0.22), p.lerp(q, 0.78), ROOM_WALL - 0.1, 0.16, 0.23, PLANKS, paint, true)
 
 
 func _scars(h: int, i: int, p: Vector3, q: Vector3, hits: int, high_h: bool, high_n: bool) -> void:
@@ -400,7 +407,7 @@ func roof_mesh(i: int) -> ArrayMesh:
 
 func _pitched(hexes: Dictionary, swatch: int, kind: Dictionary) -> void:
 	var peak := ROOM_WALL + 0.95
-	var eave := ROOM_WALL - 0.06
+	var eave := ROOM_WALL - 0.02   # any lower and the tops of the walls show through
 	for h: int in hexes:
 		var c := board.centre(h)
 		var top := flat(c, peak + 0.03 * rnd(h))
@@ -426,7 +433,7 @@ func _pitched(hexes: Dictionary, swatch: int, kind: Dictionary) -> void:
 		k.box(p + Vector3(0, 0.1, 0), Vector3(0.6, 1.1, 0.6), Color.WHITE, STONE)
 		k.tube(p + Vector3(0, 0.62, 0), p + Vector3(0, 1.9, 0), 0.5, 0.01, 4, Color(1.1, 1.1, 1.15), SLATE, 0.8)
 		k.box(p + Vector3(0, 2.02, 0), Vector3(0.05, 0.36, 0.05), Color(1.6, 1.3, 0.5), PLANKS)
-		k.box(p + Vector3(0, 2.06, 0), Vector3(0.2, 0.05, 0.05), Color(1.6, 1.3, 0.5), PLANKS)
+		k.box(p + Vector3(0, 2.06, 0), Vector3(0.2, 0.05, 0.035), Color(1.6, 1.3, 0.5), PLANKS)
 	if kind.has("chimney") and hexes.has(board.hex(kind.chimney[0], kind.chimney[1])):
 		k.box(at.call("chimney") + Vector3(0.3, 0.05, 0.1), Vector3(0.3, 0.75, 0.3), Color(1, 0.9, 0.85), STONE, 0.9)
 
@@ -464,9 +471,9 @@ func _tower_top(hexes: Dictionary, kind: Dictionary) -> void:
 			var y := Vector3(0, ROOM_WALL, 0)
 			var up := Vector3(0, tall, 0)
 			k.quad(q + y, q + up, p + up, p + y, Color(0.8, 0.8, 0.78), STONE, Color(1.05, 1.05, 1.0))
-			_wall(p, q, tall, 0.18, 0.2, STONE, Color.WHITE)
-			for t: float in [0.2, 0.55, 0.9]:
-				_wall(p.lerp(q, t - 0.12), p.lerp(q, t + 0.1), tall + 0.18, 0.22, 0.2, STONE, Color(1.08, 1.08, 1.04))
+			_wall(p, q, tall, 0.18, 0.2, STONE, Color.WHITE, true)
+			for t: float in [0.2, 0.54, 0.87]:
+				_wall(p.lerp(q, t - 0.12), p.lerp(q, t + 0.1), tall + 0.18, 0.22, 0.212, STONE, Color(1.08, 1.08, 1.04))
 			var m := p.lerp(q, 0.5)
 			var out := (m - flat(c)).normalized() * 0.02
 			if tall > 2:

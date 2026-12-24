@@ -33,8 +33,9 @@ static func material() -> ShaderMaterial:
 	if not _material:
 		_material = ShaderMaterial.new()
 		_material.shader = load("res://shaders/ps1.gdshader")
-		_material.set_shader_parameter("tex", load("res://textures/paint.png"))
+		_material.set_shader_parameter("tex", MeshKit.atlas("res://textures/paint.png"))
 		_material.set_shader_parameter("warp", 0.0)
+		_material.set_shader_parameter("last_copy", 5.0)
 		_material.set_shader_parameter("tint", Color(1.12, 1.12, 1.12))
 	return _material
 
@@ -121,7 +122,6 @@ func _head(face_cell: int, at := Vector3(0, 1.2, 0.01)) -> void:
 	k.quad(c[0], c[1], c[2], c[3], Color.WHITE, face_cell)
 	var back := Vector3(0, 0, -w * 2)
 	k.quad(c[3], c[2], c[2] + back, c[3] + back, SKIN.darkened(0.12), ENAMEL)
-	k.quad(c[1] + back, c[1], c[0], c[0] + back, SKIN.darkened(0.12), ENAMEL)
 	k.quad(c[0] + back, c[1] + back, c[1], c[0], SKIN.darkened(0.12), ENAMEL)
 	k.quad(c[3] + back, c[2] + back, c[1] + back, c[0] + back, HAIRS[pick % 4], HAIR)
 	k.quad(c[0] + back, c[0], c[3], c[3] + back, SKIN.darkened(0.4), ENAMEL)
@@ -532,7 +532,7 @@ func _bombard() -> void:
 	k.tube(breech, breech + dir * 0.4, 0.14, 0.15, 8, IRON, PLATE, 0.8)
 	k.tube(breech + dir * 0.4, breech + dir * 1.25, 0.21, 0.2, 8, IRON.lightened(0.08), PLATE, 0.8)
 	for i in 4:
-		k.tube(breech + dir * (0.42 + i * 0.25), breech + dir * (0.5 + i * 0.25), 0.235, 0.235, 8, IRON.darkened(0.25), PLATE, 0.8)
+		k.tube(breech + dir * (0.42 + i * 0.25), breech + dir * (0.49 + i * 0.25), 0.235, 0.235, 8, IRON.darkened(0.25), PLATE, 0.8)
 	k.tube(breech + dir * 1.24, breech + dir * 1.262, 0.15, 0.15, 8, Color.WHITE, DARK)
 	for p: Vector3 in [Vector3(0.44, 0.17, 0.4), Vector3(0.56, 0.17, 0.24), Vector3(0.42, 0.17, 0.2), Vector3(0.48, 0.29, 0.29)]:
 		k.ball(p, 0.09, Color(0.72, 0.7, 0.66), LEAD, Vector3.ONE, 5)

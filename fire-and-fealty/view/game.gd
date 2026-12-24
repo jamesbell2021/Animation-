@@ -40,6 +40,7 @@ var _pad := false
 var _pad_at := Vector2.ZERO
 var _title_battle: Battle
 var _laying := false
+var _picture := Vector2(640, 360)   # how much of the 3D view the window shows, in its own pixels
 var _run := 0                    # goes up when a battle is abandoned, so old coroutines stop
 
 
@@ -117,16 +118,20 @@ func _start_from_command_line() -> bool:
 
 
 func _apply_settings() -> void:
+	# Every pixel of the picture covers a whole number of the window's, the same number for all of them. If some
+	# were two wide and some three, fine patterns would crawl whenever the camera moved. So the setting is the
+	# fewest lines wanted, counted along the short side, and the window decides exactly how many there are.
+	var glass := Vector2(get_window().size).max(Vector2(64, 64))
+	var short := minf(glass.x, glass.y)
 	var lines: int = Settings.read("lines")
-	if lines == 0:
-		lines = clampi(mini(get_window().size.x, get_window().size.y), 240, 1080)
-	var aspect := size.x / maxf(size.y, 1.0)
-	# The lines are counted along the short side.
-	view.size = Vector2i(roundi(lines * aspect / 2.0) * 2, lines) if aspect >= 1.0 else Vector2i(lines, roundi(lines / aspect / 2.0) * 2)
-	rig.viewport_aspect = aspect
-	RenderingServer.global_shader_parameter_set("snap_res", Vector2(view.size))
+	var times := maxf(1.0, floorf(short / lines) if lines else ceilf(short / 1080.0))
+	_picture = glass / times
+	view.size = Vector2i(_picture.ceil())
+	rig.viewport_aspect = _picture.x / _picture.y
+	# Without the wobble, corners land on a grid far finer than a pixel.
+	RenderingServer.global_shader_parameter_set("snap_res", Vector2(view.size) * (1.0 if Settings.read("wobble") else 256.0))
 	var paint: ShaderMaterial = _screen.material
-	paint.set_shader_parameter("res", Vector2(view.size))
+	paint.set_shader_parameter("res", _picture)
 	paint.set_shader_parameter("dither", 1.0 if Settings.read("dither") else 0.0)
 	paint.set_shader_parameter("scanlines", 1.0 if Settings.read("scanlines") else 0.0)
 	for m: ShaderMaterial in [BoardBuilder.material(), BoardBuilder.ghost_material(), BoardBuilder.water_material()]:
@@ -607,14 +612,14 @@ func _why_idle(u: Unit) -> String:
 func _to_screen(p: Vector3) -> Vector2:
 	if rig.camera.is_position_behind(p):
 		return Vector2.INF
-	return rig.camera.unproject_position(p) / Vector2(view.size) * size
+	return rig.camera.unproject_position(p) / _picture * size
 
 
 func _point_at(p: Vector2) -> void:
 	_pointer = p
 	if not table.battle or state == TITLE:
 		return
-	var v := p / size * Vector2(view.size)
+	var v := p / size * _picture
 	var got := table.pick(rig.camera.project_ray_origin(v), rig.camera.project_ray_normal(v))
 	var u: Unit = got.figure
 	var h: int = got.hex

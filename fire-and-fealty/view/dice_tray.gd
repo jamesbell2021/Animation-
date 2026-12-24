@@ -36,14 +36,14 @@ func _init() -> void:
 			k.quad(a + Vector3(0, 0, 1.2), a, a + Vector3(1.6, 0, 0), a + Vector3(1.6, 0, 1.2), Color(1.7, 1.7, 1.7), BoardBuilder.BAIZE)
 	k.box(Vector3(0, 0.35, -1.75), Vector3(6.6, 0.7, 0.25), Color(1.2, 1, 0.85), BoardBuilder.TABLE)
 	for s: float in [-1.0, 1.0]:
-		k.box(Vector3(s * 2.55, 0.35, 0), Vector3(0.25, 0.7, 4), Color(1.2, 1, 0.85), BoardBuilder.TABLE)
+		k.box(Vector3(s * 2.55, 0.35, 0.1875), Vector3(0.25, 0.7, 3.625), Color(1.2, 1, 0.85), BoardBuilder.TABLE)
 	var tray := MeshInstance3D.new()
 	tray.mesh = k.mesh()
 	tray.material_override = BoardBuilder.material()
 	add_child(tray)
 	_die.mesh = _cast_die()
 	_paint = Sculptor.material().duplicate()
-	_paint.set_shader_parameter("tex", load("res://textures/dice.png"))
+	_paint.set_shader_parameter("tex", MeshKit.atlas("res://textures/dice.png"))
 	_die.material_override = _paint
 	_die.scale = Vector3.ONE * SCALE
 	add_child(_die)

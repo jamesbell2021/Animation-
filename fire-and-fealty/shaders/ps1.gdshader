@@ -4,8 +4,15 @@ shader_type spatial;
 //  * no perspective correction, so textures swim across big polygons
 //  * lighting worked out per corner and blended across the face, in screen (gamma) space
 render_mode unshaded, shadows_disabled, ambient_light_disabled, fog_disabled;
+#include "res://shaders/snap.gdshaderinc"
 
-uniform sampler2D tex : filter_nearest, repeat_disable;
+// Comes with smaller copies of itself (MeshKit.atlas), because the far side of the board squeezes a
+// 64-texel swatch into ten pixels, and picking one texel in six makes the grass boil as the camera moves.
+uniform sampler2D tex : filter_nearest_mipmap, repeat_disable;
+// The smallest copy in which swatches haven't run together.
+uniform float last_copy = 6.0;
+// Below zero is crisper and livelier, above is calmer and flatter.
+uniform float soften = 0.35;
 uniform vec4 tint = vec4(1.0);
 // 0 = modern perspective-correct textures, 1 = the full PlayStation swim.
 uniform float warp : hint_range(0.0, 1.0) = 0.75;
@@ -42,13 +49,11 @@ void vertex() {
 	lit += firelight(fire_a, p, n) + firelight(fire_b, p, n) + firelight(fire_c, p, n) + firelight(fire_d, p, n);
 	lit = mix(lit, vec3(1.0), glow);
 
-	vec4 clip = PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0));
-	if (clip.w > 0.05) {
-		vec2 grid = snap_res * 0.5;
-		clip.xy = floor(clip.xy / clip.w * grid + 0.5) / grid * clip.w;
-	}
-	POSITION = clip;
-	affine_uv = vec3(UV * clip.w, clip.w);
+	// CUSTOM0 is the true normal of the face, whatever NORMAL pretends for the sake of rounder shading.
+	POSITION = snapped((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, MODELVIEW_NORMAL_MATRIX * CUSTOM0.xyz, PROJECTION_MATRIX, snap_res);
+	// Never zero or less, or a face that runs behind the camera would show random bits of the atlas.
+	float w = max(POSITION.w, 0.4);
+	affine_uv = vec3(UV * w, w);
 }
 
 void fragment() {
@@ -56,11 +61,16 @@ void fragment() {
 		discard;
 	}
 	vec2 uv = mix(UV, affine_uv.xy / affine_uv.z, warp);
+	// How many texels go by per pixel says which copy to use. Whole copies only: no blending between them in 1997.
+	vec2 texels = vec2(textureSize(tex, 0));
+	vec2 dx = dFdx(uv) * texels;
+	vec2 dy = dFdy(uv) * texels;
+	float copy = clamp(floor(0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 0.0001)) + 0.5 + soften), 0.0, last_copy);
 	if (scroll != vec2(0.0)) {
 		// Slide inside one 64-texel tile of the 4x4 atlas, a whole texel at a time.
 		vec2 tile = floor(uv * 4.0);
-		uv = (tile + fract(uv * 4.0 + floor(TIME * 6.0) * scroll / 64.0)) / 4.0;
+		uv = (tile + fract(uv * 4.0 + floor(TIME * scroll) / 64.0)) / 4.0;
 	}
-	vec3 c = texture(tex, uv).rgb * COLOR.rgb * tint.rgb * lit * 1.15;
+	vec3 c = textureLod(tex, uv, copy).rgb * COLOR.rgb * tint.rgb * lit * 1.15;
 	ALBEDO = clamp(c, 0.0, 1.0);
 }

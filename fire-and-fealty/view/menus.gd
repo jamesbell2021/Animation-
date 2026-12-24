@@ -210,6 +210,7 @@ func _options() -> Control:
 	v.add_child(_choice("Picture", "lines", Settings.HEIGHTS, func(x: int) -> String: return "%d lines" % x if x else "as sharp as the window"))
 	v.add_child(_switch("Fifteen-bit colour with dither", "dither"))
 	v.add_child(_switch("Swimming textures", "warp"))
+	v.add_child(_switch("Wobbling models", "wobble"))
 	v.add_child(_switch("Television scan lines", "scanlines"))
 	v.add_child(_slider("Music", "music", 0.0, 1.0))
 	v.add_child(_slider("Sounds", "sfx", 0.0, 1.0))
