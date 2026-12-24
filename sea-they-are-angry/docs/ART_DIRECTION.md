@@ -113,7 +113,11 @@ The owner's brief is "a Valheim look". In practice that means simple, faceted lo
 | Filmic grade | ACES tonemapping, screen-blend bloom, SSAO, slight contrast lift |
 | Rugged props | Faceted rocks with moss on top (`Look.rock`), sea stacks, bleached driftwood, rusty scrap, weathered leaning fence posts |
 
-Weather and real character models are in (see DECISIONS). Still to do for the full look: foliage variety (heather, thrift, kelp on the shingle), a sky that shows at the horizon, and pushing the character script further (cloth folds, more facial detail).
+Weather and real character models are in (see DECISIONS). Still to do for the full look: foliage variety (heather, thrift, kelp on the shingle) and a sky that shows at the horizon.
+
+### The keepers, remodelled to the sheet
+
+The four keepers were rebuilt to the reference sheet (`art/source/characters/build_keepers.py`): the sheet's outfits (Callum's peacoat, knit cap and keys; Hamish's wax jacket, belt and hammer; Mairi's checked shirt, satchel and braid; Ewan's smock and life-jacket straps), adult proportions about seven and a half heads tall, hands with fingers, boots with soles and heels. Every surface is flat-shaded facets: each garment is made as a full form with folds pushed into it and then cut down to a few hundred triangles. The paint is flat colour with the light and shade painted in per facet, and no noise textures. About 4,500 triangles each. The line-up and faces above are the new models.
 
 ## The holm and the old camp
 
