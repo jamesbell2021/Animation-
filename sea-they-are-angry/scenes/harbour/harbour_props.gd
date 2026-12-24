@@ -217,6 +217,10 @@ static func mat_for(key: String) -> Material:
 			return dark_glass()
 		"void":
 			return void_mat()
+		"planking":
+			return BoatKit.hull_mat()
+		"deck":
+			return BoatKit.deck_mat()
 	if key.begins_with("roof_"):
 		return roof_mat(key.trim_prefix("roof_"))
 	return paint()
@@ -249,21 +253,24 @@ static func timber() -> StandardMaterial3D:
 
 ## Rubble stonework, tinted by the vertices (white: grey whinstone).
 static func rubble() -> StandardMaterial3D:
-	return _tinted("stone", "rubble", 2.0, 0.9, 0.92)
+	return _tinted("stone", "rubble", 2.1, 0.7, 0.92)
 
 ## Dressed and weathered stone (sills, steps, headstones), tinted by the vertices.
 static func dressed() -> StandardMaterial3D:
-	return _tinted("dressed", "concrete", 1.7, 1.4, 0.9)
+	return _tinted("dressed", "dressed", 1.8, 1.4, 0.9)
 
 ## Harled wall in a painted colour: one material for each colour in the town.
 static func harl_mat(color: Color) -> StandardMaterial3D:
 	var key := "harl_" + color.to_html(false)
 	if not _shared.has(key):
 		# The harl texture is already near white: tint it to the colour asked for.
-		var m := Look.textured("harl", Color(color.r / 0.87, color.g / 0.86, color.b / 0.82), 1.6, 0.95, 0.8)
+		var m := Look.textured("harl", Color(color.r / 0.83, color.g / 0.82, color.b / 0.78), 1.6, 0.95, 0.7)
 		# The vertices darken it where a wall is damp (white leaves it as painted).
 		m.vertex_color_use_as_albedo = true
 		m.vertex_color_is_srgb = true
+		# Roughcast is matt: no glitter off its pebbles under a lamp.
+		m.metallic_specular = 0.12
+		m.roughness = 1.0
 		_shared[key] = m
 	return _shared[key]
 
@@ -276,13 +283,7 @@ static func roof_mat(kind: String) -> StandardMaterial3D:
 	var m: StandardMaterial3D
 	match kind:
 		"pantile":
-			m = StandardMaterial3D.new()
-			var tex := _pantile_textures()
-			m.albedo_texture = tex[0]
-			m.normal_enabled = true
-			m.normal_texture = tex[1]
-			m.roughness = 0.85
-			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			m = Look.textured("pantile", Color(1.15, 1.1, 1.1), 1.0, 0.82, 1.3)
 		"corrugated":
 			m = Look.textured("corrugated", Color(1.5, 1.45, 1.4), 1.0, 0.6, 1.0)
 			m.metallic = 0.3
@@ -306,6 +307,42 @@ static func dark_glass() -> StandardMaterial3D:
 		g.metallic_specular = 0.25
 		_shared["glass_off"] = g
 	return _shared["glass_off"]
+
+## What shows through a lit window: a warm room, brightest by the lamp, a blind drawn
+## part way down, curtains at the sides, the sill's clutter dark along the foot. It
+## multiplies the pane's glow (TownHouse), one small picture for every window in the town.
+static func window_glow() -> ImageTexture:
+	if _shared.has("window_glow"):
+		return _shared["window_glow"]
+	var w := 96
+	var h := 128
+	var img := Image.create(w, h, true, Image.FORMAT_RGB8)
+	for y in h:
+		for x in w:
+			var u := (float(x) + 0.5) / float(w)
+			var v := (float(y) + 0.5) / float(h)
+			# The lamp, off to one side and below the middle.
+			var d := Vector2((u - 0.6) * 1.1, (v - 0.58) * 1.3).length()
+			var g := 0.42 + 0.75 * exp(-d * d * 5.0)
+			var col := Color(g, g * 0.93, g * 0.78)
+			# The blind: paler, flatter, with its lath across the bottom.
+			if v < 0.27:
+				col = Color(0.8, 0.72, 0.55) * (0.8 + 0.2 * v / 0.27)
+			if absf(v - 0.275) < 0.012:
+				col = col * 0.5
+			# Curtains: folds, darker and redder than the room.
+			var side := minf(u, 1.0 - u)
+			var hang := 1.0 - smoothstep(-0.012, 0.012, side - 0.17 - 0.03 * sin(v * 9.0))
+			col = col.lerp(Color(0.5, 0.26, 0.16) * (0.55 + 0.3 * sin(side * 130.0)), hang)
+			if v > 0.9:
+				col = col * (0.45 + 0.4 * absf(sin(u * 23.0)))
+			img.set_pixel(x, y, Color(minf(col.r, 1.0), minf(col.g, 1.0), minf(col.b, 1.0)))
+	# A box's faces run their V upward.
+	img.flip_y()
+	img.generate_mipmaps()
+	var tex := ImageTexture.create_from_image(img)
+	_shared["window_glow"] = tex
+	return tex
 
 ## The dark of an open doorway.
 static func void_mat() -> StandardMaterial3D:
@@ -337,35 +374,6 @@ static func net_mat() -> StandardMaterial3D:
 ## Heaped net and rope: a coarse weave, the colour from the vertices.
 static func heap_mat() -> StandardMaterial3D:
 	return _tinted("heap", "hessian", 2.3, 0.35, 1.0)
-
-# Red clay pantiles, painted here (there is no texture of them in art/textures): rolls
-# running down the slope, a shadow where each course laps the next.
-static func _pantile_textures() -> Array:
-	var n := 128
-	var rolls := 4
-	var courses := 3
-	var albedo := Image.create(n, n, true, Image.FORMAT_RGB8)
-	var normal := Image.create(n, n, true, Image.FORMAT_RGB8)
-	for y in n:
-		for x in n:
-			var u := float(x) / float(n) * float(rolls)
-			var v := float(y) / float(n) * float(courses)
-			var fu := fposmod(u, 1.0)
-			var fv := fposmod(v, 1.0)
-			var tile := int(u) * 7 + int(v) * 13
-			var vary := 0.78 + 0.4 * fposmod(sin(float(tile) * 12.9898) * 43758.5453, 1.0)
-			var shade := 0.7 + 0.3 * sin(fu * TAU)
-			# Each course laps the one below: a shadow under its edge, a lit lip above it.
-			var lap := 0.42 if fv > 0.86 else (1.12 if fv < 0.1 else 1.0 - 0.12 * fv)
-			var clay := Color(0.60, 0.25, 0.14).lerp(Color(0.46, 0.21, 0.15), fposmod(float(tile) * 0.37, 1.0))
-			albedo.set_pixel(x, y, Color(clay.r * vary * shade * lap, clay.g * vary * shade * lap, clay.b * vary * shade * lap))
-			var nx := -cos(fu * TAU) * 0.7
-			var ny := 0.6 if fv > 0.86 else 0.0
-			var nn := Vector3(nx, ny, 1.0).normalized()
-			normal.set_pixel(x, y, Color(nn.x * 0.5 + 0.5, nn.y * 0.5 + 0.5, nn.z * 0.5 + 0.5))
-	albedo.generate_mipmaps()
-	normal.generate_mipmaps()
-	return [ImageTexture.create_from_image(albedo), ImageTexture.create_from_image(normal)]
 
 ## A pitched roof drawn into a batch, its ridge along the batch's x axis: two slopes
 ## from the ridge (top surface at `ridge_y`) out `half_span` on plan to the eaves, and
@@ -563,93 +571,32 @@ static func fishing_boat(hull: Color, boat_name: String, seed_value: int) -> Nod
 	var under: Color = [Color(0.36, 0.11, 0.08), Color(0.07, 0.07, 0.08), Color(0.12, 0.2, 0.3)][rng.randi() % 3]
 	var strake: Color = [Color(0.84, 0.82, 0.74), Color(0.82, 0.66, 0.2), Color(0.7, 0.16, 0.12), Color(0.84, 0.82, 0.74)][rng.randi() % 4]
 	var inside := Color(0.55, 0.57, 0.55).lerp(hull, 0.25)
-	var deck_col := Color(0.5, 0.45, 0.37)
-	var stations := 12
 	var deck_y := 0.74
-	# Each station's section, keel to gunwale, for her +x side.
-	var shape := [Vector2(0.0, 0.0), Vector2(0.5, 0.13), Vector2(0.86, 0.42), Vector2(0.98, 0.86), Vector2(1.0, 1.0)]
-	var rows: Array[PackedVector3Array] = []
-	var deck_edge := PackedVector3Array()
-	for i in stations + 1:
-		var t := float(i) / float(stations)
-		var fore := maxf(0.0, 1.0 - t * 3.0)
-		var aft := maxf(0.0, (t - 0.75) / 0.25)
-		var half := BOAT_BEAM * 0.5 * pow(sin(PI * 0.5 * minf(1.0, t / 0.45)), 0.7) * (1.0 - 0.3 * aft * aft)
-		var sheer := 1.08 + 0.6 * pow(1.0 - t, 2.6) + 0.1 * t * t
-		var keel := 0.5 * fore * fore + 0.1 * aft
-		var row := PackedVector3Array()
-		for s: Vector2 in shape:
-			# Finer forward: the sections go from a round bilge to a V.
-			var x := lerpf(s.x, s.y, fore * 0.75) * half
-			var z := lerpf(-BOAT_LEN * 0.5, BOAT_LEN * 0.5, t) - 0.5 * s.y * pow(fore, 1.5) + 0.15 * s.y * aft
-			row.append(Vector3(x, lerpf(keel, sheer, s.y), z))
-		rows.append(row)
-		# Where the deck meets her side at this station.
-		var edge := Vector3(0.0, deck_y, row[0].z)
-		for j in 4:
-			if row[j].y <= deck_y and row[j + 1].y > deck_y:
-				edge = row[j].lerp(row[j + 1], (deck_y - row[j].y) / (row[j + 1].y - row[j].y))
-		edge.x = maxf(0.0, edge.x - 0.05)
-		deck_edge.append(edge)
-	var mirror := Vector3(-1.0, 1.0, 1.0)
-	var cap := Vector3(0.0, 0.03, 0.0)
-	for i in stations:
-		for j in 4:
-			var col := under if j < 2 else (hull if j == 2 else strake)
-			var a := rows[i][j]
-			var c := rows[i + 1][j]
-			var d := rows[i + 1][j + 1]
-			var e := rows[i][j + 1]
-			b.quad("paint", c, a, e, d, col)
-			b.quad("paint", a * mirror, c * mirror, d * mirror, e * mirror, col)
-		# Deck, the bulwark's inner face, the capping rail.
-		var d0 := deck_edge[i]
-		var d1 := deck_edge[i + 1]
-		b.quad("wood", d0 * mirror, d1 * mirror, d1, d0, deck_col)
-		var g0 := rows[i][4] - Vector3(minf(0.07, rows[i][4].x), 0.0, 0.0)
-		var g1 := rows[i + 1][4] - Vector3(minf(0.07, rows[i + 1][4].x), 0.0, 0.0)
-		b.quad("paint", d0, d1, g1, g0, inside)
-		b.quad("paint", d1 * mirror, d0 * mirror, g0 * mirror, g1 * mirror, inside)
-		var o0 := rows[i][4] + Vector3(0.03, 0.0, 0.0)
-		var o1 := rows[i + 1][4] + Vector3(0.03, 0.0, 0.0)
-		b.quad("paint", g0 + cap, g1 + cap, o1 + cap, o0 + cap, strake.darkened(0.1))
-		b.quad("paint", o0 * mirror + cap, o1 * mirror + cap, g1 * mirror + cap, g0 * mirror + cap, strake.darkened(0.1))
-		b.quad("paint", o1, o0, o0 + cap, o1 + cap, strake.darkened(0.1))
-		b.quad("paint", o0 * mirror, o1 * mirror, o1 * mirror + cap, o0 * mirror + cap, strake.darkened(0.1))
-	# The transom.
-	var stern := PackedVector3Array()
-	for j in range(4, -1, -1):
-		stern.append(rows[stations][j])
-	for j in range(1, 5):
-		stern.append(rows[stations][j] * mirror)
-	b.poly("paint", stern, hull, Vector3.BACK)
-	# Keel, stem and rudder.
-	b.box("wood", Vector3(0.1, 0.14, BOAT_LEN * 0.74), Vector3(0.0, -0.03, 0.35), Color(0.3, 0.26, 0.22))
-	b.rod("wood", rows[1][0] + Vector3(0.0, -0.05, 0.0), rows[0][2], 0.055, Color(0.3, 0.26, 0.22), 5)
-	b.rod("wood", rows[0][2], rows[0][4] + Vector3(0.0, 0.16, -0.03), 0.055, Color(0.3, 0.26, 0.22), 5)
-	b.box("wood", Vector3(0.05, 0.85, 0.36), Vector3(0.0, 0.45, BOAT_LEN * 0.5 + 0.3), Color(0.3, 0.26, 0.22))
-	# The wheelhouse, forward: white boards, windows all round, a door aft.
-	var house_z := -BOAT_LEN * 0.17
-	var house := Vector3(1.25, 1.7, 1.45)
+	# Her hull, wheelhouse and foremast are BoatKit's, which builds bow to +X: she lies
+	# bow to -Z.
+	var turn := Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3.ZERO)
+	b.xf = turn
+	var info := BoatKit.hull(b, {"aft": -BOAT_LEN * 0.5, "fore": BOAT_LEN * 0.5 - 0.3, "half": BOAT_BEAM * 0.5, "deck": deck_y, "wl": 0.25, "keel": -0.08,
+		"sheer": 1.1, "sheer_bow": 1.66, "sheer_stern": 1.22, "bow_from": 0.3, "bow_pow": 2.3, "stern_from": -1.5, "transom": 0.7, "rake": 0.2,
+		"bottom": under, "boot": Color(0.84, 0.82, 0.74), "topside": hull, "strake": strake, "rail": strake.darkened(0.1), "inside": inside, "stations": 16})
+	var house_x := BOAT_LEN * 0.17
+	var house := Vector3(1.45, 1.7, 1.25)
 	var white := Color(0.84, 0.83, 0.77)
-	b.box("paint", house, Vector3(0.0, deck_y + house.y * 0.5, house_z), white)
-	b.box("paint", Vector3(house.x + 0.2, 0.07, house.z + 0.3), Vector3(0.0, deck_y + house.y + 0.035, house_z - 0.03), hull.darkened(0.2))
-	var pane_y := deck_y + house.y - 0.5
-	for sx: float in [-0.3, 0.3]:
-		b.box("glass_off", Vector3(0.48, 0.42, 0.03), Vector3(sx, pane_y, house_z - house.z * 0.5 - 0.005))
-	for sx: float in [-1.0, 1.0]:
-		for k in 2:
-			b.box("glass_off", Vector3(0.03, 0.42, 0.5), Vector3(sx * (house.x * 0.5 + 0.005), pane_y, house_z - 0.33 + 0.64 * float(k)))
-	b.box("wood", Vector3(0.55, 1.35, 0.03), Vector3(-0.2, deck_y + 0.72, house_z + house.z * 0.5 + 0.01), Color(0.42, 0.3, 0.2))
-	# Foremast with a derrick, a light at the truck, a forestay to the stemhead.
+	BoatKit.wheelhouse(b, Vector3(house_x, deck_y, 0.0), house, white, hull.lerp(white, 0.25), hull.darkened(0.2), "glass_off", -1.0)
+	# An exhaust stack up the after side of the house, sooty at the top.
+	b.rod("iron", Vector3(house_x - house.x * 0.5 - 0.08, deck_y + 0.5, 0.35), Vector3(house_x - house.x * 0.5 - 0.08, deck_y + house.y + 0.55, 0.35), 0.045, IRON.lerp(Look.RUST, 0.5), 6)
+	b.cyl("iron", 0.06, 0.06, 0.12, Vector3(house_x - house.x * 0.5 - 0.08, deck_y + house.y + 0.6, 0.35), Color(0.03, 0.03, 0.03), 6)
+	var mast_x := BOAT_LEN * 0.33
+	BoatKit.mast(b, Vector3(mast_x, deck_y, 0.0), 3.4, BoatKit.half_at(info, mast_x), 0.0, false, BoatKit.sheer_at(info, mast_x) - deck_y)
+	b.rod("iron", Vector3(mast_x, deck_y + 3.3, 0.0), Vector3(BOAT_LEN * 0.5 - 0.02, BoatKit.sheer_at(info, BOAT_LEN * 0.5) + 0.15, 0.0), 0.01, IRON, 3)
+	BoatKit.bitts(b, Vector3(BOAT_LEN * 0.5 - 0.75, deck_y, 0.0))
+	BoatKit.bitts(b, Vector3(-BOAT_LEN * 0.5 + 0.3, deck_y, 0.55), false)
+	for sz: float in [-1.0, 1.0]:
+		for fx: float in [-1.6, 0.2, 1.7]:
+			BoatKit.fender(b, Vector3(fx, deck_y - 0.12, sz * BoatKit.rail_at(info, fx)), sz, BoatKit.sheer_at(info, fx))
+		BoatKit.sidelight(b, Vector3(house_x + 0.3, deck_y + house.y + 0.12, sz * (house.z * 0.5 - 0.02)), sz)
+	b.xf = Transform3D.IDENTITY
 	var spar := Color(0.56, 0.44, 0.3)
-	var mast_z := -BOAT_LEN * 0.36
-	var truck := Vector3(0.0, 4.1, mast_z)
-	b.rod("wood", Vector3(0.0, deck_y, mast_z), truck, 0.06, spar, 6, 0.04)
-	b.rod("wood", Vector3(-0.35, 3.3, mast_z), Vector3(0.35, 3.3, mast_z), 0.025, spar, 4)
-	b.rod("iron", Vector3(0.4, deck_y + house.y, house_z + 0.5), Vector3(0.4, deck_y + house.y + 1.3, house_z + 0.55), 0.012, IRON, 3)
-	b.rod("iron", truck, rows[0][4] + Vector3(0.0, 0.16, -0.03), 0.012, IRON, 3)
-	b.ball("paint", Vector3(0.07, 0.07, 0.07), truck + Vector3(0.0, 0.06, 0.0), Color(0.85, 0.85, 0.8), 6, 4)
 	# A mizzen aft on most, its tanned sail furled along the boom.
 	if rng.randf() < 0.65:
 		var miz_z := BOAT_LEN * 0.4
@@ -665,23 +612,17 @@ static func fishing_boat(hull: Color, boat_name: String, seed_value: int) -> Nod
 	for k in rng.randi_range(1, 2):
 		_creel_into(b, Transform3D(Basis(Vector3.UP, PI * 0.5 + rng.randf_range(-0.2, 0.2)), Vector3(0.3, deck_y + 0.26 * float(k), 2.05)), Color(0.16, 0.3, 0.3))
 	b.torus("paint", 0.2, 0.05, Vector3(-0.3, deck_y + 0.05, 0.25), Color(0.62, 0.52, 0.34), Basis.IDENTITY, 10, 5)
-	# Old tyres over the side for fenders.
-	for sx: float in [-1.0, 1.0]:
-		for i: int in [6, 9]:
-			var at := rows[i][3] * Vector3(sx, 1.0, 1.0) + Vector3(sx * 0.09, -0.12, 0.0)
-			b.torus("paint", 0.2, 0.08, at, Color(0.04, 0.04, 0.04), Basis(Vector3.BACK, PI * 0.5), 10, 5)
 	b.build(root)
-	# Her name on each bow, lying along the planking.
+	# Her name and number on each bow, along the planking under the rail.
 	if boat_name != "":
-		for sx: float in [-1.0, 1.0]:
-			var p0 := rows[2][2].lerp(rows[2][3], 0.55) * Vector3(sx, 1.0, 1.0)
-			var p1 := rows[4][2].lerp(rows[4][3], 0.55) * Vector3(sx, 1.0, 1.0)
-			var top := rows[3][3] * Vector3(sx, 1.0, 1.0)
-			var low := rows[3][2] * Vector3(sx, 1.0, 1.0)
-			var x_axis := (p0 - p1).normalized() * sx
-			var z_axis := x_axis.cross(top - low).normalized()
-			var label := lettering(boat_name, 1.25, 0.3, Color(0.92, 0.9, 0.82) if hull.get_luminance() < 0.5 else Color(0.08, 0.08, 0.1), false)
-			label.transform = Transform3D(Basis(x_axis, z_axis.cross(x_axis), z_axis), (p0 + p1) * 0.5 + z_axis * 0.02)
+		var reg := "KVN %d" % (20 + (seed_value * 37) % 180)
+		for sz: float in [-1.0, 1.0]:
+			var p0 := Vector3(1.3, deck_y + 0.2, sz * (BoatKit.rail_at(info, 1.3) + 0.012))
+			var p1 := Vector3(2.5, deck_y + 0.38, sz * (BoatKit.rail_at(info, 2.5) + 0.012))
+			var x_axis := (p1 - p0).normalized() * sz
+			var z_axis := x_axis.cross(Vector3.UP).normalized()
+			var label := lettering(boat_name + "   " + reg, 1.5, 0.2, Color(0.92, 0.9, 0.82) if hull.get_luminance() < 0.5 else Color(0.08, 0.08, 0.1), false)
+			label.transform = turn * Transform3D(Basis(x_axis, z_axis.cross(x_axis), z_axis), (p0 + p1) * 0.5 + z_axis * 0.01)
 			root.add_child(label)
 	return root
 

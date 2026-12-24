@@ -29,7 +29,7 @@ const WINDOW_DARK := Color(0.05, 0.06, 0.08)
 const CANDLE := Color(1.0, 0.66, 0.32)
 const WINDOW_GLOW := 2.2
 const LAMP_ENERGY := 1.5
-const WALL := Color(0.72, 0.69, 0.64)
+const WALL := Color(0.64, 0.62, 0.58)
 const DRESSED := Color(0.76, 0.72, 0.64)
 const BLACK := Color(0.07, 0.07, 0.08)
 
@@ -142,6 +142,13 @@ func _build() -> void:
 	b.tri("stone", Vector3(-hw, WALL_H, hl), Vector3(hw, WALL_H, hl), Vector3(0.0, WALL_H + rise, hl), WALL)
 	b.tri("stone", Vector3(hw, WALL_H, -hl), Vector3(-hw, WALL_H, -hl), Vector3(0.0, WALL_H + rise, -hl), WALL)
 	b.box("stone", Vector3(NAVE_W + 0.16, 0.4, NAVE_L + 0.16), Vector3(0.0, 0.2, 0.0), WALL.darkened(0.2))
+	b.box("dressed", Vector3(NAVE_W + 0.1, 0.06, NAVE_L + 0.1), Vector3(0.0, 0.42, 0.0), DRESSED.darkened(0.1))
+	# Corner stones, a course under the eaves, and a string course across each gable.
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			_quoins(b, Vector3(sx * hw, 0.0, sz * hl), sx, sz, 0.45, WALL_H - 0.1)
+		b.box("dressed", Vector3(0.1, 0.16, NAVE_L), Vector3(sx * (hw + 0.03), WALL_H - 0.08, 0.0), DRESSED.darkened(0.05))
+		b.box("dressed", Vector3(NAVE_W + 0.12, 0.12, 0.08), Vector3(0.0, WALL_H, sx * (hl + 0.02)), DRESSED.darkened(0.05))
 	# The roof, its ridge along z: drawn in a frame turned a quarter round.
 	b.xf = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3.ZERO)
 	var span := hw + EAVES
@@ -204,16 +211,46 @@ func _arch(x: float, sill: float, w: float, straight: float, rise: float, z: flo
 	return pts
 
 # A pointed window on the wall the batch faces: dressed margin, glass, a mullion, a sill.
+# A dressed-stone surround standing `out` proud of the wall between two arches (as
+# _arch gives them, at z = 0): its face, and the reveal down to the wall inside it.
+func _surround(b: HarbourProps.Batch, outer: PackedVector3Array, inner: PackedVector3Array, out: float, col: Color) -> void:
+	var n := outer.size()
+	var lift := Vector3(0.0, 0.0, out)
+	for i in n:
+		var j := (i + 1) % n
+		b.quad("dressed", inner[i] + lift, inner[j] + lift, outer[j] + lift, outer[i] + lift, col)
+		b.quad("dressed", inner[i], inner[j], inner[j] + lift, inner[i] + lift, col.darkened(0.25))
+		b.quad("dressed", outer[j], outer[i], outer[i] + lift, outer[j] + lift, col.darkened(0.12))
+
 func _lancet(b: HarbourProps.Batch, x: float, sill: float, w: float, straight: float, rise: float) -> void:
-	b.poly("dressed", _arch(x, sill - 0.14, w + 0.34, straight + 0.14, rise + 0.2, 0.03), DRESSED, Vector3.BACK)
-	b.poly("glass", _arch(x, sill, w, straight, rise, 0.055), Color.WHITE, Vector3.BACK)
-	b.box("dressed", Vector3(0.07, straight + rise - 0.06, 0.03), Vector3(x, sill + (straight + rise - 0.06) * 0.5, 0.07), DRESSED)
-	b.box("dressed", Vector3(w + 0.44, 0.1, 0.22), Vector3(x, sill - 0.14, 0.11), DRESSED)
+	_surround(b, _arch(x, sill - 0.14, w + 0.36, straight + 0.14, rise + 0.22, 0.0), _arch(x, sill, w, straight, rise, 0.0), 0.09, DRESSED)
+	b.poly("glass", _arch(x, sill, w, straight, rise, 0.012), Color.WHITE, Vector3.BACK)
+	# A stone mullion, and leads across.
+	b.box("dressed", Vector3(0.07, straight + rise - 0.06, 0.06), Vector3(x, sill + (straight + rise - 0.06) * 0.5, 0.04), DRESSED)
+	var y := sill + 0.3
+	while y < sill + straight:
+		b.box("paint", Vector3(w, 0.018, 0.012), Vector3(x, y, 0.022), BLACK)
+		y += 0.3
+	b.box("dressed", Vector3(w + 0.5, 0.11, 0.24), Vector3(x, sill - 0.15, 0.12), DRESSED)
+
+# Corner stones up a corner at (x, z) of the box whose faces look out (sx, sz), from
+# `low` to `high`.
+func _quoins(b: HarbourProps.Batch, at: Vector3, sx: float, sz: float, low: float, high: float) -> void:
+	var n := int((high - low) / 0.34)
+	for i in n:
+		var y := low + 0.34 * (float(i) + 0.5)
+		var long := 0.5 if i % 2 == 0 else 0.3
+		var short := 0.3 if i % 2 == 0 else 0.5
+		var col := DRESSED.darkened(0.06 * float(i % 3))
+		b.box("dressed", Vector3(long, 0.32, 0.04), at + Vector3(-sx * (long * 0.5 - 0.04), y, sz * 0.02), col)
+		b.box("dressed", Vector3(0.04, 0.32, short), at + Vector3(sx * 0.02, y, -sz * short * 0.5), col)
 
 # The doorway in the front gable: a pointed stone surround, the dark inside, a boarded
 # head over the doors, and two steps up.
 func _doorway(b: HarbourProps.Batch) -> void:
-	b.poly("dressed", _arch(0.0, 0.0, DOOR_W + 0.5, FLOOR_Y + DOOR_H, 1.1, 0.03), DRESSED, Vector3.BACK)
+	# Two orders of dressed stone round the doors, which hang back between them.
+	_surround(b, _arch(0.0, 0.0, DOOR_W + 0.9, FLOOR_Y + DOOR_H, 1.3, 0.0), _arch(0.0, 0.0, DOOR_W + 0.4, FLOOR_Y + DOOR_H, 1.02, 0.0), 0.16, DRESSED.darkened(0.06))
+	_surround(b, _arch(0.0, 0.0, DOOR_W + 0.4, FLOOR_Y + DOOR_H, 1.02, 0.0), _arch(0.0, 0.0, DOOR_W, FLOOR_Y + DOOR_H, 0.8, 0.0), 0.26, DRESSED)
 	b.box("void", Vector3(DOOR_W, DOOR_H, 0.02), Vector3(0.0, FLOOR_Y + DOOR_H * 0.5, 0.05))
 	b.poly("wood", _arch(0.0, FLOOR_Y + DOOR_H, DOOR_W, 0.0, 0.8, 0.055), Color(0.2, 0.15, 0.11), Vector3.BACK)
 	b.box("dressed", Vector3(DOOR_W + 0.1, 0.1, 0.1), Vector3(0.0, FLOOR_Y + DOOR_H, 0.08), DRESSED.darkened(0.1))
@@ -242,6 +279,11 @@ func _tower(b: HarbourProps.Batch) -> void:
 	b.box("stone", Vector3(TOWER, BELFRY_Y, TOWER), c + Vector3(0.0, BELFRY_Y * 0.5, 0.0), WALL.darkened(0.04))
 	b.box("stone", Vector3(TOWER + 0.16, 0.4, TOWER + 0.16), c + Vector3(0.0, 0.2, 0.0), WALL.darkened(0.2))
 	b.box("dressed", Vector3(TOWER + 0.14, 0.14, TOWER + 0.14), c + Vector3(0.0, BELFRY_Y, 0.0), DRESSED)
+	b.box("dressed", Vector3(TOWER + 0.1, 0.1, TOWER + 0.1), c + Vector3(0.0, WALL_H + 0.2, 0.0), DRESSED.darkened(0.08))
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			_quoins(b, c + Vector3(sx * half, 0.0, sz * half), sx, sz, 0.45, BELFRY_Y - 0.1)
+			_quoins(b, c + Vector3(sx * half, 0.0, sz * half), sx, sz, BELFRY_Y + 0.1, TOWER_H)
 	b.box("paint", Vector3(TOWER - 0.1, 0.03, TOWER - 0.1), c + Vector3(0.0, BELFRY_Y + 0.085, 0.0), Color(0.16, 0.17, 0.19))
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:

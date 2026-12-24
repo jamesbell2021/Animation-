@@ -113,6 +113,34 @@ func _build() -> void:
 		w.material_override = _window_mat
 	var back := Geo.box(up, Vector3(0.6, 0.55, 0.08), WINDOW_DARK, Vector3(0.6, 1.45, DEPTH * 0.5 + 0.03))
 	back.material_override = _window_mat
+	# Dressed stone where a keeper's eye falls (looks only, one mesh for each material):
+	# margins round the windows and the door, quoins up the corners, a course under
+	# the eaves, pots on the chimney.
+	var trim := HarbourProps.Batch.new()
+	var dressed := Color(0.7, 0.67, 0.61)
+	for spot: Vector3 in [Vector3(-1.45, 1.45, -1.0), Vector3(0.95, 1.45, -1.0), Vector3(0.6, 1.45, 1.0), Vector3(DOOR_X, 0.9, -1.0)]:
+		var is_door := spot.y < 1.0
+		var w := DOOR_W + 0.02 if is_door else 0.6
+		var h := 1.8 if is_door else 0.55
+		var z := spot.z * (DEPTH * 0.5 + 0.07)
+		for sx: float in [-1.0, 1.0]:
+			trim.box("dressed", Vector3(0.12, h, 0.14), Vector3(spot.x + sx * (w * 0.5 + 0.06), spot.y, z), dressed)
+		trim.box("dressed", Vector3(w + 0.32, 0.16, 0.16), Vector3(spot.x, spot.y + h * 0.5 + 0.08, z), dressed.lightened(0.04))
+		if not is_door:
+			trim.box("dressed", Vector3(w + 0.3, 0.07, 0.24), Vector3(spot.x, spot.y - h * 0.5 - 0.035, spot.z * (DEPTH * 0.5 + 0.1)), dressed.darkened(0.06))
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			for i in 6:
+				var long := 0.4 if i % 2 == 0 else 0.24
+				var y := 0.32 + 0.28 * float(i)
+				var c := dressed.darkened(0.05 * float(i % 3))
+				trim.box("dressed", Vector3(long, 0.26, 0.035), Vector3(sx * (WIDTH * 0.5 - long * 0.5 + 0.03), y, sz * (DEPTH * 0.5 + 0.017)), c)
+				trim.box("dressed", Vector3(0.035, 0.26, 0.64 - long), Vector3(sx * (WIDTH * 0.5 + 0.017), y, sz * (DEPTH * 0.5 - (0.64 - long) * 0.5)), c)
+	for sz: float in [-1.0, 1.0]:
+		trim.box("dressed", Vector3(WIDTH + 0.08, 0.12, 0.07), Vector3(0.0, WALL_H - 0.06, sz * (DEPTH * 0.5 + 0.035)), dressed)
+	for pz: float in [-0.13, 0.13]:
+		trim.cyl("paint", 0.1, 0.08, 0.3, Vector3(WIDTH * 0.5 - 0.35, ridge_y + 0.92, pz), Color(0.6, 0.34, 0.22), 8)
+	trim.build(up)
 	# Four-pane sash windows: painted glazing bars and a sill over each glowing pane.
 	var bars := Look.wood(Color(0.82, 0.8, 0.74), 0.4)
 	for spot in [Vector3(-1.45, 1.45, -DEPTH * 0.5 - 0.075), Vector3(0.95, 1.45, -DEPTH * 0.5 - 0.075), Vector3(0.6, 1.45, DEPTH * 0.5 + 0.075)]:

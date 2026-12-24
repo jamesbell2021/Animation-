@@ -7,9 +7,9 @@ extends StaticBody3D
 
 const WINDOW_DARK := Color(0.06, 0.075, 0.1)
 const WINDOW_LIT := Color(1.0, 0.72, 0.38)
-const WINDOW_GLOW := 2.0
-const LAMP_ENERGY := 1.3
-const LAMP_RANGE := 5.0
+const WINDOW_GLOW := 1.25
+const LAMP_ENERGY := 0.5
+const LAMP_RANGE := 4.5
 ## Wall height from which a building has an upstairs.
 const TWO_STOREY := 4.5
 const MAX_RISE := 3.4
@@ -38,6 +38,12 @@ const BLACK := Color(0.07, 0.07, 0.08)
 const DAMP_H := 1.0
 const DAMP := Color(0.62, 0.63, 0.56)
 const DAMP_NORTH := Color(0.5, 0.55, 0.45)
+## Raised margins round every opening: how wide, and how far they stand off the harl.
+## The sash and the door sit back between them, so each has a reveal with a shadow in it.
+const MARGIN_W := 0.13
+const MARGIN_OUT := 0.075
+## Corner stones, long and short by turns.
+const QUOIN := Vector3(0.44, 0.3, 0.035)
 
 ## Width along x, wall height to the eaves, depth along z. The origin is at ground
 ## level in the middle of the footprint.
@@ -62,6 +68,8 @@ var seed_value := 0
 var allow_lean_to := true
 ## Whether the windows are (or are coming) lit: use set_lit().
 var lit := false
+## Where smoke leaves each chimney (in the house's own space), once it is built.
+var chimney_tops: Array[Vector3] = []
 
 var _glass: StandardMaterial3D
 var _lamp: OmniLight3D
@@ -145,7 +153,11 @@ func _build() -> void:
 	_walls(b, hw, hd)
 	b.tri("wall", Vector3(hw, size.y, hd), Vector3(hw, size.y, -hd), Vector3(hw, size.y + rise, 0.0))
 	b.tri("wall", Vector3(-hw, size.y, -hd), Vector3(-hw, size.y, hd), Vector3(-hw, size.y + rise, 0.0))
-	b.box("stone", Vector3(size.x + 0.1, PLINTH, size.z + 0.1), Vector3(0.0, PLINTH * 0.5, 0.0), PLINTH_STONE.lerp(DAMP, 0.5))
+	b.box("stone", Vector3(size.x + 0.12, PLINTH, size.z + 0.12), Vector3(0.0, PLINTH * 0.5, 0.0), PLINTH_STONE.lerp(DAMP, 0.5))
+	# A chamfered top to the footing, so it does not end in a knife edge.
+	b.box("dressed", Vector3(size.x + 0.07, 0.05, size.z + 0.07), Vector3(0.0, PLINTH + 0.02, 0.0), PLINTH_STONE)
+	if not shed or seed_value % 3 == 0:
+		_quoins(b, hw, hd)
 	var roof_key := "roof_" + covering
 	# Every roof has weathered a little differently.
 	var shade := rng.randf_range(0.8, 1.05)
@@ -198,6 +210,9 @@ func _build() -> void:
 	# Not mirror-smooth: a rooflight would throw the moon back as a white glare.
 	_glass.roughness = 0.45
 	_glass.metallic_specular = 0.25
+	# A lit pane shows a room behind it (curtains, a blind, a lamp), not a white card.
+	_glass.emission_texture = HarbourProps.window_glow()
+	_glass.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 	b.build(self, {"wall": HarbourProps.harl_mat(harl), "glass": _glass})
 	_lamp = OmniLight3D.new()
 	_lamp.light_color = _lit_col
@@ -293,6 +308,7 @@ func _chimney(b: HarbourProps.Batch, x: float, rng: RandomNumberGenerator) -> vo
 	var harled := rng.randf() < 0.5
 	b.box("wall" if harled else "stone", Vector3(0.62, top - low, 1.05), Vector3(x, (top + low) * 0.5, 0.0), Color(0.9, 0.88, 0.84) if harled else Color(0.6, 0.58, 0.54))
 	b.box("dressed", Vector3(0.74, 0.1, 1.17), Vector3(x, top + 0.05, 0.0), SILL_STONE.darkened(0.1))
+	chimney_tops.append(Vector3(x, top + 0.55, 0.0))
 	var pots := 1 + rng.randi() % 2 if _storeys == 1 else 2
 	var clay := Color(0.6, 0.34, 0.22) if rng.randf() < 0.6 else Color(0.7, 0.6, 0.44)
 	for i in pots:
@@ -312,36 +328,81 @@ func _rooflight(b: HarbourProps.Batch, x: float, hd: float, on: bool) -> void:
 
 # ---- parts of a wall (drawn in the wall's frame: x along it, z out from its face) ----
 
-# A two-over-two sash window with its sill, and a painted margin round it.
+# The margins round an opening `w` wide from `low` to `high`: a jamb each side and a
+# lintel over, painted in the house's trim or left as dressed stone.
+func _margins_round(b: HarbourProps.Batch, x: float, low: float, high: float, w: float) -> void:
+	var key := "paint" if _margins else "dressed"
+	var col := _trim if _margins else SILL_STONE
+	for sx: float in [-1.0, 1.0]:
+		b.box(key, Vector3(MARGIN_W, high - low, MARGIN_OUT), Vector3(x + sx * (w + MARGIN_W) * 0.5, (low + high) * 0.5, MARGIN_OUT * 0.5), col)
+	b.box(key, Vector3(w + MARGIN_W * 2.0 + 0.08, 0.2, MARGIN_OUT + 0.012), Vector3(x, high + 0.1, (MARGIN_OUT + 0.012) * 0.5), col.lightened(0.04))
+
+# A two-over-two sash window set back between raised margins, on a stone sill. The top
+# sash stands a little proud of the bottom one, as they must to pass each other.
 func _sash(b: HarbourProps.Batch, x: float, sill: float, w: float, h: float, on: bool) -> void:
 	var mid := sill + h * 0.5
-	if _margins:
-		b.box("paint", Vector3(w + 0.3, h + 0.3, 0.03), Vector3(x, mid, 0.015), _trim)
-	b.box("glass" if on else "glass_off", Vector3(w, h, 0.02), Vector3(x, mid, 0.04))
+	_margins_round(b, x, sill, sill + h, w)
+	b.box("glass" if on else "glass_off", Vector3(w, h, 0.012), Vector3(x, mid, 0.008))
+	# The box frame, then each sash's stiles and rails, and a glazing bar up the middle.
 	for sy: float in [-1.0, 1.0]:
-		b.box("paint", Vector3(w + 0.04, 0.07, 0.03), Vector3(x, mid + sy * h * 0.5, 0.06), _frame)
-		b.box("paint", Vector3(0.07, h, 0.03), Vector3(x + sy * w * 0.5, mid, 0.06), _frame)
-	b.box("paint", Vector3(w, 0.06, 0.035), Vector3(x, mid, 0.065), _frame)
-	b.box("paint", Vector3(0.035, h, 0.025), Vector3(x, mid, 0.058), _frame)
-	b.box("dressed", Vector3(w + 0.34, 0.09, 0.2), Vector3(x, sill - 0.045, 0.1), SILL_STONE)
+		b.box("paint", Vector3(w, 0.045, 0.05), Vector3(x, mid + sy * (h * 0.5 - 0.022), 0.025), _frame)
+		b.box("paint", Vector3(0.045, h, 0.05), Vector3(x + sy * (w * 0.5 - 0.022), mid, 0.025), _frame)
+	for half in 2:
+		var out := 0.03 if half == 0 else 0.045
+		var y0 := sill + 0.045 + float(half) * (h * 0.5 - 0.045)
+		var hh := h * 0.5 - 0.02
+		for sx: float in [-1.0, 1.0]:
+			b.box("paint", Vector3(0.05, hh, 0.03), Vector3(x + sx * (w * 0.5 - 0.068), y0 + hh * 0.5, out), _frame)
+		b.box("paint", Vector3(w - 0.09, 0.055, 0.03), Vector3(x, y0 + 0.027, out), _frame)
+		b.box("paint", Vector3(w - 0.09, 0.045, 0.03), Vector3(x, y0 + hh - 0.022, out), _frame)
+		b.box("paint", Vector3(0.028, hh, 0.022), Vector3(x, y0 + hh * 0.5, out - 0.004), _frame)
+	# The sill: a thick stone, weathered to throw the rain off, with a drip under it.
+	b.box("dressed", Vector3(w + MARGIN_W * 2.0 + 0.1, 0.1, 0.19), Vector3(x, sill - 0.05, 0.095), SILL_STONE)
+	b.box("dressed", Vector3(w + MARGIN_W * 2.0 + 0.02, 0.045, 0.12), Vector3(x, sill - 0.12, 0.06), SILL_STONE.darkened(0.18))
 
-# A panelled door on its step, a light over it.
+# A panelled door on its step, set back between raised margins, a light over it.
 func _door(b: HarbourProps.Batch, x: float, fanlight: bool = true) -> void:
 	var top := STEP + DOOR_H
 	var head := top + (0.32 if fanlight else 0.0)
-	if _margins:
-		b.box("paint", Vector3(DOOR_W + 0.3, head + 0.15, 0.03), Vector3(x, (head + 0.15) * 0.5, 0.015), _trim)
-	b.box("paint", Vector3(DOOR_W, DOOR_H, 0.04), Vector3(x, STEP + DOOR_H * 0.5, 0.046), _door_col)
+	_margins_round(b, x, 0.0, head + 0.03, DOOR_W + 0.04)
+	b.box("paint", Vector3(DOOR_W, DOOR_H, 0.045), Vector3(x, STEP + DOOR_H * 0.5, 0.012), _door_col)
+	# Stiles, rails and four fielded panels.
 	for sx: float in [-1.0, 1.0]:
+		b.box("paint", Vector3(0.11, DOOR_H, 0.02), Vector3(x + sx * (DOOR_W * 0.5 - 0.055), STEP + DOOR_H * 0.5, 0.042), _door_col.lightened(0.05))
 		for row in 2:
-			b.box("paint", Vector3(DOOR_W * 0.33, DOOR_H * (0.3 if row == 0 else 0.42), 0.012), Vector3(x + sx * DOOR_W * 0.22, STEP + DOOR_H * (0.24 if row == 0 else 0.7), 0.07), _door_col.darkened(0.25))
-	b.box("paint", Vector3(0.05, 0.05, 0.03), Vector3(x + DOOR_W * 0.38, STEP + 1.0, 0.08), Color(0.7, 0.58, 0.25))
+			b.box("paint", Vector3(DOOR_W * 0.27, DOOR_H * (0.27 if row == 0 else 0.4), 0.014), Vector3(x + sx * DOOR_W * 0.2, STEP + DOOR_H * (0.25 if row == 0 else 0.7), 0.042), _door_col.darkened(0.22))
+	b.box("paint", Vector3(0.1, DOOR_H, 0.02), Vector3(x, STEP + DOOR_H * 0.5, 0.042), _door_col.lightened(0.05))
+	for y: float in [0.06, 0.47, 0.95]:
+		b.box("paint", Vector3(DOOR_W, 0.12, 0.02), Vector3(x, STEP + DOOR_H * y + (0.0 if y < 0.9 else -0.02), 0.042), _door_col.lightened(0.05))
+	# A brass knob and a letter plate.
+	b.ball("iron", Vector3(0.035, 0.035, 0.035), Vector3(x + DOOR_W * 0.36, STEP + 1.0, 0.085), Color(0.75, 0.6, 0.25), 6, 4)
+	b.box("iron", Vector3(0.2, 0.05, 0.012), Vector3(x, STEP + DOOR_H * 0.47, 0.056), Color(0.7, 0.56, 0.24))
 	if fanlight:
-		b.box("glass", Vector3(DOOR_W, 0.26, 0.02), Vector3(x, top + 0.17, 0.04))
-		b.box("paint", Vector3(DOOR_W + 0.04, 0.05, 0.03), Vector3(x, top + 0.02, 0.06), _frame)
-		b.box("paint", Vector3(DOOR_W + 0.04, 0.05, 0.03), Vector3(x, head, 0.06), _frame)
+		b.box("glass", Vector3(DOOR_W, 0.27, 0.012), Vector3(x, top + 0.17, 0.008))
+		b.box("paint", Vector3(DOOR_W + 0.04, 0.06, 0.05), Vector3(x, top + 0.02, 0.03), _frame)
+		b.box("paint", Vector3(0.028, 0.27, 0.024), Vector3(x, top + 0.17, 0.022), _frame)
+	# The step: a worn slab, and a second, broader one under it where the street falls.
 	b.box("dressed", Vector3(DOOR_W + 0.5, STEP, 0.5), Vector3(x, STEP * 0.5, 0.3), SILL_STONE.darkened(0.12))
+	b.box("dressed", Vector3(DOOR_W + 0.42, 0.03, 0.44), Vector3(x, STEP + 0.005, 0.26), SILL_STONE.darkened(0.04))
 	_door_x = x
+
+# Corner stones up each corner of the walls, long and short by turns, and a course
+# of the same under the eaves, front and back.
+func _quoins(b: HarbourProps.Batch, hw: float, hd: float) -> void:
+	var key := "paint" if _margins else "dressed"
+	var col := _trim if _margins else SILL_STONE.darkened(0.06)
+	var n := int((size.y - PLINTH - 0.16) / QUOIN.y)
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			for i in n:
+				var y := PLINTH + QUOIN.y * (float(i) + 0.5)
+				var long := QUOIN.x if i % 2 == 0 else QUOIN.x * 0.6
+				var short := QUOIN.x * 0.6 if i % 2 == 0 else QUOIN.x
+				var shade := col.darkened(0.05 * float((i * 7 + int(sx + sz)) % 3))
+				b.box(key, Vector3(long, QUOIN.y - 0.02, QUOIN.z), Vector3(sx * (hw - long * 0.5 + QUOIN.z), y, sz * (hd + QUOIN.z * 0.5)), shade)
+				b.box(key, Vector3(QUOIN.z, QUOIN.y - 0.02, short), Vector3(sx * (hw + QUOIN.z * 0.5), y, sz * (hd - short * 0.5)), shade)
+	for sz: float in [-1.0, 1.0]:
+		b.box(key, Vector3(size.x + QUOIN.z * 2.0, 0.15, 0.07), Vector3(0.0, size.y - 0.075, sz * (hd + 0.035)), col.lightened(0.03))
 
 # A bulkhead lamp on the wall (lit with the windows).
 func _wall_lamp(b: HarbourProps.Batch, x: float, y: float) -> void:
@@ -427,6 +488,29 @@ func _shop_front(b: HarbourProps.Batch, rng: RandomNumberGenerator) -> void:
 	var lights := maxi(2, roundi(win_w / 1.2))
 	for i in range(1, lights):
 		b.box("paint", Vector3(0.05, head - riser - 0.1, 0.03), Vector3(win_x - win_w * 0.5 + win_w * float(i) / float(lights), (riser + head - 0.1) * 0.5, 0.09), paint.lightened(0.14))
+	# What stands in the window, dark against the light: a shelf, and the chandler's
+	# stock on it and under it (coils of rope, a lamp, tins, a pair of sea boots).
+	var srng := RandomNumberGenerator.new()
+	srng.seed = hash(seed_value * 53 + 5)
+	var shelf_y := riser + (head - riser) * 0.42
+	var dark := Color(0.05, 0.04, 0.035)
+	b.box("paint", Vector3(win_w - 0.1, 0.035, 0.05), Vector3(win_x, shelf_y, 0.1), dark)
+	for level: float in [riser + 0.03, shelf_y + 0.02]:
+		var gx := win_x - win_w * 0.5 + 0.2
+		while gx < win_x + win_w * 0.5 - 0.25:
+			var kind := srng.randi() % 4
+			var gw := srng.randf_range(0.16, 0.3)
+			var gh := srng.randf_range(0.14, 0.34)
+			var tone := dark.lerp(Color(0.2, 0.12, 0.06), srng.randf() * 0.6)
+			match kind:
+				0:
+					b.torus("paint", gw * 0.5, 0.035, Vector3(gx + gw * 0.5, level + gw * 0.5 + 0.03, 0.1), tone, Basis(Vector3.RIGHT, PI * 0.5), 10, 4)
+				1:
+					b.cyl("paint", gw * 0.36, gw * 0.3, gh, Vector3(gx + gw * 0.5, level + gh * 0.5, 0.1), tone, 6)
+					b.cyl("paint", gw * 0.12, gw * 0.12, 0.08, Vector3(gx + gw * 0.5, level + gh + 0.04, 0.1), tone, 5)
+				_:
+					b.box("paint", Vector3(gw, gh, 0.05), Vector3(gx + gw * 0.5, level + gh * 0.5, 0.1), tone)
+			gx += gw + srng.randf_range(0.06, 0.3)
 	# The door: half glazed, a light over it.
 	b.box("paint", Vector3(DOOR_W, DOOR_H, 0.04), Vector3(door_x, STEP + DOOR_H * 0.5, 0.075), paint.lightened(0.05))
 	b.box("glass", Vector3(DOOR_W - 0.26, 0.9, 0.02), Vector3(door_x, STEP + 1.4, 0.09))

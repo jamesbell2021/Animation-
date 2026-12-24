@@ -861,10 +861,10 @@ static func _yard_footings(b: HarbourProps.Batch) -> void:
 static func _parapet(b: HarbourProps.Batch) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 31
-	var x := -(HarbourMap.PIER_HEAD_HALF + 0.35)
-	var from := HarbourMap.PIER_HEAD_FROM - 0.55
-	var to := HarbourMap.PIER_END + 0.57
-	var foot := HarbourMap.QUAY_H + 0.14
+	var x := -(QuayWorks.head_half() - 0.42)
+	var from := QuayWorks.head_from() + 0.2
+	var to := QuayWorks.pier_end() - 0.2
+	var foot := QuayWorks.cope_top()
 	var keep := b.xf
 	b.xf = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(x, foot, (from + to) * 0.5))
 	HarbourProps.wall_into(b, to - from, PARAPET_H, 0.44, rng)

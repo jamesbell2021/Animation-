@@ -120,6 +120,42 @@ Weather and real character models are in (see DECISIONS). Still to do for the fu
 ### The keepers, remodelled to the sheet
 
 The four keepers were rebuilt to the reference sheet (`art/source/characters/build_keepers.py`): the sheet's outfits (Callum's peacoat, knit cap and keys; Hamish's wax jacket, belt and hammer; Mairi's checked shirt, satchel and braid; Ewan's smock and life-jacket straps), adult proportions about seven and a half heads tall, hands with fingers, boots with soles and heels. Every surface is flat-shaded facets: each garment is made as a full form with folds pushed into it and then cut down to a few hundred triangles. The paint is flat colour with the light and shade painted in per facet, and no noise textures. A second pass made them heavier (broader shoulders, chunkier boots and hands), hung Callum's coat open over his jumper, pushed Hamish's sleeves up, brought Ewan's hood up round his neck, gave the faces a brow ridge, cheek planes and a square jaw, and painted in wear: patchy colour, worn edges, grime at the boots, knees and cuffs. About 4,500 triangles each. The line-up and faces above are the new models.
+Weather and real character models are in (see DECISIONS). Still to do for the full look: foliage variety (heather, thrift, kelp on the shingle), and pushing the character script further (cloth folds, more facial detail).
+
+## Seen from a keeper's shoulder (the environment pass of December 2026)
+
+The camera can now come down from overhead to third person, so the world has to hold up at eye level: wall tops, eaves, the undersides of things, the horizon and the sky. The rules that pass set:
+
+| Kirkhaven's quay, before | After |
+|---|---|
+| ![before](screenshots/env_quay_before.png) | ![after](screenshots/env_quay_after.png) |
+
+| A slip, before | After |
+|---|---|
+| ![before](screenshots/env_slip_before.png) | ![after](screenshots/env_slip_after.png) |
+
+| The front, before | After |
+|---|---|
+| ![before](screenshots/env_front_before.png) | ![after](screenshots/env_front_after.png) |
+
+| The back street | The kirk |
+|---|---|
+| ![back street](screenshots/env_back_after.png) | ![kirk](screenshots/env_kirk_after.png) |
+
+| A Kirkhaven boat, before | After |
+|---|---|
+| ![before](screenshots/env_boat_before.png) | ![after](screenshots/env_boat_after.png) |
+
+| The Mary Ann in the Escape, before | After |
+|---|---|
+| ![before](screenshots/env_maryann_before.png) | ![after](screenshots/env_maryann_after.png) |
+
+- **Walls stand out past the ground, and a coping covers the join.** The terrain is a 0.45 m grid: it cannot draw a quay's edge. `QuayWorks` (`scenes/harbour/quay_works.gd`) builds the quay face, the pier's sides and a cheek wall down each side of each slip as one mesh, 0.75 m out from the ground's own edge with a slight batter, in coursed ashlar laid by UVs (level courses), dark and weedy in the tide's reach. The coping is separate chamfered stones, each its own length and tone. Nothing here changes where anyone can walk.
+- **Every opening has a reveal.** A window or door is never a card stuck on a wall: raised margins (painted, or dressed stone) stand 7 cm proud, and the sash or the door sits back between them on a stone sill or step. Corners get quoins, the wallhead a course under the eaves. The kirk's lancets and doorway have dressed surrounds with depth.
+- **Textures** (`art/source/textures/build_textures.py town`): coursed rubble (not crazy paving), wet-dash harl without sparkle, ashlar, one plain dressed-stone face for sills and copings, pantiles, and a painted-plank hull. All 512 px, shared by every building; `Look.mipped` gives them mipmaps at load (the import settings are not in the repository).
+- **Night light.** A street lamp is a soft pool that fades into the dark (long range, gentle falloff), never a white burn under the post. In the fast game the houses' windows are lit, and a lit pane shows a room (blind, curtains, a lamp), not a white card.
+- **The sky and the far distance** (`art/source/textures/build_sky.py`, `scenes/world/backdrop.gd`): stars, the Milky Way, a moon where the night's light comes from, and low moonlit cloud by night; broken cloud by day. The sea runs to the horizon; hills stand behind Kirkhaven and headlands hold its bay; from the rock the mainland is a low line to the north. Fog thins the sky but does not blank it.
+- **Boats** (`scenes/util/boat_kit.gd`): a lofted carvel hull with sheer, a raked stem, a cruiser stern (the Mary Ann) or a transom (the inshore boats), keel and rudder, a rubbing strake, bulwarks with stanchions and a capping rail, a deck planked fore and aft; a boarded wheelhouse with framed windows, a funnel or an exhaust stack, mast and derrick, bitts, tyre fenders on lanyards, sidelight boards, name and number on the bow. Black over red lead with a white strake for the Mary Ann; the others in their own colours. A boat is one mesh for each material.
 
 ## The holm and the old camp
 

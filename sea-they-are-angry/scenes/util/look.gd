@@ -31,16 +31,36 @@ static func textured(kind: String, tint: Color = Color.WHITE, tile: float = 1.0,
 	var a := TEX % [kind, "albedo"]
 	var n := TEX % [kind, "normal"]
 	if ResourceLoader.exists(a):
-		m.albedo_texture = load(a)
+		m.albedo_texture = mipped(a)
 	if ResourceLoader.exists(n):
 		m.normal_enabled = true
-		m.normal_texture = load(n)
+		m.normal_texture = mipped(n, true)
 		m.normal_scale = bump
 	m.uv1_triplanar = true
 	m.uv1_triplanar_sharpness = 4.0
 	m.uv1_scale = Vector3.ONE / maxf(tile, 0.01)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return m
+
+static var _mipped := {}
+
+## A texture with its mipmaps. The project's textures are imported without them (the
+## import settings are not kept in the repository), and a wall of roughcast or a roof
+## of slates seen from the far end of a street is a shimmer of sparks without. Made
+## once for each texture, when it is first asked for.
+static func mipped(path: String, is_normal: bool = false) -> Texture2D:
+	if _mipped.has(path):
+		return _mipped[path]
+	var tex := load(path) as Texture2D
+	if tex != null and DisplayServer.get_name() != "headless":
+		var img := tex.get_image()
+		if img != null and not img.has_mipmaps():
+			if img.is_compressed():
+				img.decompress()
+			img.generate_mipmaps(is_normal)
+			tex = ImageTexture.create_from_image(img)
+	_mipped[path] = tex
+	return tex
 
 ## One of the camp's 1940s surfaces (art/textures: corrugated, concrete, brick, tarfelt,
 ## rust, timber, hessian), in its own colours. `world`: projected in world space, so a
@@ -55,9 +75,9 @@ static func camp(kind: String, tile: float = 1.0, world: bool = false, roughness
 static func wood(color: Color, tile: float = 0.9, roughness: float = 0.92) -> StandardMaterial3D:
 	return textured("planks", color * 2.4, tile, roughness, 1.0)
 
-## Rough stonework in a painted colour (the rubble texture averages about 0.38).
+## Rough stonework in a painted colour (the rubble texture averages about 0.32).
 static func stone(color: Color, tile: float = 1.3, roughness: float = 0.9) -> StandardMaterial3D:
-	return textured("rubble", color * 2.6, tile, roughness, 1.2)
+	return textured("rubble", color * 3.1, tile, roughness, 1.2)
 
 static var _terrain_mat: ShaderMaterial
 

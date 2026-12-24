@@ -12,8 +12,12 @@ the same cells so the light and the paint agree.
     shingle  rounded beach pebbles in sand                          1.5 m
     rock     cliff rock: strata, cracks, lichen                     4 m
     slate    roof slates: courses of overlapping slates             1 m (5 courses)
-    harl     whitewashed roughcast render on stone                  1 m
-    rubble   rubble stonework with lime mortar                      1.5 m
+    harl     whitewashed wet-dash roughcast                         1.6 m
+    rubble   coursed rubble stonework with lime mortar              1 to 1.5 m (7 courses)
+    ashlar   big dressed blocks: quay walls, copings, quoins        2 m (4 courses)
+    dressed  one face of droved sandstone: sills, copings, steps    1.4 m
+    hullpaint  a painted plank hull, near white (the boats tint it)  1.4 m (10 planks)
+    pantile  red clay pantiles                                      1.3 m (5 rolls, 4 courses)
     planks   weathered vertical boards                              1 m (6 boards)
 
   The camp, 1940s:
@@ -26,6 +30,8 @@ the same cells so the light and the paint agree.
     hessian     sacking, for the sandbags                            0.5 m
 
     python3 art/source/textures/build_textures.py art/textures camp   (only these)
+    python3 art/source/textures/build_textures.py art/textures town   (only slate, harl,
+                                                 rubble, ashlar, dressed and pantile)
 
 terrain.json records each ground layer's mean colour: the terrain shader takes its
 colour from the painted vertex colours and its detail from these textures, divided by
@@ -209,8 +215,8 @@ def rock():
 # ---------------------------------------------------------------- buildings
 
 def slate():
-    courses = 5                     # a course every 20 cm
-    per_row = 3                     # slates about 33 cm wide
+    courses = 6                     # a course every 19 cm at 1.15 m a tile
+    per_row = 4                     # slates about 29 cm wide
     row = np.floor(YY * courses)
     t = YY * courses - row          # 0 at the top of a course, 1 at its exposed bottom edge
     shift = (row % 2) * 0.5 / per_row
@@ -239,28 +245,181 @@ def slate():
 
 
 def harl():
-    # Roughcast lime render, whitewashed: fine pebbly lumps over faintly showing stones.
-    lumps = fbm(0.4, 51)
-    f1, f2, cid, n = voronoi(30, 52, aspect=(1.0, 1.5))
-    stones = np.clip((f2 - f1) / 0.03, 0, 1)
-    h = lumps * 0.35 + stones * 0.12 + fbm(2.5, 53) * 0.1
+    # Wet-dash roughcast, limewashed: small sharp stones thrown on, the wash pooled grey
+    # in the hollows and worn thin on the high spots; rain streaks under nothing at all.
+    grit = fbm(0.25, 51, lo=40.0)
+    lumps = fbm(1.2, 56, lo=6.0)
+    f1, f2, cid, n = voronoi(1600, 52, jitter=1.0)
+    pebble = np.clip(1.0 - f1 / 0.011, 0, 1) ** 0.7 * (0.35 + 0.65 * cell_rand(cid, n, 57))
+    h = pebble * 0.55 + grit * 0.18 + lumps * 0.3
     grime = fbm(3.0, 54)
-    col = ramp(0.6 + grime * 0.3 + lumps * 0.1, (0.0, (0.66, 0.65, 0.61)), (0.6, (0.88, 0.87, 0.83)), (1.0, (0.96, 0.95, 0.92)))
-    streak = stretched(6.0, 1.0, 55, 1.5)
-    col = col * (1.0 - np.clip(streak - 0.4, 0, 1)[..., None] * 0.25)
-    return save("harl", col, h, 0.012)
+    patch = fbm(2.2, 58, lo=2.0)
+    col = ramp(0.62 + grime * 0.22 + patch * 0.12, (0.0, (0.70, 0.69, 0.64)), (0.6, (0.88, 0.87, 0.83)), (1.0, (0.95, 0.94, 0.91)))
+    col = col * (0.93 + 0.1 * pebble + 0.05 * grit)[..., None]
+    streak = stretched(7.0, 0.6, 55, 1.6)
+    col = col * (1.0 - np.clip(streak - 0.35, 0, 1)[..., None] * 0.22)
+    return save("harl", col, h, 0.006)
+
+
+def _stonework(rows, per_row, seed, joint, warp_k, round_r, row_vary, col_vary):
+    """Coursed stones on the unit tile: returns (d, sid, su, sv, n) where d is each
+    pixel's distance in from its stone's edge (tile widths), sid its stone, and su, sv
+    its place across the stone (-0.5..0.5). Courses differ in height and wander a
+    little; every stone has its own length."""
+    r = np.random.default_rng(seed)
+    U = (XX + fbm(2.4, seed + 1, lo=1.0) * warp_k) % 1.0
+    V = (YY + fbm(2.4, seed + 2, lo=1.0) * warp_k) % 1.0
+    hts = 1.0 + (r.random(rows) - 0.5) * 2.0 * row_vary
+    yb = np.concatenate([[0.0], np.cumsum(hts) / hts.sum()])
+    row = np.clip(np.searchsorted(yb, V, side="right") - 1, 0, rows - 1)
+    d = np.zeros((N, N))
+    sid = np.zeros((N, N), dtype=np.int32)
+    su = np.zeros((N, N))
+    sv = np.zeros((N, N))
+    count = 0
+    for j in range(rows):
+        k = max(2, int(round(per_row * (1.0 + (r.random() - 0.5) * 0.5))))
+        w = 1.0 + (r.random(k) - 0.5) * 2.0 * col_vary
+        xb = np.concatenate([[0.0], np.cumsum(w) / w.sum()])
+        off = r.random()
+        m = row == j
+        u = (U - off) % 1.0
+        c = np.clip(np.searchsorted(xb, u, side="right") - 1, 0, k - 1)
+        du = np.minimum(u - xb[c], xb[c + 1] - u)
+        dv = np.minimum(V - yb[j], yb[j + 1] - V)
+        dd = np.minimum(du, dv)
+        corner = (du < round_r) & (dv < round_r)
+        dd = np.where(corner, round_r - np.sqrt((round_r - du) ** 2 + (round_r - dv) ** 2), dd)
+        d = np.where(m, dd, d)
+        sid = np.where(m, count + c, sid)
+        su = np.where(m, (u - (xb[c] + xb[c + 1]) * 0.5) / (xb[c + 1] - xb[c]), su)
+        sv = np.where(m, (V - (yb[j] + yb[j + 1]) * 0.5) / (yb[j + 1] - yb[j]), sv)
+        count += k
+    return d, sid, su, sv, count
 
 
 def rubble():
-    f1, f2, cid, n = voronoi(36, 61, jitter=0.8, aspect=(0.75, 1.0))
-    mortar = np.clip(1.0 - (f2 - f1) / 0.025, 0, 1)
-    face = cell_rand(cid, n, 62)
-    dome = np.clip((f2 - f1) / 0.08, 0, 1) ** 0.5
-    h = dome * 0.6 + fbm(1.0, 63) * 0.12 + face * 0.1 - mortar * 0.3
-    col = ramp(face * 0.8 + fbm(2.0, 64) * 0.2, (0.0, (0.30, 0.29, 0.27)), (0.5, (0.44, 0.42, 0.38)), (1.0, (0.56, 0.52, 0.45)))
-    lime = np.array([0.62, 0.60, 0.55])
-    col = col * (1 - mortar[..., None]) + lime * mortar[..., None] * (0.85 + 0.15 * fbm(0.8, 65)[..., None])
-    return save("rubble", shade(col, h, 0.3), h, 0.025)
+    # Coursed random rubble: split whin and sandstone, roughly squared, laid in courses
+    # of uneven height, the lime mortar weathered back from the faces.
+    d, sid, su, sv, n = _stonework(7, 4.2, 61, 0.012, 0.012, 0.022, 0.32, 0.45)
+    edge = fbm(0.8, 66, lo=8.0) * 0.004
+    face = np.clip((d + edge - 0.0035) / 0.011, 0, 1)
+    face = face * face * (3 - 2 * face)
+    tone = cell_rand(sid, n, 62)
+    warm = cell_rand(sid, n, 67)
+    tip = (cell_rand(sid, n, 68) - 0.5) * su + (cell_rand(sid, n, 69) - 0.5) * sv
+    cleft = stretched(1.0, 2.5, 63, 1.3)
+    h = face * (0.55 + 0.3 * tone + 0.35 * tip) + cleft * 0.16 * face + fbm(0.7, 70, lo=10.0) * 0.07
+    col = ramp(tone * 0.75 + fbm(2.0, 64) * 0.25 + 0.1, (0.0, (0.27, 0.27, 0.27)), (0.45, (0.40, 0.39, 0.37)), (1.0, (0.55, 0.52, 0.47)))
+    sand = np.array([0.50, 0.40, 0.30])
+    col = np.where((warm > 0.78)[..., None], col * 0.45 + sand * 0.55 * (0.8 + 0.4 * tone[..., None]), col)
+    col = col * (0.9 + 0.14 * cleft)[..., None]
+    lime = np.array([0.50, 0.48, 0.43]) * (0.8 + 0.2 * fbm(0.8, 65)[..., None])
+    col = col * face[..., None] + lime * (1 - face[..., None])
+    lichen = (fbm(2.4, 71) > 0.6) & (face > 0.5)
+    col = np.where(lichen[..., None], col * 0.55 + np.array([0.50, 0.50, 0.36]) * 0.45, col)
+    return save("rubble", shade(col, h, 0.32), h, 0.02)
+
+
+def ashlar():
+    # Big dressed blocks, broached: the quay's face and coping, quoins, the kirk's
+    # dressings. Tight joints, a drafted margin round each block, the face tooled.
+    d, sid, su, sv, n = _stonework(4, 2.6, 81, 0.006, 0.003, 0.008, 0.06, 0.3)
+    face = np.clip((d - 0.0015) / 0.005, 0, 1)
+    margin = np.clip((d - 0.012) / 0.008, 0, 1)
+    tone = cell_rand(sid, n, 82)
+    tool = stretched(5.0, 0.8, 83, 1.2)
+    pit = np.clip(fbm(0.5, 84, lo=20.0) - 0.45, 0, 1)
+    h = face * 0.5 + margin * (0.16 + 0.1 * tone) + tool * 0.07 * margin - pit * 0.25
+    col = ramp(tone * 0.6 + fbm(2.2, 85) * 0.4 + 0.2, (0.0, (0.33, 0.33, 0.32)), (0.5, (0.43, 0.42, 0.40)), (1.0, (0.52, 0.50, 0.46)))
+    col = col * (0.92 + 0.1 * tool)[..., None]
+    col = col * (0.5 + 0.5 * face)[..., None]
+    stain = np.clip(stretched(8.0, 0.5, 86, 1.8) - 0.3, 0, 1)
+    col = col * (1.0 - stain[..., None] * 0.25)
+    return save("ashlar", shade(col, h, 0.25), h, 0.014)
+
+
+def dressed():
+    # One face of dressed sandstone, no joints: copings, sills, lintels, steps, skews.
+    # Droved (fine parallel tooling), pitted by salt, rain-stained.
+    tool = stretched(0.5, 6.0, 101, 1.1)
+    pit = np.clip(fbm(0.4, 102, lo=24.0) - 0.5, 0, 1)
+    soft = fbm(2.0, 103, lo=2.0)
+    h = tool * 0.12 + soft * 0.25 - pit * 0.5
+    col = ramp(0.5 + soft * 0.35 + fbm(3.0, 104) * 0.25, (0.0, (0.44, 0.43, 0.40)), (0.5, (0.56, 0.54, 0.50)), (1.0, (0.66, 0.63, 0.56)))
+    col = col * (0.94 + 0.08 * tool)[..., None] * (1.0 - pit * 0.5)[..., None]
+    lichen = fbm(2.3, 105) > 0.66
+    col = np.where(lichen[..., None], col * 0.6 + np.array([0.58, 0.56, 0.40]) * 0.4, col)
+    return save("dressed", col, h, 0.008)
+
+
+def hullpaint():
+    # A painted wooden hull, near white so the boat's own colours tint it: carvel planks
+    # with their seams showing through the paint, butts here and there, the paint
+    # flaked off in patches down to grey wood and old primer, rust weeping from the
+    # fastenings, grime in the seams.
+    planks = 10
+    v = YY * planks
+    row = np.floor(v)
+    fv = v - row
+    seam = np.clip(1.0 - np.minimum(fv, 1 - fv) / 0.06, 0, 1)
+    rnd = np.random.default_rng(111).random((planks, 3))
+    shift = rnd[row.astype(int) % planks, 0]
+    u = (XX + shift) % 1.0
+    butt = np.clip(1.0 - np.abs(u - 0.5) / 0.004, 0, 1) * (rnd[row.astype(int) % planks, 1] > 0.3)
+    grain = stretched(0.35, 5.0, 112, 1.3)
+    flake_n = fbm(2.3, 113, lo=3.0) + 0.12 * fbm(0.8, 114, lo=14.0) + seam * 0.1
+    flake = np.clip((flake_n - 0.4) / 0.03, 0, 1)
+    edge = np.clip(1.0 - np.abs(flake_n - 0.4) / 0.05, 0, 1)
+    h = (rnd[row.astype(int) % planks, 2] - 0.5) * 0.12 - seam * 0.55 - butt * 0.4 - flake * 0.18 + grain * 0.05 + fbm(0.6, 115, lo=20.0) * 0.04
+    paint = 0.93 + 0.06 * fbm(2.4, 116)
+    col = np.stack([paint, paint, paint], axis=-1)
+    wood = ramp(0.5 + grain * 0.5, (0.0, (0.34, 0.31, 0.27)), (1.0, (0.56, 0.52, 0.45)))
+    col = col * (1 - flake[..., None]) + wood * flake[..., None]
+    col = col * (1.0 + 0.06 * edge)[..., None] * (1.0 - 0.45 * seam * (0.5 + 0.5 * fbm(1.0, 117)))[..., None] * (1.0 - 0.4 * butt)[..., None]
+    # Rust: streaks down from a scatter of fastenings.
+    r = np.random.default_rng(118)
+    rust = np.zeros((N, N))
+    for k in range(26):
+        x0, y0 = r.integers(0, N), r.integers(0, N)
+        length = int(r.integers(30, 150))
+        width = r.uniform(1.5, 4.0)
+        ys = (np.arange(N) - y0) % N
+        along = np.clip(1.0 - ys / length, 0.0, 1.0) ** 1.5
+        dx = np.minimum(np.abs(np.arange(N) - x0), N - np.abs(np.arange(N) - x0))
+        rust = np.maximum(rust, along[:, None] * np.exp(-(dx[None, :] / width) ** 2) * r.uniform(0.4, 1.0))
+    rust = rust * (0.6 + 0.4 * fbm(0.8, 119, lo=10.0))
+    col = col * (1 - rust[..., None] * 0.9) + np.array([0.42, 0.19, 0.08]) * rust[..., None] * 0.9
+    grime = np.clip(stretched(6.0, 0.6, 120, 1.7) - 0.25, 0, 1)
+    col = col * (1.0 - grime[..., None] * 0.22)
+    return save("hullpaint", col, h, 0.012)
+
+
+def pantile():
+    # Red clay pantiles: S-section rolls running down the slope, each course lapped
+    # over the next, fired unevenly, sooty and lichened in places.
+    rolls, courses = 5, 4
+    u = XX * rolls
+    v = YY * courses
+    fu = u - np.floor(u)
+    fv = v - np.floor(v)
+    tid = (np.floor(u) * 7 + np.floor(v) * 13).astype(int) % 997
+    rnd = np.random.default_rng(91).random(997)
+    rnd2 = np.random.default_rng(92).random(997)
+    # The S: a broad round roll, and a narrow trough where the next tile's edge laps.
+    roll = np.sin(np.clip(fu / 0.72, 0, 1) * np.pi) ** 0.8
+    trough = -np.sin(np.clip((fu - 0.72) / 0.28, 0, 1) * np.pi) * 0.35
+    lap = np.clip((fv - 0.9) / 0.1, 0, 1)
+    h = roll * 0.8 + trough + (1.0 - fv) * 0.25 - lap * 0.5 + (rnd[tid] - 0.5) * 0.12 + fbm(0.8, 93, lo=8.0) * 0.04
+    clay = ramp(rnd[tid], (0.0, (0.42, 0.19, 0.13)), (0.5, (0.58, 0.25, 0.14)), (0.85, (0.66, 0.33, 0.18)), (1.0, (0.50, 0.30, 0.22)))
+    col = clay * (0.78 + 0.3 * roll + 0.1 * fbm(1.6, 94))[..., None]
+    col = col * (1.0 - lap[..., None] * 0.55)
+    col = col * (1.0 - np.clip(-trough * 2.2, 0, 1)[..., None] * 0.5)
+    soot = np.clip(fbm(2.6, 95) - 0.2, 0, 1)
+    col = col * (1.0 - soot[..., None] * 0.45)
+    lichen = (fbm(2.2, 96) > 0.62) & (rnd2[tid] > 0.4)
+    col = np.where(lichen[..., None], col * 0.5 + np.array([0.56, 0.54, 0.38]) * 0.5, col)
+    return save("pantile", col, h, 0.03)
 
 
 def planks():
@@ -415,6 +574,7 @@ def hessian():
 
 
 CAMP = (corrugated, concrete, brick, tarfelt, rust, timber, hessian)
+TOWN = (slate, harl, rubble, ashlar, dressed, pantile, hullpaint)
 
 if __name__ == "__main__":
     if len(sys.argv) > 2 and sys.argv[2] == "camp":
@@ -423,8 +583,13 @@ if __name__ == "__main__":
             f()
         print("WROTE", os.path.abspath(OUT))
         sys.exit(0)
+    if len(sys.argv) > 2 and sys.argv[2] == "town":
+        for f in TOWN:
+            f()
+        print("WROTE", os.path.abspath(OUT))
+        sys.exit(0)
     means = {"grass": grass(), "dirt": dirt(), "shingle": shingle(), "rock": rock()}
-    for f in (slate, harl, rubble, planks) + CAMP:
+    for f in (slate, harl, rubble, ashlar, dressed, pantile, hullpaint, planks) + CAMP:
         f()
     with open(os.path.join(OUT, "terrain.json"), "w") as fh:
         json.dump(means, fh, indent=1)
