@@ -71,6 +71,8 @@ func toggle() -> void:
 		return
 	var paused := not get_tree().paused
 	get_tree().paused = paused
+	if paused:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_panel.visible = paused
 	if paused:
 		_resume.grab_focus()

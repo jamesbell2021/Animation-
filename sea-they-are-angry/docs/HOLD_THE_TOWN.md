@@ -18,6 +18,10 @@ that moves is in `scenes/horde`.
 - **The revolver** never runs dry. **Crates** wash up between waves and fall from the
   dead: a shotgun, a Sten, a harpoon gun (through a whole line of them) or the flamer,
   each with so much in it. Tab (X) goes back and forth between it and the revolver.
+- **The harbour light** (E, B) is the big gun. Kills fill its bar (it starts full).
+  Take it and for seven seconds the beam swings from the tower to wherever you aim:
+  what it falls on stops, writhes, shrieks, smokes and bursts, and each burst scalds
+  the ones beside it. Whatever dies in it leaves nothing standing.
 - **Petrol bombs** (F, LT) are found now and then: a blast and a pool of fire.
 - The dead leave **sea-glass**. It is the crew's, not one keeper's: when it fills the
   bar across the top, the crew gains a level and *every* keeper picks one of three
@@ -41,6 +45,15 @@ that moves is in `scenes/horde`.
 - Between waves the tide slackens for fourteen seconds: build, mend, and anyone down
   gets up. During a wave a keeper who is down is got up by a mate standing over them.
 
+- **V** (a click of the right stick) goes between the overhead view and one from behind
+  the keeper's shoulder. In third person the mouse (or right stick) turns the view,
+  the keeper aims where it looks, and looking down brings the aim (and the light)
+  nearer.
+- **It is meant to be a mess.** What's shot sprays; what's blown apart (a shotgun close
+  up, a harpoon, a blast, the light) leaves only a stain, a smear thrown on from it and
+  bits lying about, and those stay. A Bloated or a crab going up near you slimes the
+  glass. `HordeGore` draws all of it from pooled emitters and three multimeshes.
+
 ## The creatures
 
 | | health | speed | |
@@ -60,6 +73,7 @@ that moves is in `scenes/horde`.
 - `Fighter`, `HordeInput`, `HordeArms`: the keeper, their controls as a plain
   dictionary (so a pad, a bot and another machine all look the same), and the guns.
 - `HordeBuild`, `HordeLoot`, `HordePerks`: what's built, what's dropped, the knacks.
+- `HordeLight`: the harbour light in a keeper's hands. `HordeGore`: the mess.
 - `HordeCam`, `horde_hud.gd`: a camera a seat (two: the window split), and a small HUD.
 - `HordeGame` (`horde.gd`): the waves and the rules. `tools/horde_bot.gd` plays it for
   filming and soak tests.

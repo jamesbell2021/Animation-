@@ -21,15 +21,15 @@ signal burst(at: Vector3, radius: float)
 ## leaves; models: which bodies it may wear (the first that is in the game).
 const KINDS := {
 	"drowned": {"models": ["drowned", "drowned_b", "drowned_c", "smotherer"], "scale": 1.0, "fallback_scale": 0.82, "hp": 24, "speed": 4.3, "dmg": 8, "reach": 1.25, "radius": 0.42,
-		"wreck": 1.0, "weight": 1.0, "xp": 1, "scrap": 0.07, "gait": "run", "ichor": Color(0.25, 0.42, 0.36)},
+		"wreck": 1.0, "weight": 1.0, "xp": 1, "scrap": 0.07, "gait": "run", "ichor": Color(0.5, 0.7, 0.16)},
 	"bloated": {"models": ["bloated"], "scale": 1.0, "hp": 95, "speed": 1.9, "dmg": 0, "reach": 1.5, "radius": 0.7,
-		"wreck": 1.0, "weight": 2.5, "xp": 3, "scrap": 0.3, "gait": "walk", "bursts": true, "ichor": Color(0.55, 0.7, 0.3)},
+		"wreck": 1.0, "weight": 2.5, "xp": 3, "scrap": 0.3, "gait": "walk", "bursts": true, "ichor": Color(0.78, 0.82, 0.18)},
 	"squid": {"models": ["squid"], "scale": 1.0, "hp": 34, "speed": 6.4, "dmg": 7, "reach": 1.3, "radius": 0.5,
-		"wreck": 0.5, "weight": 0.8, "xp": 2, "scrap": 0.12, "gait": "run", "ichor": Color(0.12, 0.14, 0.22)},
+		"wreck": 0.5, "weight": 0.8, "xp": 2, "scrap": 0.12, "gait": "run", "ichor": Color(0.2, 0.1, 0.34)},
 	"smotherer": {"models": ["smotherer"], "scale": 1.0, "hp": 75, "speed": 3.5, "dmg": 13, "reach": 1.5, "radius": 0.5,
-		"wreck": 1.0, "weight": 1.3, "xp": 4, "scrap": 0.2, "gait": "run", "leaps": true, "ichor": Color(0.6, 0.66, 0.66)},
+		"wreck": 1.0, "weight": 1.3, "xp": 4, "scrap": 0.2, "gait": "run", "leaps": true, "ichor": Color(0.82, 0.86, 0.72)},
 	"crab": {"models": ["crab"], "scale": 1.0, "hp": 420, "speed": 2.5, "dmg": 24, "reach": 1.9, "radius": 1.1,
-		"wreck": 5.0, "weight": 6.0, "xp": 10, "scrap": 1.0, "gait": "run", "ichor": Color(0.5, 0.3, 0.2)},
+		"wreck": 5.0, "weight": 6.0, "xp": 10, "scrap": 1.0, "gait": "run", "ichor": Color(0.85, 0.5, 0.12)},
 }
 const EMERGE_TIME := 1.1
 const EMERGE_DEPTH := 1.7
@@ -540,6 +540,8 @@ func hurt(m: Mob, dmg: int, dir: Vector3, by: int = -1, push: float = 1.0, quiet
 	if not quiet:
 		_fx_hit(m, flat, cfg)
 	if m.hp <= 0:
+		# More than enough to kill it twice, or a blow that throws: blown apart.
+		m.blown = dmg >= int(float(m.max_hp) * 0.85) or push >= 3.9
 		_die(m, flat, by)
 		return
 	# A hard shove staggers: a swell or a claw is broken off.
@@ -579,17 +581,20 @@ func _die(m: Mob, dir: Vector3, by: int) -> void:
 	if not (_play(m, "die_back", 1.0, 0.05) or _play(m, "stagger_back", 1.4, 0.05)):
 		pass
 	m.toppling = not m.clips.has("die_back")
-	_splat(m.pos, cfg["ichor"], m.radius * 2.6)
-	if _fx_ok(2.0):
-		FX.spray(get_parent(), m.pos + Vector3(0.0, 1.0, 0.0), dir, cfg["ichor"])
-	Audio.sfx("pop" if m.kind == "squid" else "hit", m.pos, -7.0, 0.3)
+	m.death_dir = dir
+	if m.blown:
+		# Nothing left to fall over.
+		m.t = 0.08
+		m.fade = 1.0
+		Audio.sfx("burst", m.pos, -9.0, 0.35)
+	Audio.sfx("pop" if m.kind == "squid" or m.blown else "hit", m.pos, -6.0, 0.3)
 	killed.emit(m, by)
 
 func _burst(m: Mob, by: int) -> void:
 	var at := m.pos + Vector3(0.0, 0.8, 0.0)
 	FX.burst(get_parent(), at)
 	Audio.sfx("burst", m.pos, 2.0, 0.1)
-	_splat(m.pos, Color(0.5, 0.62, 0.25), BURST_RADIUS * 1.7)
+	m.blown = true
 	burst.emit(m.pos, BURST_RADIUS)
 	for f in fighters:
 		if is_instance_valid(f) and not f.down and Geo.flat_dist(f.global_position, m.pos) < BURST_RADIUS:
@@ -792,7 +797,7 @@ func snap() -> PackedByteArray:
 		out.encode_s16(o + 2, clampi(roundi(m.pos.x * 100.0), -32767, 32767))
 		out.encode_s16(o + 4, clampi(roundi(m.pos.z * 100.0), -32767, 32767))
 		out.encode_u8(o + 6, int(fposmod(m.yaw, TAU) / TAU * 255.0))
-		out.encode_u8(o + 7, m.state | (0x40 if m.burning > 0.0 else 0) | (0x80 if m.moving > 0.2 else 0))
+		out.encode_u8(o + 7, m.state | (0x20 if m.blown else 0) | (0x40 if m.burning > 0.0 else 0) | (0x80 if m.moving > 0.2 else 0))
 		out.encode_u8(o + 8, kinds.find(m.kind) | (clampi(int(8.0 * float(m.hp) / float(m.max_hp)), 0, 7) << 4))
 		o += 9
 	return out
@@ -827,6 +832,7 @@ func apply_snap(data: PackedByteArray) -> void:
 		var state := st & 0x0F
 		m.burning = 1.0 if st & 0x40 else 0.0
 		m.moving = m.speed if st & 0x80 else 0.0
+		m.blown = st & 0x20 != 0
 		var hp8 := kb >> 4
 		if hp8 < m.net_hp:
 			m.flash = 1.0
@@ -858,7 +864,12 @@ func _puppet_state(m: Mob, state: int) -> void:
 			m.t = CORPSE_TIME
 			m.toppling = not m.clips.has("die_back")
 			_play(m, "die_back", 1.0, 0.05)
-			_splat(m.pos, KINDS[m.kind]["ichor"], m.radius * 2.6)
+			var from := _nearest_fighter(m.pos)
+			m.death_dir = (m.pos - from.global_position) if from != null else Vector3.ZERO
+			m.death_dir.y = 0.0
+			if m.blown:
+				m.t = 0.08
+				m.fade = 1.0
 			killed.emit(m, -1)
 
 func _show_puppets(delta: float) -> void:

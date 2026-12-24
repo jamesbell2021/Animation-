@@ -68,6 +68,10 @@ func _init() -> void:
 			var p := centre(i, j)
 			if p.y < 1.0:
 				continue
+			# Not out along the pier: the fight belongs on the quay and in the streets, and
+			# the tower hides what happens behind it. The slips and the strand, yes.
+			if p.y > HarbourMap.QUAY_Z + 3.0 and absf(p.x) < HarbourMap.PIER_HEAD_HALF + 2.0:
+				continue
 			for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 				var q := centre(i + d.x, j + d.y)
 				if open[(j + d.y) * W + i + d.x] == 0 and Terrain.height_at(q.x, q.y) < Terrain.SEA_LEVEL + 0.2:

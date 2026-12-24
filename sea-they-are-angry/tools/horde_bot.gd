@@ -22,6 +22,8 @@ static func ctl(game: Node, f: Fighter) -> Dictionary:
 		var best := INF
 		for it: Dictionary in game.loot.items:
 			var d := Geo.flat_dist(it["pos"], here)
+			if (it["pos"] as Vector3).z > 6.0:
+				continue
 			if d < best and d < 30.0:
 				best = d
 				home = it["pos"]
@@ -64,6 +66,9 @@ static func ctl(game: Node, f: Fighter) -> Dictionary:
 		c["move"] = Vector2(go.x, go.z)
 	elif d > 12.0:
 		c["move"] = Vector2(to_m.x, to_m.z).normalized() * 0.6
+	# Never out along the pier: it's a dead end behind the tower.
+	if here.z > 5.0 and absf(here.x) < 8.0:
+		c["move"] = Vector2(0.4 if here.x >= 0.0 else -0.4, -1.0).normalized()
 	if close >= 3:
 		c["sweep"] = true
 	if close >= 5 and float(_roll_t[key]) <= 0.0:

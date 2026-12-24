@@ -26,8 +26,15 @@ func _go() -> void:
 	g.phase_t = 0.3
 	if from_wave > 2:
 		g.fighters[0].give_gun("shotgun")
+		g.fighters[0].bombs = 3
 		g.scrap = 30
+	var third := args.size() > 3 and args[3] == "third"
+	if third:
+		g.cam.toggle(0)
 	var frames := int(secs * 60.0)
 	for i in frames:
 		await physics_frame
+		if third:
+			var a: Vector3 = g.fighters[0].aim
+			g.cam.yaw[0] = lerp_angle(g.cam.yaw[0], atan2(-a.x, -a.z), 0.06)
 	quit(0)

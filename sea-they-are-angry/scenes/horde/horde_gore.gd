@@ -1,0 +1,336 @@
+class_name HordeGore
+extends Node3D
+## The mess. Everything a creature leaves when it's killed in the fast game: a spray of
+## slime and meat thrown the way the blow went, a stain on the stones that stays, bits
+## of it lying about, and, when it's blown apart (a shotgun at arm's length, a harpoon,
+## a blast, the light), nothing left standing at all. Also the big bangs: a fireball,
+## a ring, a column of smoke, a scorch.
+##
+## All of it is pooled or drawn in batches (a few dozen particle emitters used in turn,
+## three multimeshes for stains, streaks and litter), so a wave of a hundred dying costs
+## no more to draw than one.
+
+const SPRAYS := 28
+const BLASTS := 6
+const STAINS := 520
+const LITTER := 700
+const SMOKES := 8
+
+var field: HordeField
+var _sprays: Array[GPUParticles3D] = []
+var _chunks: Array[GPUParticles3D] = []
+var _mists: Array[GPUParticles3D] = []
+var _next := 0
+var _stains: MultiMesh
+var _stain_n := 0
+var _litter: MultiMesh
+var _litter_n := 0
+var _fireballs: Array = []
+var _fire_n := 0
+var _smokes: Array[GPUParticles3D] = []
+var _smoke_n := 0
+var _debris: Array[GPUParticles3D] = []
+var _lights: Array[OmniLight3D] = []
+var _light_t := PackedFloat32Array()
+## Slime on the glass: [seat rect-less] blobs the HUD draws (HordeHud reads and ages them).
+var lens: Array = []
+
+func _ready() -> void:
+	name = "HordeGore"
+	var drop := SphereMesh.new()
+	drop.radius = 0.07
+	drop.height = 0.2
+	drop.radial_segments = 6
+	drop.rings = 3
+	var chunk := BoxMesh.new()
+	chunk.size = Vector3(0.16, 0.1, 0.13)
+	var puff := FX.soft_puff()
+	for i in SPRAYS:
+		_sprays.append(_emitter(drop, 46, 0.9, 14.0, 0.5, 1.5, false))
+		_chunks.append(_emitter(chunk, 14, 1.3, 13.0, 0.6, 1.7, false))
+		_mists.append(_emitter(puff, 7, 0.8, -0.4, 0.7, 1.6, true))
+	for i in BLASTS:
+		_debris.append(_emitter(chunk, 60, 1.6, 12.0, 0.7, 2.2, false))
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.6, 0.25)
+		l.omni_range = 16.0
+		l.light_energy = 0.0
+		add_child(l)
+		_lights.append(l)
+		var ball := MeshInstance3D.new()
+		var s := SphereMesh.new()
+		s.radius = 1.0
+		s.height = 2.0
+		s.radial_segments = 14
+		s.rings = 8
+		ball.mesh = s
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		mat.albedo_color = Color(1.0, 0.7, 0.3, 0.0)
+		ball.material_override = mat
+		ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ball.visible = false
+		add_child(ball)
+		_fireballs.append([ball, 0.0, 1.0, Color.WHITE])
+	_light_t.resize(BLASTS)
+	for i in SMOKES:
+		var sm := _emitter(puff, 26, 3.4, -1.1, 1.4, 3.4, true)
+		sm.explosiveness = 0.35
+		(sm.process_material as ParticleProcessMaterial).spread = 28.0
+		_smokes.append(sm)
+	_build_stains()
+	_build_litter()
+
+func _emitter(mesh: Mesh, amount: int, life: float, gravity: float, s0: float, s1: float, soft: bool) -> GPUParticles3D:
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3.UP
+	pm.spread = 55.0
+	pm.initial_velocity_min = 2.0
+	pm.initial_velocity_max = 6.5
+	pm.gravity = Vector3(0.0, -gravity, 0.0)
+	pm.scale_min = s0
+	pm.scale_max = s1
+	pm.angular_velocity_min = -400.0
+	pm.angular_velocity_max = 400.0
+	pm.damping_min = 0.4
+	pm.damping_max = 1.4
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1, 1, 1, 1))
+	ramp.add_point(0.75, Color(1, 1, 1, 0.9 if not soft else 0.35))
+	ramp.set_color(ramp.get_point_count() - 1, Color(1, 1, 1, 0))
+	var rt := GradientTexture1D.new()
+	rt.gradient = ramp
+	pm.color_ramp = rt
+	var p := GPUParticles3D.new()
+	p.process_material = pm
+	p.draw_pass_1 = mesh
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	if soft:
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_texture = FX._soft_tex
+	else:
+		# Wet: it catches the lamps.
+		mat.roughness = 0.18
+		mat.metallic = 0.15
+	p.material_override = mat
+	p.amount = amount
+	p.lifetime = life
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.emitting = false
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.visibility_aabb = AABB(Vector3(-9, -3, -9), Vector3(18, 16, 18))
+	add_child(p)
+	return p
+
+func _fire(p: GPUParticles3D, at: Vector3, dir: Vector3, color: Color, speed: float, spread: float) -> void:
+	var pm := p.process_material as ParticleProcessMaterial
+	pm.direction = dir
+	pm.spread = spread
+	pm.initial_velocity_min = speed * 0.35
+	pm.initial_velocity_max = speed
+	pm.color = color
+	p.global_position = at
+	p.restart()
+	p.emitting = true
+
+# ---- a death ----
+
+## A creature killed at `at`, thrown along `dir` (flat; zero if by nothing in
+## particular). `size` its girth in metres, `colour` what's in it, `blown`: nothing left.
+func death(at: Vector3, dir: Vector3, size: float, colour: Color, blown: bool) -> void:
+	var i := _next
+	_next = (_next + 1) % SPRAYS
+	var up := Vector3.UP * 0.9
+	var d := (dir.normalized() * 1.2 + up).normalized() if dir.length_squared() > 0.001 else Vector3.UP
+	var chest := at + Vector3(0.0, 1.0 * size / 0.42 * 0.6 + 0.4, 0.0)
+	var k := 1.7 if blown else 1.0
+	_fire(_sprays[i], chest, d, colour.lightened(0.15), 7.5 * k, 42.0 if not blown else 80.0)
+	_fire(_mists[i], chest, d, Color(colour.r, colour.g, colour.b, 0.5), 2.4 * k, 70.0)
+	if blown or size > 0.6:
+		_fire(_chunks[i], chest, d, colour.darkened(0.35), 8.5 * k, 60.0 if not blown else 85.0)
+	# What's left on the stones: a pool where it fell, a streak thrown on from it, spots.
+	stain(at, colour, size * (5.0 if blown else 3.4))
+	if dir.length_squared() > 0.001:
+		var n := dir.normalized()
+		streak(at + n * size * 1.6, n, colour, size * (4.5 if blown else 2.6))
+	for s in (6 if blown else 2):
+		var a := randf() * TAU
+		var r := randf_range(0.6, 2.4 if blown else 1.4) * maxf(size / 0.42, 1.0)
+		stain(at + Vector3(cos(a) * r, 0.0, sin(a) * r), colour, randf_range(0.5, 1.2))
+	litter(at, dir, colour, (10 if blown else 3) + int(size * 4.0), 2.6 if blown else 1.2)
+
+## A burst of slime with no body to it (a Bloated going up).
+func slime_burst(at: Vector3, radius: float, colour: Color) -> void:
+	for n in 3:
+		var i := _next
+		_next = (_next + 1) % SPRAYS
+		_fire(_sprays[i], at + Vector3(0.0, 0.9, 0.0), Vector3.UP, colour.lightened(0.2), 11.0, 85.0)
+		_fire(_chunks[i], at + Vector3(0.0, 0.9, 0.0), Vector3.UP, colour.darkened(0.3), 10.0, 85.0)
+		_fire(_mists[i], at + Vector3(0.0, 1.2, 0.0), Vector3.UP, Color(colour.r, colour.g, colour.b, 0.55), 4.0, 90.0)
+	stain(at, colour, radius * 1.9)
+	for s in 14:
+		var a := TAU * float(s) / 14.0 + randf_range(-0.2, 0.2)
+		var r := radius * randf_range(0.5, 1.25)
+		var p := at + Vector3(cos(a) * r, 0.0, sin(a) * r)
+		stain(p, colour, randf_range(0.6, 1.5))
+		streak(p, Vector3(cos(a), 0.0, sin(a)), colour, randf_range(1.2, 2.6))
+	litter(at, Vector3.ZERO, colour, 22, radius)
+
+# ---- a blast ----
+
+## A petrol drum or a bomb: fireball, flash, debris, smoke that hangs, a scorch.
+func blast(at: Vector3, radius: float) -> void:
+	var i := _fire_n
+	_fire_n = (_fire_n + 1) % BLASTS
+	var fb: Array = _fireballs[i]
+	fb[1] = 0.45
+	fb[2] = radius
+	(fb[0] as MeshInstance3D).global_position = at + Vector3(0.0, 0.8, 0.0)
+	(fb[0] as MeshInstance3D).visible = true
+	_lights[i].global_position = at + Vector3(0.0, 1.6, 0.0)
+	_lights[i].light_energy = 16.0
+	_lights[i].omni_range = radius * 4.5
+	_light_t[i] = 0.5
+	_fire(_debris[i], at + Vector3(0.0, 0.4, 0.0), Vector3.UP, Color(0.12, 0.1, 0.09), 13.0, 75.0)
+	var s := _smokes[_smoke_n]
+	_smoke_n = (_smoke_n + 1) % SMOKES
+	_fire(s, at + Vector3(0.0, 0.6, 0.0), Vector3.UP, Color(0.1, 0.1, 0.11, 0.6), 3.6, 28.0)
+	stain(at, Color(0.02, 0.02, 0.02), radius * 1.5, 0.95)
+	for n in 10:
+		var a := randf() * TAU
+		streak(at + Vector3(cos(a), 0.0, sin(a)) * radius * 0.5, Vector3(cos(a), 0.0, sin(a)), Color(0.03, 0.03, 0.03), radius * randf_range(0.7, 1.3))
+	FX.sparks(get_parent(), at + Vector3(0.0, 0.6, 0.0))
+	FX.embers(get_parent(), at + Vector3(0.0, 0.8, 0.0))
+
+# ---- what stays ----
+
+func _build_stains() -> void:
+	_stains = MultiMesh.new()
+	_stains.transform_format = MultiMesh.TRANSFORM_3D
+	_stains.use_colors = true
+	var q := QuadMesh.new()
+	q.size = Vector2.ONE
+	q.orientation = PlaneMesh.FACE_Y
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_texture = Swarm._blot()
+	# Wet slime: glossy, so the lamps slide over it.
+	mat.roughness = 0.08
+	mat.metallic = 0.25
+	mat.render_priority = -1
+	q.material = mat
+	_stains.mesh = q
+	_stains.instance_count = STAINS
+	for i in STAINS:
+		_stains.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = _stains
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.custom_aabb = AABB(Vector3(-70, -6, -70), Vector3(140, 24, 140))
+	add_child(mmi)
+
+func _ground(x: float, z: float) -> float:
+	return field.height(x, z) if field != null else 0.0
+
+func stain(at: Vector3, colour: Color, size: float, alpha: float = 0.88) -> void:
+	var b := Basis(Vector3.UP, randf() * TAU).scaled(Vector3(size, 1.0, size * randf_range(0.75, 1.25)))
+	_stains.set_instance_transform(_stain_n, Transform3D(b, Vector3(at.x, _ground(at.x, at.z) + 0.035 + 0.0002 * float(_stain_n), at.z)))
+	_stains.set_instance_color(_stain_n, Color(colour.r * 0.85, colour.g * 0.85, colour.b * 0.85, alpha))
+	_stain_n = (_stain_n + 1) % STAINS
+
+## A long smear thrown along `dir`.
+func streak(at: Vector3, dir: Vector3, colour: Color, length: float) -> void:
+	var z := dir.normalized()
+	var x := Vector3.UP.cross(z).normalized()
+	var b := Basis(x * length * 0.28, Vector3.UP, z * length)
+	_stains.set_instance_transform(_stain_n, Transform3D(b, Vector3(at.x, _ground(at.x, at.z) + 0.04 + 0.0002 * float(_stain_n), at.z)))
+	_stains.set_instance_color(_stain_n, Color(colour.r * 0.85, colour.g * 0.85, colour.b * 0.85, 0.85))
+	_stain_n = (_stain_n + 1) % STAINS
+
+func _build_litter() -> void:
+	_litter = MultiMesh.new()
+	_litter.transform_format = MultiMesh.TRANSFORM_3D
+	_litter.use_colors = true
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# A ragged lump: a squashed, lopsided octahedron.
+	var pts := [Vector3(0.0, 0.11, 0.0), Vector3(0.16, 0.02, 0.03), Vector3(-0.03, 0.03, 0.13), Vector3(-0.14, 0.01, -0.02), Vector3(0.02, 0.02, -0.12), Vector3(0.0, -0.03, 0.0)]
+	for f: Array in [[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 1], [5, 2, 1], [5, 3, 2], [5, 4, 3], [5, 1, 4]]:
+		for k: int in f:
+			st.add_vertex(pts[k])
+	st.generate_normals()
+	var mesh := st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.25
+	mesh.surface_set_material(0, mat)
+	_litter.mesh = mesh
+	_litter.instance_count = LITTER
+	for i in LITTER:
+		_litter.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = _litter
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.custom_aabb = AABB(Vector3(-70, -6, -70), Vector3(140, 24, 140))
+	add_child(mmi)
+
+## Bits of it lying about where it fell, thrown on a little along `dir`.
+func litter(at: Vector3, dir: Vector3, colour: Color, count: int, spread: float) -> void:
+	var n := dir.normalized() if dir.length_squared() > 0.001 else Vector3.ZERO
+	for i in count:
+		var a := randf() * TAU
+		var r := sqrt(randf()) * spread
+		var p := at + Vector3(cos(a) * r, 0.0, sin(a) * r) + n * randf_range(0.0, spread * 1.4)
+		if field != null and not field.is_open(p.x, p.z):
+			continue
+		var s := randf_range(0.6, 1.7)
+		var b := Basis.from_euler(Vector3(randf_range(-0.4, 0.4), randf() * TAU, randf_range(-0.4, 0.4))).scaled(Vector3(s, s * randf_range(0.6, 1.2), s))
+		_litter.set_instance_transform(_litter_n, Transform3D(b, Vector3(p.x, _ground(p.x, p.z) + 0.04, p.z)))
+		var c := colour.darkened(randf_range(0.15, 0.55)) if randf() < 0.75 else Color(0.55, 0.16, 0.14)
+		_litter.set_instance_color(_litter_n, c)
+		_litter_n = (_litter_n + 1) % LITTER
+
+## Slime thrown on the glass: `n` blobs of this colour, for the HUD to draw and let run.
+func on_lens(n: int, colour: Color) -> void:
+	for i in n:
+		if lens.size() > 26:
+			lens.pop_front()
+		lens.append({"at": Vector2(randf(), randf_range(0.0, 0.8)), "size": randf_range(0.04, 0.13), "t": randf_range(2.2, 3.8), "life": 3.8, "colour": colour, "seed": randf() * 100.0})
+
+func clear() -> void:
+	for i in STAINS:
+		_stains.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO))
+	for i in LITTER:
+		_litter.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO))
+	lens.clear()
+
+func _process(delta: float) -> void:
+	for fb: Array in _fireballs:
+		if float(fb[1]) <= 0.0:
+			continue
+		fb[1] = float(fb[1]) - delta
+		var ball: MeshInstance3D = fb[0]
+		var k := 1.0 - clampf(float(fb[1]) / 0.45, 0.0, 1.0)
+		var s := float(fb[2]) * (0.25 + 0.75 * (1.0 - (1.0 - k) * (1.0 - k)))
+		ball.scale = Vector3(s, s * 0.8, s)
+		var mat := ball.material_override as StandardMaterial3D
+		mat.albedo_color = Color(1.0, lerpf(0.85, 0.3, k), lerpf(0.5, 0.05, k), (1.0 - k) * 0.85)
+		if float(fb[1]) <= 0.0:
+			ball.visible = false
+	for i in BLASTS:
+		if _light_t[i] > 0.0:
+			_light_t[i] -= delta
+			_lights[i].light_energy = 16.0 * clampf(_light_t[i] / 0.5, 0.0, 1.0)
+	for b: Dictionary in lens.duplicate():
+		b["t"] = float(b["t"]) - delta
+		# It runs down the glass.
+		b["at"] = (b["at"] as Vector2) + Vector2(0.0, delta * 0.035)
+		if float(b["t"]) <= 0.0:
+			lens.erase(b)

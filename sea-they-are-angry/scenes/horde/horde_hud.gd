@@ -104,6 +104,35 @@ func _ready() -> void:
 	_root.add_child(_hint)
 	for i in game.seats.size():
 		_seat.append(_build_seat(i))
+	# Slime on the glass (HordeGore.lens), under everything else.
+	var glass := Control.new()
+	glass.set_anchors_preset(Control.PRESET_FULL_RECT)
+	glass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glass.draw.connect(_draw_lens.bind(glass))
+	_root.add_child(glass)
+	_root.move_child(glass, 0)
+	_glass = glass
+
+var _glass: Control
+
+func _draw_lens(c: Control) -> void:
+	if game == null or game.gore == null:
+		return
+	var size := c.size
+	for b: Dictionary in game.gore.lens:
+		var a := clampf(float(b["t"]) / 1.2, 0.0, 1.0) * 0.62
+		var col: Color = b["colour"]
+		col = Color(col.r * 0.8, col.g * 0.8, col.b * 0.8, a)
+		var p: Vector2 = (b["at"] as Vector2) * size
+		var r := float(b["size"]) * size.y
+		var seed_v := float(b["seed"])
+		# A blot of overlapping rounds, and the run below it.
+		for k in 6:
+			var off := Vector2(sin(seed_v + float(k) * 2.4), cos(seed_v * 1.3 + float(k) * 1.7)) * r * 0.55
+			c.draw_circle(p + off, r * (0.45 + 0.3 * absf(sin(seed_v + float(k)))), col)
+		var run := (float(b["life"]) - float(b["t"])) * r * 0.9
+		c.draw_rect(Rect2(p + Vector2(-r * 0.12, 0.0), Vector2(r * 0.24, r + run)), col)
+		c.draw_circle(p + Vector2(0.0, r + run), r * 0.16, col)
 
 func _label(size: int, color: Color) -> Label:
 	var l := Label.new()
@@ -279,6 +308,10 @@ func _process(delta: float) -> void:
 	if game == null or game.swarm == null:
 		return
 	var size := get_viewport().get_visible_rect().size
+	if _glass != null:
+		_glass.queue_redraw()
+	if game.picking() or _end != null:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	# The top.
 	if game.phase == "breath":
 		_top.text = "Wave %d comes in %d" % [game.wave + 1, int(ceil(maxf(game.phase_t, 0.0)))] if game.wave > 0 else "They come in %d" % int(ceil(maxf(game.phase_t, 0.0)))
@@ -312,7 +345,7 @@ func _process(delta: float) -> void:
 	_hint.text = ""
 	if game.wave <= 1 and game.time < 26.0 and _end == null:
 		_hint.text = "Left stick move · right stick aim and fire · LB boathook · A roll · Y build · LT bomb" if HordeInput.on_pad(0) and game.seats.size() == 1 \
-			else ("WASD move · mouse aim · hold left button to fire · right button boathook · Space roll · E the light · B build · F bomb · Tab gun" if game.seats.size() == 1 else "")
+			else ("WASD move · mouse aim · hold left button to fire · right button boathook · Space roll · E the light · B build · F bomb · Tab gun · V view" if game.seats.size() == 1 else "")
 	for i in _seat.size():
 		_show_seat(i, delta, size)
 		if not (game.picks[i] as Array).is_empty():

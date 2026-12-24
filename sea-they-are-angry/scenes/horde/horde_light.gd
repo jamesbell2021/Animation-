@@ -217,6 +217,7 @@ func _pop(m: Mob, real: bool) -> void:
 	if pops % 6 == 0:
 		Feel.hitstop(0.03)
 	# The body's gone: nothing left to lie there.
+	m.blown = true
 	m.t = minf(m.t, 0.12)
 	m.fade = 1.0
 	if not real:

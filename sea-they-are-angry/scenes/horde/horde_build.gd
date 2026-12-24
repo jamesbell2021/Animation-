@@ -175,10 +175,11 @@ func blast(at: Vector3, by: int, radius: float = BLAST_RADIUS, dmg: int = BLAST_
 	Audio.sfx("shotgun", at, 4.0, 0.2)
 	Audio.sfx("ignite", at, 2.0, 0.1)
 	Feel.shake(0.6, at)
-	FX.sparks(get_parent(), at + Vector3(0.0, 0.6, 0.0))
-	FX.steam_burst(get_parent(), at + Vector3(0.0, 0.5, 0.0))
 	if game != null:
 		game.fx.ring(at, radius, Color(1.0, 0.6, 0.25))
+		game.fx.ring(at, radius * 1.7, Color(1.0, 0.85, 0.6, 0.5), 0.5)
+		game.gore.blast(at, radius)
+		Feel.hitstop(0.05)
 	light_fire(at, radius * 0.7, FIRE_TIME, by)
 	if game != null and not game.authority():
 		return

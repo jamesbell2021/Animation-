@@ -42,6 +42,9 @@ var slow_t := 0.0
 var flash := 0.0
 var fade := 0.0
 var toppling := false
+## How it died: thrown which way, and whether there was anything left of it.
+var death_dir := Vector3.ZERO
+var blown := false
 
 var body: Node3D
 var mesh: MeshInstance3D

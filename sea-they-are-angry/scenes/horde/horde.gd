@@ -41,6 +41,7 @@ var build: HordeBuild
 var loot: HordeLoot
 var fx: HordeFx
 var light: HordeLight
+var gore: HordeGore
 var cam: HordeCam
 var fighters: Array[Fighter] = []
 ## The keepers played on this machine, by seat.
@@ -135,7 +136,11 @@ func _ready() -> void:
 	swarm.kirk_point = Vector3(kc.x, field.height(kc.x, kc.y), kc.y)
 	add_child(swarm)
 	swarm.killed.connect(_on_killed)
-	swarm.burst.connect(func(at: Vector3, r: float) -> void: fx.ring(at, r, Color(0.7, 1.0, 0.4)))
+	gore = HordeGore.new()
+	gore.field = field
+	add_child(gore)
+	swarm.killed.connect(_mess)
+	swarm.burst.connect(_on_burst)
 	build = HordeBuild.new()
 	build.field = field
 	build.swarm = swarm
@@ -261,6 +266,11 @@ func _physics_process(delta: float) -> void:
 		_solids_done = true
 		_close_solids()
 	_read_controls()
+	var hold := false
+	for i in seats.size():
+		if cam.third[i] and not HordeInput.on_pad(i):
+			hold = true
+	cam.capture(hold and phase != "won" and phase != "lost" and not picking())
 	if phase == "won" or phase == "lost":
 		return
 	time += delta
@@ -304,6 +314,21 @@ func _read_controls() -> void:
 		var f := seats[i]
 		var mouse := cam.mouse_ground(i, f.global_position.y + 1.0) if not HordeInput.on_pad(i) else Vector3.INF
 		var c := HordeInput.read(i, f.global_position, mouse)
+		if c["view"]:
+			cam.toggle(i)
+			say(f, "Third person" if cam.third[i] else "Overhead")
+		if cam.third[i]:
+			# From behind the shoulder: the view is the aim, and "up" is away from the camera.
+			var trigger: bool = Input.is_action_pressed(HordeInput.act(1 if i == 0 and HordeInput.on_pad(0) and seats.size() == 1 else i, "fire"))
+			cam.turn(i, c["stick"], get_physics_process_delta_time())
+			var fwd := cam.forward(i)
+			var mv: Vector2 = c["move"]
+			var world := fwd * -mv.y + Vector3(-fwd.z, 0.0, fwd.x) * mv.x
+			c["move"] = Vector2(world.x, world.z)
+			c["aim"] = fwd
+			c["point"] = f.global_position + fwd * cam.reach(i)
+			if HordeInput.on_pad(i):
+				c["fire"] = trigger
 		if pilot.is_valid():
 			c = pilot.call(self, f)
 		if phase == "won" or phase == "lost" or (hordehud != null and hordehud.blocking(i)):
@@ -479,6 +504,34 @@ func _finish(won: bool) -> void:
 		hordehud.finish(won)
 	if HordeNet.is_host():
 		HordeNet.send_event("finish", [won])
+
+# ---- the mess ----
+
+func _mess(m: Mob, _by: int) -> void:
+	var cfg: Dictionary = Swarm.KINDS[m.kind]
+	if cfg.get("bursts", false):
+		return
+	gore.death(m.pos, m.death_dir, m.radius, cfg["ichor"], m.blown)
+	if m.kind == "crab":
+		# The big ones go up like a burst main.
+		gore.slime_burst(m.pos, 2.6, cfg["ichor"])
+		fx.ring(m.pos, 4.0, Color(1.0, 0.7, 0.4))
+		Feel.shake(0.5, m.pos)
+		Feel.hitstop(0.06)
+	if m.blown:
+		_splash_lens(m.pos, 3.5, 1, cfg["ichor"])
+
+func _on_burst(at: Vector3, r: float) -> void:
+	fx.ring(at, r, Color(0.7, 1.0, 0.4))
+	gore.slime_burst(at, r, Color(0.5, 0.66, 0.22))
+	_splash_lens(at, 8.0, 5, Color(0.5, 0.66, 0.22))
+
+# Slime on the glass for anyone playing here who stood close enough.
+func _splash_lens(at: Vector3, within: float, n: int, colour: Color) -> void:
+	for f in seats:
+		if not f.down and Geo.flat_dist(f.global_position, at) < within and (n > 1 or randf() < 0.35):
+			gore.on_lens(n, colour)
+			return
 
 # ---- kills, loot, levels ----
 

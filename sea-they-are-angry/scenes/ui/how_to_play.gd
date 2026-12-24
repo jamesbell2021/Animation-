@@ -60,7 +60,22 @@ func _ready() -> void:
 func pages() -> Array:
 	var k := func(a: String) -> String: return Settings.key_name(a)
 	return [
-		["Controls", "Keeper one's keys", [
+		["Hold the Town", "The fast game: keyboard and mouse, then a gamepad", [
+			["W A S D  ·  left stick", "Run"],
+			["Mouse  ·  right stick", "Aim: the keeper faces where you point"],
+			["Left button  ·  RT", "Fire, for as long as it's held (a pad also fires with the right stick pushed right over)"],
+			["Right button  ·  LB", "Sweep the boathook: throws back everything within reach in front of you"],
+			["Space  ·  A", "Roll: nothing touches you on the way through"],
+			["E  ·  B", "Take the harbour light when its bar is full: the beam goes where you aim, and what it falls on burns and bursts"],
+			["Tab  ·  X", "Between the revolver and the gun you've found"],
+			["F  ·  LT", "Throw a petrol bomb"],
+			["B  ·  Y", "Build: Q and E (d-pad) choose, Tab (X) turns it, fire sets it down, right button (B) puts it away"],
+			["R  ·  d-pad down", "Mend what's built beside you, or the kirk doors, for a scrap"],
+			["V  ·  click the right stick", "Overhead or third person"],
+			["1 2 3  ·  X Y B", "Take a knack when the crew gains a level"],
+			["", "The dead leave sea-glass (the crew's levels) and scrap (to build with). Crates bring better guns. Raiders go for the kirk doors: if those give, or everyone is down, the town is lost."],
+		]],
+		["Controls", "The story: keeper one's keys", [
 			["%s %s %s %s" % [k.call("move_up"), k.call("move_left"), k.call("move_down"), k.call("move_right")], "Walk"],
 			["Mouse", "Aim"],
 			[k.call("attack"), "Swing the boathook the way you face, or fire what's in hand at the aim (hold to draw the bow or keep the flamer going)"],
