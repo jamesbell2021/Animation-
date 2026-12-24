@@ -54,7 +54,7 @@ func _ready() -> void:
 	_cone_mat = ShaderMaterial.new()
 	_cone_mat.shader = load("res://shaders/beam.gdshader")
 	_cone_mat.set_shader_parameter("beam_color", COLOR)
-	_cone_mat.set_shader_parameter("intensity", 0.5)
+	_cone_mat.set_shader_parameter("intensity", 0.2)
 	_cone.material_override = _cone_mat
 	_cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_cone.visible = false
@@ -77,7 +77,7 @@ func _ready() -> void:
 	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	pm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	pm.albedo_texture = _disc()
-	pm.albedo_color = Color(1.0, 0.85, 0.55, 0.55)
+	pm.albedo_color = Color(1.0, 0.85, 0.55, 0.28)
 	_pool.material_override = pm
 	_pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_pool.visible = false
@@ -197,7 +197,7 @@ func _physics_process(delta: float) -> void:
 		_shriek_t = randf_range(0.25, 0.5)
 		var m: Mob = under[randi() % under.size()]
 		Audio.sfx("shriek", m.pos, 0.0, 0.3)
-	_glow.light_energy = 6.0 + randf_range(-0.8, 0.8) + 0.4 * float(mini(under.size(), 10))
+	_glow.light_energy = 2.2 + randf_range(-0.4, 0.4) + 0.15 * float(mini(under.size(), 10))
 
 ## Anything that dies in the light (or at its edge, scalded by a burst) bursts.
 func on_mob_killed(m: Mob, _by: int) -> void:
@@ -241,12 +241,12 @@ func _place() -> void:
 	# The cone's apex is at the lamp (the mesh's top, +Y): so the mesh's -Y runs down the beam.
 	_cone.global_transform = Transform3D(Basis(x, -y * l, z), lamp_at + d * 0.5)
 	_cone.visible = true
-	var flick := 0.5 + 0.06 * sin(left * 40.0)
+	var flick := 0.2 + 0.03 * sin(left * 40.0)
 	_cone_mat.set_shader_parameter("intensity", flick * clampf(left / 0.4, 0.0, 1.0))
 	_spot.global_position = lamp_at
 	_spot.look_at(point, Vector3.UP)
 	_spot.spot_angle = rad_to_deg(atan(RADIUS / l)) * 1.15
-	_spot.light_energy = 60.0 * clampf(left / 0.4, 0.0, 1.0)
+	_spot.light_energy = 12.0 * clampf(left / 0.4, 0.0, 1.0)
 	_pool.global_position = point + Vector3(0.0, 0.12, 0.0)
 	_pool.visible = true
 	_glow.global_position = point + Vector3(0.0, 1.5, 0.0)

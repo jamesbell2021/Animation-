@@ -194,7 +194,7 @@ func blast(at: Vector3, radius: float) -> void:
 	(fb[0] as MeshInstance3D).global_position = at + Vector3(0.0, 0.8, 0.0)
 	(fb[0] as MeshInstance3D).visible = true
 	_lights[i].global_position = at + Vector3(0.0, 1.6, 0.0)
-	_lights[i].light_energy = 16.0
+	_lights[i].light_energy = 7.0
 	_lights[i].omni_range = radius * 4.5
 	_light_t[i] = 0.5
 	_fire(_debris[i], at + Vector3(0.0, 0.4, 0.0), Vector3.UP, Color(0.12, 0.1, 0.09), 13.0, 75.0)
@@ -321,13 +321,13 @@ func _process(delta: float) -> void:
 		var s := float(fb[2]) * (0.25 + 0.75 * (1.0 - (1.0 - k) * (1.0 - k)))
 		ball.scale = Vector3(s, s * 0.8, s)
 		var mat := ball.material_override as StandardMaterial3D
-		mat.albedo_color = Color(1.0, lerpf(0.85, 0.3, k), lerpf(0.5, 0.05, k), (1.0 - k) * 0.85)
+		mat.albedo_color = Color(1.0, lerpf(0.85, 0.3, k), lerpf(0.5, 0.05, k), (1.0 - k) * 0.55)
 		if float(fb[1]) <= 0.0:
 			ball.visible = false
 	for i in BLASTS:
 		if _light_t[i] > 0.0:
 			_light_t[i] -= delta
-			_lights[i].light_energy = 16.0 * clampf(_light_t[i] / 0.5, 0.0, 1.0)
+			_lights[i].light_energy = 7.0 * clampf(_light_t[i] / 0.5, 0.0, 1.0)
 	for b: Dictionary in lens.duplicate():
 		b["t"] = float(b["t"]) - delta
 		# It runs down the glass.

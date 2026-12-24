@@ -332,6 +332,9 @@ func _process(delta: float) -> void:
 	_level.text = "crew level %d" % game.level
 	_scrap.text = "scrap %d" % game.scrap
 	_combo.text = "x%d" % game.combo if game.combo >= 5 else ""
+	# Two on one screen: clear of the second keeper's corner.
+	_light_bar.position.y = -126.0 if game.cam.split() else -52.0
+	_light_label.position.y = -130.0 if game.cam.split() else -56.0
 	_light_bar.value = game.light.left / HordeLight.TIME if game.light.active() else game.light.charge
 	var full: bool = game.light.ready_to_take()
 	_light_label.text = "THE LIGHT IS YOURS" if game.light.active() else ("the light  ·  %s" % ("B" if HordeInput.on_pad(0) else "E") if full else "the light")

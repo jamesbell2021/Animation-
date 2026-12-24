@@ -206,11 +206,16 @@ func _ready() -> void:
 	elif DisplayServer.get_name() == "headless" or Run.quick_start:
 		Run.quick_start = false
 		begin_run(true, Players.wanted)
+	elif OS.get_cmdline_user_args().has("--hold") and not _hold_asked:
+		# Straight into Hold the Town (godot --path . -- --hold [two]).
+		_hold_asked = true
+		HordeGame.start.call_deferred(get_tree(), 2 if OS.get_cmdline_user_args().has("two") else 1)
 	else:
 		_show_title()
 
 ## The --escape argument is read once a launch (later visits to the title are the title).
 static var _escape_asked := false
+static var _hold_asked := false
 
 func _show_title() -> void:
 	Run.active = false
