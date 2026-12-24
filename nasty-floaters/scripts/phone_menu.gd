@@ -21,6 +21,7 @@ func _ready() -> void:
 	_home = _build_home()
 	_together = _build_together()
 	_setup = _build_setup()
+	_update_mode_help()      # again, now that the Boss row exists to be hidden
 	_show(_home)
 	Net.start_discovery()
 	Net.hosts_changed.connect(_refresh_hosts)

@@ -30,9 +30,13 @@ func _run() -> void:
 	_main.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 	check("Back goes back", _main.menu._together.visible)
 	_main.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	_main.menu._mode.select(0)
+	_main.menu._update_mode_help()
 	await _tap_button("Battle the bots")
+	check("no Boss choice unless there's a boss", not _main.menu._boss_pick.get_parent().visible)
 	_main.menu._bots.value = 6
 	_main.menu._mode.select(0)
+	_main.menu._update_mode_help()
 	_main.menu._weather.select(0)
 	await _tap_button("START")
 	await _wait(0.3)

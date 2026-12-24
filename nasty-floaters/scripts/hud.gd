@@ -828,7 +828,9 @@ func _draw_banners(sz: Vector2) -> void:
 		var t: float = b.t
 		var scale := 1.0 + maxf(0.0, 0.25 - t) * 2.0   # punch in
 		var a := clampf((3.2 - t) / 0.5, 0.0, 1.0)
-		var fs := int((34 if b.big else 22) * scale)
+		var base := 34 if b.big else 22
+		var wide := FONT.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, base).x
+		var fs := int(base * minf(1.0, (sz.x - 40.0) / wide) * scale)     # long ones shrink to fit
 		_txt_c(sz.x * 0.5, y, b.text, fs, Color(b.color, a))
 		y += fs + 12
 
