@@ -116,6 +116,7 @@ func _build() -> void:
 	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_build_detail()
 	_build_fittings()
+	Bake.fold(self, _fittings[2] + _fittings[3], [_body_mat])
 	Geo.cyl_shape(self, RADIUS, 8.0, Vector3(0.0, 4.0, 0.0))
 	lamp = Lamp.new()
 	lamp.lighthouse = self

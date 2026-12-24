@@ -25,7 +25,7 @@ func _ready() -> void:
 	add_to_group("barricades")
 
 func _build() -> void:
-	_mat = Look.flat_mat(SACK, 0.95)
+	_mat = MeshKit.own("sack")
 	# Three courses, staggered like brickwork, each sack a squashed box.
 	var rows := 3
 	for r in rows:
@@ -33,18 +33,20 @@ func _build() -> void:
 		var w := LENGTH / float(n)
 		for i in n:
 			var x := -LENGTH * 0.5 + w * (float(i) + 0.5) + (0.0 if r % 2 == 0 else w * 0.08)
-			var sack := Geo.box(self, Vector3(w * 0.96, HEIGHT / float(rows) * 0.95, THICKNESS * (1.0 - 0.15 * float(r))), Color.WHITE,
-				Vector3(x, HEIGHT / float(rows) * (float(r) + 0.5), 0.0))
-			sack.material_override = _mat
+			var k := MeshKit.new()
+			k.sack(Vector3(w * 1.02, HEIGHT / float(rows) * 1.12, THICKNESS * (1.0 - 0.15 * float(r))), Vector3.ZERO, Color.WHITE.darkened(0.08 * float((i * 5 + r) % 3)))
+			var sack: MeshInstance3D = k.finish(self, {"sack": _mat})["sack"]
+			sack.position = Vector3(x, HEIGHT / float(rows) * (float(r) + 0.5), 0.0)
 			sack.rotation.y = 0.05 * float((i * 7 + r * 3) % 5 - 2)
 			_sacks.append(sack)
 	# What's left when it's battered down: a few burst sacks and spilt sand.
 	_spill = Node3D.new()
 	add_child(_spill)
+	var spilt := MeshKit.new()
 	for i in 4:
-		var s := Geo.box(_spill, Vector3(0.55, 0.16, 0.5), Color.WHITE, Vector3(-0.9 + 0.6 * float(i), 0.08, 0.15 * float(i % 2)))
-		s.material_override = _mat
-		s.rotation.y = 0.4 * float(i - 1)
+		spilt.sack(Vector3(0.6, 0.18, 0.5), Vector3(-0.9 + 0.6 * float(i), 0.08, 0.15 * float(i % 2)), Color(0.9, 0.88, 0.85), Basis(Vector3.UP, 0.4 * float(i - 1)))
+	spilt.ball("soil", Vector3(1.1, 0.12, 0.6), Vector3(0.0, 0.0, 0.05), Color(0.95, 0.85, 0.6), 12, 6)
+	spilt.finish(_spill, {"sack": _mat})
 	_shape = Geo.box_shape(self, Vector3(LENGTH, HEIGHT, THICKNESS), Vector3(0.0, HEIGHT * 0.5, 0.0))
 
 func _refresh() -> void:
@@ -57,7 +59,8 @@ func _refresh() -> void:
 	for i in _sacks.size():
 		var keep := float(_sacks.size() - i) / float(_sacks.size())
 		_sacks[i].visible = standing and r > 1.0 - keep * 1.05
-	_mat.albedo_color = SACK.darkened(0.35 * (1.0 - r))
+	var shade := 1.15 * (1.0 - 0.35 * (1.0 - r))
+	_mat.albedo_color = Color(shade, shade, shade)
 	_shape.set_deferred("disabled", not standing)
 
 func _on_damaged() -> void:

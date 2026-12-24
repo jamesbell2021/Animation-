@@ -765,7 +765,7 @@ func _build_ground() -> void:
 	var mesh := Terrain.build_mesh()
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
-	mi.material_override = Look.terrain_mat()
+	mi.material_override = Look.crag_mat()
 	ground.add_child(mi)
 	var cs := CollisionShape3D.new()
 	cs.shape = mesh.create_trimesh_shape()
@@ -775,7 +775,7 @@ func _build_ground() -> void:
 	var hmi := MeshInstance3D.new()
 	hmi.name = "HolmGround"
 	hmi.mesh = holm_mesh
-	hmi.material_override = Look.terrain_mat()
+	hmi.material_override = Look.crag_mat()
 	ground.add_child(hmi)
 	var hcs := CollisionShape3D.new()
 	hcs.shape = holm_mesh.create_trimesh_shape()
@@ -785,27 +785,41 @@ func _build_ground() -> void:
 	var imi := MeshInstance3D.new()
 	imi.name = "IsletGround"
 	imi.mesh = islet_mesh
-	imi.material_override = Look.terrain_mat()
+	imi.material_override = Look.crag_mat()
 	ground.add_child(imi)
 	var ics := CollisionShape3D.new()
 	ics.shape = islet_mesh.create_trimesh_shape()
 	ground.add_child(ics)
 	_build_rocks()
+	_lips.append_array(RockDress.edge(Terrain.HOLM_C, Terrain.holm_edge_dist, 0.8))
+	_lips.append_array(RockDress.edge(Terrain.ISLET_C, Terrain.islet_edge_dist, 0.6, 16.0))
+	add_child(RockDress.seam())
 	_build_grass()
 	Props.flowers(self, 240)
-	Props.ledge_rope(self, 0.12, 0.97, 16)
+	# The gear lying about the place, drawn into one mesh for each kind of surface.
+	var gear := MeshKit.new()
+	var thin := MeshKit.new()
+	Props.ledge_rope(gear, thin, 0.12, 0.97, 16)
 	# The landing: a jetty off the east beach, with pots stacked on the shingle.
 	var east := float(Terrain.BEACHES[0])
-	Props.jetty(self, _shore_point(0, JETTY_LATERAL), deg_to_rad(east), false)
-	Props.lobster_pot(self, Terrain.beach_point(0, 0.66, JETTY_LATERAL - 0.6) + Vector3(0.0, -0.05, 0.0), 0.4)
-	Props.lobster_pot(self, Terrain.beach_point(0, 0.7, JETTY_LATERAL + 0.5) + Vector3(0.0, -0.05, 0.0), 1.3)
+	Props.jetty(self, gear, thin, _shore_point(0, JETTY_LATERAL), deg_to_rad(east))
+	Props.lobster_pot(gear, Terrain.beach_point(0, 0.66, JETTY_LATERAL - 0.6) + Vector3(0.0, -0.05, 0.0), 0.4)
+	Props.lobster_pot(gear, Terrain.beach_point(0, 0.7, JETTY_LATERAL + 0.5) + Vector3(0.0, -0.05, 0.0), 1.3)
 	var shed: Vector3 = _on_pad(Terrain.PADS[2][0], Terrain.PADS[2][1])
-	Props.crate(self, _on_pad(shed.x + 2.3, shed.z - 0.4), 0.3)
-	Props.crate(self, _on_pad(shed.x + 2.7, shed.z + 0.4), 1.1, 0.45)
-	Props.barrel(self, _on_pad(shed.x - 2.3, shed.z - 0.5))
-	Props.barrel(self, _on_pad(shed.x - 2.7, shed.z + 0.2), Color(0.18, 0.2, 0.22))
+	Props.crate(gear, _on_pad(shed.x + 2.3, shed.z - 0.4), 0.3)
+	Props.crate(gear, _on_pad(shed.x + 2.7, shed.z + 0.4), 1.1, 0.45)
+	Props.barrel(gear, _on_pad(shed.x - 2.3, shed.z - 0.5))
+	Props.barrel(gear, _on_pad(shed.x - 2.7, shed.z + 0.2), Color(0.18, 0.2, 0.22))
 	var cottage: Vector3 = _on_pad(Terrain.PADS[0][0], Terrain.PADS[0][1])
-	Props.washing_line(self, _on_pad(cottage.x + 3.2, cottage.z + 0.6), _on_pad(cottage.x + 2.4, cottage.z + 2.4))
+	Props.washing_line(gear, _on_pad(cottage.x + 3.2, cottage.z + 0.6), _on_pad(cottage.x + 2.4, cottage.z + 2.4))
+	gear.finish(_holder("Gear"))
+	thin.finish(_holder("Cordage"), {}, false)
+
+func _holder(holder_name: String) -> Node3D:
+	var n := Node3D.new()
+	n.name = holder_name
+	add_child(n)
+	return n
 
 # Where the sea meets beach i's shingle, offset sideways.
 func _shore_point(i: int, lateral: float) -> Vector3:
@@ -815,6 +829,14 @@ func _shore_point(i: int, lateral: float) -> Vector3:
 	return Terrain.beach_point(i, t, lateral)
 
 func _build_rocks() -> void:
+	# All of it one mesh (RockKit); the turf over its edges another.
+	var kit := RockKit.new()
+	var turf := RockKit.new()
+	var coast := RockDress.edge(Vector2.ZERO, func(x: float, z: float) -> float: return Vector2(x, z).length() - Terrain.coast_radius(Terrain.compass_deg(x, z)), 0.8)
+	RockDress.cliffs(kit, coast.filter(func(e: Array) -> bool: return coast.find(e) % 2 == 0), Terrain.CLIFF_WIDTH, CRAG_ROCK, CRAG_ROCK_DARK, 3100)
+	RockDress.lip(turf, coast, Terrain.GRASS_A, 3900)
+	_lips.append_array(coast)
+	RockDress.crag(kit, turf, CRAG_ROCK, CRAG_ROCK_DARK)
 	# Crags along the foot of the cliffs and round the crag, a few boulders on the meadow, and sea stacks in the swell.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
@@ -829,7 +851,8 @@ func _build_rocks() -> void:
 			continue
 		var s := rng.randf_range(0.7, 1.7)
 		p.y -= s * 0.25
-		Look.rock(self, 40 + i * 7, Vector3(s * 1.4, s * 1.3, s * 1.2), p, Color(0.34, 0.33, 0.31), 0.45)
+		if placed % 2 == 0:
+			_stone(kit, 40 + i * 7, Vector3(s * 1.4, s * 1.3, s * 1.2), p, CRAG_ROCK_DARK, 0.45)
 		placed += 1
 	# Fallen rock at the crag's foot, clear of the track.
 	for i in 14:
@@ -842,18 +865,30 @@ func _build_rocks() -> void:
 			continue
 		var p := Terrain.at_angle(a, r)
 		var s := rng.randf_range(0.5, 1.0)
-		Look.rock(self, 700 + i * 11, Vector3(s * 1.2, s, s * 1.1), p - Vector3(0.0, s * 0.2, 0.0), Color(0.36, 0.35, 0.33), 0.6)
+		_stone(kit, 700 + i * 11, Vector3(s * 1.2, s, s * 1.1), p - Vector3(0.0, s * 0.2, 0.0), Color(0.36, 0.35, 0.33), 0.6)
 	var boulders := [Terrain.at_angle(60.0, 12.6), Terrain.at_angle(140.0, 12.2), Terrain.at_angle(220.0, 12.4), Terrain.at_angle(300.0, 12.8), Terrain.at_angle(325.0, 11.5)]
 	for i in boulders.size():
 		var p: Vector3 = boulders[i]
 		p.y -= 0.1
-		Look.rock(self, 500 + i * 13, Vector3(0.9, 0.6, 0.8), p, Look.STONE, 0.8)
+		_stone(kit, 500 + i * 13, Vector3(0.9, 0.6, 0.8), p, Look.STONE, 0.8)
 	var stacks := [Vector3(-25.0, 0, -13.0), Vector3(30.5, 0, -19.5), Vector3(-10.0, 0, -27.0), Vector3(15.0, 0, -24.0), Vector3(-26.5, 0, 9.0), Vector3(25.0, 0, 12.5), Vector3(-16.0, 0, 22.0)]
 	for i in stacks.size():
 		var p: Vector3 = stacks[i]
 		var h := 2.5 + float(i % 3) * 1.4
 		p.y = Terrain.SEA_LEVEL - 0.6
-		Look.rock(self, 900 + i * 17, Vector3(2.4, h * 2.0, 2.0), p, Color(0.26, 0.27, 0.27), 0.5)
+		_stone(kit, 900 + i * 17, Vector3(2.4, h * 2.0, 2.0), p, Color(0.26, 0.27, 0.27), 0.5)
+	kit.build(self, "Crags")
+	turf.build(self, "Turf", RockDress.turf_mat())
+
+const CRAG_ROCK := Color(0.40, 0.385, 0.355)
+const CRAG_ROCK_DARK := Color(0.27, 0.265, 0.255)
+
+# A stone in `kit`, turned by its seed.
+func _stone(kit: RockKit, seed_value: int, size: Vector3, pos: Vector3, base: Color, moss: float) -> void:
+	kit.stone(Transform3D(Basis(Vector3.UP, float(seed_value % 360) * 0.0174533), pos), seed_value, size, base, moss, Terrain.SEA_LEVEL)
+
+# The clifftops' edges, for the grass that hangs over them.
+var _lips: Array = []
 
 func _build_grass() -> void:
 	var rng := RandomNumberGenerator.new()
@@ -885,6 +920,19 @@ func _build_grass() -> void:
 			continue
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.3))
 		xforms.append(Transform3D(b, p))
+	# Long grass hanging over the clifftops, leaning out where the turf breaks (RockDress).
+	for e: Array in _lips:
+		var p: Vector2 = e[0]
+		var n: Vector2 = e[1]
+		if not RockDress._clear(p):
+			continue
+		for k in 3:
+			var at := p + n * rng.randf_range(-0.35, 0.22) + Vector2(-n.y, n.x) * rng.randf_range(-0.5, 0.5)
+			var y := Terrain.height_at(at.x, at.y)
+			if y < Terrain.SEA_LEVEL + 1.0:
+				continue
+			var lean := Basis(Vector3(n.y, 0.0, -n.x), rng.randf_range(0.25, 0.8))
+			xforms.append(Transform3D(lean * Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.5, 0.9)), Vector3(at.x, y - 0.02, at.y)))
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = Look.grass_tuft_mesh()
@@ -925,6 +973,11 @@ func _build_homestead() -> void:
 func _build_islet() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4711
+	var kit := RockKit.new()
+	var turf := RockKit.new()
+	var coast := RockDress.edge(Terrain.ISLET_C, Terrain.islet_edge_dist, 0.75, 16.0)
+	RockDress.cliffs(kit, coast.filter(func(e: Array) -> bool: return coast.find(e) % 2 == 0), Terrain.ISLET_CLIFF, Terrain.WHIN, Terrain.WHIN_DARK, 4400)
+	RockDress.lip(turf, coast, Terrain.COLONY_TURF, 4800)
 	# Skerries and fallen blocks at the cliffs' foot, and boulders on the top.
 	var placed := 0
 	for i in 160:
@@ -941,12 +994,13 @@ func _build_islet() -> void:
 			continue
 		var sz := rng.randf_range(0.6, 1.5)
 		var at := Vector3(p.x, maxf(Terrain.height_at(p.x, p.y), Terrain.SEA_LEVEL - 0.3) - sz * 0.3, p.y)
-		Look.rock(self, 1500 + i * 7, Vector3(sz * 1.3, sz * 1.1, sz * 1.2), at, Terrain.WHIN, 0.25)
+		if placed % 2 == 0:
+			_stone(kit, 1500 + i * 7, Vector3(sz * 1.3, sz * 1.1, sz * 1.2), at, Terrain.WHIN, 0.25)
 		placed += 1
 	for sk in [Vector2(-9.5, -3.0), Vector2(9.0, 4.0), Vector2(-6.0, 6.5)]:
 		var w := Terrain.islet_world(sk)
 		w.y = Terrain.SEA_LEVEL - 0.5
-		Look.rock(self, 1900 + int(sk.x * 10.0), Vector3(1.8, 2.4, 1.6), w, Terrain.WHIN_DARK, 0.2)
+		_stone(kit, 1900 + int(sk.x * 10.0), Vector3(1.8, 2.4, 1.6), w, Terrain.WHIN_DARK, 0.2)
 	var tops: Array[Vector3] = []
 	for i in 40:
 		if tops.size() >= 6:
@@ -956,8 +1010,10 @@ func _build_islet() -> void:
 		if Terrain.islet_outcrop(w.x, w.z) < 0.4 or Terrain.islet_edge_dist(w.x, w.z) > -1.0:
 			continue
 		var sz := rng.randf_range(0.5, 0.9)
-		Look.rock(self, 1700 + i * 5, Vector3(sz * 1.2, sz * 0.8, sz), w - Vector3(0.0, sz * 0.15, 0.0), Terrain.WHIN, 0.15)
+		_stone(kit, 1700 + i * 5, Vector3(sz * 1.2, sz * 0.8, sz), w - Vector3(0.0, sz * 0.15, 0.0), Terrain.WHIN, 0.15)
 		tops.append(w + Vector3(0.0, sz * 0.55, 0.0))
+	kit.build(self, "IsletCrags")
+	turf.build(self, "IsletTurf", RockDress.turf_mat())
 	_islet_thrift(rng)
 	# The nests, spread over the top and the upper ledges, clear of the slip.
 	var nests: Array[Vector3] = []
@@ -983,16 +1039,11 @@ func _build_islet() -> void:
 		add_child(n)
 	# The slip's foot: an iron ring in a stone post, the boat's line made fast to it.
 	var foot := _islet_foot()
-	var post := Props._cyl(self, 0.12, 0.7, Terrain.WHIN_DARK, foot + Vector3(1.2, 0.2, 0.0), 6)
-	var ring := MeshInstance3D.new()
-	var tor := TorusMesh.new()
-	tor.inner_radius = 0.07
-	tor.outer_radius = 0.1
-	ring.mesh = tor
-	ring.material_override = Look.flat_mat(Color(0.32, 0.18, 0.12), 0.6)
-	ring.position = post.position + Vector3(0.0, 0.3, 0.13)
-	ring.rotation.x = PI * 0.5
-	add_child(ring)
+	var iron := MeshKit.new()
+	iron.bevelled("dressed", Vector3(0.26, 0.9, 0.24), foot + Vector3(1.2, 0.12, 0.0), Color(0.5, 0.5, 0.48), Basis(Vector3.UP, 0.3) * Basis(Vector3.RIGHT, 0.05), 0.04)
+	iron.torus("iron", 0.085, 0.014, foot + Vector3(1.2, 0.42, 0.15), Color(0.32, 0.18, 0.12), Basis(Vector3.RIGHT, PI * 0.5), 14, 6)
+	iron.rod("iron", foot + Vector3(1.2, 0.5, 0.08), foot + Vector3(1.2, 0.5, 0.17), 0.022, Color(0.32, 0.18, 0.12))
+	iron.finish(_holder("SlipPost"))
 	_build_rowing_boat(foot)
 	# The gulls, and everywhere they stand.
 	gulls = GullFlocks.new()
@@ -1057,39 +1108,21 @@ func _islet_foot() -> Vector3:
 
 # Thrift: cushions of sea pink all over the top.
 func _islet_thrift(rng: RandomNumberGenerator) -> void:
-	var cushion := SphereMesh.new()
-	cushion.radius = 0.16
-	cushion.height = 0.16
-	cushion.radial_segments = 8
-	cushion.rings = 3
-	cushion.is_hemisphere = true
-	var green := Look.flat_mat(Color(0.25, 0.36, 0.17), 0.95)
-	var flower := SphereMesh.new()
-	flower.radius = 0.035
-	flower.height = 0.07
-	flower.radial_segments = 5
-	flower.rings = 2
-	var pink := Look.flat_mat(Color(0.93, 0.55, 0.70), 0.8)
+	# (The stream of random numbers is kept as it was: the nests are placed after this.)
+	var k := RockKit.new()
 	for i in 120:
 		var q := Vector2(rng.randf_range(-1.0, 1.0) * Terrain.ISLET_HALF.x, rng.randf_range(-1.0, 1.0) * Terrain.ISLET_HALF.y)
 		var w := Terrain.islet_world(q)
 		if Terrain.islet_edge_dist(w.x, w.z) > 0.6 or w.y < Terrain.SEA_LEVEL + 0.8 or Terrain.islet_slip_weight(w.x, w.z) > 0.1:
 			continue
-		var c := MeshInstance3D.new()
-		c.mesh = cushion
-		c.material_override = green
-		c.position = w
-		c.scale = Vector3.ONE * rng.randf_range(0.7, 1.4)
-		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(c)
-		for k in 5:
-			var f := MeshInstance3D.new()
-			f.mesh = flower
-			f.material_override = pink
+		var heads := PackedVector3Array()
+		var size := rng.randf_range(0.7, 1.4)
+		for n in 5:
 			var a := rng.randf() * TAU
-			f.position = Vector3(sin(a) * 0.08, 0.11 + rng.randf() * 0.04, cos(a) * 0.08)
-			f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			c.add_child(f)
+			heads.append(Vector3(sin(a), rng.randf(), cos(a)))
+		k.thrift(w, size, heads, i)
+	var mi := k.build(self, "Thrift", HarbourProps.paint())
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 # The boat at the east beach's jetty, with its line out to Gull Rock.
 func _build_rowing_boat(islet_foot: Vector3) -> void:
@@ -1127,13 +1160,9 @@ func _build_rowing_boat(islet_foot: Vector3) -> void:
 
 # A rope hanging slack from a to b, where it goes under the water.
 func _line(a: Vector3, b: Vector3) -> void:
-	var prev := a
-	for i in range(1, 7):
-		var t := float(i) / 6.0
-		var p := a.lerp(b, t) - Vector3(0.0, sin(t * PI) * 0.18, 0.0)
-		var line := Props._box(self, Vector3(0.018, 0.018, prev.distance_to(p)), Color(0.44, 0.37, 0.25), (prev + p) * 0.5)
-		line.look_at_from_position(line.position, p, Vector3.UP)
-		prev = p
+	var k := MeshKit.new()
+	k.hang("rope", a, b, 0.18, 0.012, Color(0.44, 0.37, 0.25), 8, 5)
+	k.finish(_holder("Line"), {}, false)
 
 # The holm: the camp on it, the rope bridge across to it, rocks along its shore.
 func _build_holm() -> void:
@@ -1144,9 +1173,14 @@ func _build_holm() -> void:
 	add_child(bridge)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 312
+	var kit := RockKit.new()
+	var turf := RockKit.new()
+	var coast := RockDress.edge(Terrain.HOLM_C, Terrain.holm_edge_dist, 0.95)
+	RockDress.cliffs(kit, coast.filter(func(e: Array) -> bool: return coast.find(e) % 2 == 0), Terrain.HOLM_CLIFF, HOLM_ROCK, HOLM_ROCK.darkened(0.35), 6100)
+	RockDress.lip(turf, coast, Terrain.GRASS_B, 6900)
 	var placed := 0
 	for i in 200:
-		if placed >= 46:
+		if placed >= 26:
 			break
 		var a := rng.randf() * TAU
 		var dir := Vector2(sin(a), cos(a))
@@ -1160,9 +1194,9 @@ func _build_holm() -> void:
 			continue
 		var s := rng.randf_range(0.6, 1.5)
 		var at := Vector3(p.x, Terrain.height_at(p.x, p.y) - s * 0.25, p.y)
-		Look.rock(self, 1300 + i * 7, Vector3(s * 1.4, s * 1.1, s * 1.2), at, HOLM_ROCK, 0.3)
+		_stone(kit, 1300 + i * 7, Vector3(s * 1.4, s * 1.1, s * 1.2), at, HOLM_ROCK, 0.3)
 		placed += 1
-	_build_holm_rocks(rng)
+	_build_holm_rocks(rng, kit)
 	# Rocks in the gully under the bridge, the sea breaking over them.
 	var e0: Vector3 = ends[0]
 	var e1: Vector3 = ends[1]
@@ -1170,12 +1204,14 @@ func _build_holm() -> void:
 		var u := 0.2 + float(i) * 0.15
 		var q := e0.lerp(e1, u) + Vector3(rng.randf_range(-3.0, 3.0), 0.0, rng.randf_range(-3.0, 3.0))
 		q.y = Terrain.SEA_LEVEL - 0.7
-		Look.rock(self, 1700 + i * 13, Vector3(1.8, 1.6, 1.5) * rng.randf_range(0.7, 1.2), q, Color(0.27, 0.27, 0.27), 0.4)
+		_stone(kit, 1700 + i * 13, Vector3(1.8, 1.6, 1.5) * rng.randf_range(0.7, 1.2), q, Color(0.27, 0.27, 0.27), 0.4)
+	kit.build(self, "HolmCrags")
+	turf.build(self, "HolmTurf", RockDress.turf_mat())
 
 const HOLM_ROCK := Color(0.40, 0.30, 0.25)
 
 # Skerries off the holm, a sea stack off its north-east point, and boulders on its knolls.
-func _build_holm_rocks(rng: RandomNumberGenerator) -> void:
+func _build_holm_rocks(rng: RandomNumberGenerator, kit: RockKit) -> void:
 	var c := Terrain.HOLM_C
 	var placed := 0
 	for i in 400:
@@ -1195,7 +1231,7 @@ func _build_holm_rocks(rng: RandomNumberGenerator) -> void:
 			var s := rng.randf_range(1.0, 2.4)
 			var off := Vector3(rng.randf_range(-1.8, 1.8), 0.0, rng.randf_range(-1.8, 1.8))
 			var at := Vector3(p.x, Terrain.SEA_LEVEL - s * 0.45, p.y) + off
-			Look.rock(self, 2100 + i * 11 + r, Vector3(s * 1.5, s, s * 1.3), at, HOLM_ROCK.darkened(0.15), 0.15)
+			_stone(kit, 2100 + i * 11 + r, Vector3(s * 1.5, s, s * 1.3), at, HOLM_ROCK.darkened(0.15), 0.15)
 		placed += 1
 	# The stack: a pillar of the same beds, cut off by the sea.
 	var sa := deg_to_rad(215.0)
@@ -1206,7 +1242,7 @@ func _build_holm_rocks(rng: RandomNumberGenerator) -> void:
 			break
 	for t in 3:
 		var w := 2.4 - float(t) * 0.45
-		Look.rock(self, 2500 + t, Vector3(w, 2.2, w * 0.9), Vector3(sp.x, Terrain.SEA_LEVEL - 0.6 + float(t) * 1.7, sp.y), HOLM_ROCK, 0.12 if t == 2 else 0.0)
+		_stone(kit, 2500 + t, Vector3(w, 2.2, w * 0.9), Vector3(sp.x, Terrain.SEA_LEVEL - 0.6 + float(t) * 1.7, sp.y), HOLM_ROCK, 0.12 if t == 2 else 0.0)
 	# Boulders where the rock breaks through the turf.
 	var b := 0
 	for i in 600:
@@ -1216,7 +1252,7 @@ func _build_holm_rocks(rng: RandomNumberGenerator) -> void:
 		if Terrain.holm_outcrop(p.x, p.y) < 0.5 or Terrain.holm_edge_dist(p.x, p.y) > -1.0:
 			continue
 		var s := rng.randf_range(0.35, 0.9)
-		Look.rock(self, 2600 + i, Vector3(s * 1.3, s * 0.8, s), Vector3(p.x, Terrain.height_at(p.x, p.y) - s * 0.2, p.y), HOLM_ROCK, 0.4)
+		_stone(kit, 2600 + i, Vector3(s * 1.3, s * 0.8, s), Vector3(p.x, Terrain.height_at(p.x, p.y) - s * 0.2, p.y), HOLM_ROCK, 0.4)
 		b += 1
 
 # Near where creatures land on the holm, or the bridge's gully: kept clear of rocks.

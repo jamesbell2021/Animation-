@@ -35,31 +35,30 @@ func _ready() -> void:
 	_plants = Node3D.new()
 	_plants.position = plants_offset
 	add_child(_plants)
-	var leaf := Look.flat_mat(LEAF, 0.85)
-	var pale := Look.flat_mat(LEAF_PALE, 0.8)
-	var fruit := Look.flat_mat(FRUIT, 0.5)
+	var young := MeshKit.new()
+	var ripe := MeshKit.new()
 	var n := int(length / 0.55)
 	for row in (2 if under_glass else 3):
 		var z := (float(row) - (0.5 if under_glass else 1.0)) * (0.7 if under_glass else 0.45)
 		for i in n:
 			var x := -length * 0.5 + 0.3 + float(i) * (length - 0.6) / float(maxi(n - 1, 1))
-			var s := Geo.box(_shoots, Vector3(0.05, 0.1, 0.05), Color.WHITE, Vector3(x, 0.26, z))
-			s.material_override = pale
+			var salt := i * 7 + row * 31
+			Props.sprout(young, Vector3(x, 0.2, z), 0.12, LEAF_PALE, salt)
 			if under_glass:
 				# A staked tomato: a tall leafy plant, red trusses on it.
-				var stake := Geo.box(_plants, Vector3(0.03, 0.9, 0.03), Color(0.5, 0.42, 0.3), Vector3(x, 0.7, z))
-				stake.material_override = Look.flat_mat(Color(0.5, 0.42, 0.3), 0.9)
-				var bush := Geo.sphere(_plants, 0.18, Color.WHITE, Vector3(x, 0.75, z))
-				bush.material_override = leaf
-				bush.scale = Vector3(1.0, 1.8, 1.0)
-				for k in 3:
-					var f := Geo.sphere(_plants, 0.045, Color.WHITE, Vector3(x + 0.1 * float(k - 1), 0.55 + 0.18 * float(k), z + 0.12))
-					f.material_override = fruit
+				ripe.bevelled("beam", Vector3(0.028, 0.95, 0.028), Vector3(x, 0.7, z), Color(0.5, 0.42, 0.3), Basis.IDENTITY, 0.004)
+				for tier in 4:
+					Props.haulm(ripe, Vector3(x, 0.32 + 0.2 * float(tier), z), 0.2 - 0.025 * float(tier), 0.16, LEAF, salt + tier, 8)
+				for j in 3:
+					for m in 3:
+						ripe.ball("paint", Vector3(0.036, 0.033, 0.036), Vector3(x + 0.1 * float(j - 1) + 0.03 * float(m - 1), 0.55 + 0.18 * float(j) - 0.035 * float(m % 2), z + 0.13), FRUIT, 8, 5)
+			elif (i + row) % 2 == 0:
+				Props.cabbage(ripe, Vector3(x, 0.21, z), 0.19, LEAF, salt)
 			else:
-				# A cabbage, or a curl of kale.
-				var head := Geo.sphere(_plants, 0.17 if (i + row) % 2 == 0 else 0.12, Color.WHITE, Vector3(x, 0.32, z))
-				head.material_override = leaf if (i + row) % 2 == 0 else pale
-				head.scale = Vector3(1.0, 0.75, 1.0)
+				# A curl of kale.
+				Props.haulm(ripe, Vector3(x, 0.2, z), 0.17, 0.26, LEAF_PALE, salt, 12)
+	young.finish(_shoots, {}, false)
+	ripe.finish(_plants)
 	Cycle.phase_changed.connect(_on_phase)
 	refresh()
 

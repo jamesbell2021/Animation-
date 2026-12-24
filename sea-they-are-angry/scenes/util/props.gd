@@ -1,123 +1,177 @@
 class_name Props
 extends RefCounted
 ## Set dressing for the island: jetty and rowboat, lobster pots, crates, barrels,
-## a washing line, flowers and gulls. All built from primitives.
+## a washing line, flowers. The gear is drawn into a MeshKit, so all of it together is one
+## mesh for each kind of surface.
 
-static func _box(parent: Node, size: Vector3, color: Color, pos: Vector3, rough: float = 0.9, wooden: bool = false) -> MeshInstance3D:
-	var mi := Geo.box(parent, size, color, pos)
-	mi.material_override = Look.wood(color, 0.7, rough) if wooden else Look.flat_mat(color, rough)
-	return mi
+const TAR := Color(0.16, 0.13, 0.11)
+const TIMBER := Color(0.48, 0.41, 0.32)
+const CORD := Color(0.6, 0.52, 0.34)
+const IRON := Color(0.2, 0.17, 0.15)
 
-static func _cyl(parent: Node, r: float, h: float, color: Color, pos: Vector3, segs: int = 8, top: float = -1.0, wooden: bool = false) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var m := CylinderMesh.new()
-	m.bottom_radius = r
-	m.top_radius = r if top < 0.0 else top
-	m.height = h
-	m.radial_segments = segs
-	m.rings = 1
-	mi.mesh = m
-	mi.material_override = Look.wood(color, 0.7) if wooden else Look.flat_mat(color)
-	mi.position = pos
-	parent.add_child(mi)
-	return mi
-
-## A short timber jetty running out to sea from a point on the shore, with a rowboat tied alongside.
-static func jetty(parent: Node, start: Vector3, angle: float, with_boat: bool = true) -> void:
+## A short timber jetty running out to sea from a point on the shore: planks on bearers on
+## tarred piles, braced across, a rail down one side, the first plank bedded in the shingle.
+static func jetty(parent: Node, b: MeshKit, thin: MeshKit, start: Vector3, angle: float) -> void:
 	var root := Node3D.new()
 	root.name = "Jetty"
 	root.position = start + Vector3(0.0, -0.05, 0.0)
 	root.rotation.y = angle
 	parent.add_child(root)
+	b.xf = Transform3D(Basis(Vector3.UP, angle), root.position)
+	thin.xf = b.xf
 	var deck_y := Terrain.SEA_LEVEL + 0.45 - root.position.y
-	var plank := Color(0.48, 0.40, 0.30)
-	for i in 9:
-		var z := 0.3 + float(i) * 0.42
-		var p := _box(root, Vector3(1.3, 0.07, 0.38), plank.darkened(0.05 * float(i % 3)), Vector3(0.0, lerpf(0.05, deck_y, minf(1.0, float(i) / 2.0)), z), 0.9, true)
-		p.rotation.y = 0.03 * float((i * 5) % 3 - 1)
+	# Two planks to each of the walkway's steps, worn, gapped, none quite square.
+	for i in 18:
+		var z := 0.2 + float(i) * 0.21
+		var y := lerpf(0.05, deck_y, minf(1.0, float(i) / 4.0))
+		var w := 1.3 + 0.1 * float((i * 7) % 3 - 1)
+		var tone := TIMBER.darkened(0.07 * float((i * 5) % 4)).lerp(Color(0.5, 0.5, 0.46), 0.25)
+		b.bevelled("beam", Vector3(w, 0.06, 0.185), Vector3(0.02 * float((i * 5) % 3 - 1), y, z), tone, Basis(Vector3.UP, 0.014 * float((i * 5) % 5 - 2)) * Basis(Vector3.BACK, 0.01 * float((i * 3) % 3 - 1)), 0.014)
+		for sx: float in [-0.46, 0.46]:
+			b.cyl("iron", 0.012, 0.012, 0.01, Vector3(sx, y + 0.033, z), IRON, 5)
+	# Bearers under them, and the piles: green at the foot, their heads cut on the slant.
+	for sx: float in [-0.48, 0.48]:
+		b.timber("beam", Vector3(sx, 0.0, 0.2), Vector3(sx, deck_y - 0.09, 1.05), 0.12, 0.12, TAR.lightened(0.12))
+		b.timber("beam", Vector3(sx, deck_y - 0.09, 1.0), Vector3(sx, deck_y - 0.09, 3.95), 0.12, 0.12, TAR.lightened(0.12))
+	var sea := Terrain.SEA_LEVEL - root.position.y
 	for i in 4:
 		var z := 1.1 + float(i) * 0.9
-		for side in [-0.6, 0.6]:
-			_cyl(root, 0.08, 2.2, Color(0.30, 0.24, 0.18), Vector3(side, deck_y - 0.8, z), 6, -1.0, true)
-	if not with_boat:
-		return
-	# Rowboat: a hull from a squashed, open half-box with a bench and oars.
-	var boat := Node3D.new()
-	boat.position = Vector3(1.4, Terrain.SEA_LEVEL - root.position.y + 0.12, 2.6)
-	boat.rotation.y = 0.12
-	root.add_child(boat)
-	var hull := Color(0.20, 0.32, 0.38)
-	_box(boat, Vector3(0.9, 0.12, 2.4), hull.darkened(0.2), Vector3(0.0, 0.0, 0.0), 0.8, true)
-	for side in [-0.45, 0.45]:
-		var s := _box(boat, Vector3(0.08, 0.38, 2.3), hull, Vector3(side, 0.18, 0.0), 0.8, true)
-		s.rotation.z = side * 0.4
-	_box(boat, Vector3(0.9, 0.35, 0.08), hull, Vector3(0.0, 0.18, 1.15))
-	var bow := _box(boat, Vector3(0.6, 0.35, 0.08), hull, Vector3(0.0, 0.2, -1.2))
-	bow.rotation.x = 0.3
-	_box(boat, Vector3(0.85, 0.06, 0.25), Color(0.55, 0.45, 0.33), Vector3(0.0, 0.25, 0.1))
-	for side in [-1.0, 1.0]:
-		var oar := _box(boat, Vector3(0.05, 0.05, 1.8), Color(0.62, 0.52, 0.38), Vector3(side * 0.3, 0.32, -0.1))
-		oar.rotation.y = side * 0.15
-	var rope := _cyl(root, 0.015, 1.2, Color(0.6, 0.52, 0.34), Vector3(0.9, deck_y - 0.05, 2.6), 4)
-	rope.rotation.z = PI * 0.5
+		for side: float in [-0.66, 0.66]:
+			var tall := deck_y + (0.34 if side < 0.0 or i == 3 else 0.1)
+			var lean := Vector3(-side * 0.05, 0.0, 0.02 * float(i % 3 - 1))
+			b.rod("beam", Vector3(side * 1.1, deck_y - 1.9, z), Vector3(side * 1.02, sea + 0.25, z) , 0.092, TAR.lerp(RockKit.WEED_GREEN, 0.5), 8)
+			b.rod("beam", Vector3(side * 1.02, sea + 0.25, z), Vector3(side, tall, z) + lean, 0.085, TIMBER.darkened(0.35), 8, 0.075)
+			b.cyl("paint", 0.078, 0.02, 0.04, Vector3(side, tall + 0.02, z) + lean, TIMBER.darkened(0.1), 8)
+		b.timber("beam", Vector3(-0.72, deck_y - 0.2, z + 0.1), Vector3(0.72, deck_y - 0.2, z + 0.1), 0.14, 0.07, TAR.lightened(0.08), Vector3.BACK)
+		if i % 2 == 0:
+			b.timber("beam", Vector3(-0.66, deck_y - 0.3, z - 0.09), Vector3(0.66, deck_y - 1.0, z - 0.09), 0.1, 0.05, TAR.lightened(0.05), Vector3.BACK)
+	# A hand line down the north side, a turn of rope on the end pile, tyres to lie against.
+	for i in 3:
+		var z := 1.1 + float(i) * 0.9
+		thin.hang("rope", Vector3(-0.66, deck_y + 0.27, z), Vector3(-0.66, deck_y + 0.27, z + 0.9), 0.07, 0.013, CORD, 6, 5)
+	for k in 3:
+		b.torus("rope", 0.1, 0.017, Vector3(0.66, deck_y + 0.12 + 0.032 * float(k), 3.8), CORD.darkened(0.06 * float(k)), Basis(Vector3.RIGHT, 0.05), 10, 5)
+	for z: float in [1.7, 3.1]:
+		b.torus("rope", 0.19, 0.07, Vector3(0.78, sea + 0.32, z), Color(0.05, 0.05, 0.05), Basis(Vector3.BACK, PI * 0.5), 12, 6)
+		thin.rod("rope", Vector3(0.74, sea + 0.5, z), Vector3(0.62, deck_y, z), 0.011, CORD, 4)
+	b.xf = Transform3D.IDENTITY
+	thin.xf = Transform3D.IDENTITY
 
-## A lobster pot: a domed creel of net on a wooden base.
-static func lobster_pot(parent: Node, pos: Vector3, yaw: float) -> void:
-	var root := Node3D.new()
-	root.position = pos
-	root.rotation.y = yaw
-	parent.add_child(root)
-	_box(root, Vector3(0.6, 0.06, 0.45), Color(0.40, 0.31, 0.22), Vector3(0.0, 0.03, 0.0))
-	var net := MeshInstance3D.new()
-	var m := CylinderMesh.new()
-	m.top_radius = 0.22
-	m.bottom_radius = 0.22
-	m.height = 0.58
-	m.radial_segments = 6
-	m.rings = 1
-	net.mesh = m
-	var mat := Look.flat_mat(Color(0.26, 0.34, 0.36), 0.95)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color.a = 0.7
-	net.material_override = mat
-	net.rotation.z = PI * 0.5
-	net.position = Vector3(0.0, 0.2, 0.0)
-	root.add_child(net)
-	var buoy := _cyl(root, 0.09, 0.14, Color(0.85, 0.35, 0.15), Vector3(0.35, 0.07, 0.2), 6)
-	buoy.rotation.x = 0.4
+## A lobster creel: a slatted base, three hazel bows, netting laced over them, its rope
+## and its cork float beside it.
+static func lobster_pot(b: MeshKit, pos: Vector3, yaw: float) -> void:
+	b.xf = Transform3D(Basis(Vector3.UP, yaw), pos)
+	var wood := Color(0.42, 0.33, 0.23)
+	for k in 4:
+		b.bevelled("beam", Vector3(0.62, 0.025, 0.07), Vector3(0.0, 0.05, -0.165 + 0.11 * float(k)), wood.darkened(0.06 * float(k % 2)))
+	for sx: float in [-0.27, 0.0, 0.27]:
+		b.bevelled("beam", Vector3(0.05, 0.04, 0.44), Vector3(sx, 0.02, 0.0), wood.darkened(0.2))
+		var prev := Vector3(sx, 0.05, -0.2)
+		for i in range(1, 9):
+			var a := PI * float(i) / 8.0
+			var p := Vector3(sx, 0.05 + sin(a) * 0.3, -cos(a) * 0.2)
+			b.rod("beam", prev, p, 0.013, wood.lightened(0.08), 5)
+			prev = p
+	# The net: cords both ways over the bows.
+	var net := Color(0.16, 0.25, 0.27)
+	for i in 9:
+		var a := PI * (0.06 + 0.88 * float(i) / 8.0)
+		var y := 0.05 + sin(a) * 0.295
+		b.rod("rope", Vector3(-0.27, y, -cos(a) * 0.197), Vector3(0.27, y - 0.008, -cos(a) * 0.197), 0.005, net, 3)
+	for k in 9:
+		var x := -0.24 + 0.06 * float(k)
+		var prev := Vector3(x, 0.05, -0.197)
+		for i in range(1, 7):
+			var a := PI * float(i) / 6.0
+			var p := Vector3(x + (0.03 if i % 2 == 1 else 0.0), 0.05 + sin(a) * 0.29, -cos(a) * 0.197)
+			b.rod("rope", prev, p, 0.0045, net, 3)
+			prev = p
+	b.rod("beam", Vector3(-0.27, 0.35, 0.0), Vector3(0.27, 0.35, 0.0), 0.012, wood, 5)
+	for k in 3:
+		b.torus("rope", 0.14 - 0.02 * float(k), 0.013, Vector3(0.52, 0.02 + 0.022 * float(k), 0.12), CORD, Basis(Vector3.UP, float(k)), 12, 5)
+	b.ball("paint", Vector3(0.085, 0.07, 0.085), Vector3(0.5, 0.11, 0.1), Color(0.8, 0.33, 0.14), 10, 6)
+	b.torus("paint", 0.08, 0.012, Vector3(0.5, 0.11, 0.1), Color(0.86, 0.83, 0.74), Basis.IDENTITY, 10, 4)
+	b.xf = Transform3D.IDENTITY
 
-static func crate(parent: Node, pos: Vector3, yaw: float, s: float = 0.55) -> void:
-	var c := _box(parent, Vector3(s, s, s), Color(0.50, 0.40, 0.27), pos + Vector3(0.0, s * 0.5, 0.0), 0.9, true)
-	c.rotation.y = yaw
-	for k in 2:
-		var slat := _box(c, Vector3(s * 1.02, 0.05, 0.06), Color(0.36, 0.28, 0.19), Vector3(0.0, -s * 0.25 + float(k) * s * 0.5, s * 0.5))
-		slat.rotation.z = 0.0
+## A slatted crate, nailed at the corners, its lid a board short.
+static func crate(b: MeshKit, pos: Vector3, yaw: float, s: float = 0.55) -> void:
+	b.xf = Transform3D(Basis(Vector3.UP, yaw), pos)
+	var wood := Color(0.52, 0.42, 0.29)
+	b.box("paint", Vector3(s * 0.88, s * 0.86, s * 0.88), Vector3(0.0, s * 0.46, 0.0), Color(0.07, 0.055, 0.04))
+	var bw := s / 4.0
+	for face in 4:
+		var turn := Basis(Vector3.UP, PI * 0.5 * float(face))
+		for k in 4:
+			var y := bw * (float(k) + 0.5)
+			b.bevelled("beam", Vector3(s * 0.96, bw * 0.88, 0.022), turn * Vector3(0.0, y, s * 0.47), wood.darkened(0.06 * float((k + face) % 3)), turn, 0.005)
+		b.bevelled("beam", Vector3(0.06, s, 0.05), turn * Vector3(s * 0.47, s * 0.5, s * 0.47), wood.darkened(0.22), turn, 0.008)
+	for k in 4:
+		if k == 2 and s < 0.5:
+			continue
+		b.bevelled("beam", Vector3(s, 0.022, bw * 0.86), Vector3(0.0, s + 0.005, -s * 0.5 + bw * (float(k) + 0.5)), wood.lightened(0.05 * float(k % 2)), Basis(Vector3.UP, 0.02 * float(k - 1)), 0.005)
+	b.xf = Transform3D.IDENTITY
 
-static func barrel(parent: Node, pos: Vector3, color: Color = Color(0.40, 0.29, 0.18)) -> void:
-	_cyl(parent, 0.3, 0.8, color, pos + Vector3(0.0, 0.4, 0.0), 12, -1.0, true)
-	for y in [0.15, 0.65]:
-		_cyl(parent, 0.31, 0.05, Color(0.16, 0.16, 0.17), pos + Vector3(0.0, y, 0.0), 8)
+## A coopered barrel: bellied staves, four hoops, its head set down inside the chime.
+static func barrel(b: MeshKit, pos: Vector3, color: Color = Color(0.40, 0.29, 0.18)) -> void:
+	var staves := 14
+	var rows := [[0.0, 0.235], [0.16, 0.275], [0.4, 0.3], [0.64, 0.275], [0.8, 0.235]]
+	for i in staves:
+		var a0 := TAU * float(i) / float(staves)
+		var a1 := TAU * float(i + 1) / float(staves)
+		var c := color.darkened(0.1 * float((i * 5) % 3)).lightened(0.04 * float(i % 2))
+		for k in rows.size() - 1:
+			var y0: float = rows[k][0]
+			var y1: float = rows[k + 1][0]
+			var r0: float = rows[k][1]
+			var r1: float = rows[k + 1][1]
+			var q := func(a: float, r: float, y: float) -> Vector3: return pos + Vector3(cos(a) * r, y, sin(a) * r)
+			var u := float(i) * 0.13
+			b.quad("beam", q.call(a1, r0, y0), q.call(a0, r0, y0), q.call(a0, r1, y1), q.call(a1, r1, y1), c,
+				PackedVector2Array([Vector2(u + 0.12, y1 - y0 - y0), Vector2(u, y1 - y0 - y0), Vector2(u, -y0), Vector2(u + 0.12, -y0)]))
+	b.cyl("beam", 0.22, 0.22, 0.02, pos + Vector3(0.0, 0.75, 0.0), color.lightened(0.05), staves)
+	b.torus("beam", 0.23, 0.018, pos + Vector3(0.0, 0.795, 0.0), color.darkened(0.15), Basis.IDENTITY, staves, 4)
+	for h: Array in [[0.07, 0.258], [0.22, 0.29], [0.58, 0.29], [0.73, 0.258]]:
+		b.cyl("iron", float(h[1]) + 0.004, float(h[1]) + 0.004, 0.045, pos + Vector3(0.0, h[0], 0.0), Color(0.17, 0.13, 0.11), staves, Basis.IDENTITY, 0.0, TAU, false)
 
-## Two poles and a sagging line with washing on it.
-static func washing_line(parent: Node, a: Vector3, b: Vector3) -> void:
-	var wood := Color(0.40, 0.31, 0.21)
-	_cyl(parent, 0.05, 1.9, wood, a + Vector3(0.0, 0.95, 0.0), 5, -1.0, true)
-	_cyl(parent, 0.05, 1.9, wood, b + Vector3(0.0, 0.95, 0.0), 5, -1.0, true)
-	var colors := [Color(0.85, 0.82, 0.74), Color(0.22, 0.28, 0.42), Color(0.55, 0.20, 0.18), Color(0.30, 0.40, 0.25)]
-	var n := 4
-	for i in n:
-		var t := (float(i) + 0.5) / float(n)
-		var p := a.lerp(b, t) + Vector3(0.0, 1.75 - sin(t * PI) * 0.12, 0.0)
-		var cloth := _box(parent, Vector3(0.42, 0.55, 0.03), colors[i % colors.size()], p - Vector3(0.0, 0.3, 0.0), 1.0)
-		cloth.look_at_from_position(cloth.position, cloth.position + (b - a).cross(Vector3.UP), Vector3.UP)
-	var seg := 6
-	for i in seg:
-		var t0 := float(i) / float(seg)
-		var t1 := float(i + 1) / float(seg)
-		var p0 := a.lerp(b, t0) + Vector3(0.0, 1.8 - sin(t0 * PI) * 0.12, 0.0)
-		var p1 := a.lerp(b, t1) + Vector3(0.0, 1.8 - sin(t1 * PI) * 0.12, 0.0)
-		var line := _box(parent, Vector3(0.015, 0.015, p0.distance_to(p1)), Color(0.8, 0.78, 0.7), (p0 + p1) * 0.5)
-		line.look_at_from_position(line.position, p1, Vector3.UP)
+## Two poles and a sagging line with washing pegged on it, each piece hanging in its folds.
+static func washing_line(b: MeshKit, a: Vector3, c: Vector3) -> void:
+	var wood := Color(0.42, 0.33, 0.23)
+	for p: Vector3 in [a, c]:
+		b.rod("beam", p - Vector3(0.0, 0.2, 0.0), p + Vector3(0.0, 1.9, 0.0), 0.055, wood, 8, 0.042)
+		b.bevelled("beam", Vector3(0.05, 0.05, 0.4), p + Vector3(0.0, 1.82, 0.0), wood.darkened(0.15), Basis.looking_at((c - a).cross(Vector3.UP), Vector3.UP), 0.008)
+	b.hang("rope", a + Vector3(0.0, 1.8, 0.0), c + Vector3(0.0, 1.8, 0.0), 0.12, 0.009, Color(0.8, 0.78, 0.7), 10, 4)
+	var colors := [Color(0.80, 0.77, 0.69), Color(0.24, 0.29, 0.40), Color(0.50, 0.22, 0.19), Color(0.33, 0.40, 0.28)]
+	var along := (c - a).normalized()
+	var face := along.cross(Vector3.UP).normalized()
+	for i in 4:
+		var t := (float(i) + 0.5) / 4.0
+		var top := a.lerp(c, t) + Vector3(0.0, 1.8 - 0.12 * 4.0 * t * (1.0 - t), 0.0)
+		hung(b, top, along, face, 0.44 + 0.05 * float(i % 2), 0.5 + 0.14 * float((i * 3) % 4) / 3.0, colors[i], i, i % 2 == 1)
+
+## A cloth pegged by its top edge at `top`, `w` along the line and `h` down: it hangs in
+## folds, deeper at the foot. `shirt`: with sleeves.
+static func hung(b: MeshKit, top: Vector3, along: Vector3, face: Vector3, w: float, h: float, col: Color, salt: int, shirt: bool = false) -> void:
+	var nx := 8
+	var ny := 4
+	var at := func(i: int, j: int) -> Vector3:
+		var u := float(i) / float(nx) - 0.5
+		var v := float(j) / float(ny)
+		var fold := sin(u * 15.0 + float(salt) * 1.9) * 0.035 * v + sin(u * 6.0 + float(salt)) * 0.05 * v * v + 0.07 * v * v
+		return top + along * u * w * (1.0 - 0.08 * v) + face * fold - Vector3(0.0, h * v + 0.025 * sin((u + 0.5) * PI * 2.0) * (1.0 - v), 0.0)
+	for j in ny:
+		for i in nx:
+			var p: Array = [at.call(i, j + 1), at.call(i + 1, j + 1), at.call(i + 1, j), at.call(i, j)]
+			var n: Vector3 = ((p[1] as Vector3) - p[0]).cross((p[3] as Vector3) - p[0]).normalized()
+			var cc := col.darkened(0.16) if (i + salt) % 3 == 0 else col
+			b.quad("cloth", p[0], p[1], p[2], p[3], cc)
+			b.quad("cloth", p[1], p[0], p[3], p[2], cc.darkened(0.12))
+	if shirt:
+		for s: float in [-1.0, 1.0]:
+			var sh := top + along * s * w * 0.44 - Vector3(0.0, 0.05, 0.0)
+			var cuff := sh + along * s * 0.1 - Vector3(0.0, h * 0.62, 0.0) + face * 0.08
+			b.rod("cloth", sh, cuff, 0.06, col.darkened(0.08), 6, 0.042)
+	for s: float in [-0.4, 0.0, 0.4]:
+		b.box("beam", Vector3(0.016, 0.07, 0.016), top + along * s * w + Vector3(0.0, 0.0, 0.0), Color(0.62, 0.52, 0.38))
 
 ## Clumps of heather, sea thrift and buttercups through the grass.
 static func flowers(parent: Node, count: int) -> void:
@@ -176,29 +230,68 @@ static func flowers(parent: Node, count: int) -> void:
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(mmi)
 
-## A gull: two flapping wings on a little body, circling.
-static func gull(parent: Node, seed_value: int) -> Node3D:
-	var g := Gull.new()
-	g.seed_value = seed_value
-	parent.add_child(g)
-	return g
-
-## Stakes and a sagging rope along the outer edge of the crag ledge, so the way up reads from above.
-static func ledge_rope(parent: Node, from_s: float, to_s: float, posts: int) -> void:
-	var wood := Color(0.36, 0.27, 0.18)
+## Stakes and a sagging rope along the outer edge of the crag ledge, so the way up reads
+## from above. Each stake stands in the ground under it, cut to a point and leaning out a
+## little; the rope has a turn round every one.
+static func ledge_rope(b: MeshKit, thin: MeshKit, from_s: float, to_s: float, posts: int) -> void:
+	var wood := Color(0.40, 0.31, 0.21)
 	var prev := Vector3.INF
 	for i in posts:
 		var s := lerpf(from_s, to_s, float(i) / float(posts - 1))
 		var a := deg_to_rad(Terrain.LEDGE_START + s * Terrain.LEDGE_SWEEP)
 		var r := Terrain.ledge_radius(s) + Terrain.LEDGE_HALF - 0.2
 		var base := Vector3(sin(a) * r, Terrain.ledge_height(s), cos(a) * r)
-		_cyl(parent, 0.07, 0.9, wood, base + Vector3(0.0, 0.45, 0.0), 5)
-		var top := base + Vector3(0.0, 0.8, 0.0)
+		base.y = minf(base.y, Terrain.height_at(base.x, base.z))
+		var out := Vector3(sin(a), 0.0, cos(a))
+		var head := base + Vector3(0.0, 0.93, 0.0) + out * (0.05 + 0.03 * float(i % 3))
+		var tone := wood.darkened(0.1 * float((i * 5) % 3)).lerp(Color(0.47, 0.45, 0.4), 0.3)
+		b.rod("beam", base - Vector3(0.0, 0.35, 0.0), head, 0.075, tone, 7, 0.06)
+		b.cyl("beam", 0.06, 0.012, 0.09, head + Vector3(0.0, 0.045, 0.0), tone.lightened(0.12), 7)
+		var top := base + (head - base) * 0.84
+		for k in 2:
+			thin.torus("rope", 0.077, 0.015, top + Vector3(0.0, 0.03 * float(k) - 0.015, 0.0), CORD.darkened(0.1), Basis(Vector3.RIGHT, 0.12), 8, 4)
 		if prev != Vector3.INF:
-			var mid := (prev + top) * 0.5 - Vector3(0.0, 0.12, 0.0)
-			for seg in [[prev, mid], [mid, top]]:
-				var p0: Vector3 = seg[0]
-				var p1: Vector3 = seg[1]
-				var line := _box(parent, Vector3(0.035, 0.035, p0.distance_to(p1)), Color(0.62, 0.53, 0.36), (p0 + p1) * 0.5)
-				line.look_at_from_position(line.position, p1, Vector3.UP)
+			thin.hang("rope", prev, top, 0.12, 0.018, CORD, 7, 5)
 		prev = top
+
+# ---- green things ----
+
+# One leaf, seen from both sides: out from `at` along `dir`, up by `rise` at its middle and
+# down again by `droop` at its tip, folded a little along its rib.
+static func leaf(b: MeshKit, at: Vector3, dir: Vector3, length: float, width: float, rise: float, droop: float, col: Color) -> void:
+	var side := Vector3.UP.cross(dir).normalized() * width * 0.5
+	var fold := Vector3(0.0, width * 0.16, 0.0)
+	var m := at + dir * length * 0.52 + Vector3(0.0, rise, 0.0)
+	var t := at + dir * length + Vector3(0.0, rise - droop, 0.0)
+	var low := col.darkened(0.3)
+	var rib := col.lightened(0.08)
+	for s: float in [-1.0, 1.0]:
+		var e := m + side * s + fold
+		for q: Array in [[at, m, e, low], [m, t, e, col if s > 0.0 else rib]]:
+			b.tri("cloth", q[0], q[1], q[2], q[3])
+			b.tri("cloth", q[0], q[2], q[1], (q[3] as Color).darkened(0.18))
+
+static func _salt(s: int, k: int) -> float:
+	return fposmod(sin(float(s) * 12.9898 + float(k) * 78.233) * 43758.5453, 1.0)
+
+## A seedling: two pairs of small leaves.
+static func sprout(b: MeshKit, at: Vector3, size: float, col: Color, seed_value: int) -> void:
+	for k in 4:
+		var a := TAU * float(k) / 4.0 + _salt(seed_value, 1) * TAU
+		leaf(b, at + Vector3(0.0, 0.03 * float(k / 2), 0.0), Vector3(cos(a), 0.0, sin(a)), size * (0.8 + 0.4 * _salt(seed_value, k)), size * 0.45, size * 0.6, size * 0.25, col)
+
+## A bushy plant: leaves all round a stem, tier over tier.
+static func haulm(b: MeshKit, at: Vector3, r: float, h: float, col: Color, seed_value: int, leaves: int = 18) -> void:
+	for k in leaves:
+		var t := float(k) / float(leaves)
+		var a := float(k) * 2.4 + _salt(seed_value, 3) * TAU
+		var dir := Vector3(cos(a), 0.0, sin(a))
+		leaf(b, at + Vector3(0.0, h * t * 0.85, 0.0), dir, r * (1.15 - 0.55 * t) * (0.8 + 0.4 * _salt(seed_value, k)), r * 0.55, h * 0.22, h * 0.16, col.darkened(0.2 * _salt(seed_value, k + 40)))
+
+## A cabbage: broad outer leaves lying open, the inner ones wrapped into a head.
+static func cabbage(b: MeshKit, at: Vector3, r: float, col: Color, seed_value: int) -> void:
+	b.ball("cloth", Vector3(r * 0.55, r * 0.5, r * 0.55), at + Vector3(0.0, r * 0.45, 0.0), col.lightened(0.16), 10, 6)
+	for k in 12:
+		var a := float(k) * 2.4 + _salt(seed_value, 5) * TAU
+		var inner := k >= 7
+		leaf(b, at + Vector3(0.0, 0.01 + (0.02 if inner else 0.0), 0.0), Vector3(cos(a), 0.0, sin(a)), r * (0.75 if inner else 1.15), r * 0.85, r * (0.75 if inner else 0.35), r * (-0.15 if inner else 0.2), col.lightened(0.08 if inner else 0.0).darkened(0.12 * _salt(seed_value, k)))

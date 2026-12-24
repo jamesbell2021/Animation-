@@ -21,8 +21,9 @@ const DOOR_W := 0.95
 const STONE := Color(0.44, 0.43, 0.40)
 
 var _wall_mat: StandardMaterial3D
-var _roof: MeshInstance3D
-var _door: MeshInstance3D
+var _roof: Node3D
+var _low_wall: MeshInstance3D
+var _door: Node3D
 ## The room inside (Interior), and what's in it that comes and goes.
 var interior: Interior
 var _gun: Node3D
@@ -38,17 +39,142 @@ func _build() -> void:
 	interior = Interior.new()
 	add_child(interior)
 	var up := interior.upper
-	_wall_mat = Look.stone(STONE)
-	interior.walls(self, self, WIDTH, DEPTH, WALL_H, 0.0, WALL_T, _wall_mat, DOOR_X, DOOR_W, 1.7)
-	_roof = Geo.box(up, Vector3(WIDTH + 0.3, 0.12, DEPTH + 0.4), Color.WHITE, Vector3(0.0, WALL_H + 0.3, 0.0))
-	_roof.material_override = Look.textured("slate", Color.WHITE, 1.0, 0.55, 1.4)
+	_wall_mat = MeshKit.own("stone")
+	# (The plain walls give the room its size and its collision; what's seen is drawn below.)
+	for w in interior.walls(self, self, WIDTH, DEPTH, WALL_H, 0.0, WALL_T, _wall_mat, DOOR_X, DOOR_W, 1.7):
+		w.free()
+	_stonework(up)
+	_roof = Node3D.new()
+	_roof.position = Vector3(0.0, WALL_H + 0.3, 0.0)
 	_roof.rotation.x = deg_to_rad(-12.0)
-	_door = Geo.box(up, Vector3(DOOR_W - 0.05, 1.6, 0.06), Color(0.30, 0.22, 0.14), Vector3(DOOR_X + DOOR_W * 0.5 - 0.05, 0.8, -DEPTH * 0.5 + WALL_T + 0.4))
-	_door.material_override = Look.wood(Color(0.30, 0.22, 0.14))
+	up.add_child(_roof)
+	_slates()
+	_door = Node3D.new()
+	_door.position = Vector3(DOOR_X + DOOR_W * 0.5 - 0.05, 0.8, -DEPTH * 0.5 + WALL_T + 0.4)
 	_door.rotation.y = deg_to_rad(80.0)
-	var barrel := Geo.cyl(self, 0.28, 0.8, Color.WHITE, Vector3(-1.2, 0.4, -DEPTH * 0.5 - 0.4))
-	barrel.material_override = Look.flat_mat(Color(0.18, 0.2, 0.22), 0.5)
+	up.add_child(_door)
+	var d := MeshKit.new()
+	var dw := DOOR_W - 0.05
+	for k in 5:
+		d.bevelled("beam", Vector3(dw / 5.0 - 0.008, 1.6 - 0.02 * float(k % 2), 0.035), Vector3(-dw * 0.5 + dw / 5.0 * (float(k) + 0.5), 0.0, 0.0), Color(0.24, 0.31, 0.29).darkened(0.08 * float((k * 3) % 3)), Basis.IDENTITY, 0.006)
+	for y: float in [-0.55, 0.55]:
+		d.bevelled("beam", Vector3(dw - 0.06, 0.12, 0.03), Vector3(0.0, y, 0.03), Color(0.2, 0.26, 0.24), Basis.IDENTITY, 0.006)
+		d.box("iron", Vector3(0.5, 0.045, 0.01), Vector3(0.17, y, -0.022), Color(0.13, 0.1, 0.09))
+	d.timber("beam", Vector3(-0.36, -0.5, 0.03), Vector3(0.36, 0.5, 0.03), 0.1, 0.025, Color(0.2, 0.26, 0.24), Vector3.BACK)
+	d.torus("iron", 0.045, 0.009, Vector3(-0.36, 0.0, -0.035), Color(0.13, 0.1, 0.09), Basis(Vector3.RIGHT, PI * 0.5), 8, 4)
+	d.finish(_door)
+	var out := MeshKit.new()
+	# Outside: the oil drum by the door, nets and floats on pegs, a coil, a pair of oars.
+	_oil_drum(out, Vector3(-1.2, 0.0, -DEPTH * 0.5 - 0.4))
+	var wx := WIDTH * 0.5
+	out.timber("beam", Vector3(wx + 0.03, 1.72, -0.85), Vector3(wx + 0.03, 1.72, 0.75), 0.09, 0.03, Color(0.4, 0.33, 0.25), Vector3.RIGHT)
+	for k in 4:
+		out.rod("beam", Vector3(wx, 1.7, -0.75 + 0.45 * float(k)), Vector3(wx + 0.16, 1.75, -0.75 + 0.45 * float(k)), 0.016, Color(0.45, 0.37, 0.28), 6)
+	for k in 5:
+		var hz := -0.76 + 0.02 * float(k)
+		out.hang("rope", Vector3(wx + 0.06 + 0.02 * float(k), 1.72, hz), Vector3(wx + 0.06 + 0.02 * float(k), 1.72, hz + 0.45), 0.5 + 0.05 * float(k), 0.016, Color(0.2, 0.29, 0.29).lightened(0.05 * float(k % 2)), 8, 4)
+	for k in 4:
+		out.torus("rope", 0.2 - 0.008 * float(k), 0.015, Vector3(wx + 0.07 + 0.02 * float(k), 1.52, 0.17), Props.CORD.darkened(0.06 * float(k % 2)), Basis(Vector3.BACK, PI * 0.5), 14, 5)
+	for k in 3:
+		var fc: Color = [Color(0.78, 0.33, 0.14), Color(0.82, 0.78, 0.66), Color(0.24, 0.38, 0.45)][k]
+		var fp := Vector3(wx + 0.13, 1.42 - 0.16 * float(k), 0.6 + 0.05 * float(k % 2))
+		out.ball("paint", Vector3(0.085, 0.095, 0.085), fp, fc, 10, 6)
+		out.rod("rope", fp, Vector3(wx + 0.12, 1.75, 0.6), 0.007, Props.CORD, 4)
+	for k in 2:
+		var oz := -0.5 + 0.28 * float(k)
+		out.rod("beam", Vector3(-wx - 0.42 - 0.06 * float(k), -0.02, oz), Vector3(-wx - 0.05, 1.95, oz + 0.12), 0.026, Color(0.55, 0.46, 0.34), 7)
+		out.timber("beam", Vector3(-wx - 0.44 - 0.06 * float(k), -0.05, oz), Vector3(-wx - 0.33 - 0.05 * float(k), 0.55, oz + 0.035), 0.15, 0.022, Color(0.5, 0.56, 0.55), Vector3.RIGHT)
+	out.finish(self)
 	_furnish()
+
+# The walls, in the two bands Interior cuts them in: rubble with dressed corners, a margin
+# round the door and a shuttered window, and the wallhead built up to meet the roof.
+func _stonework(up: Node3D) -> void:
+	var low := MeshKit.new()
+	var high := MeshKit.new()
+	var hx := WIDTH * 0.5
+	var hz := DEPTH * 0.5
+	var dl := DOOR_X - DOOR_W * 0.5
+	var dr := DOOR_X + DOOR_W * 0.5
+	var runs := [
+		[0.0, hz - WALL_T * 0.5, WIDTH, WALL_T], [-hx + WALL_T * 0.5, 0.0, WALL_T, DEPTH], [hx - WALL_T * 0.5, 0.0, WALL_T, DEPTH],
+		[(-hx + dl) * 0.5, -hz + WALL_T * 0.5, dl + hx, WALL_T], [(dr + hx) * 0.5, -hz + WALL_T * 0.5, hx - dr, WALL_T],
+	]
+	for r: Array in runs:
+		low.box("stone", Vector3(r[2], Interior.LOW + 0.3, r[3]), Vector3(r[0], (Interior.LOW - 0.3) * 0.5, r[1]))
+		high.box("stone", Vector3(r[2], WALL_H - Interior.LOW, r[3]), Vector3(r[0], (WALL_H + Interior.LOW) * 0.5, r[1]))
+	high.box("stone", Vector3(DOOR_W, WALL_H - 1.7, WALL_T), Vector3(DOOR_X, (WALL_H + 1.7) * 0.5, -hz + WALL_T * 0.5))
+	# Up to the roof's slope: the back wall higher, the sides raked.
+	high.box("stone", Vector3(WIDTH, 0.26, WALL_T), Vector3(0.0, WALL_H + 0.12, hz - WALL_T * 0.5))
+	for sx: float in [-1.0, 1.0]:
+		var x0 := sx * hx
+		var x1 := sx * (hx - WALL_T)
+		var f := func(x: float) -> PackedVector3Array: return PackedVector3Array([Vector3(x, WALL_H - 0.02, -hz), Vector3(x, WALL_H - 0.02, hz), Vector3(x, WALL_H + 0.5, hz)])
+		high.poly("stone", f.call(x0), Color.WHITE, Vector3(sx, 0.0, 0.0))
+		high.poly("stone", f.call(x1), Color.WHITE, Vector3(-sx, 0.0, 0.0))
+	var dressed := Color(0.47, 0.46, 0.43)
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			for i in 9:
+				var y := -0.08 + 0.27 * float(i)
+				var k := low if y < Interior.LOW - 0.1 else high
+				var long := 0.42 if i % 2 == 0 else 0.25
+				var c := dressed.darkened(0.06 * float((i * 5 + int(sx)) % 3))
+				k.bevelled("dressed", Vector3(long, 0.25, 0.62 - long + 0.05), Vector3(sx * (hx + 0.025 - long * 0.5), y, sz * (hz + 0.025 - (0.67 - long) * 0.5)), c, Basis.IDENTITY, 0.012)
+	for sx: float in [-1.0, 1.0]:
+		var x := DOOR_X + sx * (DOOR_W * 0.5 + 0.07)
+		for i in 5:
+			var y := 0.17 + 0.34 * float(i)
+			(low if y < Interior.LOW - 0.1 else high).bevelled("dressed", Vector3(0.15, 0.32, WALL_T + 0.06), Vector3(x, y, -hz + WALL_T * 0.5), dressed.darkened(0.05 * float((i * 3) % 3)), Basis.IDENTITY, 0.012)
+	high.bevelled("dressed", Vector3(DOOR_W + 0.44, 0.2, WALL_T + 0.08), Vector3(DOOR_X, 1.79, -hz + WALL_T * 0.5), dressed.lightened(0.05), Basis.IDENTITY, 0.015)
+	low.bevelled("dressed", Vector3(DOOR_W + 0.3, 0.14, 0.42), Vector3(DOOR_X, 0.0, -hz - 0.1), dressed.darkened(0.12), Basis.IDENTITY, 0.02)
+	# A small window at the back, its shutters to.
+	for k in 2:
+		high.bevelled("dressed", Vector3(0.12, 0.62, 0.1), Vector3(-0.36 + 0.72 * float(k), 1.4, hz + 0.03), dressed, Basis.IDENTITY, 0.01)
+		high.bevelled("dressed", Vector3(0.96, 0.13, 0.12 + 0.08 * float(1 - k)), Vector3(0.0, 1.05 + 0.72 * float(k), hz + 0.035 + 0.03 * float(1 - k)), dressed.lightened(0.04), Basis.IDENTITY, 0.012)
+		for j in 3:
+			high.bevelled("beam", Vector3(0.095, 0.56, 0.03), Vector3(-0.25 + 0.1 * float(j) + 0.3 * float(k), 1.41, hz + 0.02), Color(0.24, 0.31, 0.29).darkened(0.07 * float(j % 2)), Basis.IDENTITY, 0.006)
+	# A footing the walls stand on, let into the ground.
+	for r: Array in runs:
+		low.bevelled("dressed", Vector3(float(r[2]) + 0.14, 0.3, float(r[3]) + 0.14), Vector3(r[0], -0.1, r[1]), dressed.darkened(0.28), Basis.IDENTITY, 0.03)
+	_low_wall = low.finish(self, {"stone": _wall_mat})["stone"]
+	high.finish(up, {"stone": _wall_mat})
+
+# The roof, in its own frame (it slips and tips as the shed's battered): slates in courses,
+# each lapped over the one below, on rafters whose feet show under the eaves.
+func _slates() -> void:
+	var k := MeshKit.new()
+	var w := WIDTH + 0.36
+	var run := DEPTH + 0.46
+	k.bevelled("beam", Vector3(w - 0.04, 0.05, run - 0.06), Vector3(0.0, -0.03, 0.0), Color(0.36, 0.29, 0.22), Basis.IDENTITY, 0.0, Vector3.RIGHT)
+	var courses := 11
+	for i in courses:
+		var z0 := -run * 0.5 + run * float(i) / float(courses)
+		var n := 13
+		for j in n:
+			var x0 := -w * 0.5 + w * (float(j) + (0.5 if i % 2 == 1 else 0.0)) / float(n)
+			var sw := minf(w / float(n), w * 0.5 - x0)
+			if sw < 0.03:
+				continue
+			var h := float((i * 7 + j * 13) % 5)
+			if i % 2 == 1 and j == 0:
+				k.bevelled("dressed", Vector3(w / float(n) * 0.5 - 0.006, 0.02, 0.36), Vector3(x0 - w / float(n) * 0.25, 0.022, z0 + 0.15), Color(0.20, 0.22, 0.26), Basis(Vector3.RIGHT, -0.05), 0.005)
+			k.bevelled("dressed", Vector3(sw - 0.006, 0.02, 0.36), Vector3(x0 + sw * 0.5, 0.022 + 0.002 * h, z0 + 0.15 + 0.004 * (h - 2.0)), Color(0.26, 0.28, 0.32).lightened(0.035 * h).lerp(Color(0.3, 0.29, 0.2), 0.25 if h == 3.0 and i < 4 else 0.0), Basis(Vector3.RIGHT, -0.05) * Basis(Vector3.UP, 0.006 * (h - 2.0)), 0.005)
+	# Head flashing, barge boards, rafter feet.
+	k.bevelled("iron", Vector3(w, 0.025, 0.2), Vector3(0.0, 0.055, run * 0.5 - 0.05), Color(0.34, 0.35, 0.37), Basis(Vector3.RIGHT, 0.06), 0.006)
+	for sx: float in [-1.0, 1.0]:
+		k.bevelled("beam", Vector3(0.035, 0.14, run), Vector3(sx * (w * 0.5 + 0.005), -0.03, 0.0), Color(0.3, 0.36, 0.34), Basis.IDENTITY, 0.008)
+	for j in 7:
+		k.bevelled("beam", Vector3(0.07, 0.1, run - 0.04), Vector3(-WIDTH * 0.45 + WIDTH * 0.9 * float(j) / 6.0, -0.1, 0.0), Color(0.34, 0.28, 0.21), Basis.IDENTITY, 0.008)
+	k.finish(_roof)
+
+func _oil_drum(k: MeshKit, at: Vector3) -> void:
+	var c := Color(0.2, 0.25, 0.25)
+	k.cyl("iron", 0.27, 0.27, 0.8, at + Vector3(0.0, 0.4, 0.0), c, 16)
+	for y: float in [0.02, 0.28, 0.53, 0.79]:
+		k.torus("iron", 0.272, 0.014, at + Vector3(0.0, y, 0.0), c.darkened(0.2) if y > 0.1 and y < 0.7 else Color(0.36, 0.2, 0.12), Basis.IDENTITY, 16, 5)
+	k.cyl("iron", 0.03, 0.03, 0.03, at + Vector3(0.14, 0.81, 0.05), Color(0.36, 0.2, 0.12), 8)
+	k.box("rust", Vector3(0.18, 0.24, 0.005), at + Vector3(0.02, 0.42, -0.27), Color(0.8, 0.7, 0.62))
 
 # The workbench along the back wall with a vice, the shotgun lying on it while it's in
 # the shed, tins of rat poison and a sheaf of arrows; the weed burner in the corner;
@@ -101,6 +227,7 @@ func _furnish() -> void:
 			t.material_override = Look.flat_mat([Color(0.3, 0.42, 0.55), Color(0.62, 0.6, 0.55), Color(0.45, 0.5, 0.3)][(i + k) % 3], 0.5)
 	var drum := Geo.cyl(self, 0.24, 0.7, Color.WHITE, Vector3(ix - 0.3, 0.35, iz - 0.3))
 	drum.material_override = Look.flat_mat(Color(0.22, 0.32, 0.22), 0.5)
+	Bake.fold(self, [_gun, _burner, _low_wall])
 	_show_kit()
 
 # The shotgun on the bench while it's in the shed; the burner while it's here.
@@ -120,7 +247,8 @@ func _refresh() -> void:
 	if _wall_mat == null:
 		return
 	var hurt := 1.0 - health_ratio()
-	_wall_mat.albedo_color = (Color(0.26, 0.25, 0.24).lerp(STONE, health_ratio())) * 2.6
+	var lift := 1.2 * (0.6 + 0.4 * health_ratio())
+	_wall_mat.albedo_color = Color(lift * 0.98, lift, lift * 1.0)
 	_roof.rotation = Vector3(deg_to_rad(-12.0) - hurt * 0.2, 0.0, hurt * 0.25)
 	_roof.position.y = WALL_H + 0.3 - hurt * 0.3
 	# The door hangs off one hinge, then off both.

@@ -35,7 +35,7 @@ func _init() -> void:
 		cyl.top_radius = 0.08
 		cyl.bottom_radius = 0.1
 		cyl.height = 1.45
-		cyl.radial_segments = 5
+		cyl.radial_segments = 12
 		cyl.rings = 1
 		ridge.mesh = cyl
 		ridge.material_override = Look.flat_mat(RIDGE, 1.0)
@@ -53,29 +53,23 @@ func _init() -> void:
 		strand.rotation.y = 0.4 * float(k % 3 - 1)
 	_shoots = Node3D.new()
 	_bed.add_child(_shoots)
-	var leaf := Look.flat_mat(LEAF, 0.8)
+	Bake.fold(_kelp)
+	var young := MeshKit.new()
 	for k in 6:
-		var s := Geo.box(_shoots, Vector3(0.05, 0.12, 0.05), Color.WHITE, Vector3(-0.12 + 0.24 * float(k % 2), 0.28, -0.6 + 0.24 * float(k)))
-		s.material_override = leaf
+		Props.sprout(young, Vector3(-0.12 + 0.24 * float(k % 2), 0.22, -0.6 + 0.24 * float(k)), 0.13, LEAF, k)
+	young.finish(_shoots)
 	# Ripe: bushy haulms with pale flowers.
 	_plants = Node3D.new()
 	_bed.add_child(_plants)
-	var dark := Look.flat_mat(LEAF_DARK, 0.85)
-	var flower := Look.flat_mat(FLOWER, 0.6)
+	var ripe := MeshKit.new()
 	for k in 6:
-		var at := Vector3(-0.12 + 0.24 * float(k % 2), 0.36, -0.6 + 0.24 * float(k))
-		var bush := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 0.17
-		sm.height = 0.26
-		sm.radial_segments = 6
-		sm.rings = 3
-		bush.mesh = sm
-		bush.material_override = leaf if k % 2 == 0 else dark
-		bush.position = at
-		_plants.add_child(bush)
-		var f := Geo.sphere(_plants, 0.035, Color.WHITE, at + Vector3(0.05, 0.12, 0.02))
-		f.material_override = flower
+		var at := Vector3(-0.12 + 0.24 * float(k % 2), 0.2, -0.6 + 0.24 * float(k))
+		Props.haulm(ripe, at, 0.19, 0.34, LEAF if k % 2 == 0 else LEAF_DARK, k)
+		for j in 5:
+			var a := TAU * float(j) / 5.0
+			ripe.ball("cloth", Vector3(0.018, 0.01, 0.018), at + Vector3(0.05 + cos(a) * 0.022, 0.37, 0.02 + sin(a) * 0.022), FLOWER, 5, 3)
+		ripe.ball("cloth", Vector3(0.01, 0.014, 0.01), at + Vector3(0.05, 0.378, 0.02), Color(0.85, 0.65, 0.2), 5, 3)
+	ripe.finish(_plants)
 
 func _ready() -> void:
 	add_to_group("interactable")

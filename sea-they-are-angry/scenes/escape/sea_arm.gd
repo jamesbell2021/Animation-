@@ -24,8 +24,8 @@ const BASE_AHEAD := 3.0
 const BASE_SIDE := 4.2
 ## Its height when reared, and its tube.
 const HEIGHT := 7.5
-const RINGS := 22
-const SIDES := 8
+const RINGS := 56
+const SIDES := 20
 const THICK := 0.95
 const TIP := 0.12
 const SKIN := Color(0.16, 0.2, 0.22)
@@ -42,12 +42,10 @@ var escape: Node
 ## Where it will land, in the world's frame (y at the sea).
 var aim := Vector3.ZERO
 var side := 1.0
-var _mesh: ArrayMesh
 var _inst: MeshInstance3D
-var _mat: StandardMaterial3D
+var _mat: ShaderMaterial
 var _swirl: MeshInstance3D
 var _swirl_mat: StandardMaterial3D
-var _dots: Array[MeshInstance3D] = []
 var _glow: OmniLight3D
 var _tip := Vector3.ZERO
 var _sway := 0.0
@@ -73,15 +71,16 @@ func _enter_Emerge() -> void:
 	pass
 
 func _build() -> void:
-	_mat = Look.flat_mat(Color.WHITE, 0.35)
-	_mat.vertex_color_use_as_albedo = true
-	_mat.rim_enabled = true
-	_mat.rim = 0.6
-	_mat.rim_tint = 0.3
-	_mesh = ArrayMesh.new()
+	# One arm modelled once for them all; the shader bends it (sea_arm.gdshader).
+	_mat = ShaderMaterial.new()
+	_mat.shader = preload("res://shaders/sea_arm.gdshader")
+	_mat.set_shader_parameter("thick", THICK)
+	_mat.set_shader_parameter("tip", TIP)
+	_mat.set_shader_parameter("glow_color", GLOW)
 	_inst = MeshInstance3D.new()
-	_inst.mesh = _mesh
+	_inst.mesh = _arm_mesh()
 	_inst.material_override = _mat
+	_inst.custom_aabb = AABB(Vector3(-14.0, -6.0, -14.0), Vector3(28.0, 18.0, 28.0))
 	_inst.visible = false
 	# No shadow from the moon: a long black band across the water read as the arm itself.
 	_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -93,21 +92,6 @@ func _build() -> void:
 	_glow.omni_range = 7.0
 	_glow.shadow_enabled = false
 	add_child(_glow)
-	# Pale glowing suckers down its underside: it reads in the dark against the fog.
-	var dot_mat := Look.glow_mat(GLOW, 2.6)
-	dot_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	for i in 7:
-		var d := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 0.11 - 0.01 * float(i)
-		sm.height = sm.radius * 2.0
-		sm.radial_segments = 6
-		sm.rings = 3
-		d.mesh = sm
-		d.material_override = dot_mat
-		d.visible = false
-		add_child(d)
-		_dots.append(d)
 	# The swirl on the water where it will come down: a ring as wide as the blow.
 	_swirl_mat = StandardMaterial3D.new()
 	_swirl_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -181,8 +165,6 @@ func _tick_Lurk(delta: float) -> void:
 
 func _enter_Rise() -> void:
 	_inst.visible = true
-	for d in _dots:
-		d.visible = true
 	var at := global_position
 	FX.splash(get_parent(), get_parent().to_local(Vector3(at.x, Terrain.SEA_LEVEL, at.z)), 2.4)
 	Audio.sfx("wave_crash", at, 2.0, 0.1)
@@ -249,7 +231,7 @@ func _draw() -> void:
 	var danger := state == &"Rear" or state == &"Rise"
 	# The swirl: faint while it lurks, bright and reddening while it hangs over her.
 	var sp := impact_point()
-	_swirl.global_position = Vector3(sp.x, Terrain.SEA_LEVEL + 0.5, sp.z)
+	_swirl.global_position = Vector3(sp.x, Terrain.SEA_LEVEL + 0.62, sp.z)
 	_swirl.rotation.y = _sway * 1.4
 	var pulse := 0.5 + 0.5 * sin(_sway * (5.0 if danger else 2.5))
 	var show_swirl := lurking or danger or state == &"Slap"
@@ -288,61 +270,105 @@ func _draw() -> void:
 			c = target * 0.6 + Vector3(0.0, 1.0 + sink, 0.0)
 			b = root.lerp(target, 0.3) + Vector3(0.0, 2.2 + sink, 0.0)
 	_tip = d
-	_build_tube(root, b, c, d)
+	_bend(root, b, c, d)
 
 func _bez(a: Vector3, b: Vector3, c: Vector3, d: Vector3, t: float) -> Vector3:
 	var u := 1.0 - t
 	return a * (u * u * u) + b * (3.0 * u * u * t) + c * (3.0 * u * t * t) + d * (t * t * t)
 
-func _build_tube(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
-	var verts := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var colors := PackedColorArray()
-	var idx := PackedInt32Array()
-	var centres: Array[Vector3] = []
-	for r in RINGS:
-		centres.append(_bez(a, b, c, d, float(r) / float(RINGS - 1)))
+func _bend(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
 	# Its underside faces where it means to land.
-	var toward := (d - a)
+	var toward := d - a
 	toward.y = 0.0
 	toward = toward.normalized() if toward.length() > 0.01 else Vector3.FORWARD
-	for r in RINGS:
-		var t := float(r) / float(RINGS - 1)
-		var p := centres[r]
-		var fwd := (centres[mini(r + 1, RINGS - 1)] - centres[maxi(r - 1, 0)]).normalized()
-		var side_v := fwd.cross(Vector3.UP)
-		if side_v.length() < 0.01:
-			side_v = fwd.cross(Vector3.RIGHT)
-		side_v = side_v.normalized()
-		var upv := side_v.cross(fwd).normalized()
-		var rad := lerpf(THICK, TIP, pow(t, 0.8)) * (1.0 + 0.08 * sin(t * 18.0 + _sway * 3.0))
+	_mat.set_shader_parameter("p0", a)
+	_mat.set_shader_parameter("p1", b)
+	_mat.set_shader_parameter("p2", c)
+	_mat.set_shader_parameter("p3", d)
+	_mat.set_shader_parameter("toward", toward)
+	_mat.set_shader_parameter("sway", _sway)
+	_mat.set_shader_parameter("glow", _rise)
+	_glow.position = _bez(a, b, c, d, 0.7) + Vector3(0.0, 0.5, 0.0)
+
+static var _arm: ArrayMesh
+
+# The arm, straight, in the shader's terms: across it in radii, along it from 0 to 1. A
+# round back, a flattened belly between two folds of skin, and two rows of suckers that
+# grow smaller toward the tip. UV wraps the skin's pattern round it; UV2 is a step along
+# (in radii) and how much a place glows.
+static func _arm_mesh() -> ArrayMesh:
+	if _arm != null:
+		return _arm
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var idx := PackedInt32Array()
+	var ring := PackedVector2Array()
+	for k in SIDES + 1:
+		var a := TAU * float(k) / float(SIDES)
+		var toward := cos(a)
+		var r := 1.0 - 0.14 * pow(maxf(0.0, toward), 3.0) + 0.09 * exp(-pow((absf(wrapf(a, -PI, PI)) - 0.95) / 0.2, 2.0))
+		ring.append(Vector2(sin(a), cos(a)) * r)
+	for i in RINGS:
+		var t := float(i) / float(RINGS - 1)
 		for k in SIDES + 1:
-			var ang := TAU * float(k) / float(SIDES)
-			var n := (side_v * cos(ang) + upv * sin(ang)).normalized()
-			verts.append(p + n * rad)
-			normals.append(n)
-			var under := clampf(n.dot(-upv) * 1.4 + n.dot(toward) * 0.3, 0.0, 1.0)
-			colors.append(SKIN.lerp(BELLY, smoothstep(0.35, 0.8, under)))
-	for r in RINGS - 1:
-		var i0 := r * (SIDES + 1)
-		var i1 := (r + 1) * (SIDES + 1)
+			var a := TAU * float(k) / float(SIDES)
+			var p := ring[k]
+			var close := 1.0 if i < RINGS - 1 else 0.0
+			v.append(Vector3(p.x * close, t, p.y * close))
+			n.append(Vector3(sin(a), 0.25, cos(a)).normalized())
+			c.append(SKIN.lerp(BELLY, smoothstep(0.45, 0.85, cos(a)) * 0.85))
+			uv.append(Vector2(sin(a), cos(a)))
+			uv2.append(Vector2.ZERO)
+	for i in RINGS - 1:
 		for k in SIDES:
-			idx.append_array([i0 + k, i1 + k, i1 + k + 1, i0 + k, i1 + k + 1, i0 + k + 1])
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = colors
-	arrays[Mesh.ARRAY_INDEX] = idx
-	_mesh.clear_surfaces()
-	_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	_glow.position = centres[int(RINGS * 0.7)] + Vector3(0.0, 0.5, 0.0)
-	# The suckers' glow along the underside, toward the tip.
-	for i in _dots.size():
-		var t := 0.3 + 0.1 * float(i)
-		var r := int(t * float(RINGS - 1))
-		var p := centres[r]
-		var fwd := (centres[mini(r + 1, RINGS - 1)] - centres[maxi(r - 1, 0)]).normalized()
-		var side_v := fwd.cross(Vector3.UP).normalized() if fwd.cross(Vector3.UP).length() > 0.01 else Vector3.RIGHT
-		var upv := side_v.cross(fwd).normalized()
-		_dots[i].position = p - upv * lerpf(THICK, TIP, pow(t, 0.8)) * 0.95
+			var a := i * (SIDES + 1) + k
+			var b := a + SIDES + 1
+			idx.append_array([a, b, b + 1, a, b + 1, a + 1])
+	# The suckers: a rolled rim, a dark cup, spaced by their own size.
+	var t := 0.12
+	var row := 0
+	while t < 0.975:
+		var rad := lerpf(THICK, TIP, pow(t, 0.8))
+		var lean := 0.4 if row % 2 == 0 else -0.4
+		var out := Vector3(sin(lean), 0.0, cos(lean))
+		var over := Vector3(cos(lean), 0.0, -sin(lean))
+		var size := 0.27
+		var from := v.size()
+		# (radius, height, colour, glow) of each circle from the skin up over the rim and in.
+		var prof := [[1.05, -0.12, 0.75, 0.0], [1.1, 0.3, 1.0, 0.0], [0.86, 0.46, 1.1, 0.12], [0.6, 0.3, 0.6, 0.6], [0.0, 0.1, 0.35, 1.0]]
+		var tilt := [[1.0, 0.2], [0.8, 0.6], [0.0, 1.0], [-0.7, 0.7], [0.0, 1.0]]
+		for j in prof.size():
+			for k in 11:
+				var a := TAU * float(k) / 10.0
+				var d: float = float(prof[j][0]) * size
+				var flat: Vector3 = over * cos(a)
+				var p: Vector3 = out * (0.86 + float(prof[j][1]) * size) + flat * d
+				v.append(Vector3(p.x, t, p.z))
+				var nn: Vector3 = flat * float(tilt[j][0]) + Vector3.UP * sin(a) * float(tilt[j][0]) + out * float(tilt[j][1])
+				n.append(nn.normalized())
+				var tone: float = prof[j][2]
+				c.append(Color(minf(BELLY.r * tone, 1.0), minf(BELLY.g * tone, 1.0), minf(BELLY.b * tone, 1.0)))
+				uv.append(Vector2(p.x, p.z))
+				uv2.append(Vector2(sin(a) * d, float(prof[j][3])))
+		for j in prof.size() - 1:
+			for k in 10:
+				var a := from + j * 11 + k
+				var b := a + 11
+				idx.append_array([a, b, b + 1, a, b + 1, a + 1])
+		# On by half its width: the rows are staggered. (The arm is some 11 m long.)
+		t += rad * size * 1.25 / 11.0
+		row += 1
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_NORMAL] = n
+	arr[Mesh.ARRAY_COLOR] = c
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	arr[Mesh.ARRAY_TEX_UV2] = uv2
+	arr[Mesh.ARRAY_INDEX] = idx
+	_arm = ArrayMesh.new()
+	_arm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return _arm

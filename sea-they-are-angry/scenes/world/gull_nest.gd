@@ -113,6 +113,7 @@ func _build() -> void:
 		e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(e)
 		_egg_nodes.append(e)
+	Bake.fold(self, _egg_nodes)
 
 # An egg: blunt one end, pointed the other, olive-brown with dark blotches. A gull's egg
 # is about 7 cm; these are a little larger so they read from the keepers' camera.
