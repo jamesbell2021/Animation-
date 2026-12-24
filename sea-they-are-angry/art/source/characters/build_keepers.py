@@ -643,27 +643,44 @@ class Torso:
 
     def patch(self, name, outline, mat, out=0.004, thick=0.008, back=False, grid=0.03):
         """A flat piece sewn on the front (or back): `outline` is its (x, z) corners in
-        order. It follows the surface, standing `out` proud of it."""
-        bm = bmesh.new()
+        order. It is laid out in rows across, so it follows the surface under it however
+        that curves, standing `out` proud of it."""
         surf = self.back if back else self.front
-        # Split long edges so the patch bends with the surface.
-        pts = []
-        m = len(outline)
-        for i in range(m):
-            a, b = Vector(outline[i]), Vector(outline[(i + 1) % m])
-            steps = max(1, round((b - a).length / grid))
-            for k in range(steps):
-                pts.append(a.lerp(b, k / steps))
-        lo = [bm.verts.new(surf(p.x, p.y, out - 0.012)[0]) for p in pts]
-        hi = [bm.verts.new(surf(p.x, p.y, out + thick)[0]) for p in pts]
+        pts = [Vector(p) for p in outline]
         m = len(pts)
-        for i in range(m):
-            bm.faces.new((lo[i], lo[(i + 1) % m], hi[(i + 1) % m], hi[i]))
-        # A fan from the middle, so a wide patch keeps to the curve under it.
-        mid = sum(pts, Vector((0, 0))) / m
-        c = bm.verts.new(surf(mid.x, mid.y, out + thick)[0])
-        for i in range(m):
-            bm.faces.new((hi[i], hi[(i + 1) % m], c))
+        z0, z1 = min(p.y for p in pts), max(p.y for p in pts)
+        rows = max(2, round((z1 - z0) / grid))
+        span = []
+        for r in range(rows + 1):
+            z = z0 + (z1 - z0) * (0.004 + 0.992 * r / rows)
+            xs = []
+            for i in range(m):
+                a, b = pts[i], pts[(i + 1) % m]
+                if (a.y - z) * (b.y - z) <= 0.0 and abs(a.y - b.y) > 1e-9:
+                    xs.append(a.x + (b.x - a.x) * (z - a.y) / (b.y - a.y))
+            lo_x, hi_x = min(xs), max(xs)
+            if hi_x - lo_x < 0.003:
+                mid = (lo_x + hi_x) * 0.5
+                lo_x, hi_x = mid - 0.0015, mid + 0.0015
+            span.append((z, lo_x, hi_x))
+        cols = max(1, round(max(h - l for _, l, h in span) / grid))
+        bm = bmesh.new()
+        top = [[bm.verts.new(surf(l + (h - l) * c / cols, z, out + thick)[0]) for c in range(cols + 1)] for z, l, h in span]
+        for r in range(rows):
+            for c in range(cols):
+                bm.faces.new((top[r][c], top[r][c + 1], top[r + 1][c + 1], top[r + 1][c]))
+        # The edge, turned down into the cloth.
+        ring = [(0, c) for c in range(cols + 1)] + [(r, cols) for r in range(1, rows + 1)] + \
+               [(rows, c) for c in range(cols - 1, -1, -1)] + [(r, 0) for r in range(rows - 1, 0, -1)]
+        low = []
+        for r, c in ring:
+            z, l, h = span[r]
+            low.append(bm.verts.new(surf(l + (h - l) * c / cols, z, min(out - 0.012, -0.004))[0]))
+        k = len(ring)
+        for i in range(k):
+            r0, c0 = ring[i]
+            r1, c1 = ring[(i + 1) % k]
+            bm.faces.new((top[r0][c0], low[i], low[(i + 1) % k], top[r1][c1]))
         return new_object(name, bm, mat)
 
     def strap(self, name, angs_z, width, thick, mat, out=0.004, closed=False):
@@ -685,10 +702,12 @@ class Torso:
 LIGHT = Vector((0.3, -0.55, 0.78)).normalized()
 
 
-def paint_tone(ob, seed=0):
-    """The hand-painted light and shade, as a colour attribute the materials multiply
-    by: each facet its own tone (lighter where it faces up and forward, a little random),
-    darker in the creases and lighter on raised edges, lighter toward the head."""
+def paint_tone(ob, seed=0, grime=None):
+    """The hand-painted light, shade and wear, as a colour attribute the materials
+    multiply by. Each facet has its own tone (lighter where it faces up and forward, a
+    little random); creases are darker and raised edges, folds and hems worn lighter;
+    the colour is patchy, not a flat fill; `grime(co)` darkens where dirt gathers (boot
+    tops, knees, cuffs, hems); and it lightens toward the head."""
     me = ob.data
     me.update()
     rnd = random.Random(seed)
@@ -697,7 +716,7 @@ def paint_tone(ob, seed=0):
     bm.verts.ensure_lookup_table()
     bm.faces.ensure_lookup_table()
     bm.normal_update()
-    curv = []
+    wear = []
     for v in bm.verts:
         acc, k = 0.0, 0
         for e in v.link_edges:
@@ -705,22 +724,48 @@ def paint_tone(ob, seed=0):
             if d.length > 1e-6:
                 acc += d.normalized().dot(v.normal)
                 k += 1
-        curv.append(acc / k if k else 0.0)
+        curv = acc / k if k else 0.0
+        # Creases go dark gently; edges catch the light more sharply, as worn cloth does.
+        t = 1.0 - (0.8 * curv if curv > 0.0 else 1.15 * curv)
+        t = clamp(t, 0.62, 1.34)
+        # Patches: broad uneven fading, and a finer mottle.
+        p = v.co
+        t *= 1.0 + 0.11 * noise.noise(Vector((p.x * 5.0 + seed, p.y * 5.0, p.z * 3.5))) + 0.04 * noise.noise(p * 17.0)
+        if grime is not None:
+            t *= grime(p)
+        wear.append(t)
     attr = me.color_attributes.get("tone") or me.color_attributes.new("tone", 'FLOAT_COLOR', 'CORNER')
     vals = [0.0] * (len(me.loops) * 4)
     top = max(v.co.z for v in bm.verts) or 1.0
     for f in bm.faces:
         n = f.normal
-        base = 0.76 + 0.3 * max(0.0, n.dot(LIGHT)) + 0.05 * n.z + rnd.uniform(-0.06, 0.06)
+        base = 0.76 + 0.3 * max(0.0, n.dot(LIGHT)) + 0.05 * n.z + rnd.uniform(-0.065, 0.065)
         for lp in f.loops:
             v = lp.vert
-            t = base * clamp(1.0 - 0.55 * curv[v.index], 0.72, 1.22) * (0.9 + 0.13 * v.co.z / top)
+            t = base * wear[v.index] * (0.9 + 0.13 * v.co.z / top)
             i = lp.index * 4
             vals[i] = vals[i + 1] = vals[i + 2] = t
             vals[i + 3] = 1.0
     bm.free()
     attr.data.foreach_set("color", vals)
     me.update()
+
+
+def grime_of(P):
+    """Where a working keeper's clothes are dirty: mud up the boots, darkest at the sole;
+    the knees; the cuffs and the hands' backs; the seat and the hem of a coat."""
+    knee = P["knee.L"].z
+    wrists = [P["wrist.L"], P["wrist.R"]]
+    hem = P["hips"].z - 0.12
+
+    def fn(p):
+        g = 1.0 - 0.3 * gauss(p.z, 0.09) - 0.12 * gauss(p.z - 0.2, 0.14)
+        g -= 0.16 * gauss(p.z - knee + 0.02, 0.06) * (1.0 if p.y < 0.0 else 0.4) * (1.0 if abs(p.x) < 0.2 else 0.0)
+        g -= 0.1 * gauss(p.z - hem, 0.07) * (1.0 if abs(p.x) < 0.24 else 0.0)
+        for w in wrists:
+            g -= 0.16 * gauss((p - w).length, 0.06)
+        return max(0.55, g)
+    return fn
 
 
 def join_pieces(name, parts):
@@ -838,7 +883,7 @@ def finish(name, P, s, parts):
     rig = make_armature(name, {k: v * s for k, v in P.items()})
     for p in body.data.polygons:
         p.use_smooth = False
-    paint_tone(body)
+    paint_tone(body, seed=len(name), grime=grime_of({k: v * s for k, v in P.items()}))
     bake_textures(body)
     mod = body.modifiers.new("rig", 'ARMATURE')
     mod.object = rig
@@ -939,35 +984,45 @@ def sole_shape(P, side, thick=0.03, heel=0.012, wide=0.004):
     return sweep("sole", st, n=10, dense=2, right=X, front=Z)
 
 
-def wellies(P, m_boot, m_sole, top=0.43, tris=300):
+def fatten(ob, P, side, k):
+    """Make a boot chunkier: wider and longer about the ankle's line, no taller."""
+    A = P["ankle." + side]
+    yc = A.y - 0.06
+    for v in ob.data.vertices:
+        v.co.x = A.x + (v.co.x - A.x) * k
+        v.co.y = yc + (v.co.y - yc) * (1.0 + (k - 1.0) * 0.6)
+    return ob
+
+
+def wellies(P, m_boot, m_sole, top=0.43, tris=300, fat=1.16):
     """Tall rubber boots with a rolled top, a round toe and a cleated sole with a heel."""
     parts = []
     for side, sx in SIDES:
-        b = fuse("boot." + side, boot_shape(P, side, top), 0.006, m_boot)
+        b = fatten(fuse("boot." + side, boot_shape(P, side, top), 0.006, m_boot), P, side, fat)
         parts.append(piece(b, "boots", w=w_boot(P, side), tris=tris, jitter=0.0012, seed=4))
-        so = sole_shape(P, side)
+        so = fatten(sole_shape(P, side, thick=0.036, heel=0.014), P, side, fat)
         so.data.materials.append(m_sole)
         parts.append(piece(so, "soles", bone="foot." + side, tris=70))
     return parts
 
 
-def work_boots(P, m_boot, m_cap, m_sole, m_lace, top=0.215, tris=260):
+def work_boots(P, m_boot, m_cap, m_sole, m_lace, top=0.215, tris=260, fat=1.18):
     """Ankle work boots: a padded collar, a steel toe cap, laces, a heavy sole."""
     parts = []
     for side, sx in SIDES:
         A = P["ankle." + side]
-        b = fuse("boot." + side, boot_shape(P, side, top, shaft=(0.058, 0.062, 0.064), lip=0.008, toe_up=0.044), 0.006, m_boot)
+        b = fatten(fuse("boot." + side, boot_shape(P, side, top, shaft=(0.058, 0.062, 0.064), lip=0.008, toe_up=0.044), 0.006, m_boot), P, side, fat)
         parts.append(piece(b, "boots", w=w_boot(P, side), tris=tris, jitter=0.0012, seed=4))
         zc = 0.066
         cap = sweep("toecap", [St((A.x, A.y - 0.142, zc), 0.061, 0.049, 0.03, 3.0), St((A.x, A.y - 0.19, zc), 0.056, 0.047, 0.03, 3.0),
                                St((A.x, A.y - 0.222, zc), 0.032, 0.03, 0.028, 3.0)], n=10, dense=2, right=X, front=Z, mat=m_cap)
-        parts.append(piece(cap, "boots", bone="foot." + side, tris=60))
+        parts.append(piece(fatten(cap, P, side, fat), "boots", bone="foot." + side, tris=60))
         for k in range(4):
             y = A.y - 0.035 - 0.026 * k
             z = 0.062 + 0.072 - 0.0115 * k * (1.0 + 0.25 * k) + 0.004
-            parts.append(piece(block("lace", (A.x, y, z), (0.05, 0.007, 0.012), m_lace, rot=Matrix.Rotation(math.radians(-18 - 6 * k), 3, 'X')),
+            parts.append(piece(block("lace", (A.x, y, z), (0.06, 0.007, 0.012), m_lace, rot=Matrix.Rotation(math.radians(-18 - 6 * k), 3, 'X')),
                                "boots", bone="foot." + side))
-        so = sole_shape(P, side, thick=0.036, heel=0.014, wide=0.007)
+        so = fatten(sole_shape(P, side, thick=0.042, heel=0.016, wide=0.007), P, side, fat)
         so.data.materials.append(m_sole)
         parts.append(piece(so, "soles", bone="foot." + side, tris=70))
     return parts
@@ -1004,13 +1059,14 @@ def sleeves(P, m, girth=1.0, end=0.96, tris=150, cuff=None, m_cuff=None, seed=7,
     return parts
 
 
-def forearms(P, m, start=0.4):
+def forearms(P, m, start=0.4, girth=1.0):
     """Bare forearms below a short or pushed-up sleeve."""
     parts = []
     for side, sx in SIDES:
         E, W = P["elbow." + side], P["wrist." + side]
-        a = sweep("forearm." + side, [St(E.lerp(W, start - 0.1), 0.04, 0.042), St(E.lerp(W, start + 0.1), 0.04, 0.043), St(E.lerp(W, 0.8), 0.031, 0.03),
-                                      St(W, 0.028, 0.022)], n=8, dense=2, mat=m)
+        g = girth
+        a = sweep("forearm." + side, [St(E.lerp(W, start - 0.1), 0.04 * g, 0.042 * g), St(E.lerp(W, start + 0.1), 0.04 * g, 0.043 * g),
+                                      St(E.lerp(W, 0.8), 0.031 * g, 0.03 * g), St(W, 0.028 * g, 0.022 * g)], n=8, dense=2, mat=m)
         parts.append(piece(a, "forearms", bone="forearm." + side, tris=60, jitter=0.0008))
     return parts
 
@@ -1088,16 +1144,20 @@ def head_form(C, dims, look):
         y += 0.014 * front * gauss(u.z - 0.05, 0.7)
         y += 0.012 * max(0.0, u.y) * max(0.0, u.z + 0.2)
         # The brow ridge and the sockets under it.
-        y -= 0.013 * brow * front * gauss(u.z - 0.3, 0.1) * gauss(abs(u.x) - 0.3, 0.34)
+        y -= 0.019 * brow * front * gauss(u.z - 0.3, 0.09) * gauss(abs(u.x) - 0.3, 0.36)
         for sgn in (-1, 1):
             d = math.hypot(u.x - sgn * 0.37, (u.z - 0.13) * 1.3)
-            y += 0.013 * front * gauss(d, 0.16)
+            y += 0.016 * front * gauss(d, 0.15)
             d2 = math.hypot(u.x - sgn * 0.58, u.z + 0.1)
-            x += sgn * 0.007 * cheeks * gauss(d2, 0.22) * (0.5 + front)
-            y -= 0.005 * cheeks * front * gauss(d2, 0.2)
+            x += sgn * 0.011 * cheeks * gauss(d2, 0.2) * (0.5 + front)
+            y -= 0.008 * cheeks * front * gauss(d2, 0.18)
             # Hollow under the cheekbone.
             d3 = math.hypot(u.x - sgn * 0.55, u.z + 0.42)
-            x -= sgn * 0.006 * gauss(d3, 0.2) * front
+            x -= sgn * 0.011 * gauss(d3, 0.2) * front
+            # The corner of the jaw, square under the ear.
+            d4 = math.hypot(u.x - sgn * 0.75, u.z + 0.58)
+            x += sgn * 0.009 * jaw * gauss(d4, 0.2)
+            z -= 0.006 * jaw * gauss(d4, 0.22)
         v.co = Vector((x, y, z)) + Vector(C)
     return new_object("skull", bm)
 
@@ -1268,6 +1328,17 @@ def coat_body(T, m, P, tails, tris=300, amp=0.012, seed=2, part="coat"):
     return piece(body, part, w=w_torso(P, tails), tris=tris, jitter=0.003, seed=seed)
 
 
+def coat_rows(P, low, k=1.0, neck=0.07):
+    """A coat's sections: `low` are the rows from the hem to the chest, made `k` times as
+    big round; the shoulders are set from the shoulder joints, so the sleeves hang from
+    under them, and slope in to the neck."""
+    sx = P["shoulder.L"].x
+    rows = [(z, y, rx * k, rf * k, rb * k, sq) for z, y, rx, rf, rb, sq in low]
+    rows += [(1.4, 0.006, sx + 0.04, 0.124 * k, 0.122 * k, 3.0), (1.444, 0.01, sx + 0.036, 0.106 * k, 0.112 * k, 3.2),
+             (1.474, 0.012, 0.125, 0.083, 0.095, 2.4), (1.492, 0.012, neck, neck - 0.005, neck + 0.003, 2.2)]
+    return Torso(rows)
+
+
 def mirror(outline, sx):
     pts = [(sx * x, z) for x, z in outline]
     if sx < 0:
@@ -1294,38 +1365,38 @@ def build_callum():
     cap, a full grey beard, the brass keys at his hip."""
     begin()
     name, s = "callum_keeper", 0.977
-    P = joints(wide=1.0)
+    P = joints(wide=1.08, hips=1.03)
     M = common_mats(skin=(0.76, 0.55, 0.44), brows=(0.45, 0.45, 0.46))
     navy = mat("navy", (0.15, 0.175, 0.26))
     cream = mat("cream", (0.8, 0.76, 0.63), 'cable', (0.64, 0.6, 0.48), pscale=22.0)
     grey = mat("grey", (0.66, 0.66, 0.65))
     cap_m = mat("cap", (0.14, 0.17, 0.28), 'rib', (0.09, 0.11, 0.2), pscale=45.0)
     parts = []
-    parts += trousers(P, mat("trousers", (0.12, 0.13, 0.17)), tuck=0.46, girth=1.06)
+    parts += trousers(P, mat("trousers", (0.12, 0.13, 0.17)), tuck=0.46, girth=1.14)
     parts += wellies(P, mat("wellies", (0.16, 0.23, 0.16)), M["sole"], top=0.44)
-    coat = Torso([(0.735, 0.008, 0.208, 0.132, 0.14, 2.8), (0.95, 0.006, 0.19, 0.124, 0.13, 2.7),
-                  (1.1, 0.006, 0.176, 0.12, 0.112, 2.6), (1.29, 0.0, 0.19, 0.134, 0.12, 2.6),
-                  (1.4, 0.006, 0.214, 0.122, 0.12, 3.0), (1.442, 0.01, 0.21, 0.104, 0.11, 3.2),
-                  (1.472, 0.012, 0.12, 0.08, 0.092, 2.4), (1.49, 0.012, 0.07, 0.065, 0.072, 2.2)])
+    coat = coat_rows(P, [(0.735, 0.008, 0.212, 0.132, 0.14, 2.8), (0.95, 0.006, 0.192, 0.124, 0.13, 2.7),
+                         (1.1, 0.006, 0.18, 0.122, 0.112, 2.6), (1.29, 0.0, 0.194, 0.134, 0.12, 2.6)], 1.09)
     wt = w_torso(P, tails=0.2)
     parts.append(coat_body(coat, navy, P, 0.2))
-    parts += sleeves(P, navy, cuff=0.065)
-    # The jumper in the coat's opening, the lapels over it and the collar standing behind.
-    parts.append(piece(coat.patch("jumper", [(-0.06, 1.455), (0.06, 1.455), (0.0, 1.235)], cream, out=0.002, thick=0.006), "trim", w=wt))
+    parts += sleeves(P, navy, girth=1.1, cuff=0.065)
+    # The coat hangs open: the jumper down the middle, the belt and trousers below it, the
+    # coat's front edges and lapels standing proud either side, the collar up behind.
+    trs = mat("trousers", (0.12, 0.13, 0.17))
+    parts.append(piece(coat.patch("jumper", [(-0.078, 1.46), (0.078, 1.46), (0.1, 1.0), (-0.1, 1.0)], cream, out=0.008, thick=0.006, grid=0.04), "trim", w=wt, jitter=0.0015))
+    parts.append(piece(coat.patch("front", [(-0.1, 1.0), (0.1, 1.0), (0.118, 0.74), (-0.118, 0.74)], trs, out=0.008, thick=0.005, grid=0.045), "trousers", w=wt, jitter=0.0015))
+    parts.append(piece(coat.patch("belt", [(-0.102, 0.975), (0.102, 0.975), (0.102, 1.015), (-0.102, 1.015)], mat("leather", (0.3, 0.18, 0.09)), out=0.018, thick=0.005), "belt", bone="hips"))
+    bp, _ = coat.front(0.0, 0.995, 0.026)
+    parts.append(piece(block("buckle", bp, (0.044, 0.01, 0.046), M["brass"]), "buckle", bone="hips"))
     for sx in (1, -1):
-        low = 0.012 if sx > 0 else 0.0
-        lap = [(sx * 0.04, 1.462), (sx * 0.112, 1.44), (sx * 0.148, 1.38), (sx * 0.12, 1.345), (sx * 0.03, 1.21 - low),
-               (-sx * (0.012 if sx > 0 else -0.004), 1.232 - low)]
-        if sx < 0:
-            lap.reverse()
-        parts.append(piece(coat.patch("lapel", lap, navy, out=0.006, thick=0.011), "collar", w=wt, jitter=0.001))
-    parts.append(piece(collar_band(navy), "collar", bone="chest", jitter=0.001))
-    parts.append(piece(coat.patch("edge", [(0.086, 0.74), (0.1, 0.74), (0.1, 1.2), (0.086, 1.21)], navy, out=0.002, thick=0.005, grid=0.08), "coat", w=wt))
-    for z in (1.17, 1.07, 0.97):
-        for x in (-0.048, 0.05):
-            parts.append(piece(button(coat, x, z, M["button"]), "buttons", bone=torso_bone(P, z)))
-    for sx in (1, -1):
-        parts.append(piece(coat.patch("flap", mirror([(0.075, 0.885), (0.165, 0.895), (0.165, 0.94), (0.075, 0.93)], sx), navy, out=0.003, thick=0.006), "hem", bone="hips"))
+        parts.append(piece(coat.patch("edge", mirror([(0.09, 0.737), (0.138, 0.737), (0.132, 1.22), (0.084, 1.22)], sx), navy, out=0.015, thick=0.012, grid=0.05),
+                           "coat", w=wt, jitter=0.0015))
+        parts.append(piece(coat.patch("lapel", mirror([(0.084, 1.22), (0.132, 1.22), (0.165, 1.37), (0.125, 1.442), (0.045, 1.464), (0.07, 1.33)], sx), navy, out=0.016, thick=0.013, grid=0.04),
+                           "collar", w=wt, jitter=0.0015))
+        parts.append(piece(coat.patch("flap", mirror([(0.15, 0.885), (0.212, 0.892), (0.212, 0.94), (0.15, 0.932)], sx), navy, out=0.003, thick=0.006), "hem", bone="hips"))
+    parts.append(piece(collar_band(navy, r=(0.1, 0.096), width=(0.055, 0.095)), "collar", bone="chest", jitter=0.001))
+    for z in (1.15, 1.03, 0.91):
+        p_, n_ = coat.front(0.113, z, 0.032)
+        parts.append(piece(prism("button", p_ - n_ * 0.004, p_ + n_ * 0.007, 0.014, 0.012, 7, M["button"]), "buttons", bone=torso_bone(P, z)))
     # The brass keys on their ring, at the right hip.
     kp, kn = coat.around(math.radians(212), 0.905, 0.012)
     side = kn.cross(Z).normalized()
@@ -1336,7 +1407,7 @@ def build_callum():
         d = (-Z + side * lean).normalized()
         parts.append(piece(prism("key", top, top + d * 0.085, 0.006, 0.005, 4, M["brass"]), "kit", bone="hips"))
         parts.append(piece(block("bit", top + d * 0.075 + side * 0.011, (0.018, 0.006, 0.02), M["brass"]), "kit", bone="hips"))
-    parts += hands(P, M["skin"], 0.98)
+    parts += hands(P, M["skin"], 1.1)
     parts += neck(P, M["skin"])
     roll = sweep("rollneck", [St((0, 0.008, 1.452), 0.07, 0.07, 0.072), St((0, 0.004, 1.5), 0.064, 0.066, 0.068), St((0, 0.002, 1.532), 0.062, 0.064, 0.066),
                               St((0, 0.002, 1.533), 0.04, 0.04)], n=10, dense=2, mat=cream)
@@ -1369,7 +1440,7 @@ def build_hamish():
     steel-toe boots, bare-headed, red-brown hair and a full red beard."""
     begin()
     name, s = "hamish_keeper", 0.995
-    P = joints(wide=1.06, hips=1.03)
+    P = joints(wide=1.16, hips=1.06)
     M = common_mats(skin=(0.8, 0.56, 0.43), brows=(0.4, 0.17, 0.08))
     olive = mat("olive", (0.29, 0.31, 0.19))
     olive_d = mat("olive_dark", (0.23, 0.25, 0.15))
@@ -1378,17 +1449,15 @@ def build_hamish():
     red = mat("red_hair", (0.44, 0.19, 0.09))
     beard_m = mat("red_beard", (0.5, 0.22, 0.1))
     parts = []
-    parts += trousers(P, khaki, bottom=0.165, cuff=True, girth=1.13, seed=6)
+    parts += trousers(P, khaki, bottom=0.165, cuff=True, girth=1.2, seed=6)
     parts += work_boots(P, mat("boot_brown", (0.33, 0.2, 0.11)), mat("boot_cap", (0.42, 0.27, 0.15)), M["sole"], mat("lace", (0.62, 0.52, 0.36)))
-    g = 1.07
-    jk = Torso([(0.835, 0.008, 0.2 * g, 0.128 * g, 0.136 * g, 2.8), (0.95, 0.006, 0.192 * g, 0.127 * g, 0.132 * g, 2.7),
-                (1.02, 0.006, 0.182 * g, 0.124 * g, 0.12 * g, 2.6), (1.12, 0.006, 0.184 * g, 0.126 * g, 0.116 * g, 2.6),
-                (1.29, 0.0, 0.198 * g, 0.138 * g, 0.124 * g, 2.6),
-                (1.4, 0.006, 0.232, 0.13, 0.128, 3.0), (1.442, 0.01, 0.228, 0.11, 0.118, 3.2),
-                (1.472, 0.012, 0.125, 0.082, 0.094, 2.4), (1.49, 0.012, 0.072, 0.066, 0.074, 2.2)])
+    jk = coat_rows(P, [(0.835, 0.008, 0.2, 0.128, 0.136, 2.8), (0.95, 0.006, 0.192, 0.127, 0.132, 2.7),
+                       (1.02, 0.006, 0.182, 0.124, 0.12, 2.6), (1.12, 0.006, 0.186, 0.126, 0.116, 2.6),
+                       (1.29, 0.0, 0.2, 0.138, 0.124, 2.6)], 1.16, neck=0.074)
     wt = w_torso(P, tails=0.1)
     parts.append(coat_body(jk, olive, P, 0.1, seed=4))
-    parts += sleeves(P, olive, girth=1.1, cuff=0.05, m_cuff=olive_d, seed=9)
+    parts += sleeves(P, olive, girth=1.18, end=0.42, cuff=0.06, m_cuff=olive_d, seed=9, flare=0.006, tris=130)
+    parts += forearms(P, M["skin"], start=0.4, girth=1.2)
     # The placket, a grey shirt at the throat, the collar, the pockets.
     parts.append(piece(jk.patch("placket", [(-0.016, 0.84), (0.016, 0.84), (0.016, 1.4), (-0.016, 1.4)], olive_d, out=0.002, thick=0.006, grid=0.07), "trim", w=wt))
     parts.append(piece(jk.patch("shirt", [(-0.05, 1.47), (0.05, 1.47), (0.0, 1.385)], mat("shirt", (0.5, 0.5, 0.48)), out=0.002, thick=0.006), "trim", bone="chest"))
@@ -1417,7 +1486,7 @@ def build_hamish():
     top = hp_ + hn * 0.012 + Z * 0.05
     parts.append(piece(prism("handle", top, top - Z * 0.33 + hn * 0.01, 0.014, 0.017, 6, wood), "kit", bone="hips"))
     parts.append(piece(block("hammerhead", top + Z * 0.018, (0.115, 0.036, 0.04), M["steel"], rot=rot, bevel=0.005), "kit", bone="hips"))
-    parts += hands(P, M["skin"], 1.04)
+    parts += hands(P, M["skin"], 1.18)
     parts += neck(P, M["skin"], 1.08)
     hp, hd = head(P, M, {"jaw": 1.28, "brow": 1.15, "cheeks": 1.2, "chin": 1.1, "nose": 1.2, "mouth": False, "brow_size": 1.25, "brow_tilt": 0.2})
     parts += hp
@@ -1441,7 +1510,7 @@ def build_mairi():
     auburn hair in a long braid over her right shoulder."""
     begin()
     name, s = "mairi_keeper", 0.935
-    P = joints(wide=0.86, hips=1.0)
+    P = joints(wide=0.92, hips=1.0)
     M = common_mats(skin=(0.82, 0.6, 0.48), brows=(0.36, 0.14, 0.07))
     green = mat("check_green", (0.17, 0.29, 0.2), 'check', (0.1, 0.18, 0.13), pscale=7.0)
     tartan = mat("tartan", (0.5, 0.15, 0.12), 'check', (0.24, 0.07, 0.07), pscale=14.0)
@@ -1449,17 +1518,15 @@ def build_mairi():
     canvas = mat("canvas", (0.6, 0.5, 0.32))
     canvas_d = mat("canvas_dark", (0.47, 0.38, 0.23))
     parts = []
-    parts += trousers(P, mat("trousers", (0.2, 0.22, 0.16)), tuck=0.45, girth=0.97, seed=8)
+    parts += trousers(P, mat("trousers", (0.2, 0.22, 0.16)), tuck=0.45, girth=1.03, seed=8)
     parts += wellies(P, mat("wellies", (0.2, 0.3, 0.17)), M["sole"], top=0.43)
-    sh = Torso([(0.862, 0.008, 0.184, 0.118, 0.13, 2.7), (0.95, 0.006, 0.178, 0.114, 0.127, 2.6),
-                (1.11, 0.006, 0.142, 0.1, 0.096, 2.5), (1.29, -0.002, 0.158, 0.13, 0.108, 2.5),
-                (1.4, 0.006, 0.186, 0.11, 0.106, 3.0), (1.44, 0.01, 0.182, 0.094, 0.098, 3.2),
-                (1.468, 0.012, 0.1, 0.072, 0.084, 2.4), (1.487, 0.012, 0.06, 0.058, 0.064, 2.2)])
+    sh = coat_rows(P, [(0.862, 0.008, 0.184, 0.118, 0.13, 2.7), (0.95, 0.006, 0.178, 0.114, 0.127, 2.6),
+                       (1.11, 0.006, 0.146, 0.102, 0.098, 2.5), (1.29, -0.002, 0.16, 0.13, 0.108, 2.5)], 1.04, neck=0.062)
     wt = w_torso(P, tails=0.08)
     parts.append(coat_body(sh, green, P, 0.08, tris=280, amp=0.009, seed=5))
-    under = Torso([(0.822, 0.008, 0.182, 0.117, 0.129, 2.7), (0.875, 0.008, 0.178, 0.114, 0.126, 2.7)])
+    under = Torso([(0.822, 0.008, 0.188, 0.121, 0.134, 2.7), (0.875, 0.008, 0.185, 0.118, 0.131, 2.7)])
     parts.append(piece(under.mesh("under", tartan, n=16, step=0.03), "hem", bone="hips", jitter=0.002))
-    parts += sleeves(P, green, girth=0.88, end=0.5, cuff=0.045, tris=200, seed=11, flare=0.004)
+    parts += sleeves(P, green, girth=0.93, end=0.5, cuff=0.045, tris=200, seed=11, flare=0.004)
     parts += forearms(P, M["skin"], start=0.45)
     # An open collar, the skin at the throat.
     parts.append(piece(sh.patch("throat", [(-0.036, 1.468), (0.036, 1.468), (0.0, 1.385)], M["skin"], out=0.002, thick=0.005), "skin", bone="chest"))
@@ -1490,7 +1557,7 @@ def build_mairi():
     parts.append(piece(block("satchel", bp, (0.2, 0.07, 0.19), canvas, rot=rot, taper=0.92, bevel=0.008), "kit", bone="hips", jitter=0.002))
     parts.append(piece(block("satchel_flap", bp + bn * 0.006 + Z * 0.04, (0.208, 0.074, 0.115), canvas_d, rot=rot, taper=1.0, bevel=0.006), "kit", bone="hips", jitter=0.002))
     parts.append(piece(block("satchel_clasp", bp + bn * 0.045 - Z * 0.012, (0.03, 0.012, 0.045), mat("leather", (0.36, 0.21, 0.1)), rot=rot), "kit", bone="hips"))
-    parts += hands(P, M["skin"], 0.88)
+    parts += hands(P, M["skin"], 0.97)
     parts += neck(P, M["skin"], 0.86)
     hp, hd = head(P, M, {"jaw": 0.88, "brow": 0.55, "cheeks": 1.1, "chin": 0.75, "nose": 0.72, "brow_size": 0.7, "brow_tilt": 0.1, "mouth_w": 0.9})
     parts += hp
@@ -1534,7 +1601,7 @@ def build_ewan():
     dark wellingtons, tousled dark hair, clean-shaven."""
     begin()
     name, s = "ewan_keeper", 0.983
-    P = joints(wide=0.98)
+    P = joints(wide=1.05, hips=1.02)
     M = common_mats(skin=(0.8, 0.59, 0.47), brows=(0.1, 0.08, 0.07))
     navy = mat("smock", (0.16, 0.185, 0.28))
     navy_d = mat("smock_dark", (0.12, 0.14, 0.22))
@@ -1543,19 +1610,18 @@ def build_ewan():
     black = mat("webbing", (0.07, 0.07, 0.08))
     dark = mat("dark_hair", (0.12, 0.1, 0.09))
     parts = []
-    parts += trousers(P, mat("trousers", (0.13, 0.14, 0.2)), tuck=0.43, girth=1.02, seed=12)
+    parts += trousers(P, mat("trousers", (0.13, 0.14, 0.2)), tuck=0.43, girth=1.1, seed=12)
     parts += wellies(P, mat("wellies", (0.1, 0.12, 0.15)), M["sole"], top=0.41)
-    sm = Torso([(0.785, 0.008, 0.204, 0.13, 0.138, 2.8), (0.95, 0.006, 0.192, 0.126, 0.13, 2.7),
-                (1.1, 0.006, 0.18, 0.123, 0.116, 2.6), (1.29, 0.0, 0.188, 0.132, 0.12, 2.6),
-                (1.4, 0.006, 0.21, 0.12, 0.118, 3.0), (1.442, 0.01, 0.206, 0.102, 0.108, 3.2),
-                (1.472, 0.012, 0.118, 0.078, 0.09, 2.4), (1.49, 0.012, 0.07, 0.064, 0.07, 2.2)])
+    sm = coat_rows(P, [(0.785, 0.008, 0.206, 0.13, 0.138, 2.8), (0.95, 0.006, 0.194, 0.126, 0.13, 2.7),
+                       (1.1, 0.006, 0.184, 0.124, 0.116, 2.6), (1.29, 0.0, 0.192, 0.132, 0.12, 2.6)], 1.08)
     wt = w_torso(P, tails=0.15)
     parts.append(coat_body(sm, navy, P, 0.15, seed=7))
     parts.append(piece(sm.belt("hem", 0.805, 0.04, 0.006, navy_d, out=0.001), "hem", w=wt))
-    parts += sleeves(P, navy, cuff=0.05, m_cuff=navy_d, seed=13)
+    parts += sleeves(P, navy, girth=1.08, cuff=0.05, m_cuff=navy_d, seed=13)
     # The hood, down: a roll round the neck and a heap of it behind.
-    roll = [St((0.0, 0.016, 1.45), 0.105, 0.1, 0.1), St((0.0, 0.02, 1.49), 0.098, 0.088, 0.105), St((0.0, 0.03, 1.525), 0.07, 0.05, 0.085)]
-    heap = ball("heap", (0, 0.118, 1.432), (0.125, 0.07, 0.095), subdiv=3)
+    roll = [St((0.0, 0.012, 1.44), 0.128, 0.118, 0.11), St((0.0, 0.016, 1.492), 0.122, 0.108, 0.122), St((0.0, 0.03, 1.545), 0.092, 0.07, 0.105),
+            St((0.0, 0.04, 1.56), 0.06, 0.04, 0.075)]
+    heap = ball("heap", (0, 0.135, 1.44), (0.15, 0.085, 0.12), subdiv=3)
     hood = fuse("hood", [sweep("roll", roll, n=12, dense=3), heap], 0.007, navy)
     crumple(hood, 0.007, (16.0, 16.0, 16.0), 3)
     parts.append(piece(hood, "collar", bone="chest", tris=240, jitter=0.002))
@@ -1576,7 +1642,7 @@ def build_ewan():
         parts.append(piece(block("buckle", bp, (0.05, 0.012, 0.042), M["steel"]), "buckle", bone=torso_bone(P, z)))
         parts.append(piece(block("buckle_in", bp + Vector((0, -0.004, 0)), (0.026, 0.012, 0.022), black), "buckle", bone=torso_bone(P, z)))
     parts.append(piece(sm.belt("waist", 1.045, 0.034, 0.008, black, out=0.004), "belt", bone="hips"))
-    parts += hands(P, M["skin"], 0.96)
+    parts += hands(P, M["skin"], 1.08)
     parts += neck(P, M["skin"], 0.97)
     hp, hd = head(P, M, {"jaw": 1.0, "brow": 0.9, "cheeks": 0.95, "chin": 1.05, "nose": 1.0, "brow_size": 1.0})
     parts += hp

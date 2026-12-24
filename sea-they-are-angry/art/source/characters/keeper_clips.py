@@ -17,6 +17,7 @@ The fight's one-off clips:
 - swing, swing2, swing3: a forehand slash, the backhand that returns it, and a heavier
   overhead finisher. Each says when its blow lands ("hit").
 - roll: a forward dodge roll, the whole body, ending crouched on the feet.
+- kick: a front kick to the chest, the whole body; "hit" is when the boot lands.
 - die_back, die_front: collapses that end lying still (the last frame is held). They end
   where getup_back and getup_front begin, give or take where the body lies.
 """
@@ -33,6 +34,9 @@ CYCLE_FRAMES = A.CYCLE_FRAMES
 # so that the clips' own speeds come out close to these on every keeper.
 RUN_SPEED = 4.5
 SPRINT_SPEED = 6.5
+# Backing away and side-stepping in the fast game, where keepers move at about 6 m/s.
+BACK_SPEED = 5.0
+STRAFE_SPEED = 5.5
 
 
 def scale_of(b):
@@ -157,6 +161,7 @@ class Shuffle:
         b = self.b
         mid = self.stance / 2.0
         # Down as each foot takes the weight, up between: twice a cycle.
+        # A short contact and a flight between, like the run: lowest under the weight.
         z = -self.drop - self.bob * math.cos(4 * math.pi * (t - mid))
         lead = math.cos(2 * math.pi * (t - mid))     # +1 with the left foot under the weight
         back = self.way.y
@@ -529,6 +534,48 @@ def roll(b):
     return pose
 
 
+# ---------------------------------------------------------------- the chest kick
+
+KICK_TIME, KICK_HIT = 0.34, 0.12
+
+
+def kick(b):
+    """A big front kick to the chest: the weight goes back onto the left leg, the right
+    knee is driven up and the leg thrust straight out, the sole landing at chest height
+    at KICK_HIT; the body leans away from it and the arms are thrown back for balance.
+    Then the knee folds, the foot comes down and the keeper stands. In place."""
+    L = b.leg_len
+    hip = b.sk.h0["thigh.R"]
+    a0 = b.ankle0["R"]
+    out = Vector((a0.x * 0.6, hip.y - 0.9 * L, hip.z + 0.22 * L))
+    keys = [
+        (0.00, {"foot": tuple(a0), "pitch": 0.0, "lean": 0.0, "arms": 0.0, "knee": 0.0, "back": 0.0}),
+        (0.06, {"foot": (a0.x, hip.y - 0.3 * L, hip.z - 0.42 * L), "pitch": -20.0, "lean": 0.5, "arms": 0.6, "knee": 1.0, "back": 0.8}),
+        (KICK_HIT, {"foot": tuple(out), "pitch": -62.0, "lean": 1.0, "arms": 1.0, "knee": 0.6, "back": 1.0}),
+        (0.17, {"foot": tuple(out + Vector((0.0, 0.03, -0.02))), "pitch": -58.0, "lean": 0.95, "arms": 0.9, "knee": 0.6, "back": 1.0}),
+        (0.25, {"foot": (a0.x, hip.y - 0.26 * L, hip.z - 0.5 * L), "pitch": -10.0, "lean": 0.4, "arms": 0.4, "knee": 1.0, "back": 0.5}),
+        (KICK_TIME, {"foot": tuple(a0), "pitch": 0.0, "lean": 0.0, "arms": 0.0, "knee": 0.0, "back": 0.0}),
+    ]
+
+    def pose(t):
+        k = keyed(keys, t * KICK_TIME)
+        lean, back = k["lean"], k["back"]
+        # Over the standing foot and back from the blow, the hips pushed forward under it.
+        b.hips((0.05 * back, 0.07 * back - 0.03 * lean, -0.035 * back), pitch=-17.0 * lean, roll=-4.0 * back, yaw=8.0 * lean)
+        a, q = b.foot_pose("L", "flat", 0.0, yaw=16.0)
+        over = b.leg("L", a, q)
+        pole = b.sk.W["hips"] @ Vector((-0.12, -1.0, 0.9 * k["knee"]))
+        over = max(over, b.leg("R", Vector(k["foot"]), body_q(k["pitch"], 0.0, -6.0), pole))
+        b.trunk(spine=(5.0 * lean, 0.0, -4.0 * lean), chest=(4.0 * lean, 0.0, -5.0 * lean))
+        ar = k["arms"]
+        carry(b, 0.0, 0.0, 0.0)
+        b.sk.turn("upper_arm.R", 30.0 * ar, -22.0 * ar, 0.0)
+        b.sk.turn("upper_arm.L", 36.0 * ar, 26.0 * ar, 0.0)
+        b.look(8.0, 0.0, 0.0, amount=0.85)
+        return over
+    return pose
+
+
 # ---------------------------------------------------------------- dying
 
 DIE_TIME = 0.8
@@ -630,10 +677,11 @@ def keeper_set(sk):
     cyc("walk", cycle(b, walk), walk)
     cyc("run", cycle(b, run, run=True, chest_twist=10.0, head_pitch=6.0), run)
     cyc("sprint", cycle(b, sprint, run=True, arms=1.3, chest_twist=12.0, head_pitch=8.0), sprint)
-    # Backwards and sideways, at the run's cadence: quick short steps, knees bent.
-    back = Shuffle(b, Y, 0.62, 0.3, 0.74, 0.085, 0.03, 0.16, lean=5.0)
-    left = Shuffle(b, X, 0.62, 0.3, 0.6, 0.12, 0.03, 0.14, lean=5.0, apart=0.24)
-    right = Shuffle(b, -X, 0.62, 0.3, 0.6, 0.12, 0.03, 0.14, lean=5.0, apart=0.24)
+    # Backwards and sideways, at the run's cadence: bounding steps with a short contact,
+    # knees bent, the stride worked back from the speed as the run's is.
+    back = Shuffle(b, Y, 0.62, 0.22, BACK_SPEED * 0.62 * 0.22 / L, 0.1, 0.04, 0.2, lean=5.0)
+    left = Shuffle(b, X, 0.62, 0.22, STRAFE_SPEED * 0.62 * 0.22 / L, 0.17, 0.04, 0.2, lean=5.0, apart=0.04)
+    right = Shuffle(b, -X, 0.62, 0.22, STRAFE_SPEED * 0.62 * 0.22 / L, 0.17, 0.04, 0.2, lean=5.0, apart=0.04)
     cyc("run_back", shuffle_cycle(b, back), back)
     cyc("strafe_l", shuffle_cycle(b, left), left)
     cyc("strafe_r", shuffle_cycle(b, right), right)
@@ -646,6 +694,7 @@ def keeper_set(sk):
     add("aim", 2.0, aim(b), True, grip=(55.0, 80.0))
     add("fire", FIRE_TIME, fire(b), False, grip=(55.0, 80.0))
     add("roll", ROLL_TIME, roll(b), False, grip=(40.0, 80.0))
+    add("kick", KICK_TIME, kick(b), False, hit=KICK_HIT)
     # The left hand lies open on the work to steady it.
     add("hammer", 0.34, hammer(b), True, grip=(20.0, 90.0))
     add("pour", 0.9, pour(b), False, grip=(15.0, 85.0))

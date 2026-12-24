@@ -24,19 +24,19 @@
   },
   "run_back": {
    "period": 0.62,
-   "speed": 3.003426403201174,
+   "speed": 5.000000000000001,
    "loop": true,
    "length": 1.0
   },
   "strafe_l": {
    "period": 0.62,
-   "speed": 2.4352105971901414,
+   "speed": 5.500000000000001,
    "loop": true,
    "length": 1.0
   },
   "strafe_r": {
    "period": 0.62,
-   "speed": 2.4352105971901414,
+   "speed": 5.500000000000001,
    "loop": true,
    "length": 1.0
   },
@@ -76,6 +76,11 @@
   "roll": {
    "loop": false,
    "length": 0.5
+  },
+  "kick": {
+   "hit": 0.12,
+   "loop": false,
+   "length": 0.34
   },
   "hammer": {
    "loop": true,
