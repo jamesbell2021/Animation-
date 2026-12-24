@@ -2715,9 +2715,34 @@ def build_eel_head():
         clay.append(brow)
         clay.append(blob("cheek", (s * 0.36, 0.28, -0.04), (0.2, 0.3, 0.24), 14, 10, M["skin"]))
         clay.append(tube("nostril", (s * 0.07, -0.93, 0.1), (s * 0.1, -1.04, 0.17), 0.035, 0.028, 8, M["skin"]))
+    # The gill slits and the old scars lie along the skin itself, wherever it curves (as
+    # straight bars they stood off it, behind the cheeks and over the brow).
+    bpy.context.view_layer.update()
+    verts, polys = [], []
+    for o in clay:
+        if o.name.split(".")[0] in ("skull", "cheek"):
+            n0 = len(verts)
+            verts += [o.matrix_world @ v.co for v in o.data.vertices]
+            polys += [[n0 + i for i in f.vertices] for f in o.data.polygons]
+    from mathutils.bvhtree import BVHTree
+    skin = BVHTree.FromPolygons(verts, polys)
+
+    def on_skin(kind, points, half, mat):
+        # `points`: (outside point, the way in), one for each station along it.
+        line = []
+        for k, (at, way) in enumerate(points):
+            hit = skin.ray_cast(at, way.normalized())
+            if hit[0] is not None:
+                thin = half * (0.35 if k in (0, len(points) - 1) else 1.0)
+                line.append((hit[0] - hit[1] * half * 0.35, thin, thin))
+        if len(line) > 2:
+            clay.append(lp_loft(kind, line, 6, mat))
+
+    for s in (1, -1):
         for g in range(3):
-            clay.append(box("gill", (s * (0.4 + 0.035 * g), 0.3 + 0.1 * g, 0.03), (0.04, 0.03, 0.26), M["gill"], 0.008, rot=(0, 0, s * 0.25)))
-        clay.append(box("scar", (s * 0.3, -0.05 + 0.2 * s, 0.33), (0.02, 0.3, 0.03), M["scar"], 0.006, rot=(0, s * 0.5, 0.5 * s)))
+            y = 0.24 + 0.09 * g
+            on_skin("gill", [(Vector((s * 1.5, y + 0.035 * math.sin(k / 6.0 * math.pi), 0.1 - 0.045 * k)), Vector((-s, 0, 0))) for k in range(7)], 0.013, M["gill"])
+        on_skin("scar", [(Vector((s * (0.1 + 0.028 * k), -0.1 + 0.12 * s + 0.05 * k, 1.5)), Vector((0, 0, -1))) for k in range(7)], 0.009, M["scar"])
     head = lp_fuse(name, clay, 2900, voxel=0.016)
     parts = [head]
     # Needle teeth along both jaws, raked back, uneven; two long fangs at the front.
