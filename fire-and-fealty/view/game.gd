@@ -312,7 +312,9 @@ func _finish() -> void:
 	hud.show_actions(false)
 	hud.hint("")
 	Sound.music("")
-	Sound.play("victory" if battle.winner else "defeat")
+	# A trumpet for the winner, unless the winner is the computer and the loser is sitting here.
+	var beaten: bool = players.values().has("human") and players.get(battle.winner, "") == "computer"
+	Sound.play("victory" if battle.winner and not beaten else "defeat")
 	rig.fit()
 	if battle.winner:
 		table.effects.confetti(Vector3(18, 6, 13), Look.side(battle.winner))

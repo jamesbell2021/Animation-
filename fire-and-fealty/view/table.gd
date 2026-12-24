@@ -536,9 +536,12 @@ func _process(delta: float) -> void:
 	if near.size() > 4:
 		near.sort_custom(func(a: int, b: int) -> bool: return at(a).distance_squared_to(focus) < at(b).distance_squared_to(focus))
 	var clock := Time.get_ticks_msec() * 0.001
+	var crackle := 0.0
 	for i in 4:
 		var v := Vector4.ZERO
 		if i < near.size():
 			var p := at(near[i])
+			crackle += 0.45 / (1.0 + p.distance_squared_to(focus) / 120.0)
 			v = Vector4(p.x, 1.5, p.z, 1.5 + 0.35 * sin(clock * 11.0 + i * 2.0) + 0.2 * sin(clock * 23.0 + i))
 		RenderingServer.global_shader_parameter_set(["fire_a", "fire_b", "fire_c", "fire_d"][i], v)
+	Sound.fires(crackle)
