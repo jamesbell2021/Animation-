@@ -90,10 +90,10 @@ static func harbour(parent: Node3D) -> void:
 		return lerpf(HarbourMap.height_at(b.x, b.y), harbour_land(p.x, p.y), k)
 	_fan(root, "NearLand", edge, centre, NEAR_RINGS, 1, height, 0.0)
 	_fan(root, "FarLand", edge, centre, FAR_RINGS, FAR_EVERY, height, -0.25)
-	# A skerry out on the horizon, the way the boats go.
-	_stack(root, Vector3(64.0, Terrain.SEA_LEVEL, 176.0), Vector3(46.0, 8.0, 20.0), 5)
-	_stack(root, Vector3(96.0, Terrain.SEA_LEVEL, 184.0), Vector3(14.0, 5.0, 9.0), 9)
-	_stack(root, Vector3(-78.0, Terrain.SEA_LEVEL, 150.0), Vector3(20.0, 4.0, 12.0), 12)
+	# Islands out on the horizon, the way the boats go.
+	_isle(root, Vector3(64.0, Terrain.SEA_LEVEL, 176.0), Vector3(54.0, 10.5, 24.0), 5)
+	_isle(root, Vector3(99.0, Terrain.SEA_LEVEL, 186.0), Vector3(13.0, 7.0, 9.0), 9)
+	_isle(root, Vector3(-78.0, Terrain.SEA_LEVEL, 150.0), Vector3(26.0, 5.0, 13.0), 12)
 
 # Rings of ground fanned out from `edge` away from `centre`; `height` gives a point's
 # height from its edge point, itself and how far out it is. Every `every`-th edge point
@@ -180,14 +180,65 @@ static func _far() -> StandardMaterial3D:
 		_far_mat.metallic_specular = 0.1
 	return _far_mat
 
-# A skerry: a faceted hump of rock standing out of the sea, `size` across and high.
-static func _stack(root: Node3D, at: Vector3, size: Vector3, seed_value: int) -> void:
+# An island: cliffs with the swell white at their feet and turf over the top of them,
+# `size` across and high, its high end to one side.
+static func _isle(root: Node3D, at: Vector3, size: Vector3, seed_value: int) -> void:
+	var n := FastNoiseLite.new()
+	n.seed = seed_value
+	n.frequency = 1.0
+	n.fractal_octaves = 3
+	var nx := 96
+	var nz := 44
+	var pts := PackedVector3Array()
+	for j in nz + 1:
+		for i in nx + 1:
+			var u := (float(i) / float(nx) * 2.0 - 1.0) * 1.15
+			var v := (float(j) / float(nz) * 2.0 - 1.0) * 1.15
+			var r := sqrt(u * u + v * v)
+			var way := Vector2(u, v) / maxf(r, 0.001)
+			# In and out along the shore: geos and points.
+			r *= 1.0 + 0.24 * n.get_noise_2d(way.x * 1.4, way.y * 1.4 + 9.0) + 0.05 * n.get_noise_2d(way.x * 5.0, way.y * 5.0)
+			var top := 0.40 + 0.60 * smoothstep(-0.85, 0.25, u) * (1.0 - 0.75 * smoothstep(0.30, 0.95, u))
+			top += 0.20 * n.get_noise_2d(u * 1.7, v * 1.7 + 30.0) + 0.05 * n.get_noise_2d(u * 7.0, v * 7.0)
+			var cliff := 1.0 - smoothstep(0.66, 0.90, r + 0.10 * n.get_noise_2d(u * 4.0 + 50.0, v * 4.0))
+			# Skirts of broken rock under them.
+			var foot := 0.10 * (1.0 - smoothstep(0.86, 1.0, r)) * (0.6 + n.get_noise_2d(u * 9.0, v * 9.0 + 70.0))
+			pts.append(Vector3(u * size.x * 0.5, size.y * (maxf(0.0, top) * cliff + foot) - 0.9 * smoothstep(0.92, 1.06, r), v * size.z * 0.5))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for j in nz + 1:
+		for i in nx + 1:
+			var k := j * (nx + 1) + i
+			var p := pts[k]
+			var ex := pts[k + (1 if i < nx else 0)] - pts[k - (1 if i > 0 else 0)]
+			var ez := pts[k + (nx + 1 if j < nz else 0)] - pts[k - (nx + 1 if j > 0 else 0)]
+			var normal := ez.cross(ex).normalized()
+			var lumps := n.get_noise_2d(p.x * 0.45, p.z * 0.45 + p.y * 0.5)
+			var rock := Terrain.WHIN_DARK.lerp(Terrain.ROCK_DARK, 0.5 + 0.9 * lumps).lightened(0.05 + 0.10 * maxf(0.0, normal.x))
+			# Where the birds sit it's white.
+			rock = rock.lerp(Color(0.80, 0.80, 0.76), 0.55 * smoothstep(0.18, 0.5, n.get_noise_2d(p.x * 0.8, p.z * 0.8 - 40.0)) * smoothstep(0.3, 0.6, p.y / size.y))
+			var turf := Terrain.GRASS_A.lerp(Terrain.HEATHER, clampf(0.45 + 0.9 * lumps, 0.0, 1.0))
+			var col := rock.lerp(turf, smoothstep(0.62, 0.86, normal.y + 0.10 * lumps) * smoothstep(0.22, 0.40, p.y / size.y))
+			# The tide's black, and the white of the swell at the bottom of it.
+			col = col.lerp(Color(0.05, 0.05, 0.045), 0.7 * (1.0 - smoothstep(0.5, 1.4, p.y)))
+			col = col.lerp(Color(0.86, 0.90, 0.92), 0.75 * (1.0 - smoothstep(0.10, 0.42 + 0.35 * lumps, p.y)))
+			col.a = 1.0
+			st.set_normal(normal)
+			st.set_color(col)
+			st.add_vertex(p)
+	for j in nz:
+		for i in nx:
+			var a := j * (nx + 1) + i
+			if maxf(maxf(pts[a].y, pts[a + 1].y), maxf(pts[a + nx + 1].y, pts[a + nx + 2].y)) < -0.6:
+				continue
+			for q: int in [a, a + 1, a + nx + 2, a, a + nx + 2, a + nx + 1]:
+				st.add_index(q)
 	var mi := MeshInstance3D.new()
-	mi.name = "Skerry"
-	mi.mesh = Look.rock_mesh(seed_value, Vector3(size.x, size.y * 2.0, size.z), Terrain.WHIN_DARK, 0.15)
+	mi.name = "Isle"
+	mi.mesh = st.commit()
 	mi.material_override = _far()
 	mi.position = at
-	mi.rotation.y = float(seed_value) * 0.7
+	mi.rotation.y = float(seed_value) * 0.13
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
 
