@@ -669,6 +669,11 @@ func _build_environment() -> void:
 	_sky_mat = ProceduralSkyMaterial.new()
 	_sky_mat.sun_angle_max = 20.0
 	_sky_mat.sky_curve = 0.12
+	# Stars, the moon and cloud are painted over the gradient (art/source/textures/
+	# build_sky.py); _apply_lighting brings them up and down with the day.
+	_sky_cover = [_load_tex(SKY_DAY), _load_tex(SKY_DAY), _load_tex(SKY_NIGHT), _load_tex(SKY_DAY)]
+	_sky_mat.sky_cover = _sky_cover[0]
+	_sky_mat.sky_cover_modulate = Color(0, 0, 0)
 	var sky := Sky.new()
 	sky.sky_material = _sky_mat
 	_env.sky = sky
@@ -689,6 +694,9 @@ func _build_environment() -> void:
 	_env.ssao_radius = 1.2
 	_env.ssao_intensity = 1.8
 	_env.fog_enabled = true
+	# Fog thins the sky, but never hides the stars the way it hides a far shore.
+	_env.fog_sky_affect = 0.45
+	_env.volumetric_fog_sky_affect = 0.4
 	_env.volumetric_fog_enabled = true
 	_env.volumetric_fog_albedo = Color(0.9, 0.92, 0.95)
 	_env.volumetric_fog_emission_energy = 1.0
@@ -706,6 +714,39 @@ func _build_environment() -> void:
 	_sun.directional_shadow_max_distance = 80.0
 	add_child(_sun)
 	Settings.use_world(_env, _sun)
+
+func _load_tex(path: String) -> Texture2D:
+	return load(path) as Texture2D if ResourceLoader.exists(path) else null
+
+# What the sky's cover (cloud by day; stars, moon and cloud by night) is multiplied by
+# in each phase, and under an overcast night.
+const SKY_DAY := "res://art/textures/sky_day.png"
+const SKY_NIGHT := "res://art/textures/sky_night.png"
+const SKY_COVER := [Color(0.5, 0.52, 0.55), Color(0.42, 0.3, 0.3), Color(1.0, 1.0, 1.0), Color(0.5, 0.42, 0.42)]
+const SKY_OVERCAST := Color(0.16, 0.18, 0.22)
+var _sky_cover: Array = []
+var _sky_tween: Tween
+
+# Bring the sky's cover to phase p's: straight over if its picture is the same one,
+# else down to nothing, the picture changed, and up again.
+func _apply_sky(p: int, duration: float, overcast: bool) -> void:
+	if _sky_cover.is_empty():
+		return
+	var to: Color = SKY_OVERCAST if overcast else SKY_COVER[p]
+	var tex: Texture2D = _sky_cover[p]
+	if _sky_tween and _sky_tween.is_valid():
+		_sky_tween.kill()
+	if duration <= 0.0:
+		_sky_mat.sky_cover = tex
+		_sky_mat.sky_cover_modulate = to
+		return
+	_sky_tween = create_tween()
+	if _sky_mat.sky_cover != tex:
+		_sky_tween.tween_property(_sky_mat, "sky_cover_modulate", Color(0, 0, 0), duration * 0.5)
+		_sky_tween.tween_callback(func() -> void: _sky_mat.sky_cover = tex)
+		_sky_tween.tween_property(_sky_mat, "sky_cover_modulate", to, duration * 0.5)
+	else:
+		_sky_tween.tween_property(_sky_mat, "sky_cover_modulate", to, duration)
 
 func _build_ground() -> void:
 	var ground := StaticBody3D.new()
@@ -1351,6 +1392,7 @@ func _apply_lighting(p: int, duration: float) -> void:
 		# A clear night is moonlit: silver light that throws real shadows.
 		if p == Cycle.Phase.NIGHT and w.has("moon"):
 			cfg["sun"] = w["moon"]
+	_apply_sky(p, duration, p == Cycle.Phase.NIGHT and Run.active and Weather.tonight() != Weather.Kind.CLEAR)
 	if _tween and _tween.is_valid():
 		_tween.kill()
 	var tint: Color = cfg["tint"]

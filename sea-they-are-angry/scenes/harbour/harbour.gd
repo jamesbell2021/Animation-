@@ -164,40 +164,14 @@ func _build_harbour_ground() -> void:
 	var cs := CollisionShape3D.new()
 	cs.shape = mesh.create_trimesh_shape()
 	ground.add_child(cs)
-	# The quay's face and the pier's sides: dressed stone down into the water, with a
-	# paler coping along the top.
-	var wall := Look.stone(Color(0.52, 0.50, 0.47), 1.6)
-	var cope := Look.stone(Color(0.72, 0.70, 0.66), 1.1)
-	var top := HarbourMap.QUAY_H + 0.04
-	var bottom := HarbourMap.BASIN - 0.3
-	var h := top - bottom
-	var y := (top + bottom) * 0.5
-	var qz := HarbourMap.QUAY_Z + 0.24
-	var sh := HarbourMap.SLIP_HALF + 0.35
-	var ph := HarbourMap.PIER_HALF + 0.2
-	var runs := [[HarbourMap.WEST - 8.0, float(HarbourMap.SLIPS[0]) - sh], [float(HarbourMap.SLIPS[0]) + sh, -ph],
-		[ph, float(HarbourMap.SLIPS[1]) - sh], [float(HarbourMap.SLIPS[1]) + sh, HarbourMap.STRAND_X + 0.4]]
-	for r in runs:
-		var run_len := float(r[1]) - float(r[0])
-		var cx := (float(r[0]) + float(r[1])) * 0.5
-		_slab(Vector3(run_len, h, 0.6), Vector3(cx, y, qz), wall)
-		_slab(Vector3(run_len, 0.14, 0.8), Vector3(cx, top + 0.05, qz - 0.1), cope)
-	var hf := HarbourMap.PIER_HEAD_FROM - 0.35
-	var hh := HarbourMap.PIER_HEAD_HALF + 0.2
-	var pe := HarbourMap.PIER_END + 0.2
-	for side in [-1.0, 1.0]:
-		var stem_len := hf - HarbourMap.QUAY_Z - 0.5
-		_slab(Vector3(0.6, h, stem_len), Vector3(side * (ph + 0.05), y, HarbourMap.QUAY_Z + 0.5 + stem_len * 0.5), wall)
-		_slab(Vector3(0.8, 0.14, stem_len), Vector3(side * ph, top + 0.05, HarbourMap.QUAY_Z + 0.5 + stem_len * 0.5), cope)
-		_slab(Vector3(hh - ph + 0.6, h, 0.6), Vector3(side * (ph + hh) * 0.5, y, hf), wall)
-		_slab(Vector3(0.6, h, pe - hf), Vector3(side * (hh + 0.05), y, (pe + hf) * 0.5), wall)
-		_slab(Vector3(0.8, 0.14, pe - hf), Vector3(side * hh, top + 0.05, (pe + hf) * 0.5), cope)
-	_slab(Vector3(hh * 2.0 + 0.6, h, 0.6), Vector3(0.0, y, pe + 0.05), wall)
-	_slab(Vector3(hh * 2.0 + 0.8, 0.14, 0.8), Vector3(0.0, top + 0.05, pe), cope)
+	# The quay's face, the pier's sides and the slips' cheeks, with their coping (looks only).
+	QuayWorks.build(self)
 	# Setts, flags and the pier's blocks, laid over the terrain (looks only).
 	Paving.lay(self)
 	_build_harbour_rocks()
 	_build_green()
+	# The land behind and the sea beyond, out to the horizon (looks only).
+	Backdrop.harbour(self)
 
 # Rocks along the arms and the strand's edges, and weed-dark boulders at the slips' feet.
 func _build_harbour_rocks() -> void:
@@ -296,6 +270,8 @@ func _build_town() -> void:
 		# Stood at the level of its front, so the door meets the street.
 		var front := float(b[1]) + float(b[4]) * 0.5
 		house.position = Vector3(float(b[0]), Terrain.height_at(float(b[0]), front), float(b[1]))
+		# The fast game is one long night with the town's power on: its windows are lit.
+		house.lit = "swarm" in self
 		add_child(house)
 		houses.append(house)
 
@@ -366,7 +342,7 @@ func _build_dressing() -> void:
 		_put(HarbourProps.bollard(), HarbourMap.PIER_HALF - 0.55 if z < 17.0 else HarbourMap.PIER_HEAD_HALF - 0.55, z)
 	for x in [-26.0, 6.5, 22.5]:
 		var lad := HarbourProps.ladder(HarbourMap.QUAY_H - HarbourMap.BASIN)
-		lad.position = Vector3(x, HarbourMap.BASIN, HarbourMap.QUAY_Z + 0.62)
+		lad.position = Vector3(x, HarbourMap.BASIN, QuayWorks.face_z() + 0.06)
 		add_child(lad)
 	_put(HarbourProps.creel_stack(7, 3), -20.5, 0.4, 12.0)
 	_put(HarbourProps.creel_stack(5, 9), -17.0, 1.2, -30.0)
@@ -391,8 +367,8 @@ func _build_dressing() -> void:
 		_put(HarbourProps.barrel(), float(at[0]), float(at[1]))
 	# Boats: two at moorings, two hauled up the strand.
 	var boats := [
-		[Color(0.55, 0.16, 0.12), "ROSEHEARTY LASS", -9.0, 11.5, 82.0, true],
-		[Color(0.14, 0.34, 0.28), "GUIDING STAR", 9.2, 12.5, 96.0, true],
+		[Color(0.55, 0.16, 0.12), "ROSEHEARTY LASS", -7.6, 11.5, 82.0, true],
+		[Color(0.14, 0.34, 0.28), "GUIDING STAR", 7.7, 12.5, 96.0, true],
 		[Color(0.70, 0.62, 0.30), "BRAW LAD", 29.0, 6.4, 14.0, false],
 		[Color(0.20, 0.22, 0.26), "FULMAR", 33.2, 4.4, -22.0, false],
 	]

@@ -55,9 +55,9 @@ static func camp(kind: String, tile: float = 1.0, world: bool = false, roughness
 static func wood(color: Color, tile: float = 0.9, roughness: float = 0.92) -> StandardMaterial3D:
 	return textured("planks", color * 2.4, tile, roughness, 1.0)
 
-## Rough stonework in a painted colour (the rubble texture averages about 0.38).
+## Rough stonework in a painted colour (the rubble texture averages about 0.32).
 static func stone(color: Color, tile: float = 1.3, roughness: float = 0.9) -> StandardMaterial3D:
-	return textured("rubble", color * 2.6, tile, roughness, 1.2)
+	return textured("rubble", color * 3.1, tile, roughness, 1.2)
 
 static var _terrain_mat: ShaderMaterial
 

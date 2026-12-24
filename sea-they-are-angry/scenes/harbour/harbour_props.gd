@@ -249,21 +249,24 @@ static func timber() -> StandardMaterial3D:
 
 ## Rubble stonework, tinted by the vertices (white: grey whinstone).
 static func rubble() -> StandardMaterial3D:
-	return _tinted("stone", "rubble", 2.0, 0.9, 0.92)
+	return _tinted("stone", "rubble", 2.1, 0.7, 0.92)
 
 ## Dressed and weathered stone (sills, steps, headstones), tinted by the vertices.
 static func dressed() -> StandardMaterial3D:
-	return _tinted("dressed", "concrete", 1.7, 1.4, 0.9)
+	return _tinted("dressed", "dressed", 1.8, 1.4, 0.9)
 
 ## Harled wall in a painted colour: one material for each colour in the town.
 static func harl_mat(color: Color) -> StandardMaterial3D:
 	var key := "harl_" + color.to_html(false)
 	if not _shared.has(key):
 		# The harl texture is already near white: tint it to the colour asked for.
-		var m := Look.textured("harl", Color(color.r / 0.87, color.g / 0.86, color.b / 0.82), 1.6, 0.95, 0.8)
+		var m := Look.textured("harl", Color(color.r / 0.83, color.g / 0.82, color.b / 0.78), 1.6, 0.95, 0.7)
 		# The vertices darken it where a wall is damp (white leaves it as painted).
 		m.vertex_color_use_as_albedo = true
 		m.vertex_color_is_srgb = true
+		# Roughcast is matt: no glitter off its pebbles under a lamp.
+		m.metallic_specular = 0.12
+		m.roughness = 1.0
 		_shared[key] = m
 	return _shared[key]
 
@@ -276,13 +279,7 @@ static func roof_mat(kind: String) -> StandardMaterial3D:
 	var m: StandardMaterial3D
 	match kind:
 		"pantile":
-			m = StandardMaterial3D.new()
-			var tex := _pantile_textures()
-			m.albedo_texture = tex[0]
-			m.normal_enabled = true
-			m.normal_texture = tex[1]
-			m.roughness = 0.85
-			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			m = Look.textured("pantile", Color(1.15, 1.1, 1.1), 1.0, 0.82, 1.3)
 		"corrugated":
 			m = Look.textured("corrugated", Color(1.5, 1.45, 1.4), 1.0, 0.6, 1.0)
 			m.metallic = 0.3
@@ -306,6 +303,42 @@ static func dark_glass() -> StandardMaterial3D:
 		g.metallic_specular = 0.25
 		_shared["glass_off"] = g
 	return _shared["glass_off"]
+
+## What shows through a lit window: a warm room, brightest by the lamp, a blind drawn
+## part way down, curtains at the sides, the sill's clutter dark along the foot. It
+## multiplies the pane's glow (TownHouse), one small picture for every window in the town.
+static func window_glow() -> ImageTexture:
+	if _shared.has("window_glow"):
+		return _shared["window_glow"]
+	var w := 96
+	var h := 128
+	var img := Image.create(w, h, true, Image.FORMAT_RGB8)
+	for y in h:
+		for x in w:
+			var u := (float(x) + 0.5) / float(w)
+			var v := (float(y) + 0.5) / float(h)
+			# The lamp, off to one side and below the middle.
+			var d := Vector2((u - 0.6) * 1.1, (v - 0.58) * 1.3).length()
+			var g := 0.42 + 0.75 * exp(-d * d * 5.0)
+			var col := Color(g, g * 0.93, g * 0.78)
+			# The blind: paler, flatter, with its lath across the bottom.
+			if v < 0.27:
+				col = Color(0.8, 0.72, 0.55) * (0.8 + 0.2 * v / 0.27)
+			if absf(v - 0.275) < 0.012:
+				col = col * 0.5
+			# Curtains: folds, darker and redder than the room.
+			var side := minf(u, 1.0 - u)
+			var hang := 1.0 - smoothstep(-0.012, 0.012, side - 0.17 - 0.03 * sin(v * 9.0))
+			col = col.lerp(Color(0.5, 0.26, 0.16) * (0.55 + 0.3 * sin(side * 130.0)), hang)
+			if v > 0.9:
+				col = col * (0.45 + 0.4 * absf(sin(u * 23.0)))
+			img.set_pixel(x, y, Color(minf(col.r, 1.0), minf(col.g, 1.0), minf(col.b, 1.0)))
+	# A box's faces run their V upward.
+	img.flip_y()
+	img.generate_mipmaps()
+	var tex := ImageTexture.create_from_image(img)
+	_shared["window_glow"] = tex
+	return tex
 
 ## The dark of an open doorway.
 static func void_mat() -> StandardMaterial3D:
@@ -337,35 +370,6 @@ static func net_mat() -> StandardMaterial3D:
 ## Heaped net and rope: a coarse weave, the colour from the vertices.
 static func heap_mat() -> StandardMaterial3D:
 	return _tinted("heap", "hessian", 2.3, 0.35, 1.0)
-
-# Red clay pantiles, painted here (there is no texture of them in art/textures): rolls
-# running down the slope, a shadow where each course laps the next.
-static func _pantile_textures() -> Array:
-	var n := 128
-	var rolls := 4
-	var courses := 3
-	var albedo := Image.create(n, n, true, Image.FORMAT_RGB8)
-	var normal := Image.create(n, n, true, Image.FORMAT_RGB8)
-	for y in n:
-		for x in n:
-			var u := float(x) / float(n) * float(rolls)
-			var v := float(y) / float(n) * float(courses)
-			var fu := fposmod(u, 1.0)
-			var fv := fposmod(v, 1.0)
-			var tile := int(u) * 7 + int(v) * 13
-			var vary := 0.78 + 0.4 * fposmod(sin(float(tile) * 12.9898) * 43758.5453, 1.0)
-			var shade := 0.7 + 0.3 * sin(fu * TAU)
-			# Each course laps the one below: a shadow under its edge, a lit lip above it.
-			var lap := 0.42 if fv > 0.86 else (1.12 if fv < 0.1 else 1.0 - 0.12 * fv)
-			var clay := Color(0.60, 0.25, 0.14).lerp(Color(0.46, 0.21, 0.15), fposmod(float(tile) * 0.37, 1.0))
-			albedo.set_pixel(x, y, Color(clay.r * vary * shade * lap, clay.g * vary * shade * lap, clay.b * vary * shade * lap))
-			var nx := -cos(fu * TAU) * 0.7
-			var ny := 0.6 if fv > 0.86 else 0.0
-			var nn := Vector3(nx, ny, 1.0).normalized()
-			normal.set_pixel(x, y, Color(nn.x * 0.5 + 0.5, nn.y * 0.5 + 0.5, nn.z * 0.5 + 0.5))
-	albedo.generate_mipmaps()
-	normal.generate_mipmaps()
-	return [ImageTexture.create_from_image(albedo), ImageTexture.create_from_image(normal)]
 
 ## A pitched roof drawn into a batch, its ridge along the batch's x axis: two slopes
 ## from the ridge (top surface at `ridge_y`) out `half_span` on plan to the eaves, and
