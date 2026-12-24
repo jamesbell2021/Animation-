@@ -23,7 +23,7 @@ const RAG_TO_CLIP := 0.3
 const LOCO := ["walk", "run", "sprint"]
 const TURNS := ["turn_l", "turn_r"]
 const UPPER_SHOTS := ["swing", "swing2", "swing3", "fire", "flare", "hit", "strike", "throw"]
-const FULL_SHOTS := ["getup_back", "getup_front", "lunge", "stagger_back", "stagger_fwd", "slam", "roll", "claw", "die_back", "die_front", "emerge"]
+const FULL_SHOTS := ["getup_back", "getup_front", "lunge", "stagger_back", "stagger_fwd", "slam", "roll", "kick", "claw", "die_back", "die_front", "emerge"]
 const GET_UPS := ["getup_back", "getup_front"]
 # The rig's own space against the model's (the model is turned round to face -Z).
 const TURN := Quaternion(Vector3.UP, PI)
