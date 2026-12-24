@@ -1,0 +1,19 @@
+shader_type spatial;
+// A creature behind a house or a wall still shows, as a dull red shape drawn through
+// whatever hides it: nothing in the fast game should be able to claw a keeper unseen.
+// Drawn over everything, but only where the scene is nearer the camera than the
+// creature by a good margin (so its own limbs in front of it don't count).
+render_mode unshaded, depth_test_disabled, depth_draw_never, cull_back, blend_mix, shadows_disabled;
+
+uniform vec4 color : source_color = vec4(0.95, 0.25, 0.2, 0.5);
+uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
+
+void fragment() {
+	float d = texture(depth_tex, SCREEN_UV).r;
+	vec4 v = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0);
+	v.xyz /= v.w;
+	float hidden = step(VERTEX.z + 1.3, v.z);
+	float rim = 1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+	ALBEDO = color.rgb;
+	ALPHA = hidden * color.a * (0.45 + 0.55 * rim);
+}

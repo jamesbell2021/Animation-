@@ -107,7 +107,7 @@ func _physics_process(delta: float) -> void:
 			var fs: Array = []
 			for f in g.fighters:
 				fs.append(f.snap())
-			var st := [g.wave, g.phase, g.phase_t, g.kirk_hp, g.scrap, g.xp, g.level, g.score, g.combo, g.swarm.alive, g.swarm.kills, g.time]
+			var st := [g.wave, g.phase, g.phase_t, g.kirk_hp, g.scrap, g.xp, g.level, g.score, g.combo, g.swarm.alive, g.swarm.kills, g.time, g.light.snap()]
 			_snap.rpc(g.swarm.snap(), fs, st)
 		_built_t -= delta
 		if _built_t <= 0.0:
@@ -138,6 +138,7 @@ func _snap(mobs: PackedByteArray, fs: Array, st: Array) -> void:
 	g.swarm.alive = int(st[9])
 	g.swarm.kills = int(st[10])
 	g.time = float(st[11])
+	g.light.apply_snap(st[12])
 
 @rpc("authority", "reliable")
 func _built(list: Array) -> void:
@@ -212,6 +213,16 @@ func _build(kind: String, cell: Vector2i, turned: bool) -> void:
 		for i in size.x:
 			cells.append(cell + Vector2i(i, j))
 	g.place(g.fighters[slot], kind, cells, turned)
+
+func send_light() -> void:
+	_light.rpc_id(1)
+
+@rpc("any_peer", "reliable")
+func _light() -> void:
+	var g := _find_game()
+	var slot := _slot_of(multiplayer.get_remote_sender_id())
+	if g != null and Net.is_host() and slot > 0 and slot < g.fighters.size():
+		g.light.take(g.fighters[slot])
 
 func send_mend() -> void:
 	_mend.rpc_id(1)

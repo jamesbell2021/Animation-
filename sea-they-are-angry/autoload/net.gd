@@ -20,6 +20,7 @@ enum Mode { OFFLINE, HOST, CLIENT }
 const PORT := 24686
 const DISCOVER_PORT := 24687
 const MAGIC := "SEA_THEY_ARE_ANGRY_LAN_1"
+const MAGIC_FAST := "SEA_THEY_ARE_ANGRY_FAST_1"
 const SNAP_HZ := 30.0
 const STATE_HZ := 4.0
 const DISCOVER_EVERY := 1.0
@@ -88,6 +89,9 @@ func _ready() -> void:
 	multiplayer.connected_to_server.connect(_on_connected)
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_gone)
+
+func _magic() -> String:
+	return MAGIC_FAST if fast else MAGIC
 
 ## How many people a game takes: four in the fast game, three keepers on the rock.
 func max_players() -> int:
@@ -376,14 +380,14 @@ func _discovery(delta: float) -> void:
 		if _discover_t <= 0.0:
 			_discover_t = DISCOVER_EVERY
 			_udp.set_dest_address("255.255.255.255", DISCOVER_PORT)
-			_udp.put_packet(("%s|%s|%d" % [MAGIC, my_name, lobby.size()]).to_utf8_buffer())
+			_udp.put_packet(("%s|%s|%d" % [_magic(), my_name, lobby.size()]).to_utf8_buffer())
 	if _listen != null:
 		var changed := false
 		while _listen.get_available_packet_count() > 0:
 			var pkt := _listen.get_packet().get_string_from_utf8()
 			var ip := _listen.get_packet_ip()
 			var parts := pkt.split("|")
-			if parts.size() == 3 and parts[0] == MAGIC:
+			if parts.size() == 3 and parts[0] == _magic():
 				changed = changed or not found_hosts.has(ip)
 				found_hosts[ip] = {"name": parts[1], "players": int(parts[2]), "t": 0.0}
 		for ip in found_hosts.keys():

@@ -7,8 +7,8 @@ extends Node
 ## window split down the middle, a half each, always (no joining and parting), each
 ## half a SubViewport on the same world.
 
-const OFFSET := Vector3(0.0, 23.0, 13.5)
-const FOV := 40.0
+const OFFSET := Vector3(0.0, 17.0, 10.0)
+const FOV := 42.0
 const LEAD := 3.2
 const FOLLOW := 7.0
 ## Split, each half is narrow: stand further back so as much ground shows.

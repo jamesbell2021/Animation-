@@ -7,7 +7,7 @@ extends Node
 ## Audio.loop("wind", true, -12)  start or stop an ambient loop
 
 const RATE := 16000
-const CACHE_DIR := "user://audio_cache_v5"
+const CACHE_DIR := "user://audio_cache_v6"
 const POOL_3D := 28
 const POOL_2D := 8
 
@@ -28,6 +28,8 @@ const SOUNDS := {
 	"level_up": ["_s_level_up", false],
 	"place": ["_s_place", false],
 	"wave_horn": ["_s_wave_horn", false],
+	"shriek": ["_s_shriek", false],
+	"light_hum": ["_s_light_hum", true],
 	"step": ["_s_step", false],
 	"swing": ["_s_swing", false],
 	"hit": ["_s_hit", false],
@@ -782,6 +784,33 @@ func _s_wave_horn() -> PackedFloat32Array:
 		var t := float(i) / float(n)
 		horn[i] *= minf(t * 6.0, 1.0) * minf((1.0 - t) * 4.0, 1.0)
 	return _gain(horn, 0.8)
+
+# A thing from the sea caught in the light: a torn, falling shriek with a wet rattle in it.
+func _s_shriek() -> PackedFloat32Array:
+	var n := _n(0.7)
+	var cry := _tone(n, 1250.0, 430.0, 1)
+	_mix(cry, _tone(n, 1870.0, 610.0, 2), 0.45)
+	_mix(cry, _tone(n, 930.0, 300.0, 1), 0.5)
+	var rasp := _highpass(_noise(n, 981), 1500.0)
+	for i in n:
+		var t := float(i) / RATE
+		# A fast flutter in the throat, and a break in the voice half way.
+		var flutter := 0.6 + 0.4 * sin(TAU * 31.0 * t)
+		var crack := 1.0 - 0.6 * smoothstep(0.28, 0.32, t) * (1.0 - smoothstep(0.34, 0.4, t))
+		cry[i] = (cry[i] * flutter * crack + rasp[i] * 0.35) * minf(t * 60.0, 1.0)
+	cry = _env(cry, 0.004, 4.5)
+	return _gain(_lowpass(cry, 4200.0), 0.8)
+
+# The harbour light at full burn: an arc lamp's hum and hiss, looping.
+func _s_light_hum() -> PackedFloat32Array:
+	var n := _n(2.0)
+	var hum := _tone(n, 100.0, 100.0, 1)
+	_mix(hum, _tone(n, 200.0, 200.0, 2), 0.35)
+	_mix(hum, _tone(n, 300.0, 300.0), 0.2)
+	_mix(hum, _gain(_highpass(_noise(n, 991), 3500.0), 0.18))
+	for i in n:
+		hum[i] *= 0.8 + 0.2 * sin(TAU * 7.0 * float(i) / RATE)
+	return _gain(_seamless(hum, 0.2), 0.5)
 
 # A longbow loosed: the string's deep thrum and the arrow's hiss away.
 func _s_bow() -> PackedFloat32Array:

@@ -65,7 +65,12 @@ func _ready() -> void:
 
 ## Tonight's weather. Rolled once per night from the run's weather seed, so a
 ## reloaded save gets the same night. Off the title screen it is always a storm.
+## Set to a Kind to have that weather whatever the night (the fast game: always clear).
+static var forced := -1
+
 static func tonight() -> int:
+	if forced >= 0:
+		return forced
 	if not Run.active:
 		return Kind.STORM
 	if Run.weather_for != Run.night:

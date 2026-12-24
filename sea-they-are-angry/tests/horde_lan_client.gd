@@ -1,0 +1,60 @@
+extends SceneTree
+# The client's half of the fast game's LAN test (tests/horde_lan_host.gd).
+
+var fails := 0
+var built_asked := false
+
+func check(c: bool, w: String) -> void:
+	print(("PASS  client: " if c else "FAIL  client: ") + w)
+	if not c:
+		fails += 1
+
+func _init() -> void:
+	_go.call_deferred()
+
+func _until(cond: Callable, frames: int) -> bool:
+	for i in frames:
+		if cond.call():
+			return true
+		await physics_frame
+	return cond.call()
+
+# Walk east; shoot whatever's about.
+func _pilot(game: Node, f: Node) -> Dictionary:
+	var c: Dictionary = load("res://scenes/horde/horde_input.gd").blank()
+	var m = game.swarm.nearest(f.global_position, 20.0)
+	if m != null:
+		var to: Vector3 = m.pos - f.global_position
+		to.y = 0.0
+		c["aim"] = to.normalized()
+		c["fire"] = true
+	elif f.global_position.x < 8.0:
+		c["move"] = Vector2(1.0, 0.0)
+	return c
+
+func _go() -> void:
+	var splash := root.get_node_or_null("StudioSplash")
+	if splash != null:
+		splash.queue_free()
+	var Net = root.get_node("Net")
+	var HNet = root.get_node("HordeNet")
+	for i in 30:
+		await physics_frame
+	Net.fast = true
+	check(Net.join("127.0.0.1", "Ewan") == "", "joining 127.0.0.1")
+	check(await _until(func(): return Net.lobby.size() == 2, 3600), "in the host's lobby")
+	check(await _until(func(): return current_scene != null and current_scene.get("swarm") != null and current_scene.swarm != null and current_scene.is_node_ready(), 7200), "the town loads when the host starts")
+	var g = current_scene
+	g.pilot = _pilot
+	check(g.fighters.size() == 2 and g.seats.size() == 1 and g.seats[0].slot == 1, "two keepers; this machine plays the second")
+	check(HNet.is_client() and not g.authority() and g.swarm.puppet, "the host decides; the creatures here are its")
+	check(await _until(func(): return g.swarm.mobs.size() >= 1, 3600), "the host's creature shows here")
+	check(await _until(func(): return g.swarm.kills >= 1, 3600), "and dies here when it dies there")
+	check(await _until(func(): return g.scrap == 50, 3600), "the crew's scrap comes from the host (%d)" % g.scrap)
+	var f = g.seats[0]
+	var cells: Array = g.build.cells_for("barricade", f.global_position + Vector3(0.0, 0.0, 3.0), false)
+	HNet.send_build("barricade", cells[0], false)
+	check(await _until(func(): return g.build.built.size() == 1, 1800), "a barricade asked for is built on both")
+	check(await _until(func(): return g.phase == "lost", 3600), "the end comes from the host")
+	print("ALL PASS" if fails == 0 else "FAILED %d" % fails)
+	quit(1 if fails > 0 else 0)

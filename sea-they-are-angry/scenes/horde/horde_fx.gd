@@ -38,12 +38,12 @@ func _ready() -> void:
 		add_child(mi)
 		_tracers.append(mi)
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.9, 0.9)
+	quad.size = Vector2(0.6, 0.6)
 	_flash_t.resize(FLASHES)
 	for i in FLASHES:
 		var l := OmniLight3D.new()
 		l.light_color = Color(1.0, 0.78, 0.42)
-		l.omni_range = 9.0
+		l.omni_range = 6.5
 		l.light_energy = 0.0
 		l.shadow_enabled = false
 		add_child(l)
@@ -100,7 +100,7 @@ func flash(at: Vector3, dir: Vector3) -> void:
 	_next_flash = (_next_flash + 1) % FLASHES
 	_flash_t[i] = 0.07
 	_flashes[i].global_position = at + dir * 0.2
-	_flashes[i].light_energy = 5.0
+	_flashes[i].light_energy = 2.2
 	_cards[i].global_position = at + dir * 0.15
 	_cards[i].scale = Vector3.ONE * randf_range(0.8, 1.25)
 	_cards[i].visible = true

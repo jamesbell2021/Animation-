@@ -430,7 +430,39 @@ func heal(n: int) -> void:
 
 # ---- how it looks ----
 
+var _outline_mat: ShaderMaterial
+var _outline_t := 0.0
+var _outlined := false
+
+# Behind a house or a wall from this machine's cameras: drawn through it, in the
+# keeper's colour (the story's keeper_outline shader). Checked ten times a second.
+func _see_through(delta: float) -> void:
+	if rig == null or game == null or game.cam == null:
+		return
+	_outline_t -= delta
+	if _outline_t > 0.0:
+		return
+	_outline_t = 0.1
+	var hidden := false
+	var space := get_world_3d().direct_space_state
+	for c: Camera3D in game.cam.cams:
+		if not c.is_inside_tree():
+			continue
+		var q := PhysicsRayQueryParameters3D.create(c.global_position, global_position + Vector3(0.0, 1.2, 0.0), 4)
+		if not space.intersect_ray(q).is_empty():
+			hidden = true
+	if hidden == _outlined:
+		return
+	_outlined = hidden
+	if _outline_mat == null:
+		_outline_mat = ShaderMaterial.new()
+		_outline_mat.shader = load("res://shaders/keeper_outline.gdshader")
+		_outline_mat.set_shader_parameter("color", Players.color_of(slot))
+	for m in rig.find_children("*", "MeshInstance3D", true, false):
+		(m as MeshInstance3D).material_overlay = _outline_mat if hidden else null
+
 func _show(delta: float, speed: float) -> void:
+	_see_through(delta)
 	_tag.modulate.a = 1.0
 	_ring.visible = not down
 	if down:
@@ -541,6 +573,8 @@ func apply_owner(a: Array) -> void:
 	_net_pos = a[0]
 	var yaw := float(a[1])
 	aim = Vector3(sin(yaw), 0.0, cos(yaw))
+	if a.size() > 5:
+		point = a[5]
 	var g := int(a[2])
 	gun = HordeArms.GUNS.keys()[clampi(g, 0, HordeArms.GUNS.size() - 1)]
 	if gun != "revolver" and gun != found:
@@ -555,4 +589,4 @@ func apply_owner(a: Array) -> void:
 
 func owner_snap() -> Array:
 	return [global_position, atan2(aim.x, aim.z), HordeArms.GUNS.keys().find(gun),
-		(1 if firing else 0) | (4 if rolling > 0.0 else 0) | (8 if building else 0), _sweep_seq]
+		(1 if firing else 0) | (4 if rolling > 0.0 else 0) | (8 if building else 0), _sweep_seq, point]

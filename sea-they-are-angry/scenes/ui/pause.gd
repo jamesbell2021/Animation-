@@ -52,8 +52,13 @@ func _button(parent: Node, text: String, cb: Callable) -> Button:
 	parent.add_child(b)
 	return b
 
+## Set by the fast game (HordeGame): it has no Run of its own, and leaves by its own door.
+var fast_game: Node
+
 func _unhandled_input(ev: InputEvent) -> void:
-	if ev.is_action_pressed("pause") and Run.active:
+	if fast_game != null and (fast_game.picking() or fast_game.phase == "won" or fast_game.phase == "lost"):
+		return
+	if ev.is_action_pressed("pause") and (Run.active or fast_game != null):
 		toggle()
 		get_viewport().set_input_as_handled()
 
@@ -87,6 +92,9 @@ func _open_how() -> void:
 		_resume.grab_focus())
 
 func _quit_to_title() -> void:
+	if fast_game != null:
+		fast_game.to_title()
+		return
 	get_tree().paused = false
 	Net.leave()
 	Run.active = false

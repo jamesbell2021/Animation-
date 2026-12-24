@@ -15,6 +15,8 @@ var _addr: LineEdit
 var _status: Label
 var _list: VBoxContainer
 var _view := "menu"
+## For the fast game (Hold the Town, up to four), not the story's rock.
+var fast := false
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -27,6 +29,8 @@ func _ready() -> void:
 	_box.custom_minimum_size = Vector2(620, 0)
 	_box.add_theme_constant_override("separation", 12)
 	add_child(_box)
+	if not Net.online():
+		Net.fast = fast
 	Net.lobby_changed.connect(_show)
 	Net.hosts_changed.connect(_show)
 	Net.failed.connect(_on_failed)
@@ -82,7 +86,7 @@ func _show() -> void:
 	if Net.started:
 		return
 	_clear()
-	var t := _label("Play on the LAN", 52, GOLD)
+	var t := _label("Hold the Town: on a network" if fast else "Play on the LAN", 52, GOLD)
 	Fonts.use_title(t)
 	if not Net.online():
 		_view = "menu" if _view == "lobby" else _view
@@ -90,7 +94,10 @@ func _show() -> void:
 		_view = "lobby"
 	match _view:
 		"menu":
-			_label("Every keeper on a screen of their own: one person to each machine, the computer's helpers making up three.", 18, DIM)
+			if fast:
+				_label("Up to four keepers, a machine each, on the same network (or a VPN that joins yours to a friend's). One hosts; the rest join.", 18, DIM)
+			else:
+				_label("Every keeper on a screen of their own: one person to each machine, the computer's helpers making up three.", 18, DIM)
 			_label("Your name", 18, DIM)
 			_name = _field(Net.my_name, "Your name")
 			_button("Host a game", _on_host)
@@ -106,7 +113,7 @@ func _show() -> void:
 				_label("Looking… (a host's game shows here when it's open)", 18, DIM)
 			for ip in Net.found_hosts:
 				var h: Dictionary = Net.found_hosts[ip]
-				_button("%s's game  (%d of %d)  ·  %s" % [h["name"], h["players"], Players.MAX, ip], _join.bind(ip))
+				_button("%s's game  (%d of %d)  ·  %s" % [h["name"], h["players"], Net.max_players(), ip], _join.bind(ip))
 			_label("Or the host's address:", 18, DIM)
 			_addr = _field("", "192.168.1.20")
 			_button("Join that address", func() -> void: _join(_addr.text.strip_edges()))
@@ -122,8 +129,12 @@ func _show() -> void:
 			_label(who, 26, PALE)
 			for e in Net.lobby:
 				_label("  %s  —  keeper %d: %s" % [e["name"], int(e["slot"]) + 1, Players.NAMES[int(e["slot"]) % Players.NAMES.size()]], 22, GOLD if int(e["slot"]) == Net.my_slot else PALE)
-			_label("The computer keeps the other %d." % (Players.MAX - Net.lobby.size()), 18, DIM)
-			if Net.is_host():
+			if not fast:
+				_label("The computer keeps the other %d." % (Players.MAX - Net.lobby.size()), 18, DIM)
+			if Net.is_host() and fast:
+				_label("Others join from their own Play on a network screen. Your address: %s" % _my_address(), 18, DIM)
+				_button("Start", func() -> void: Net.start_game(false))
+			elif Net.is_host():
 				_label("The sea: %s. Others join from their own Play on the LAN screen." % Difficulty.NAMES[Run.next_difficulty], 18, DIM)
 				_button("Start a new run", func() -> void: Net.start_game(false))
 				var save := SaveSys.load_run()
@@ -136,6 +147,12 @@ func _show() -> void:
 	var first := _first_button()
 	if first != null:
 		first.grab_focus.call_deferred()
+
+func _my_address() -> String:
+	for a in IP.get_local_addresses():
+		if a.begins_with("192.168.") or a.begins_with("10.") or a.begins_with("172."):
+			return a
+	return "(see your network settings)"
 
 func _first_button() -> Button:
 	for c in _box.get_children():

@@ -52,6 +52,10 @@ static func ctl(game: Node, f: Fighter) -> Dictionary:
 		var go := (away.normalized() + side * 0.9).normalized()
 		# Not off the quay.
 		var ahead := here + go * 2.0
+		# Off the pier: it's a dead end.
+		if here.z > 6.0:
+			go = (go + Vector3(0.0, 0.0, -1.5)).normalized()
+			ahead = here + go * 2.0
 		if not game.field.is_open(ahead.x, ahead.z):
 			go = side
 			ahead = here + go * 2.0
@@ -65,6 +69,8 @@ static func ctl(game: Node, f: Fighter) -> Dictionary:
 	if close >= 5 and float(_roll_t[key]) <= 0.0:
 		c["roll"] = true
 		_roll_t[key] = 1.4
+	if game.light.ready_to_take() and swarm.in_radius(m.pos, 4.0).size() >= 5:
+		c["light"] = true
 	if f.bombs > 0 and swarm.in_radius(m.pos, 3.0).size() >= 6 and d > 5.0:
 		c["throw"] = true
 	return c

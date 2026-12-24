@@ -17,6 +17,12 @@ var _sea_note: Label
 var _device_label: Label
 var _first: Button
 var _hint: Label
+var _main_box: VBoxContainer
+var _story_box: VBoxContainer
+var _story_first: Button
+var _fast_btn: Button
+var _fast_note: Label
+var _fast_players := 1
 
 func _ready() -> void:
 	layer = 20
@@ -44,14 +50,40 @@ func _ready() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 14)
 	box.add_child(gap)
+	# The fast game first; the story (and everything it needs choosing) behind one button.
+	_first = _button(box, "Hold the Town", _on_fast)
+	_first.tooltip_text = "Kirkhaven at night and the sea coming up over the quay in waves. Fast."
+	_fast_btn = _button(box, "", _cycle_fast)
+	_fast_btn.gui_input.connect(_on_fast_input)
+	_button(box, "Play on a network", _on_fast_lan).tooltip_text = "Up to four, each on a machine of their own."
+	_button(box, "The Story", func() -> void: _page(true))
+	_button(box, Strings.t("title.how"), _on_how)
+	_button(box, Strings.t("title.settings"), _on_settings)
+	_button(box, Strings.t("title.credits"), _on_credits)
+	_button(box, Strings.t("title.quit"), _on_quit)
+	_fast_note = _label(box, "", 16, Color(0.75, 0.8, 0.85))
+	_fast_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_main_box = box
+	# The story's page.
+	box = VBoxContainer.new()
+	box.position = Vector2(90, 70)
+	box.custom_minimum_size = Vector2(470, 0)
+	box.add_theme_constant_override("separation", 3)
+	box.visible = false
+	root.add_child(box)
+	_story_box = box
+	var st := _label(box, "The Story", 58, GOLD)
+	Fonts.use_title(st)
+	var ss := _label(box, "Kirkhaven, the crossing, the rock and what waits off it. The slower game.", 18, PALE)
+	ss.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var save := SaveSys.load_run()
 	if not save.is_empty():
 		var ch := int(save.get("chapter", 1))
 		var key := "title.continue_harbour" if ch == 2 else ("title.continue_escape" if ch == 3 else "title.continue")
-		_first = _button(box, Strings.t(key, [] if ch == 3 else [int(save.get("night", 1))]), _on_continue)
+		_story_first = _button(box, Strings.t(key, [] if ch == 3 else [int(save.get("night", 1))]), _on_continue)
 	var new_btn := _button(box, Strings.t("title.new_run"), _on_new)
-	if _first == null:
-		_first = new_btn
+	if _story_first == null:
+		_story_first = new_btn
 	var rock_btn := _button(box, Strings.t("title.rock"), func() -> void: rock_requested.emit(_keepers))
 	rock_btn.tooltip_text = Strings.t("title.rock_note")
 	_keepers_btn = _button(box, "", _cycle_keepers)
@@ -60,10 +92,7 @@ func _ready() -> void:
 	_sea_btn.gui_input.connect(_on_sea_input)
 	_sea_note = _label(box, "", 16, Color(0.75, 0.8, 0.85))
 	_button(box, Strings.t("title.lan"), _on_lan)
-	_button(box, Strings.t("title.how"), _on_how)
-	_button(box, Strings.t("title.settings"), _on_settings)
-	_button(box, Strings.t("title.credits"), _on_credits)
-	_button(box, Strings.t("title.quit"), _on_quit)
+	_button(box, "Back", func() -> void: _page(false))
 	_device_label = _label(box, "", 16, Color(0.75, 0.8, 0.85))
 	_device_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if Net.last_error != "":
@@ -101,7 +130,51 @@ func _ready() -> void:
 	hint.offset_top = -36.0
 	_update_keepers()
 	_update_sea()
+	_update_fast()
 	_first.grab_focus.call_deferred()
+
+# The story's page, or the front one.
+func _page(story: bool) -> void:
+	_main_box.visible = not story
+	_story_box.visible = story
+	_update_hint()
+	(_story_first if story else _first).grab_focus()
+
+func _unhandled_input(ev: InputEvent) -> void:
+	if _story_box != null and _story_box.visible and ev.is_action_pressed("ui_cancel"):
+		_page(false)
+		get_viewport().set_input_as_handled()
+
+# ---- the fast game ----
+
+func _on_fast() -> void:
+	HordeNet.leave()
+	HordeGame.start(get_tree(), _fast_players)
+
+func _cycle_fast() -> void:
+	_fast_players = _fast_players % 2 + 1
+	_update_fast()
+
+func _on_fast_input(ev: InputEvent) -> void:
+	if ev.is_action_pressed("ui_left") or ev.is_action_pressed("ui_right"):
+		_cycle_fast()
+		_fast_btn.accept_event()
+
+func _update_fast() -> void:
+	_fast_btn.text = "◀ %s ▶" % ["One player", "Two players, split screen"][_fast_players - 1]
+	HordeInput.configure(_fast_players)
+	var lines: Array[String] = []
+	for i in _fast_players:
+		lines.append("%s: %s" % [Players.NAMES[i], HordeInput.label(i)])
+	if _fast_players == 1 and not Input.get_connected_joypads().is_empty():
+		lines[0] += ", or the gamepad"
+	_fast_note.text = "\n".join(lines)
+
+func _on_fast_lan() -> void:
+	var lan := preload("res://scenes/ui/lan_lobby.gd").new()
+	lan.fast = true
+	add_child(lan)
+	lan.closed.connect(func() -> void: _first.grab_focus())
 
 func _label(parent: Node, text: String, size: int, color: Color) -> Label:
 	var l := Label.new()
@@ -182,7 +255,7 @@ func _on_new() -> void:
 func _on_lan() -> void:
 	var lan := preload("res://scenes/ui/lan_lobby.gd").new()
 	add_child(lan)
-	lan.closed.connect(func() -> void: _first.grab_focus())
+	lan.closed.connect(func() -> void: _story_first.grab_focus())
 
 func _on_how() -> void:
 	var page := preload("res://scenes/ui/how_to_play.gd").new()
@@ -198,6 +271,9 @@ func _on_settings() -> void:
 
 # The keys named as they are now set (Settings).
 func _update_hint() -> void:
+	if _main_box != null and _main_box.visible:
+		_hint.text = "Hold the Town:  WASD move · mouse aim · hold left button to fire · right button boathook · Space roll · B build · F bomb · Tab gun · Esc pause"
+		return
 	var k := func(a: String) -> String: return Settings.key_name(a)
 	_hint.text = "%s%s%s%s move · mouse aim · %s attack · %s or 1-5 weapon · %s use · %s lamp · %s beam · middle mouse or %s %s turn the camera, wheel zoom · Esc pause" % [
 		k.call("move_up"), k.call("move_left"), k.call("move_down"), k.call("move_right"),

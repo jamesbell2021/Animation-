@@ -78,6 +78,7 @@ func _go() -> void:
 	m.speed = 0.0
 	f.aim = Vector3(1.0, 0.0, 0.0)
 	f.ctl["aim"] = f.aim
+	await _wait(3)
 	var arms = load("res://scenes/horde/horde_arms.gd")
 	var hp0: int = m.hp
 	arms.fire(f, g, true)
@@ -158,6 +159,38 @@ func _go() -> void:
 			dead += 1
 	check(dead >= 5, "a petrol drum takes a crowd with it (%d of 6)" % dead)
 	check(not build.fires.is_empty(), "and leaves the ground burning")
+	# The harbour light.
+	g.swarm.clear()
+	build.clear()
+	var light = g.light
+	light.charge = 0.0
+	check(not light.take(f), "the light can't be taken before it's charged")
+	for i in 60:
+		light.on_kill(1)
+	check(light.ready_to_take(), "kills charge it")
+	var lit: Array = []
+	for i in 6:
+		var c = g.swarm.spawn("drowned", f.global_position + Vector3(6.0 + cos(float(i)) * 1.5, 0.0, sin(float(i)) * 1.5))
+		c.state = 1
+		c.speed = 0.0
+		lit.append(c)
+	f.point = f.global_position + Vector3(6.0, 0.0, 0.0)
+	f.ctl["point"] = f.point
+	g.pilot = func(_g: Node, ff: Node) -> Dictionary:
+		var c: Dictionary = load("res://scenes/horde/horde_input.gd").blank()
+		c["point"] = ff.global_position + Vector3(6.0, 0.0, 0.0)
+		c["aim"] = Vector3(1.0, 0.0, 0.0)
+		return c
+	check(light.take(f) and light.active(), "a keeper takes it")
+	await _wait(90)
+	var popped := 0
+	for c in lit:
+		if c.state >= 6:
+			popped += 1
+	check(popped == 6 and light.pops >= 4, "what it falls on burns and bursts (%d of 6, %d burst)" % [popped, light.pops])
+	await _wait(400)
+	check(not light.active() and light.charge < 0.5, "and it goes out, to be charged again")
+	g.pilot = Callable()
 	# A wave.
 	g.swarm.clear()
 	build.clear()

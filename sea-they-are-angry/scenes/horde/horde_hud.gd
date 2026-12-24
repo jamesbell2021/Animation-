@@ -23,6 +23,8 @@ var _banner: Label
 var _banner_sub: Label
 var _banner_t := 0.0
 var _hint: Label
+var _light_bar: ProgressBar
+var _light_label: Label
 var _seat: Array = []
 var _end: Control
 var _kirk_seen := 0.0
@@ -57,6 +59,18 @@ func _ready() -> void:
 	_kirk_label.position.y = 56.0
 	_kirk_label.text = "the kirk doors"
 	_root.add_child(_kirk_label)
+	_light_bar = _bar(Color(1.0, 0.86, 0.55), Color(0.0, 0.0, 0.0, 0.5))
+	_light_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_light_bar.custom_minimum_size = Vector2(260.0, 10.0)
+	_light_bar.size = Vector2(260.0, 10.0)
+	_light_bar.position = Vector2(-130.0, -52.0)
+	_root.add_child(_light_bar)
+	_light_label = _label(16, DIM)
+	_light_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_light_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_light_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_light_label.position.y = -56.0
+	_root.add_child(_light_label)
 	_level = _label(16, Color(0.5, 0.95, 0.88))
 	_level.position = Vector2(12.0, 10.0)
 	_root.add_child(_level)
@@ -68,8 +82,7 @@ func _ready() -> void:
 	_root.add_child(_scrap)
 	_combo = _label(30, GOLD)
 	_combo.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_combo.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_combo.position.y = 78.0
+	_combo.position = Vector2(190.0, 28.0)
 	_root.add_child(_combo)
 	_banner = _label(54, PALE)
 	_banner.set_anchors_preset(Control.PRESET_CENTER)
@@ -286,6 +299,11 @@ func _process(delta: float) -> void:
 	_level.text = "crew level %d" % game.level
 	_scrap.text = "scrap %d" % game.scrap
 	_combo.text = "x%d" % game.combo if game.combo >= 5 else ""
+	_light_bar.value = game.light.left / HordeLight.TIME if game.light.active() else game.light.charge
+	var full: bool = game.light.ready_to_take()
+	_light_label.text = "THE LIGHT IS YOURS" if game.light.active() else ("the light  ·  %s" % ("B" if HordeInput.on_pad(0) else "E") if full else "the light")
+	_light_label.add_theme_color_override("font_color", GOLD if full or game.light.active() else DIM)
+	_light_label.modulate.a = 0.6 + 0.4 * sin(Time.get_ticks_msec() / 130.0) if full else 1.0
 	_combo.modulate.a = clampf(game.combo_t / 0.6, 0.0, 1.0) if not HordeNet.is_client() else 1.0
 	_banner_t = maxf(0.0, _banner_t - delta)
 	var a := clampf(_banner_t / 0.5, 0.0, 1.0)
@@ -294,7 +312,7 @@ func _process(delta: float) -> void:
 	_hint.text = ""
 	if game.wave <= 1 and game.time < 26.0 and _end == null:
 		_hint.text = "Left stick move · right stick aim and fire · LB boathook · A roll · Y build · LT bomb" if HordeInput.on_pad(0) and game.seats.size() == 1 \
-			else ("WASD move · mouse aim · hold left button to fire · right button boathook · Space roll · B build · F bomb · Tab gun" if game.seats.size() == 1 else "")
+			else ("WASD move · mouse aim · hold left button to fire · right button boathook · Space roll · E the light · B build · F bomb · Tab gun" if game.seats.size() == 1 else "")
 	for i in _seat.size():
 		_show_seat(i, delta, size)
 		if not (game.picks[i] as Array).is_empty():

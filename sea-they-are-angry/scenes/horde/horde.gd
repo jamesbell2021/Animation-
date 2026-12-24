@@ -40,6 +40,7 @@ var swarm: Swarm
 var build: HordeBuild
 var loot: HordeLoot
 var fx: HordeFx
+var light: HordeLight
 var cam: HordeCam
 var fighters: Array[Fighter] = []
 ## The keepers played on this machine, by seat.
@@ -103,6 +104,7 @@ func _ready() -> void:
 	generator.running = true
 	for lamp in lamps:
 		lamp.on = true
+	Weather.forced = Weather.Kind.CLEAR
 	atmosphere = Atmosphere.new()
 	atmosphere.env = _env
 	atmosphere.sky_mat = _sky_mat
@@ -113,10 +115,15 @@ func _ready() -> void:
 	_apply_lighting(Cycle.Phase.NIGHT, 0.0)
 	atmosphere.apply(Cycle.Phase.NIGHT, 0.0)
 	# A fight wants to be seen: a brighter night than the story's, and thinner air.
-	_env.ambient_light_energy *= 1.5
-	_sun.light_energy *= 1.5
-	_env.volumetric_fog_density *= 0.45
-	_env.fog_density *= 0.5
+	_env.ambient_light_energy *= 1.7
+	_sun.light_energy *= 1.6
+	_env.volumetric_fog_density *= 0.3
+	_env.fog_density *= 0.4
+	_env.adjustment_saturation = 0.95
+	atmosphere._bank_mat.density *= 0.6
+	atmosphere._mist_mat.density *= 0.25
+	atmosphere._vignette.set_shader_parameter("strength", 0.22)
+	atmosphere._set_sheets(0.0)
 
 	field = HordeField.new()
 	fx = HordeFx.new()
@@ -138,6 +145,12 @@ func _ready() -> void:
 	loot.field = field
 	add_child(loot)
 	loot.taken.connect(_on_taken)
+	light = HordeLight.new()
+	light.game = self
+	light.swarm = swarm
+	light.lamp_at = lighthouse.global_position + Vector3(0.0, 8.6, 0.0)
+	add_child(light)
+	swarm.killed.connect(light.on_mob_killed)
 	_spawn_fighters()
 	cam = HordeCam.new()
 	add_child(cam)
@@ -150,6 +163,9 @@ func _ready() -> void:
 		hordehud = hud_script.new()
 		hordehud.game = self
 		add_child(hordehud)
+	var pause := PauseScript.new()
+	pause.fast_game = self
+	add_child(pause)
 	Audio.start_ambience()
 	Audio.loop("waves", true, -16.0)
 	if quick:
@@ -353,6 +369,7 @@ func _begin_wave() -> void:
 	_spawn_t = 0.6
 	phase_t = 0.0
 	Audio.sfx("wave_horn", Vector3.INF, -2.0, 0.0)
+	Audio.music("finale", 1.0)
 	announce("Wave %d" % wave if wave < WAVES else "The last wave", _wave_line(wave))
 	if HordeNet.is_host():
 		HordeNet.send_event("sfx", ["wave_horn"])
@@ -408,6 +425,7 @@ func _end_wave() -> void:
 			f.get_up(0.5)
 		else:
 			f.heal(15)
+	Audio.music("harbour_night", 2.5)
 	announce("Slack water", "Build, mend, catch your breath")
 	_wash_up_crate()
 
@@ -474,6 +492,7 @@ func _on_killed(m: Mob, by: int) -> void:
 	score += int(cfg["xp"]) * 10 * (1 + combo / 10)
 	if by >= 0 and by < fighters.size():
 		fighters[by].kills += 1
+	light.on_kill(crew())
 	_drop("xp", m.pos, int(cfg["xp"]))
 	if _rng.randf() < float(cfg["scrap"]):
 		_drop("scrap", m.pos, 1 if m.kind != "crab" else 4)
@@ -530,6 +549,13 @@ func level_from_host(n: int) -> void:
 	for i in seats.size():
 		picks_owed[i] = int(picks_owed[i]) + 1
 
+## A seat is choosing a knack (and, alone, the fight is stopped for it).
+func picking() -> bool:
+	for p: Array in picks:
+		if not p.is_empty():
+			return true
+	return false
+
 func _solo() -> bool:
 	return seats.size() == 1 and not HordeNet.online()
 
@@ -584,6 +610,11 @@ func _build_mode(_delta: float) -> void:
 			f.building = false
 		if c["mend"] and not f.down:
 			_try_mend(f)
+		if c["light"] and not f.down and not f.building:
+			if HordeNet.is_client():
+				HordeNet.send_light()
+			elif not light.take(f) and not light.active():
+				say(f, "The light: %d%%" % int(light.charge * 100.0))
 		if not f.building:
 			_set_ghost(i, "")
 			_was_fire[i] = bool(c["fire"])
@@ -727,6 +758,9 @@ func again() -> void:
 		HordeNet.restart()
 		return
 	get_tree().change_scene_to_file(SCENE)
+
+func _exit_tree() -> void:
+	Weather.forced = -1
 
 func to_title() -> void:
 	get_tree().paused = false

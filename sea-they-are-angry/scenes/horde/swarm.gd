@@ -156,6 +156,7 @@ func _make_body(m: Mob) -> void:
 				mat.set_shader_parameter("albedo_tex", (src as BaseMaterial3D).albedo_texture)
 			info["mat"] = mat
 		mi.material_override = info["mat"]
+		mi.material_overlay = _hidden_mat()
 		mi.extra_cull_margin = 2.0
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var players := inst.find_children("*", "AnimationPlayer", true, false)
@@ -190,6 +191,14 @@ func _make_body(m: Mob) -> void:
 
 static var _eye_m: SphereMesh
 static var _eye_mt: StandardMaterial3D
+
+static var _hidden_mt: ShaderMaterial
+
+static func _hidden_mat() -> ShaderMaterial:
+	if _hidden_mt == null:
+		_hidden_mt = ShaderMaterial.new()
+		_hidden_mt.shader = load("res://shaders/mob_hidden.gdshader")
+	return _hidden_mt
 
 static func _eye_mesh() -> SphereMesh:
 	if _eye_m == null:
@@ -850,6 +859,7 @@ func _puppet_state(m: Mob, state: int) -> void:
 			m.toppling = not m.clips.has("die_back")
 			_play(m, "die_back", 1.0, 0.05)
 			_splat(m.pos, KINDS[m.kind]["ichor"], m.radius * 2.6)
+			killed.emit(m, -1)
 
 func _show_puppets(delta: float) -> void:
 	for m: Mob in mobs.duplicate():
