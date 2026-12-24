@@ -13,6 +13,8 @@ extends RefCounted
 
 const TILE := 1.4
 const DECK_TILE := 0.75
+## How thick the bulwark is, under a capping rail a finger's breadth wider each side.
+const BULWARK := 0.055
 const TIMBER := Color(0.3, 0.26, 0.22)
 const TYRE := Color(0.045, 0.045, 0.045)
 const ROPE := Color(0.62, 0.52, 0.34)
@@ -54,6 +56,17 @@ static func cabin_glass(energy: float = 1.3) -> StandardMaterial3D:
 static func mats() -> Dictionary:
 	return {"planking": hull_mat(), "deck": deck_mat()}
 
+## The same planking with the sea washing over it: pools that catch the lamps.
+static func wet_deck_mat() -> ShaderMaterial:
+	if not _mats.has("wet"):
+		var dry := deck_mat()
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/wet_deck.gdshader")
+		m.set_shader_parameter("planks", dry.albedo_texture)
+		m.set_shader_parameter("planks_n", dry.normal_texture)
+		_mats["wet"] = m
+	return _mats["wet"]
+
 # ---- the hull ----
 
 ## Draw a hull into `b`. `o` (all optional but the first four):
@@ -66,7 +79,8 @@ static func mats() -> Dictionary:
 ##   stern_from     where she begins to round in aft
 ##   transom        0 for a cruiser stern, else the transom's share of her beam
 ##   rake           how far the stem leans forward for each metre it rises
-##   bottom, boot, topside, strake, rail, inside, deck_tint   her paint
+##   bottom, boot, topside, strake, rail, rub, inside, deck_tint   her paint (rail: the
+##                  capping rail; rub: the rubbing strake, the rail's colour if not given)
 ## Returns what was built, for her gear to be set by: see half_at() and sheer_at().
 static func hull(b: HarbourProps.Batch, o: Dictionary) -> Dictionary:
 	var aft: float = o["aft"]
@@ -88,6 +102,7 @@ static func hull(b: HarbourProps.Batch, o: Dictionary) -> Dictionary:
 	var topside: Color = o.get("topside", Color(0.1, 0.1, 0.11))
 	var strake: Color = o.get("strake", Color(0.84, 0.82, 0.74))
 	var rail: Color = o.get("rail", strake)
+	var rub: Color = o.get("rub", rail)
 	var inside: Color = o.get("inside", Color(0.5, 0.52, 0.5))
 	var deck_tint: Color = o.get("deck_tint", Color(0.5, 0.47, 0.41))
 	var n: int = o.get("stations", 22)
@@ -169,23 +184,23 @@ static func hull(b: HarbourProps.Batch, o: Dictionary) -> Dictionary:
 		for sd: Vector3 in [Vector3.ONE, port]:
 			var pts := [r0 * sd, r1 * sd, (r1 + out) * sd, (r0 + out) * sd, (r1 + out + up) * sd, (r0 + out + up) * sd, (r1 + up) * sd, (r0 + up) * sd]
 			var flip := sd.z < 0.0
-			_q(b, "paint", pts[3], pts[2], pts[4], pts[5], rail.darkened(0.12), flip)
-			_q(b, "paint", pts[5], pts[4], pts[6], pts[7], rail.darkened(0.02), flip)
-			_q(b, "paint", pts[0], pts[1], pts[2], pts[3], rail.darkened(0.4), flip)
+			_q(b, "paint", pts[3], pts[2], pts[4], pts[5], rub.darkened(0.12), flip)
+			_q(b, "paint", pts[5], pts[4], pts[6], pts[7], rub.darkened(0.02), flip)
+			_q(b, "paint", pts[0], pts[1], pts[2], pts[3], rub.darkened(0.4), flip)
 		# The deck, the bulwark's inner face, and the capping rail.
 		var d0 := inner[i]
 		var d1 := inner[i + 1]
 		b.quad("deck", d0, d1, d1 * port, d0 * port, deck_tint, PackedVector2Array([Vector2(d0.z / DECK_TILE, d0.x / DECK_TILE), Vector2(d1.z / DECK_TILE, d1.x / DECK_TILE),
 			Vector2(-d1.z / DECK_TILE, d1.x / DECK_TILE), Vector2(-d0.z / DECK_TILE, d0.x / DECK_TILE)]))
-		var g0 := rows[i][6] - Vector3(0.0, 0.0, minf(0.09, rows[i][6].z))
-		var g1 := rows[i + 1][6] - Vector3(0.0, 0.0, minf(0.09, rows[i + 1][6].z))
+		var g0 := rows[i][6] - Vector3(0.0, 0.0, minf(BULWARK, rows[i][6].z))
+		var g1 := rows[i + 1][6] - Vector3(0.0, 0.0, minf(BULWARK, rows[i + 1][6].z))
 		var cap := Vector3(0.0, 0.045, 0.0)
-		var lip := Vector3(0.0, 0.0, 0.04)
+		var lip := Vector3(0.0, 0.0, 0.02)
 		for sd: Vector3 in [Vector3.ONE, port]:
 			var flip := sd.z < 0.0
 			_q(b, "paint", d1 * sd, d0 * sd, g0 * sd, g1 * sd, inside, flip)
-			var ci0 := (g0 - Vector3(0.0, 0.0, minf(0.04, g0.z))) * sd
-			var ci1 := (g1 - Vector3(0.0, 0.0, minf(0.04, g1.z))) * sd
+			var ci0 := (g0 - Vector3(0.0, 0.0, minf(0.015, g0.z))) * sd
+			var ci1 := (g1 - Vector3(0.0, 0.0, minf(0.015, g1.z))) * sd
 			var co0 := (rows[i][6] + lip) * sd
 			var co1 := (rows[i + 1][6] + lip) * sd
 			_q(b, "paint", co0 + cap, co1 + cap, ci1 + cap, ci0 + cap, rail, flip)

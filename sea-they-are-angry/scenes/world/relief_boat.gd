@@ -175,7 +175,7 @@ func _build() -> void:
 	var white := Color(0.82, 0.8, 0.74)
 	var info := BoatKit.hull(b, {"aft": -4.4, "fore": 4.3, "half": BEAM * 0.5, "deck": deck_y, "wl": 0.25, "keel": -0.5,
 		"sheer": 1.46, "sheer_bow": 1.98, "sheer_stern": 1.62, "bow_from": 1.7, "bow_pow": 3.0, "stern_from": -3.15, "rake": 0.2,
-		"bottom": RED_LEAD, "boot": white, "topside": HULL, "strake": white, "rail": white, "inside": Color(0.36, 0.42, 0.44),
+		"bottom": RED_LEAD, "boot": white, "topside": HULL, "strake": white, "rail": Color(0.33, 0.2, 0.12), "rub": white, "inside": Color(0.36, 0.42, 0.44),
 		"deck_tint": Color(0.52, 0.48, 0.41), "stations": 26})
 	# The wheelhouse aft of midships, her lamp burning inside.
 	var hw := 1.0 if escape_fit else 1.7
@@ -214,7 +214,10 @@ func _build() -> void:
 		BoatKit.boxes(b, Vector3(1.2, deck_y, -0.45), 1, rng)
 		BoatKit.hatch(b, Vector3(0.45, deck_y, 0.0), Vector3(0.8, 0.2, 0.9))
 		BoatKit.winch(b, Vector3(2.75, deck_y, 0.0))
-	b.build(self, {"cabin_glass": BoatKit.cabin_glass(1.2)})
+	var mats := {"cabin_glass": BoatKit.cabin_glass(1.2)}
+	if escape_fit:
+		mats["deck"] = BoatKit.wet_deck_mat()
+	b.build(self, mats)
 	var masthead := OmniLight3D.new()
 	masthead.light_color = Color(1.0, 0.95, 0.8)
 	masthead.light_energy = 1.4
@@ -224,15 +227,19 @@ func _build() -> void:
 	Look.glint(self, Vector3(1.8, 5.2, 0.0), Color(1.0, 0.95, 0.8), 0.35)
 	Look.glint(self, Vector3(-0.2, deck_y + 1.2, -hw * 0.5 - 0.14), Color(1.0, 0.15, 0.1), 0.25)
 	Look.glint(self, Vector3(-0.2, deck_y + 1.2, hw * 0.5 + 0.14), Color(0.15, 1.0, 0.3), 0.25)
-	# Her name and number on each bow, her name and port across the stern.
+	# Her name on each bow, a letter at a time so that it follows the curve of her side,
+	# and her number on the quarter, where the side's flat.
 	for sz: float in [-1.0, 1.0]:
-		var p0 := Vector3(2.3, deck_y + 0.3, sz * (BoatKit.rail_at(info, 2.3) + 0.012))
-		var p1 := Vector3(3.5, deck_y + 0.5, sz * (BoatKit.rail_at(info, 3.5) + 0.012))
-		var x_axis := (p1 - p0).normalized() * sz
-		var z_axis := x_axis.cross(Vector3.UP).normalized()
-		var bow_name := HarbourProps.lettering(NAME + "   KVN 47", 1.4, 0.2, Color(0.9, 0.88, 0.8), false)
-		bow_name.transform = Transform3D(Basis(x_axis, z_axis.cross(x_axis), z_axis), (p0 + p1) * 0.5 + z_axis * 0.01)
-		add_child(bow_name)
+		var paint := Color(0.9, 0.88, 0.8)
+		var x := 2.05 if sz > 0.0 else 3.85
+		for ch in NAME:
+			var w := 0.12 if ch == " " else (0.27 if ch == "M" else 0.23)
+			var mid := x + sz * w * 0.5
+			x += sz * w
+			if ch == " ":
+				continue
+			_on_side(info, HarbourProps.lettering(ch, 0.6, 0.27, paint, false), mid, sz, deck_y + 0.3)
+		_on_side(info, HarbourProps.lettering("KVN 47", 1.2, 0.2, paint, false), -2.75, sz, deck_y + 0.26)
 	var label := Label3D.new()
 	label.text = NAME + "\nKIRKHAVEN"
 	label.font_size = 40
@@ -249,3 +256,25 @@ func _build() -> void:
 	add_child(_plank)
 	var board := Geo.box(_plank, Vector3(0.5, 0.06, 1.0), Color.WHITE, Vector3.ZERO)
 	board.material_override = Look.wood(Color(0.45, 0.4, 0.32), 0.6)
+
+# Paint a piece of lettering on her side at x, `y` up at its middle, lying to her planking.
+func _on_side(info: Dictionary, l: Label3D, x: float, sz: float, y: float) -> void:
+	var side := func(at: float) -> Vector3: return Vector3(at, y + 0.12 * maxf(0.0, at - 2.0), sz * _planking(info, at, y))
+	var p: Vector3 = side.call(x)
+	var along: Vector3 = ((side.call(x + 0.1) as Vector3) - (side.call(x - 0.1) as Vector3)).normalized() * sz
+	var out := along.cross(Vector3.UP).normalized()
+	l.transform = Transform3D(Basis(along, out.cross(along), out), p + out * 0.02)
+	add_child(l)
+
+# How far out her planking is at a place on her side: between the deck's edge and the rail.
+func _planking(info: Dictionary, x: float, y: float) -> float:
+	var rows: Array = info["rows"]
+	for i in rows.size() - 1:
+		var a: PackedVector3Array = rows[i]
+		var b: PackedVector3Array = rows[i + 1]
+		if x <= b[6].x:
+			var w := PackedFloat32Array()
+			for r: PackedVector3Array in [a, b]:
+				w.append(lerpf(r[5].z, r[6].z, clampf((y - r[5].y) / maxf(r[6].y - r[5].y, 0.01), 0.0, 1.0)))
+			return lerpf(w[0], w[1], clampf((x - a[6].x) / maxf(b[6].x - a[6].x, 0.001), 0.0, 1.0))
+	return BEAM * 0.5

@@ -204,8 +204,8 @@ func _build_escape_sea() -> void:
 	_sea = MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(150.0, 110.0)
-	plane.subdivide_width = 150
-	plane.subdivide_depth = 110
+	plane.subdivide_width = 225
+	plane.subdivide_depth = 165
 	_sea.mesh = plane
 	_sea_mat = ShaderMaterial.new()
 	_sea_mat.shader = load("res://shaders/escape_sea.gdshader")
@@ -216,7 +216,7 @@ func _build_escape_sea() -> void:
 	_sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_sea)
 	# And the sea beyond that, out to the horizon.
-	Backdrop.far_sea(self, Vector3(12.0, 0.0, -8.0))
+	Backdrop.far_sea(self, Vector3(12.0, 0.0, -8.0)).position.y -= 0.9    # (under the troughs)
 
 func _build_boat() -> void:
 	boat = ReliefBoat.new()
@@ -226,6 +226,7 @@ func _build_boat() -> void:
 	add_child(boat)
 	# She rides the swell as the Escape says, not as she does at a pier.
 	boat.set_process(false)
+	_build_spray()
 	# Lamps on her deck, so what comes over the side is seen.
 	for at in [Vector3(0.4, EscapeMap.DECK_Y + 2.0, 0.0), Vector3(-4.6, EscapeMap.DECK_Y + 1.8, 0.0)]:
 		var l := OmniLight3D.new()
@@ -257,21 +258,150 @@ func _build_boat() -> void:
 	helm.autopilot = _steer_for
 	helm.changed.connect(_on_helm_changed)
 
+## The spray her bow throws: drops flung up either side of it and a mist that hangs, most
+## as her head goes down into a sea.
+var _spray: Array[GPUParticles3D] = []
+
+func _build_spray() -> void:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+	g.colors = PackedColorArray([Color(1, 1, 1, 0.9), Color(1, 1, 1, 0.45), Color(1, 1, 1, 0.0)])
+	var dot := GradientTexture2D.new()
+	dot.gradient = g
+	dot.fill = GradientTexture2D.FILL_RADIAL
+	dot.fill_from = Vector2(0.5, 0.5)
+	dot.fill_to = Vector2(1.0, 0.5)
+	dot.width = 32
+	dot.height = 32
+	for sz: float in [-1.0, 1.0]:
+		for mist in 2:
+			var p := GPUParticles3D.new()
+			var m := ParticleProcessMaterial.new()
+			m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+			m.emission_box_extents = Vector3(1.3, 0.08, 0.15)
+			m.direction = Vector3(-0.15, 1.0, sz * 0.75).normalized()
+			m.spread = 22.0 if mist == 0 else 38.0
+			m.initial_velocity_min = 1.6 if mist == 0 else 0.7
+			m.initial_velocity_max = 3.7 if mist == 0 else 1.7
+			# (The water's going past her, and takes what's thrown up along with it.)
+			m.gravity = Vector3(-3.4, -7.5 if mist == 0 else -1.6, sz * 0.3)
+			m.scale_min = 0.5 if mist == 0 else 0.8
+			m.scale_max = 1.3 if mist == 0 else 1.9
+			var fade := Gradient.new()
+			fade.offsets = PackedFloat32Array([0.0, 0.15, 1.0])
+			fade.colors = PackedColorArray([Color(1, 1, 1, 0.0), Color(1, 1, 1, 1.0), Color(1, 1, 1, 0.0)])
+			var ramp := GradientTexture1D.new()
+			ramp.gradient = fade
+			m.color_ramp = ramp
+			p.process_material = m
+			var q := QuadMesh.new()
+			q.size = Vector2.ONE * (0.055 if mist == 0 else 0.55)
+			var look := StandardMaterial3D.new()
+			look.albedo_texture = dot
+			look.albedo_color = Color(0.8, 0.88, 0.9, 0.85 if mist == 0 else 0.16)
+			look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			look.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+			look.vertex_color_use_as_albedo = true
+			look.roughness = 1.0
+			q.material = look
+			p.draw_pass_1 = q
+			p.amount = 110 if mist == 0 else 18
+			p.lifetime = 0.95 if mist == 0 else 1.3
+			p.position = Vector3(5.7, Terrain.SEA_LEVEL + 0.2, sz * 0.95)
+			p.rotation.y = sz * -0.32
+			p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			p.visibility_aabb = AABB(Vector3(-7.0, -2.0, -4.0), Vector3(10.0, 6.0, 8.0))
+			add_child(p)
+			_spray.append(p)
+
+func _spray_step() -> void:
+	# Her head's going down while her pitch falls: that's when it flies.
+	var down := clampf(-cos(_t * 1.05 + 1.3), 0.0, 1.0)
+	var k := clampf(speed / SPEED, 0.0, 1.0)
+	for p in _spray:
+		p.amount_ratio = clampf(k * (0.18 + 0.82 * down * down), 0.0, 1.0)
+		p.emitting = k > 0.1
+
+# Rocks to break on, and headlands: skerries of tilted beds for a radius of 1 m, each bed a
+# long back sloping one way and a broken edge the other, split across by joints. Black
+# with weed at the water, paler above it so that they show at night.
 func _rock_mesh(i: int) -> ArrayMesh:
 	if _rock_meshes.is_empty():
 		for k in 6:
-			_rock_meshes.append(Look.rock_mesh(900 + k * 17, Vector3(1.0, 0.8 + 0.1 * float(k % 3), 1.0), Color(0.44, 0.44, 0.45), 0.0))
+			_rock_meshes.append(_skerry(900 + k * 37))
 	return _rock_meshes[i % _rock_meshes.size()]
 
+static func _skerry(s: int) -> ArrayMesh:
+	var kit := RockKit.new()
+	var beds := 5 + s % 3
+	var blocks := 6
+	# Along a bed's back: its foot, its broken lip, and down the slope behind.
+	var prof := [[0.0, -0.25], [0.1, 0.96], [0.2, 1.0], [0.6, 0.72], [1.0, 0.35]]
+	var from := -1.15
+	for k in beds:
+		var wide := 2.3 / float(beds) * (0.75 + 0.5 * RockKit._h(s, k, 1))
+		var tall := 0.5 + 0.55 * RockKit._h(s, k, 2)
+		for j in blocks:
+			# One block between two joints: set back or broken lower than its neighbours.
+			var z0 := lerpf(-1.1, 1.1, (float(j) + (0.0 if j == 0 else 0.5 * (RockKit._h(s, j + k * 9, 3) - 0.5))) / float(blocks))
+			var z1 := lerpf(-1.1, 1.1, (float(j + 1) + (0.0 if j == blocks - 1 else 0.5 * (RockKit._h(s, j + 1 + k * 9, 3) - 0.5))) / float(blocks))
+			var back := 0.16 * RockKit._h(s, j + k * 9, 4)
+			var high := tall * (0.62 + 0.5 * RockKit._h(s, j + k * 9, 5))
+			var tone := 0.46 + 0.17 * RockKit._h(s, j + k * 9, 6)
+			var col := Color(tone, tone * 0.985, tone * 0.95)
+			var rows: Array = []
+			for q in prof.size():
+				var row := PackedVector3Array()
+				for e in 5:
+					# (Its two ends go down into the joint.)
+					var z := lerpf(z0, z1, [0.0, 0.05, 0.5, 0.95, 1.0][e])
+					var x: float = from + back + wide * float(prof[q][0]) * 1.12 + 0.05 * (RockKit._h(s, q * 5 + e, j + k * 9) - 0.5)
+					var env := pow(maxf(0.0, 1.0 - (x * x + z * z * 1.15) / 1.35), 0.55)
+					var y: float = env * high * 1.15 * float(prof[q][1]) - 0.3 * (1.0 - env)
+					if e == 0 or e == 4:
+						y -= 0.16 + 0.1 * env
+					y += 0.045 * (RockKit._h(s, q * 7 + e, 50 + j + k * 9) - 0.5)
+					row.append(Vector3(x, y, z))
+				rows.append(row)
+			for q in prof.size() - 1:
+				for e in 4:
+					var a: Vector3 = rows[q][e]
+					var b: Vector3 = rows[q + 1][e]
+					var c: Vector3 = rows[q + 1][e + 1]
+					var d: Vector3 = rows[q][e + 1]
+					var shade := (0.7 if q == 0 else 1.0) * (0.6 if e == 0 or e == 3 else 1.0) * (0.92 + 0.16 * RockKit._h(s, q + e * 5, j + k * 11))
+					var cc := RockKit._col(col, shade)
+					var up := 0.2 if q == 0 else 0.9
+					var pa := RockKit._paint(cc, a, up, -0.12, 0.0, s + e)
+					var pb := RockKit._paint(cc, b, up, -0.12, 0.0, s + e)
+					var pc := RockKit._paint(cc, c, up, -0.12, 0.0, s + e)
+					var pd := RockKit._paint(cc, d, up, -0.12, 0.0, s + e)
+					kit._tri(a, b, c, pa, pb, pc)
+					kit._tri(a, c, d, pa, pc, pd)
+		from += wide * 0.86
+	return kit.mesh()
+
 func _rock_at(parent: Node3D, i: int, size: Vector3, at: Vector3) -> MeshInstance3D:
+	# (The texture goes with the rock, not with the world: the world's what moves here. A
+	# bigger rock has more of it, not a bigger grain.)
+	var fine := maxi(1, int(round(size.x)))
+	if not _reef_mats.has(fine):
+		var m := Look.rock_mat().duplicate() as StandardMaterial3D
+		m.uv1_world_triplanar = false
+		m.uv1_scale *= float(fine)
+		m.roughness = 0.5
+		m.metallic_specular = 0.5
+		_reef_mats[fine] = m
 	var mi := MeshInstance3D.new()
 	mi.mesh = _rock_mesh(i)
-	mi.material_override = Look._rock_shared()
+	mi.material_override = _reef_mats[fine]
 	mi.scale = size
 	mi.position = at
-	mi.rotation.y = float(i) * 1.37
+	mi.rotation.y = float(i % 64) * 1.37
 	parent.add_child(mi)
 	return mi
+
+var _reef_mats: Dictionary = {}
 
 # The rock itself, past the end of the crossing: its lighthouse, the lamp lit, its beam
 # going round in the fog. It comes nearer as she runs up the coast.
@@ -282,17 +412,36 @@ func _build_rock() -> void:
 	for i in 7:
 		var a := float(i) * 0.9
 		var s := 3.0 + float(i % 3) * 1.6
-		_rock_at(_rock, i, Vector3(s * 1.3, s, s * 1.2), Vector3(cos(a) * 4.5, Terrain.SEA_LEVEL - 0.5 + float(i % 2) * 0.6, sin(a) * 3.5))
-	var white := Look.flat_mat(Color(0.86, 0.85, 0.8), 0.7)
-	var dark := Look.flat_mat(Color(0.08, 0.08, 0.09), 0.6)
-	var tower := Geo.cyl(_rock, 1.3, 11.0, Color.WHITE, Vector3(0.0, 7.0, 0.0), 0.95)
-	tower.material_override = white
-	var gallery := Geo.cyl(_rock, 1.5, 0.25, Color.WHITE, Vector3(0.0, 12.6, 0.0))
-	gallery.material_override = dark
+		_rock_at(_rock, i, Vector3(s * 1.1, s * 0.75, s), Vector3(cos(a) * 3.6, Terrain.SEA_LEVEL - 0.3, sin(a) * 2.8))
+	# Its lighthouse as it stands on the rock: white with red bands, a black gallery.
+	var k := MeshKit.new()
+	var foot := 1.5
+	for j in 7:
+		var y := foot + 1.57 * float(j)
+		var r0 := lerpf(1.32, 0.95, float(j) / 7.0)
+		var r1 := lerpf(1.32, 0.95, float(j + 1) / 7.0)
+		k.cyl("paint", r0, r1, 1.57, Vector3(0.0, y + 0.785, 0.0), Color(0.62, 0.1, 0.08) if j == 2 or j == 5 else Color(0.84, 0.83, 0.78), 24, Basis.IDENTITY, 0.0, TAU, false)
+	k.cyl("dressed", 1.6, 1.5, 0.5, Vector3(0.0, foot + 0.1, 0.0), Color(0.5, 0.48, 0.45), 24)
+	for j in 3:
+		var a := -0.6 + 0.35 * float(j)
+		k.box("paint", Vector3(0.1, 0.55, 0.34), Vector3(-1.13 + 0.07 * float(j), 4.0 + 3.0 * float(j), a), Color(0.05, 0.06, 0.07))
+	var black := Color(0.06, 0.06, 0.07)
+	k.cyl("iron", 1.55, 1.62, 0.2, Vector3(0.0, 12.6, 0.0), black, 24)
+	k.cyl("iron", 0.95, 1.5, 0.45, Vector3(0.0, 12.3, 0.0), black, 24)
+	for j in 16:
+		var a := TAU * float(j) / 16.0
+		k.rod("iron", Vector3(cos(a) * 1.52, 12.7, sin(a) * 1.52), Vector3(cos(a) * 1.52, 13.4, sin(a) * 1.52), 0.025, black, 4)
+	for y: float in [13.05, 13.4]:
+		k.torus("iron", 1.52, 0.03, Vector3(0.0, y, 0.0), black, Basis.IDENTITY, 24, 4)
+	for j in 8:
+		var a := TAU * float(j) / 8.0
+		k.rod("iron", Vector3(cos(a) * 0.93, 12.7, sin(a) * 0.93), Vector3(cos(a) * 0.93, 14.05, sin(a) * 0.93), 0.035, black, 4)
+	k.cyl("iron", 1.12, 0.35, 0.6, Vector3(0.0, 14.35, 0.0), Color(0.45, 0.08, 0.06), 20)
+	k.ball("iron", Vector3(0.22, 0.22, 0.22), Vector3(0.0, 14.78, 0.0), black, 10, 6)
+	k.rod("iron", Vector3(0.0, 14.8, 0.0), Vector3(0.0, 15.8, 0.0), 0.02, black, 4)
+	k.finish(_rock)
 	var glass := Geo.cyl(_rock, 0.9, 1.3, Color.WHITE, Vector3(0.0, 13.4, 0.0))
 	glass.material_override = Look.glow_mat(Color(1.0, 0.85, 0.5), 3.0)
-	var cap := Geo.cyl(_rock, 1.1, 0.7, Color.WHITE, Vector3(0.0, 14.4, 0.0), 0.2)
-	cap.material_override = dark
 	_lantern = OmniLight3D.new()
 	_lantern.light_color = Color(1.0, 0.82, 0.5)
 	_lantern.light_energy = 3.0
@@ -477,7 +626,9 @@ func _process(delta: float) -> void:
 	if _sea_mat != null:
 		_sea_mat.set_shader_parameter("scroll", Vector2(travelled, lateral))
 		_sea_mat.set_shader_parameter("speed", speed)
-		_sea_mat.set_shader_parameter("swell", 0.16 + 0.06 * float(Difficulty.level()))
+		_sea_mat.set_shader_parameter("swell", 0.4 + 0.08 * float(Difficulty.level()))
+		_reefs_to_sea()
+	_spray_step()
 	if _fog != null:
 		for c in _fog.get_children():
 			if c is MeshInstance3D and (c as MeshInstance3D).material_override is ShaderMaterial:
@@ -613,58 +764,42 @@ func spawn_rock(x: float, z: float, r: float) -> Dictionary:
 	node.position = Vector3(x, 0.0, z)
 	world.add_child(node)
 	var i := randi()
-	# Wet, pale-topped rock standing well out of the water, so it shows at night.
-	_rock_at(node, i, Vector3(r * 1.5, r * 1.9, r * 1.4), Vector3(0.0, Terrain.SEA_LEVEL - r * 0.35, 0.0))
+	# Wet, pale-topped rock standing well out of the water, so it shows at night. The sea
+	# breaks white round it (the sea's own doing: _reefs_to_sea).
+	_rock_at(node, i, Vector3(r, r, r), Vector3(0.0, Terrain.SEA_LEVEL, 0.0))
 	if r > 1.2:
-		_rock_at(node, i + 1, Vector3(r, r * 1.2, r * 0.9), Vector3(r * 0.7, Terrain.SEA_LEVEL - r * 0.35, -r * 0.6))
-	# Surf breaking white round it: it shows in the dark before it's reached.
-	var foam := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(r * 3.6, r * 3.6)
-	foam.mesh = pm
-	foam.material_override = _foam_mat()
-	foam.position = Vector3(0.0, Terrain.SEA_LEVEL + 0.08, 0.0)
-	foam.rotation.y = randf() * TAU
-	foam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.add_child(foam)
+		_rock_at(node, i + 1, Vector3(r, r, r) * 0.55, Vector3(r * 0.8, Terrain.SEA_LEVEL - r * 0.1, -r * 0.7))
 	var rock := {"node": node, "x": x, "z": z, "r": r, "hit": false, "surf": 0.0}
 	rocks.append(rock)
 	return rock
 
-var _foam: StandardMaterial3D
-
-# A ring of broken white water, soft at both edges, ragged with noise.
-func _foam_mat() -> StandardMaterial3D:
-	if _foam != null:
-		return _foam
-	var g := Gradient.new()
-	g.offsets = PackedFloat32Array([0.0, 0.3, 0.42, 0.55, 0.75, 1.0])
-	g.colors = PackedColorArray([Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.15), Color(1, 1, 1, 0.85), Color(1, 1, 1, 0.6), Color(1, 1, 1, 0.12), Color(1, 1, 1, 0.0)])
-	var tex := GradientTexture2D.new()
-	tex.gradient = g
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(1.0, 0.5)
-	tex.width = 128
-	tex.height = 128
-	var noise := NoiseTexture2D.new()
-	noise.width = 128
-	noise.height = 128
-	noise.seamless = true
-	var fn := FastNoiseLite.new()
-	fn.frequency = 0.06
-	noise.noise = fn
-	_foam = StandardMaterial3D.new()
-	_foam.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_foam.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_foam.albedo_texture = tex
-	_foam.albedo_color = Color(0.82, 0.9, 0.88, 0.9)
-	_foam.detail_enabled = true
-	_foam.detail_mask = noise
-	_foam.detail_albedo = noise
-	_foam.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
-	_foam.render_priority = 10
-	return _foam
+# Tell the sea what it's breaking on: the nearest rocks, the arms that are up out of it,
+# the headlands and the rock itself.
+func _reefs_to_sea() -> void:
+	var out := PackedVector4Array()
+	for r: Dictionary in rocks:
+		var x := float(r["x"]) - travelled
+		if x > -18.0 and out.size() < 5:
+			out.append(Vector4(x, float(r["z"]) - lateral, float(r["r"]), 1.0))
+	for a in arms:
+		if is_instance_valid(a) and (a as SeaArm).showing() and out.size() < 7:
+			out.append(Vector4(a.global_position.x, a.global_position.z, 1.1, 1.0))
+	for c: Node3D in _cliffs:
+		if c.global_position.x > -14.0 and out.size() < 9:
+			out.append(Vector4(c.global_position.x, c.global_position.z, 6.0, 0.7))
+	if _rock != null and _rock.global_position.x < 60.0:
+		out.append(Vector4(_rock.global_position.x, _rock.global_position.z, 6.5, 0.9))
+	while out.size() < 10:
+		out.append(Vector4.ZERO)
+	_sea_mat.set_shader_parameter("reefs", out)
+	var flat := PackedVector4Array()
+	for a in arms:
+		if is_instance_valid(a) and flat.size() < 2 and ((a as SeaArm).showing() or (a as SeaArm).state == &"Lurk"):
+			var p := (a as SeaArm).impact_point()
+			flat.append(Vector4(p.x, p.z, (a as SeaArm).radius, 1.0))
+	while flat.size() < 2:
+		flat.append(Vector4.ZERO)
+	_sea_mat.set_shader_parameter("slicks", flat)
 
 func _rocks_step() -> void:
 	var lvl := Difficulty.level()
@@ -876,8 +1011,8 @@ func _cliffs_step() -> void:
 		node.position = Vector3(_next_cliff, 0.0, -21.0 - randf() * 4.0)
 		world.add_child(node)
 		var s := randf_range(4.0, 7.0)
-		_rock_at(node, randi(), Vector3(s * 1.8, s * 1.4, s), Vector3(0.0, Terrain.SEA_LEVEL - s * 0.2, 0.0))
-		_rock_at(node, randi(), Vector3(s, s * 0.9, s * 0.8), Vector3(s * 0.9, Terrain.SEA_LEVEL - s * 0.3, s * 0.4))
+		_rock_at(node, randi(), Vector3(s * 1.2, s * 0.9, s * 0.8), Vector3(0.0, Terrain.SEA_LEVEL, 0.0))
+		_rock_at(node, randi(), Vector3(s * 0.7, s * 0.55, s * 0.55), Vector3(s * 0.95, Terrain.SEA_LEVEL - 0.2, s * 0.35))
 		_cliffs.append(node)
 		_next_cliff += randf_range(7.0, 12.0)
 	while not _cliffs.is_empty() and (_cliffs[0] as Node3D).position.x - travelled < -50.0:
