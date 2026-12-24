@@ -1,0 +1,182 @@
+# Tests Fire & Fealty: Tabletop, builds it for web, Windows and Linux, and uploads the builds to itch.io.
+#
+# To send a new version: change config/version in fire-and-fealty/project.godot, write the same number in
+# fire-and-fealty/itch/VERSION, and push. Nothing else starts this, so ordinary commits never reach the page.
+# (Once this file is on the default branch, "Run workflow" in the Actions tab works too.)
+#
+# Secret (Settings -> Secrets and variables -> Actions):
+#   BUTLER_API_KEY   itch.io API key (itch.io -> Settings -> API keys)
+#
+# If the first job fails because the key is missing or wrong, fix the secret and press "Re-run failed jobs".
+name: Fire & Fealty to itch.io
+
+on:
+  push:
+    branches:
+      - "**"
+    paths:
+      - "fire-and-fealty/itch/VERSION"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fire-and-fealty-itch
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: "4.3"
+  ITCH_PROJECT: gamesdevnisite/fire-and-fealty
+
+jobs:
+  # First, because it takes seconds: no point in building for ten minutes to find the key is wrong.
+  key:
+    name: Check the itch.io key
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+    steps:
+      - name: Is the key there?
+        run: |
+          if [ -z "$BUTLER_API_KEY" ]; then
+            echo "::error title=No itch.io key::Add the repository secret BUTLER_API_KEY, then re-run the failed jobs."
+            exit 1
+          fi
+      - name: What is on the page now
+        run: |
+          wget -q -O butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip
+          chmod +x butler
+          if ! ./butler status "$ITCH_PROJECT" > status.txt 2>&1; then
+            echo "::error title=itch.io said no::$(tail -n 1 status.txt)"
+            exit 1
+          fi
+          cat status.txt
+          echo "::notice title=On itch.io before::$(sed ':a;N;$!ba;s/\n/%0A/g' status.txt)"
+
+  build:
+    name: Test and build
+    needs: key
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: fire-and-fealty
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: fire-and-fealty
+
+      # Only this game's textures and sounds: the repository holds a lot of other games.
+      - name: Fetch the textures and sounds
+        run: |
+          git lfs install --local
+          git lfs pull --include "fire-and-fealty/**"
+          if grep -rlI "^version https://git-lfs" audio textures web icon.png; then
+            echo "::error::These are still Git LFS pointers, not files"
+            exit 1
+          fi
+
+      - name: Check the version numbers agree
+        run: |
+          game=$(grep -oP '^config/version="\K[^"]+' project.godot)
+          page=$(tr -d '[:space:]' < itch/VERSION)
+          if [ "$game" != "$page" ]; then
+            echo "::error::project.godot says $game but itch/VERSION says $page"
+            exit 1
+          fi
+
+      - name: Download Godot and the export templates
+        run: |
+          cd "$RUNNER_TEMP"
+          base=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          wget -q "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q "Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" godot
+          wget -q "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          templates=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$templates"
+          unzip -q -j "Godot_v${GODOT_VERSION}-stable_export_templates.tpz" \
+            "templates/web_nothreads_release.zip" "templates/web_nothreads_debug.zip" \
+            "templates/windows_release_x86_64.exe" "templates/windows_debug_x86_64.exe" \
+            "templates/linux_release.x86_64" "templates/linux_debug.x86_64" \
+            "templates/version.txt" -d "$templates"
+          rm "Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          echo "GODOT=$RUNNER_TEMP/godot" >> "$GITHUB_ENV"
+
+      # Godot complains once that it can't find the font before it has imported it, hence "|| true".
+      - name: Import
+        run: timeout 300 "$GODOT" --headless --path . --import || true
+
+      - name: Test the rules and saving
+        run: |
+          printf '%s\n' tax gilbert ambush poacher pool brothers siege escalade assault |
+            xargs -P 4 -I{} timeout 400 "$GODOT" --headless --path . -s tests/parity_test.gd -- {}
+          timeout 120 "$GODOT" --headless --path . -s tests/save_test.gd
+
+      - name: Export
+        run: |
+          mkdir -p build/web build/windows build/linux
+          "$GODOT" --headless --path . --export-release Web build/web/index.html
+          "$GODOT" --headless --path . --export-release Windows build/windows/FireAndFealty.exe
+          "$GODOT" --headless --path . --export-release Linux build/linux/FireAndFealty.x86_64
+          test -s build/web/index.pck
+          test -s build/windows/FireAndFealty.exe
+          (cd build/web && zip -q -r ../fire-and-fealty-tabletop-web.zip . -x '.*' '*.import')
+          (cd build/windows && zip -q ../fire-and-fealty-tabletop-windows.zip FireAndFealty.exe)
+          (cd build/linux && zip -q ../fire-and-fealty-tabletop-linux.zip FireAndFealty.x86_64)
+          ls -l build/*.zip
+
+      - name: Check the exported game plays a battle
+        run: |
+          timeout 120 build/linux/FireAndFealty.x86_64 --headless --quit-after 600 -- --no-splash --battle=gilbert --seed=4 --players=cc 2>&1 | tee run.log
+          # Without a graphics card Godot grumbles about meshes; these are the errors that matter.
+          if grep -E "SCRIPT ERROR|Failed load|Cannot open|No loader" run.log; then exit 1; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fire-and-fealty-tabletop
+          path: fire-and-fealty/build/*.zip
+          if-no-files-found: error
+
+  # The channels have their own names so that they sit beside the original game's files and never replace them.
+  # A version that is already on a channel is left alone, so running this twice does no harm.
+  upload:
+    name: Upload to itch.io
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: fire-and-fealty/itch/VERSION
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: fire-and-fealty-tabletop
+          path: dist
+      - name: Upload
+        run: |
+          wget -q -O butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip
+          chmod +x butler
+          version=$(tr -d '[:space:]' < fire-and-fealty/itch/VERSION)
+          ./butler status "$ITCH_PROJECT" > before.txt 2>&1
+          for platform in web windows linux; do
+            channel=tabletop-$platform
+            if grep -F "$channel" before.txt | grep -qwF "$version"; then
+              echo "$channel already has $version"
+            else
+              ./butler push "dist/fire-and-fealty-tabletop-$platform.zip" "$ITCH_PROJECT:$channel" --userversion "$version"
+            fi
+          done
+      - name: What is on the page now
+        run: |
+          sleep 20 # itch.io takes a moment to process a build
+          ./butler status "$ITCH_PROJECT" > after.txt 2>&1
+          cat after.txt
+          echo "::notice title=On itch.io after::$(sed ':a;N;$!ba;s/\n/%0A/g' after.txt)"

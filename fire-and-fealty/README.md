@@ -24,6 +24,11 @@ godot --headless --path . --export-release Linux   build/linux/FireAndFealty.x86
 For itch.io, zip the *contents* of `build/web` and tick "This file will be played in the browser". The build is
 single-threaded, so it doesn't need the SharedArrayBuffer option. `itch/PAGE.md` has the page text and settings, with the pictures beside it.
 
+To have GitHub test, build and upload a new version: change `config/version` in `project.godot`, write the same number
+in `itch/VERSION`, and push. `.github/workflows/fire-and-fealty.yml` does the rest, once the repository has the secret
+`BUTLER_API_KEY`. It uses its own channels (`tabletop-web`, `tabletop-windows`, `tabletop-linux`), so the original
+game's files stay as they are.
+
 `web/shell.html` is the loading page. Its Play button is there for a reason: phones only allow sound that starts
 inside a tap. For a host that won't take a 35 MB file, `python3 tools/pack_page.py build/web build/page` cuts the
 engine into pieces and the same page joins them again.
