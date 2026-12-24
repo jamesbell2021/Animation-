@@ -1,7 +1,8 @@
 # Tests Fire & Fealty: Tabletop, builds it for web, Windows and Linux, and uploads the builds to itch.io.
 #
 # To send a new version: change config/version in fire-and-fealty/project.godot, write the same number in
-# fire-and-fealty/itch/VERSION, and push. Nothing else starts this, so ordinary commits never reach the page.
+# fire-and-fealty/itch/VERSION, and push. Ordinary commits don't start this. A change to this file does,
+# but a version that is already on the page isn't sent again.
 # (Once this file is on the default branch, "Run workflow" in the Actions tab works too.)
 #
 # Secret (Settings -> Secrets and variables -> Actions):
@@ -16,6 +17,7 @@ on:
       - "**"
     paths:
       - "fire-and-fealty/itch/VERSION"
+      - ".github/workflows/fire-and-fealty.yml"
   workflow_dispatch:
 
 permissions:
@@ -38,12 +40,27 @@ jobs:
     env:
       BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
     steps:
+      # If it isn't, say where it seems to have gone instead. These hold a yes or no, or a name: never the key.
       - name: Is the key there?
+        env:
+          AS_VARIABLE: ${{ vars.BUTLER_API_KEY != '' }}
+          OTHER_NAME: >-
+            ${{ secrets.BUTLER_KEY != '' && 'BUTLER_KEY' || secrets.BUTLER_API != '' && 'BUTLER_API'
+            || secrets.BUTLER_CREDENTIALS != '' && 'BUTLER_CREDENTIALS' || secrets.BUTLER_API_TOKEN != '' && 'BUTLER_API_TOKEN'
+            || secrets.ITCH_API_KEY != '' && 'ITCH_API_KEY' || secrets.ITCH_IO_API_KEY != '' && 'ITCH_IO_API_KEY'
+            || secrets.ITCHIO_API_KEY != '' && 'ITCHIO_API_KEY' || secrets.ITCH_KEY != '' && 'ITCH_KEY'
+            || secrets.ITCH != '' && 'ITCH' || secrets.API_KEY != '' && 'API_KEY' || '' }}
         run: |
-          if [ -z "$BUTLER_API_KEY" ]; then
-            echo "::error title=No itch.io key::Add the repository secret BUTLER_API_KEY, then re-run the failed jobs."
-            exit 1
+          [ -z "$BUTLER_API_KEY" ] || exit 0
+          if [ "$AS_VARIABLE" = "true" ]; then
+            why="It is under Variables, where it isn't hidden. Delete it there and add it under Secrets."
+          elif [ -n "$OTHER_NAME" ]; then
+            why="There is a secret called $OTHER_NAME. Add the key again with the name BUTLER_API_KEY."
+          else
+            why="There is no repository secret or variable called BUTLER_API_KEY."
           fi
+          echo "::error title=No itch.io key::$why"
+          exit 1
       - name: What is on the page now
         run: |
           wget -q -O butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
