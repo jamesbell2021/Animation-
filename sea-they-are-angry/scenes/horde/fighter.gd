@@ -22,6 +22,9 @@ const MERCY := 0.45
 const BASE_HP := 100
 const MODEL_SCALE := 0.85
 const GUN_AT := Vector3(0.17, 1.12, -0.34)
+## A long gun is held lower and closer, the butt under the arm, the body a little side-on.
+const LONG_GUN_AT := Vector3(0.12, 1.02, -0.30)
+const LONG_GUN_TURN := -0.25
 const REVIVE_TIME := 2.5
 const REVIVE_RANGE := 1.9
 const TWIST_MAX := 1.75
@@ -106,7 +109,7 @@ func _ready() -> void:
 	add_child(_gun_pivot)
 	for g: String in HordeArms.GUNS:
 		var m := HordeArms.model(g)
-		m.scale = Vector3.ONE * 1.35
+		m.scale = Vector3.ONE * (1.25 if m.get_meta("two_handed", false) else 1.0)
 		m.position = GUN_AT
 		m.visible = false
 		_gun_pivot.add_child(m)
@@ -515,7 +518,8 @@ func _show(delta: float, speed: float) -> void:
 			rig.move_dir = Vector2(v.dot(right), v.dot(fwd)).normalized() if v.length() > 0.5 else Vector2(0.0, 1.0)
 		rig.locomote(speed / MODEL_SCALE if rolling <= 0.0 else 0.0)
 		rig.layer("spine", Vector3(0.0, twist * 0.4, 0.0) if absf(twist) > 0.01 else Vector3.ZERO)
-		rig.layer("chest", Vector3(0.0, twist * 0.4, 0.0) if absf(twist) > 0.01 else Vector3.ZERO)
+		var side_on := LONG_GUN_TURN if (_guns[gun] as Node3D).get_meta("two_handed", false) and rolling <= 0.0 and _sweep_t <= 0.0 else 0.0
+		rig.layer("chest", Vector3(0.0, twist * 0.4 + side_on, 0.0) if absf(twist * 0.4 + side_on) > 0.01 else Vector3.ZERO)
 		rig.layer("neck", Vector3(0.0, twist * 0.2, 0.0) if absf(twist) > 0.01 else Vector3.ZERO)
 		if rolling > 0.0 and not rig.has_clip("roll"):
 			# No roll clip in this model: tuck and tumble the whole body.
@@ -547,7 +551,8 @@ func _show(delta: float, speed: float) -> void:
 		var k := 1.0 - _sweep_t / HordeArms.SWEEP_TIME
 		_hook.rotation.y = deg_to_rad(lerpf(95.0, -95.0, k))
 	var gm: Node3D = _guns[gun]
-	gm.position = GUN_AT + Vector3(0.0, 0.0, _kick)
+	var long: bool = gm.get_meta("two_handed", false)
+	gm.position = (LONG_GUN_AT if long else GUN_AT) + Vector3(0.0, 0.0, _kick)
 	gm.rotation.x = _kick * 0.9
 	if rig != null and not hide:
 		if sweeping:

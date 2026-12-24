@@ -99,7 +99,7 @@ static func _disc() -> ImageTexture:
 	for y in n:
 		for x in n:
 			var r := (Vector2(x, y) + Vector2(0.5, 0.5)).distance_to(Vector2(n, n) * 0.5) / (float(n) * 0.5)
-			var a := (1.0 - smoothstep(0.86, 0.93, r)) * (0.35 + 0.65 * smoothstep(0.55, 0.9, r))
+			var a := (1.0 - smoothstep(0.86, 0.93, r)) * (0.06 + 0.94 * smoothstep(0.7, 0.9, r))
 			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, clampf(a, 0.0, 1.0)))
 	return ImageTexture.create_from_image(img)
 
