@@ -19,6 +19,7 @@ var _braces: Array[MeshInstance3D] = []
 var _top_rail: Node3D
 var _low_rail: Node3D
 var _wood := WOOD
+var _smash_at := 0
 var _bands: Array[MeshInstance3D] = []
 
 # Stakes are quick to drive back in: one driftwood mends half a fence, so a day's
@@ -161,6 +162,26 @@ func _refresh() -> void:
 		for i in _posts.size():
 			_posts[i].rotation = _post_lean[i] + Vector3(sag * (1.0 if i % 2 == 0 else -0.6), 0.0, sag * 0.5)
 	_shape.set_deferred("disabled", not standing)
+
+## Hit by something that doesn't stop for it (a kraken's arm, going `way`): the stakes are
+## snapped off and thrown, and it's down.
+func smash(way: Vector3) -> void:
+	if hp <= 0 or Time.get_ticks_msec() < _smash_at:
+		return
+	_smash_at = Time.get_ticks_msec() + 3000
+	for i in _posts.size():
+		if i % 2 == 0 or _posts.size() < 5:
+			var piece := MeshInstance3D.new()
+			piece.mesh = _posts[i].mesh
+			piece.material_override = _mat
+			PostRow.fling(get_parent(), _posts[i].global_transform, piece, Vector3(0.2, 1.1, 0.2), way)
+		FX.splinters(get_parent(), _posts[i].global_position + Vector3(0.0, 0.6, 0.0))
+	Audio.sfx("post_snap", global_position, 2.0, 0.15)
+	if not Net.is_client():
+		take_damage(hp)
+
+func stakes() -> Array[MeshInstance3D]:
+	return _posts
 
 func display_name() -> String:
 	return "fence"

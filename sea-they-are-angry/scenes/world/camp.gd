@@ -42,6 +42,9 @@ var desk: ResearchDesk
 ## The camp's buildings by id ("quarters", "mess", "greenhouse"), as creatures see them.
 var buildings := {}
 var wire: Array[CampWire] = []
+## The wire's posts: they can be snapped off (the kraken's arms), and a bay of wire comes
+## down with each.
+var posts: PostRow
 
 ## The camp's still parts, gathered while it's built and hung as one mesh for each kind
 ## of surface (`_thin`: wire and cable, too fine to cast a shadow worth drawing).
@@ -65,8 +68,11 @@ func _ready() -> void:
 	var c := Terrain.CAMP_C
 	var h := Terrain.CAMP_HALF
 	var corners := [Vector2(c.x - h.x, c.y - h.y), Vector2(c.x + h.x, c.y - h.y), Vector2(c.x + h.x, c.y + h.y), Vector2(c.x - h.x, c.y + h.y)]
+	posts = _post_row()
+	add_child(posts)
 	for i in 4:
 		_fence_side(corners[i], corners[(i + 1) % 4], i == 3)
+	posts.done()
 	generator = Generator.new()
 	generator.position = _ground(Vector2(c.x + 8.6, c.y + 0.6))
 	add_child(generator)
@@ -134,15 +140,17 @@ func _fence_side(from: Vector2, to: Vector2, gate: bool) -> void:
 			if s > s0 + 0.4 and s < s1 - 0.4:
 				at.append(s)
 		at.append(s1)
+		var ids: Array[int] = []
 		for i in at.size():
 			var p := from + dir * at[i]
-			_fence_post(p, out)
+			ids.append(_fence_post(p, out))
 			# Struts hold the end posts against the pull of the wire.
 			if i == 0 or i == at.size() - 1:
 				var along := dir if i == 0 else -dir
 				var q := p + along * 1.15
 				_k.timber("concrete", _ground(q) - Vector3(0.0, 0.15, 0.0), _ground(p) + Vector3(0.0, 1.55, 0.0), 0.09, 0.09, CAST.darkened(0.12), Vector3(out.x, 0.0, out.y), 0.012)
-		var strung: Array[Node3D] = []
+		# Strung in three heights, bay by bay: each can part on its own.
+		var lines: Array = []
 		for w in WIRES + 2:
 			var lean := Vector3.ZERO
 			var y := 0.25 + float(w) * (FENCE_H - 0.4) / float(WIRES - 1)
@@ -150,36 +158,55 @@ func _fence_side(from: Vector2, to: Vector2, gate: bool) -> void:
 				# The cranked tops carry two more strands, out over the ditch.
 				lean = Vector3(out.x, 0.0, out.y) * (0.22 + 0.2 * float(w - WIRES))
 				y = FENCE_H + 0.15 + 0.2 * float(w - WIRES)
-			var line := MeshKit.new()
 			for i in at.size() - 1:
+				if w % 3 == 0:
+					if w == 0:
+						lines.append([])
+					lines[i].append(MeshKit.new())
+				var line: MeshKit = lines[i].back()
 				var pa := _ground(from + dir * at[i]) + Vector3(0.0, y, 0.0) + lean
 				var pb := _ground(from + dir * at[i + 1]) + Vector3(0.0, y, 0.0) + lean
 				var sag := 0.025 + 0.05 * absf(sin(float(i * 5 + w * 3)))
 				line.hang("wire", pa, pb, sag, 0.008, WIRE, 4, 3)
 				line.barbs("wire", pa, pb, sag, 0.19, WIRE.lightened(0.12))
-			strung.append(line.finish(self, {}, false)["wire"])
 		# Its body and health: creatures tear at it, keepers mend it.
 		var a: Vector2 = from + dir * s0
 		var b: Vector2 = from + dir * s1
 		var run := CampWire.new((b - a).length(), FENCE_H)
-		run.strands = strung
+		for bay: Array in lines:
+			var hung: Array[Node3D] = []
+			for line: MeshKit in bay:
+				hung.append(line.finish(self, {}, false)["wire"])
+			run.bays.append(hung)
+		run.posts = posts
+		run.post_ids = ids
 		run.position = _ground((a + b) * 0.5)
 		run.rotation.y = -atan2(dir.y, dir.x)
 		add_child(run)
 		wire.append(run)
 
-func _fence_post(p: Vector2, out: Vector2) -> void:
-	var g := _ground(p)
-	var o := Vector3(out.x, 0.0, out.y)
-	var tone := CAST.darkened(0.14 * absf(sin(p.x * 3.1 + p.y * 1.7)))
-	var elbow := g + Vector3(0.0, FENCE_H - 0.02, 0.0)
-	_k.timber("concrete", g - Vector3(0.0, 0.25, 0.0), elbow, 0.13, 0.13, tone, o, 0.018)
-	_k.timber("concrete", elbow - o * 0.02 - Vector3(0.0, 0.05, 0.0), elbow + o * 0.47 + Vector3(0.0, 0.42, 0.0), 0.1, 0.1, tone.darkened(0.05), o, 0.015)
-	# Damp and moss at the foot.
-	_k.bevelled("concrete", Vector3(0.36, 0.14, 0.36), g + Vector3(0.0, 0.0, 0.0), Color(0.5, 0.52, 0.42), Basis(Vector3.UP, p.x), 0.03)
-	# Staples where each strand is tied.
+func _fence_post(p: Vector2, out: Vector2) -> int:
+	return posts.add(_ground(p), Vector3(out.x, 0.0, out.y), Basis(Vector3.UP, 0.05 * sin(p.x * 2.3 + p.y)) * Basis(Vector3.RIGHT, 0.02 * sin(p.x * 3.1 + p.y * 1.7)))
+
+# A concrete post with a cranked top, staples where each strand is tied, damp and moss at
+# its foot; and what's left when it's snapped: a jagged stump with its rods bent over.
+func _post_row() -> PostRow:
+	var elbow := Vector3(0.0, FENCE_H - 0.02, 0.0)
+	var o := Vector3.BACK
+	var tone := CAST.darkened(0.08)
+	var k := MeshKit.new()
+	k.timber("concrete", Vector3(0.0, -0.25, 0.0), elbow, 0.13, 0.13, tone, o, 0.018)
+	k.timber("concrete", elbow - o * 0.02 - Vector3(0.0, 0.05, 0.0), elbow + o * 0.47 + Vector3(0.0, 0.42, 0.0), 0.1, 0.1, tone.darkened(0.05), o, 0.015)
+	k.bevelled("concrete", Vector3(0.36, 0.14, 0.36), Vector3.ZERO, Color(0.5, 0.52, 0.42), Basis(Vector3.UP, 0.4), 0.03)
 	for w in WIRES:
-		_thin.box("wire", Vector3(0.03, 0.03, 0.03), g + o * 0.06 + Vector3(0.0, 0.25 + float(w) * (FENCE_H - 0.4) / float(WIRES - 1), 0.0), WIRE.darkened(0.2))
+		k.box("concrete", Vector3(0.03, 0.03, 0.03), o * 0.06 + Vector3(0.0, 0.25 + float(w) * (FENCE_H - 0.4) / float(WIRES - 1), 0.0), WIRE.darkened(0.2))
+	var s := MeshKit.new()
+	s.timber("concrete", Vector3(0.0, -0.25, 0.0), Vector3(0.0, 0.34, 0.0), 0.13, 0.13, tone, o, 0.018)
+	s.bevelled("concrete", Vector3(0.1, 0.16, 0.07), Vector3(0.015, 0.38, -0.02), tone.lightened(0.1), Basis(Vector3(1.0, 0.3, 0.6).normalized(), 0.5), 0.02)
+	s.bevelled("concrete", Vector3(0.36, 0.14, 0.36), Vector3.ZERO, Color(0.5, 0.52, 0.42), Basis(Vector3.UP, 0.4), 0.03)
+	for q: Vector2 in [Vector2(0.03, 0.03), Vector2(-0.03, 0.03), Vector2(0.03, -0.03)]:
+		s.rod("concrete", Vector3(q.x, 0.3, q.y), Vector3(q.x * 2.4 + 0.05, 0.56, q.y * 2.0 - 0.06), 0.008, Color(0.35, 0.22, 0.15), 4)
+	return PostRow.new(k, s, "concrete", FENCE_H, 0.09)
 
 func _gate() -> void:
 	# Two leaves of timber and wire on strap hinges, left standing open.

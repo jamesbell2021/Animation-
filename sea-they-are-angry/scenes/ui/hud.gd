@@ -546,7 +546,7 @@ func _keys_text() -> String:
 		k.call("attack"), k.call("interact"), k.call("operate"), k.call("beam_mode"), k.call("flare"), k.call("skip")]
 	line += " · %s less on screen" % k.call("hud_mode")
 	if CameraDirector.free_on:
-		line += " · middle mouse or %s %s turn the camera, wheel or %s %s zoom, %s reset" % [k.call("cam_left"), k.call("cam_right"), k.call("cam_zoom_in"), k.call("cam_zoom_out"), k.call("cam_reset")]
+		line += " · middle mouse or %s %s turn the camera, wheel or %s %s zoom, %s reset, %s third and first person" % [k.call("cam_left"), k.call("cam_right"), k.call("cam_zoom_in"), k.call("cam_zoom_out"), k.call("cam_reset"), k.call("cam_view")]
 	return line + " · Esc pause, and How to Play"
 
 ## The sea's mood, by Anger: what the keepers feel, not a number.

@@ -61,6 +61,7 @@ Or Play on the LAN: one keeper to a machine, each on a screen of its own (host f
 | Sprint | Shift | , | Right shoulder |
 | Jump (up a bank or rock); walking on into a fence climbs over it | Space | Enter (numpad) | A, when there's nothing to use |
 | The camera, playing alone: turn / zoom / back to the usual view | Q E or middle mouse drag (all the way round) / wheel or = - / X | | A stick pressed in / d-pad up and down |
+| The view, playing alone: overhead / third person / first person | V | | |
 | Skip the rest of the day or dawn | Enter | | |
 | Pause | Esc | | Start |
 

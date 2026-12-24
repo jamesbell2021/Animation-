@@ -332,6 +332,14 @@ func arm_points(arm: int) -> PackedVector3Array:
 		out.append(a.centres[roundi(float(k) / float(HIT_POINTS - 1) * float(RINGS - 1))])
 	return out
 
+## The whole line of an arm, root to tip (empty while it isn't showing), and how thick it
+## is at the k'th of those points: for what it knocks down as it goes.
+func arm_line(arm: int) -> PackedVector3Array:
+	return _arms[arm].centres if _arm_shows(_arms[arm]) else PackedVector3Array()
+
+static func arm_thick(k: int) -> float:
+	return lerpf(ARM_THICK, ARM_TIP, pow(float(k) / float(RINGS - 1), TAPER))
+
 ## False from the moment the arm is severed until it has grown all the way back.
 func arm_out(arm: int) -> bool:
 	return _arms[arm].act < Act.THRASH and not _dead

@@ -98,6 +98,7 @@ One 45-degree camera framing a whole island from the south (offset 38 up, 26 bac
 | `systems/night_rating.gd` | `NightRating`: the dawn report's rated line and the run's total (every rock run) |
 | `enemies/kraken.gd` | `Kraken`: the fight's rules in three stages (the camp: fire and searchlights drive arms back; the crossing: cut arms slow it; the light: blinding that shortens, the tower grip, the rear-up), slams, hurt, death |
 | `enemies/kraken_bar.gd` | The kraken's bar across the top: its strength under the three stage names (a `CanvasLayer` the kraken makes) |
+| `structures/post_row.gd` | `PostRow`: a line of posts drawn as one multimesh that can be snapped one by one (stump left, the rest thrown), and mended; the camp's wire and the crag's rope hang on them |
 | `enemies/kraken_body.gd` | `KrakenBody`: the creature (head, eyes, eight arms as tubes rebuilt each frame, like the Eel) |
 | `enemies/kraken_part.gd` | `KrakenPart` (an `Enemy`): the places on it that weapons find, which pass hits on to `Kraken.struck` |
 | `ui/story_pages.gd`, `ui/story_text.gd` | the keeper's log: the page player, and the pages' words |

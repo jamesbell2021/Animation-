@@ -158,6 +158,50 @@ func _go() -> void:
 	kr.struck(fd, 22, "arrow", Vector3.FORWARD, null, hut0.global_position)
 	check(not stung_once and kr.body.arm_recoiling(fd), "two good arrows sting an arm back")
 
+	# An arm coming down on the wire takes its posts with it.
+	Engine.time_scale = 1.0
+	var row: PostRow = main.camp.posts
+	check(row.at.size() > 20, "the wire hangs on posts of its own (%d)" % row.at.size())
+	var near := -1
+	for i in row.at.size():
+		if not row.is_broken(i) and (near < 0 or Geo.flat_dist(row.at[i].origin, kr.global_position) < Geo.flat_dist(row.at[near].origin, kr.global_position)):
+			near = i
+	var strung: CampWire = null
+	for w in main.camp.wire:
+		if w.post_ids.has(near):
+			strung = w
+	var gone0 := row.count_broken()
+	var hp_w := strung.hp
+	var arm := -1
+	for t in 400:
+		arm = kr._free_arm(row.at[near].origin)
+		if arm >= 0:
+			break
+		await physics_frame
+	kr.body.arm_slam(arm, row.at[near].origin, 0.3)
+	for t in 120:
+		await physics_frame
+		if row.is_broken(near):
+			break
+	check(row.is_broken(near) and row.count_broken() > gone0, "a kraken's arm snaps the posts it hits (%d gone)" % (row.count_broken() - gone0))
+	var b := strung.post_ids.find(near)
+	await _wait(3)
+	check(strung.hp < hp_w and strung._bay_down(mini(b, strung.bays.size() - 1)) and not strung.bays[mini(b, strung.bays.size() - 1)][0].visible, "and the wire between them comes down (%d of %d)" % [strung.hp, hp_w])
+	check(PostRow._loose.any(func(p) -> bool: return is_instance_valid(p)), "the pieces fly")
+	for t in 20:
+		strung.repair(30)
+	check(not row.is_broken(near) and strung.bays[0][0].visible, "mended, they stand again")
+	var stakes: Fence = null
+	for s in get_nodes_in_group("structures"):
+		if s is Fence and not s.is_destroyed():
+			stakes = s
+	stakes.smash(Vector3(4.0, 0.0, 0.0))
+	check(stakes.is_destroyed(), "a fence on the rock goes the same way")
+	stakes.repair(1000)
+	var ledge: PostRow = main.get_node("LedgeRope")
+	ledge.snap(3, Vector3(3.0, 0.0, 0.0))
+	check(ledge.is_broken(3) and ledge.get_children().filter(func(n) -> bool: return n is MeshInstance3D and not n.visible).size() == 2, "and so do the crag's rope posts, with the rope")
+
 	# It brings the camp down, then works round the north.
 	Engine.time_scale = 6.0
 	var standing: int = main.camp.targets().size() + main.camp.wire.filter(func(w): return not w.is_destroyed()).size()

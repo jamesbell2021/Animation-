@@ -235,8 +235,24 @@ static func flowers(parent: Node, count: int) -> void:
 ## Stakes and a sagging rope along the outer edge of the crag ledge, so the way up reads
 ## from above. Each stake stands in the ground under it, cut to a point and leaning out a
 ## little; the rope has a turn round every one.
-static func ledge_rope(b: MeshKit, thin: MeshKit, from_s: float, to_s: float, posts: int) -> void:
-	var wood := Color(0.40, 0.31, 0.21)
+static func ledge_rope(parent: Node3D, from_s: float, to_s: float, posts: int) -> PostRow:
+	var tone := Color(0.40, 0.31, 0.21).lerp(Color(0.47, 0.45, 0.4), 0.3)
+	var head := Vector3(0.0, 0.93, 0.08)
+	var whole := MeshKit.new()
+	whole.rod("beam", Vector3(0.0, -0.35, 0.0), head, 0.075, tone, 7, 0.06)
+	whole.cyl("beam", 0.06, 0.012, 0.09, head + Vector3(0.0, 0.045, 0.0), tone.lightened(0.12), 7)
+	for k in 2:
+		whole.torus("beam", 0.077, 0.015, head * 0.84 + Vector3(0.0, 0.03 * float(k) - 0.015, 0.0), CORD.darkened(0.1), Basis(Vector3.RIGHT, 0.12), 8, 4)
+	var stump := MeshKit.new()
+	stump.rod("beam", Vector3(0.0, -0.35, 0.0), Vector3(0.0, 0.22, 0.02), 0.075, tone, 7, 0.07)
+	for i in 5:
+		var a := TAU * float(i) / 5.0
+		var r := Vector3(cos(a), 0.0, sin(a)) * 0.045
+		stump.rod("beam", Vector3(0.0, 0.2, 0.02) + r, Vector3(0.0, 0.28 + 0.05 * float((i * 3) % 4), 0.02) + r * 1.2, 0.028, tone.lightened(0.2), 4, 0.004)
+	var row := PostRow.new(whole, stump, "beam", 0.98, 0.075)
+	row.name = "LedgeRope"
+	parent.add_child(row)
+	var ropes: Array[MeshInstance3D] = []
 	var prev := Vector3.INF
 	for i in posts:
 		var s := lerpf(from_s, to_s, float(i) / float(posts - 1))
@@ -244,17 +260,20 @@ static func ledge_rope(b: MeshKit, thin: MeshKit, from_s: float, to_s: float, po
 		var r := Terrain.ledge_radius(s) + Terrain.LEDGE_HALF - 0.2
 		var base := Vector3(sin(a) * r, Terrain.ledge_height(s), cos(a) * r)
 		base.y = minf(base.y, Terrain.height_at(base.x, base.z))
-		var out := Vector3(sin(a), 0.0, cos(a))
-		var head := base + Vector3(0.0, 0.93, 0.0) + out * (0.05 + 0.03 * float(i % 3))
-		var tone := wood.darkened(0.1 * float((i * 5) % 3)).lerp(Color(0.47, 0.45, 0.4), 0.3)
-		b.rod("beam", base - Vector3(0.0, 0.35, 0.0), head, 0.075, tone, 7, 0.06)
-		b.cyl("beam", 0.06, 0.012, 0.09, head + Vector3(0.0, 0.045, 0.0), tone.lightened(0.12), 7)
-		var top := base + (head - base) * 0.84
-		for k in 2:
-			thin.torus("rope", 0.077, 0.015, top + Vector3(0.0, 0.03 * float(k) - 0.015, 0.0), CORD.darkened(0.1), Basis(Vector3.RIGHT, 0.12), 8, 4)
+		row.add(base, Vector3(sin(a), 0.0, cos(a)), Basis(Vector3.UP, 0.0).rotated(Vector3(cos(a), 0.0, -sin(a)), 0.03 * float(i % 3)))
+		var top := row.at[i] * (head * 0.84)
 		if prev != Vector3.INF:
-			thin.hang("rope", prev, top, 0.12, 0.018, CORD, 7, 5)
+			var line := MeshKit.new()
+			line.hang("rope", prev, top, 0.12, 0.018, CORD, 7, 5)
+			ropes.append(line.finish(row, {}, false)["rope"])
 		prev = top
+	row.done()
+	# A post gone, the rope on both sides of it's down.
+	row.snapped.connect(func(i: int) -> void:
+		for k: int in [i - 1, i]:
+			if k >= 0 and k < ropes.size():
+				ropes[k].visible = false)
+	return row
 
 # ---- green things ----
 

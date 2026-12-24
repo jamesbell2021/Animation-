@@ -76,6 +76,7 @@ const SOUNDS := {
 	"wave_crash": ["_s_wave_crash", false],
 	"flare_shot": ["_s_flare_shot", false],
 	"trap_snap": ["_s_trap_snap", false],
+	"post_snap": ["_s_post_snap", false],
 	"generator": ["_s_generator", true],
 	"searchlight": ["_s_searchlight", false],
 	"camp_bell": ["_s_camp_bell", false],
@@ -2066,6 +2067,19 @@ func _s_plop() -> PackedFloat32Array:
 	_mix(out, _bubble(300.0, 820.0, 0.13), 0.7, _n(0.03))
 	_mix(out, _bubble(520.0, 1100.0, 0.07), 0.3, _n(0.16))
 	return out
+
+# A stout post broken off: a crack like a shot, the fibres going, the length of it
+# thumping down after.
+func _s_post_snap() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(_n(0.9))
+	_mix(out, _env(_noise(_n(0.06), 2101), 0.0004, 70.0), 1.0)
+	_mix(out, _env(_tone(_n(0.16), 240.0, 95.0), 0.001, 26.0), 0.9)
+	for k in 5:
+		_mix(out, _env(_highpass(_noise(_n(0.04), 2110 + k), 900.0), 0.0004, 110.0), 0.5 - 0.07 * float(k), _n(0.03 + 0.028 * float(k) + 0.01 * float((k * 3) % 4)))
+	_mix(out, _env(_tone(_n(0.3), 105.0, 58.0), 0.002, 14.0), 0.7, _n(0.42))
+	_mix(out, _env(_lowpass(_noise(_n(0.2), 2120), 700.0), 0.002, 22.0), 0.4, _n(0.42))
+	return _gain(out, 1.0)
 
 func _s_line_snap() -> PackedFloat32Array:
 	var out := PackedFloat32Array()

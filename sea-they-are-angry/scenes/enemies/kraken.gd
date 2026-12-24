@@ -490,6 +490,7 @@ func burn(t: float, arm: int) -> void:
 # ---- what it does ----
 
 func _physics_process(delta: float) -> void:
+	_break_things(delta)
 	if phase == "dead" or phase == "dying" or Net.is_client():
 		return
 	_phase_t += delta
@@ -581,6 +582,82 @@ func _burn_fx(delta: float) -> void:
 				var p: Vector3 = pts[randi_range(pts.size() / 2, pts.size() - 1)]
 				if p.y > Terrain.SEA_LEVEL:
 					FX.embers(get_parent(), p)
+
+# ---- what its arms go through ----
+
+# Everything an arm would snap off rather than pass through: the camp's posts, the stakes
+# of the fences, the posts of the crag's rope. [foot, how tall, how thick, PostRow or
+# Fence, which post]
+var _in_the_way: Array = []
+var _arm_was: Array = []
+var _way_t := 0.0
+var _turn_of := 0
+
+func _gather_posts() -> void:
+	for r in get_tree().get_nodes_in_group(PostRow.GROUP):
+		var row := r as PostRow
+		for i in row.at.size():
+			_in_the_way.append([row.global_transform * row.at[i].origin, row.tall, row.thick, row, i])
+	for s in get_tree().get_nodes_in_group("structures"):
+		if s is Fence:
+			for p: Node3D in (s as Fence).stakes():
+				_in_the_way.append([p.global_position, 1.3, 0.12, s, 0])
+
+# Two arms a frame: whatever stands where one is goes flying the way it was going. (Every
+# machine on the LAN breaks its own; what it costs a fence's health is the host's to say.)
+func _break_things(delta: float) -> void:
+	if body == null or body.risen < 0.2 or phase == "dead":
+		return
+	if _in_the_way.is_empty():
+		_gather_posts()
+		_arm_was.resize(KrakenBody.ARMS)
+	_way_t += delta
+	for n in 2:
+		_turn_of = (_turn_of + 1) % KrakenBody.ARMS
+		var line := body.arm_line(_turn_of)
+		var was = _arm_was[_turn_of]
+		_arm_was[_turn_of] = [line.duplicate(), _way_t]
+		if line.is_empty():
+			continue
+		var box := Rect2(line[0].x, line[0].z, 0.0, 0.0)
+		for p in line:
+			box = box.expand(Vector2(p.x, p.z))
+		box = box.grow(1.2)
+		for t: Array in _in_the_way:
+			var foot: Vector3 = t[0]
+			if not box.has_point(Vector2(foot.x, foot.z)) or not is_instance_valid(t[3]):
+				continue
+			var row = t[3]
+			if row is PostRow and row.is_broken(t[4]) or row is Fence and row.is_destroyed():
+				continue
+			var k := _hits(line, foot, t[1], t[2])
+			if k < 0:
+				continue
+			var way := Vector3.ZERO
+			if was != null and (was[0] as PackedVector3Array).size() == line.size():
+				way = (line[k] - was[0][k]) / maxf(_way_t - float(was[1]), 0.01)
+			if row is PostRow:
+				row.snap(t[4], way)
+			else:
+				row.smash(way)
+			Feel.shake(0.12, foot)
+
+# Which point of an arm's line has a post (standing at `foot`) inside it, or -1.
+static func _hits(line: PackedVector3Array, foot: Vector3, tall: float, thick: float) -> int:
+	var f := Vector2(foot.x, foot.z)
+	for k in range(1, line.size()):
+		var a := line[k - 1]
+		var b := line[k]
+		var a2 := Vector2(a.x, a.z)
+		var ab := Vector2(b.x, b.z) - a2
+		var t := clampf((f - a2).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+		var r := KrakenBody.arm_thick(k) * 0.85
+		if (a2 + ab * t).distance_to(f) > r + thick:
+			continue
+		var y := lerpf(a.y, b.y, t)
+		if y - r < foot.y + tall and y + r > foot.y - 0.2:
+			return k
+	return -1
 
 # What of the camp still stands within its arms' reach.
 func _camp_in_reach() -> Array:

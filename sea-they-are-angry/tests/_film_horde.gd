@@ -36,5 +36,5 @@ func _go() -> void:
 		await physics_frame
 		if third:
 			var a: Vector3 = g.fighters[0].aim
-			g.cam.yaw[0] = lerp_angle(g.cam.yaw[0], atan2(-a.x, -a.z), 0.06)
+			g.cam.views[0].yaw = lerp_angle(g.cam.views[0].yaw, atan2(-a.x, -a.z), 0.06)
 	quit(0)

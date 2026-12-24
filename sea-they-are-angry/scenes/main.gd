@@ -276,7 +276,7 @@ func _camera_hint() -> void:
 	if InputSetup.pad_active:
 		Events.message.emit("Camera: press a stick in to turn it, d-pad up and down to zoom")
 	else:
-		Events.message.emit("Camera: middle mouse drag or %s %s to turn it · wheel or %s %s to zoom · %s back to the usual view" % [k.call("cam_left"), k.call("cam_right"), k.call("cam_zoom_in"), k.call("cam_zoom_out"), k.call("cam_reset")])
+		Events.message.emit("Camera: middle mouse drag or %s %s to turn it · wheel or %s %s to zoom · %s back to the usual view · %s third and first person" % [k.call("cam_left"), k.call("cam_right"), k.call("cam_zoom_in"), k.call("cam_zoom_out"), k.call("cam_reset"), k.call("cam_view")])
 
 ## A new run of the story: the keeper's log first, then Kirkhaven (Act One).
 func start_story(n: int) -> void:
@@ -801,7 +801,7 @@ func _build_ground() -> void:
 	# The gear lying about the place, drawn into one mesh for each kind of surface.
 	var gear := MeshKit.new()
 	var thin := MeshKit.new()
-	Props.ledge_rope(gear, thin, 0.12, 0.97, 16)
+	Props.ledge_rope(self, 0.12, 0.97, 16)
 	# The landing: a jetty off the east beach, with pots stacked on the shingle.
 	var east := float(Terrain.BEACHES[0])
 	Props.jetty(self, gear, thin, _shore_point(0, JETTY_LATERAL), deg_to_rad(east))
