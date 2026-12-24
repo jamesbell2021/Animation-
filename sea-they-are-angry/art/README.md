@@ -50,11 +50,14 @@ How the script works (the keepers; the creatures are made differently, see below
 
 `build_keepers.py` builds the keepers to `docs/concept/keepers_reference_sheet.png`, faceted and flat-shaded:
 
-- **Forms, then facets.** Each garment is a sweep of cross-sections along the bones (a coat is stacked sections that know their own surface, so pockets, buttons, belts and straps are laid on it). Cloth folds are pushed in as ridged noise, then the form is cut down to a few hundred flat triangles. Heads, boots, hair and beards are overlapping shapes fused into one skin first.
+- **Forms, then facets.** Each garment is a sweep of cross-sections along the bones (a coat is stacked sections that know their own surface, so pockets, buttons, belts and straps are laid on it). Cloth folds are pushed in as ridged noise, then the form is cut down to several hundred triangles. Heads, boots, hair and beards are overlapping shapes fused into one skin first.
 - **Pieces.** A keeper is one mesh of separate pieces (coat, sleeves, trousers, boots, hands with fingers and a thumb, head, hair, kit). Weights come from the joints (`w_torso`, `w_arm`, `w_leg`, `w_boot`), so nothing needs to be watertight.
 - **Paint.** One flat colour per material, times a tone painted on (`paint_tone`): each facet its own, creases darker, raised edges and folds worn lighter, the colour patchy, and grime where it gathers (boot soles and tops, knees, cuffs, hems: `grime_of`). Ambient occlusion is baked on top. The cable knit and the checks are the only patterns.
 - **Parts.** UV2 carries each triangle's part (`PARTS`, the same list as `scenes/people/outfits.gd`): that is how the villagers' outfits repaint or take off a coat, a collar, a satchel.
-- **Size.** Built at 1.76 m and scaled per keeper; about seven and a half heads tall; about 4,500 triangles each.
+- **Rounded off.** Pieces are smooth-shaded, with an edge kept hard only where faces turn more than 40 degrees (`soften`): a fold, a hem, where panels meet. `DETAIL` sets how many triangles each piece keeps.
+- **Wear, in the texture.** A third bake marks where the surface turns sharply; out in the open those edges are rubbed pale, down in a fold they hold the dirt, and a fine grain goes over everything.
+- **Sway bones.** Cloth and hair that should swing hang on extra bones called `sway.*` (`sway()`, `skirt_bones`): coat skirts, Hamish's hammer, Mairi's braid (a chain of three) and satchel, Ewan's hood and strap ends. Each is parented to the body bone it hangs from and lies along the cloth, tail to the free end; the cloth is weighted to it with a falloff from the attached edge. No clip keys them (`unkey_sway` takes them out of the exported clips): the game swings them.
+- **Size.** Built at 1.76 m and scaled per keeper; about seven and a half heads tall; about 8,000 triangles each.
 ### The creatures: faceted, painted from clay
 
 The creatures follow the concept sheet (`docs/concept/keepers_reference_sheet.png`): flat-shaded planes, colour painted by hand with dark creases and worn light edges. They are built the way a low-poly sculptor works (the `lp_` helpers in `build_characters.py`):
