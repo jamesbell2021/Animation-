@@ -65,6 +65,8 @@ var field: HordeField
 var fighters: Array = []
 var kirk: Object
 var kirk_point := Vector3.ZERO
+## The boats lying in the basins: what's kicked at one hits its side.
+var hulls: Array = []
 ## The seven (HordeFolk), or null.
 var folk: HordeFolk
 ## A villager over the shoulder slows it to this much of its pace.
@@ -635,7 +637,9 @@ func hurt(m: Mob, dmg: int, dir: Vector3, by: int = -1, push: float = 1.0, quiet
 		return
 	var cfg: Dictionary = KINDS[m.kind]
 	m.hp -= dmg
-	m.flash = 1.0
+	# (Not for what burns it, many times a second: it would be white from end to end.)
+	if not quiet:
+		m.flash = 1.0
 	m.last_by = by
 	var flat := Vector3(dir.x, 0.0, dir.z)
 	if flat.length_squared() > 0.0001 and m.state < Mob.FLYING:
@@ -682,6 +686,7 @@ func kick(m: Mob, dir: Vector3, by: int, power: float = 1.0) -> bool:
 	m.bowled = {}
 	m.last_open = m.pos
 	m.touched = false
+	m.slaps = 0
 	m.arc = m.pos + Vector3(0.0, 0.9, 0.0)
 	var w := float(cfg["weight"])
 	var speed := KICK_SPEED * power / sqrt(w)
@@ -731,6 +736,16 @@ func _fly(m: Mob, delta: float) -> void:
 				m.fly = -m.fly * 0.2
 				to = m.arc
 				Audio.sfx("thunk", c, 0.0, 0.2)
+			if m.slaps < 2 and _in_hull(to):
+				# Into a boat's side with a crunch, and down between it and the wall.
+				m.slaps += 1
+				m.fly = -m.fly.normalized() * 3.0
+				m.fly_y = clampf(m.fly_y, -1.0, 1.6)
+				to = m.arc
+				Audio.sfx("thunk", c, 4.0, 0.15)
+				Audio.sfx("creak", c, -4.0, 0.2)
+				FX.splinters(get_parent(), c)
+				Feel.shake(0.25, c)
 			m.arc = to
 			var v := Vector3(m.fly.x, m.fly_y, m.fly.z) + (m.arc - c) * 9.0
 			for b in m.rag._bodies.values():
@@ -780,6 +795,14 @@ func _fly(m: Mob, delta: float) -> void:
 			m.pos = m.last_open
 			_land(m)
 
+func _in_hull(p: Vector3) -> bool:
+	for h: Node3D in hulls:
+		var q := h.to_local(p)
+		var along := absf(q.z) / (HarbourProps.BOAT_LEN * 0.5)
+		if q.y < 1.35 and along < 1.0 and absf(q.x) < HarbourProps.BOAT_BEAM * 0.5 * (1.0 - pow(along, 2.5)) + 0.2:
+			return true
+	return false
+
 # What it flies through goes over like skittles.
 func _bowl(m: Mob, at: Vector3) -> void:
 	if at.y - field.height(at.x, at.z) > 1.8:
@@ -822,7 +845,7 @@ func _land(m: Mob) -> void:
 # Over the edge and under: a splash, and that's all.
 func _sink(m: Mob, at: Vector3) -> void:
 	_drop_rag(m)
-	FX.splash(get_parent(), Vector3(at.x, Terrain.SEA_LEVEL, at.z), 1.6)
+	FX.plunge(get_parent(), Vector3(at.x, Terrain.SEA_LEVEL, at.z))
 	Audio.sfx("splash", at, 3.0, 0.2)
 	m.sunk = true
 	m.state = Mob.DYING
@@ -983,6 +1006,15 @@ func _place(m: Mob, delta: float) -> void:
 		return
 	if m.state == Mob.DYING and m.toppling:
 		m.body.rotation.x = move_toward(m.body.rotation.x, PI * 0.47, delta * 7.0)
+	if m.swell > 0.0:
+		# Cooking in the light: it shakes, and swells before it goes.
+		if m.size0 <= 0.0:
+			m.size0 = m.body.scale.x
+		m.body.scale = Vector3.ONE * m.size0 * (1.0 + 0.24 * m.swell * m.swell)
+		m.body.position += Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0)) * (0.015 + 0.04 * m.swell)
+		m.swell = maxf(0.0, m.swell - delta * 2.0)
+		if m.swell <= 0.0:
+			m.body.scale = Vector3.ONE * m.size0
 	if m.state == Mob.SWELL:
 		var s := 1.0 + 0.35 * (1.0 - m.t / SWELL_TIME)
 		m.body.scale = Vector3.ONE * s
@@ -992,10 +1024,10 @@ func _place(m: Mob, delta: float) -> void:
 		if m.flash != m.shown_flash:
 			m.shown_flash = m.flash
 			m.mesh.set_instance_shader_parameter("flash", m.flash)
-		var b := 1.0 if m.burning > 0.0 else 0.0
-		if b != m.shown_burn:
-			m.shown_burn = b
-			m.mesh.set_instance_shader_parameter("burn", b)
+		m.heat = move_toward(m.heat, 1.0 if m.burning > 0.0 else 0.0, delta * (1.8 if m.burning > 0.0 else 0.7))
+		if absf(m.heat - m.shown_heat) > 0.04 or (m.heat != m.shown_heat and (m.heat == 0.0 or m.heat == 1.0)):
+			m.shown_heat = m.heat
+			m.mesh.set_instance_shader_parameter("burn", m.heat)
 		if m.fade != m.shown_fade:
 			m.shown_fade = m.fade
 			m.mesh.set_instance_shader_parameter("fade", m.fade)

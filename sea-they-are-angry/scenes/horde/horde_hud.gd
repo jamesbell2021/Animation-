@@ -125,7 +125,8 @@ func _ready() -> void:
 	_hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_hint.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_hint.position.y = -12.0
+	_hint.offset_top = -92.0
+	_hint.offset_bottom = -92.0
 	_root.add_child(_hint)
 	for i in game.seats.size():
 		_seat.append(_build_seat(i))
@@ -133,7 +134,15 @@ func _ready() -> void:
 	var glass := Control.new()
 	glass.set_anchors_preset(Control.PRESET_FULL_RECT)
 	glass.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	glass.draw.connect(_draw_lens.bind(glass))
+	for i in HordeGore.LENS:
+		var blot := ColorRect.new()
+		blot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		blot.visible = false
+		var mat := ShaderMaterial.new()
+		mat.shader = load("res://shaders/lens_slime.gdshader")
+		mat.set_shader_parameter("sheet", load("res://art/textures/lens_splats.png"))
+		blot.material = mat
+		glass.add_child(blot)
 	_root.add_child(glass)
 	_root.move_child(glass, 0)
 	_glass = glass
@@ -145,24 +154,30 @@ func _ready() -> void:
 
 var _glass: Control
 
-func _draw_lens(c: Control) -> void:
-	if game == null or game.gore == null:
-		return
-	var size := c.size
-	for b: Dictionary in game.gore.lens:
-		var a := clampf(float(b["t"]) / 1.2, 0.0, 1.0) * 0.62
-		var col: Color = b["colour"]
-		col = Color(col.r * 0.8, col.g * 0.8, col.b * 0.8, a)
-		var p: Vector2 = (b["at"] as Vector2) * size
-		var r := float(b["size"]) * size.y
-		var seed_v := float(b["seed"])
-		# A blot of overlapping rounds, and the run below it.
-		for k in 6:
-			var off := Vector2(sin(seed_v + float(k) * 2.4), cos(seed_v * 1.3 + float(k) * 1.7)) * r * 0.55
-			c.draw_circle(p + off, r * (0.45 + 0.3 * absf(sin(seed_v + float(k)))), col)
-		var run := (float(b["life"]) - float(b["t"])) * r * 0.9
-		c.draw_rect(Rect2(p + Vector2(-r * 0.12, 0.0), Vector2(r * 0.24, r + run)), col)
-		c.draw_circle(p + Vector2(0.0, r + run), r * 0.16, col)
+# Each splat on the glass is a square of its own, drawn long enough for its drip.
+func _show_lens() -> void:
+	var lens: Array = game.gore.lens if game != null and game.gore != null else []
+	for i in _glass.get_child_count():
+		var blot := _glass.get_child(i) as ColorRect
+		blot.visible = i < lens.size()
+		if not blot.visible:
+			continue
+		var b: Dictionary = lens[i]
+		var c: Color = b["colour"]
+		var old := float(b["life"]) - float(b["t"])
+		var wide := float(b["size"]) * _glass.size.y
+		var run := float(b["run"]) * (1.0 - exp(-old * 0.8))
+		var tall := 1.05 + run
+		blot.size = Vector2(wide, wide * tall)
+		blot.position = (b["at"] as Vector2) * _glass.size - Vector2(wide, wide) * 0.5
+		var mat := blot.material as ShaderMaterial
+		mat.set_shader_parameter("stain", Vector3(c.r, c.g, c.b))
+		mat.set_shader_parameter("tile", Vector2(float(int(b["seed"]) % 2), float((int(b["seed"]) / 2) % 2)))
+		mat.set_shader_parameter("own", float(b["seed"]))
+		mat.set_shader_parameter("tall", tall)
+		mat.set_shader_parameter("run", run)
+		# It slaps on, and thins away at the end.
+		mat.set_shader_parameter("left", clampf(float(b["t"]) / 1.1, 0.0, 1.0) * clampf(old / 0.05 + 0.4, 0.0, 1.0))
 
 # How each of the seven stands: in the kirk (gold), out in it (white), carried off (red,
 # blinking), gone (dark).
@@ -462,7 +477,7 @@ func _process(delta: float) -> void:
 		return
 	var size := get_viewport().get_visible_rect().size
 	if _glass != null:
-		_glass.queue_redraw()
+		_show_lens()
 	if game.picking() or _end != null:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_show_folk()

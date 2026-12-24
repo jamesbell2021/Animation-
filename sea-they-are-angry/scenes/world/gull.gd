@@ -1,25 +1,26 @@
 class_name Gull
 extends Node3D
-## One herring gull: white head and body, pale grey back and wings, black wingtips with
-## white spots, a yellow bill and pink legs. It flies (soaring with its wings in a
-## shallow M, flapping when it climbs or slows), lands on a perch, stands with its wings
-## folded and its black primaries crossed over its tail, and takes off again. GullFlocks
-## decides where it goes; this does the flying.
+## One seabird: a herring gull, a gannet, a puffin or a shag. It flies in its own way (a
+## gull soars with its wings in a shallow M, a puffin whirrs, a shag beats low and
+## straight), lands on a perch or on the water, stands with its wings folded, and takes
+## off again. A shag holds its wings out to dry; a gannet folds up and drops into the sea
+## after a fish. GullFlocks decides where it goes; this does the flying.
 
-enum Mode { GONE, FLY, PERCH }
+enum Mode { GONE, FLY, PERCH, UNDER }
 
-const SPEED := 6.5
+## speed: m/s; flap: beats a second; soar: how much of the time it needn't; wrist and
+## shoulder: the wing's joints on the model; dry: where the shoulders are when it stands
+## with its wings out; sink: how deep it sits in the water; voice: its calls.
+const SPECIES := {
+	"gull": {"speed": 6.5, "flap": 3.6, "soar": true, "wrist": 0.32, "shoulder": Vector3(0.04, 0.045, -0.02), "sink": 0.11, "voice": ["gull_call", "gull_laugh"]},
+	"gannet": {"speed": 9.5, "flap": 2.8, "soar": true, "wrist": 0.42, "shoulder": Vector3(0.05, 0.045, -0.02), "sink": 0.16, "voice": ["gannet"]},
+	"puffin": {"speed": 9.0, "flap": 9.0, "soar": false, "wrist": 0.11, "shoulder": Vector3(0.03, 0.022, -0.01), "sink": 0.05, "voice": ["puffin"]},
+	"shag": {"speed": 8.0, "flap": 5.0, "soar": false, "wrist": 0.24, "shoulder": Vector3(0.04, 0.035, -0.02), "dry": Vector3(0.05, 0.33, -0.01), "sink": 0.10, "voice": []},
+}
+
 const ACCEL := 9.0
-const FLAP_HZ := 3.6
-## Standing, its body's middle is this high off the ground.
-const STAND := 0.17
 
-const WHITE := Color(0.95, 0.95, 0.93)
-const MANTLE := Color(0.66, 0.70, 0.74)
-const BLACK := Color(0.08, 0.08, 0.09)
-const BILL := Color(0.95, 0.78, 0.18)
-const LEGS := Color(0.86, 0.62, 0.58)
-
+var species := "gull"
 var mode := Mode.GONE
 var vel := Vector3.ZERO
 ## Where it's flying: "orbit" round orbit_c, to "perch", "leave" for good, or "dive" at someone.
@@ -38,6 +39,13 @@ var task_t := 0.0
 var role := ""
 var flock := -1
 var timer := 0.0
+## Which perches it uses, and where it circles before it settles.
+var kind := 0
+var home := Vector3.ZERO
+## Coming or going in a hurry (the fog's behind it).
+var haste := 1.0
+## Sitting on the water, not on anything.
+var afloat := false
 
 var _flap := 0.0
 var _flapping := 0.0
@@ -50,14 +58,22 @@ var _pose := ""
 var _body: Node3D
 var _wing_in: Array[Node3D] = []
 var _wing_out: Array[Node3D] = []
-var _folded: Node3D
-var _legs: Node3D
+var _fly: MeshInstance3D
+var _stand_mesh: MeshInstance3D
+var _fold: MeshInstance3D
+var _wings_node: Node3D
+var _k: Dictionary
+## How far its wings are swept back against its sides (a gannet falling).
+var _swept := 0.0
 
-static var _meshes := {}
-static var _mat: StandardMaterial3D
+static var _parts := {}
 
 func _ready() -> void:
+	_k = SPECIES[species]
 	_build()
+	# (Puffins a little over life size, or nobody would ever see one.)
+	if species == "puffin":
+		_body.scale = Vector3.ONE * 1.35
 	_flap = randf() * TAU
 	visible = false
 
@@ -65,7 +81,7 @@ func _ready() -> void:
 
 func appear(at: Vector3) -> void:
 	global_position = at
-	vel = Vector3(randf_range(-1, 1), 0.0, randf_range(-1, 1)).normalized() * SPEED
+	vel = Vector3(randf_range(-1, 1), 0.0, randf_range(-1, 1)).normalized() * float(_k["speed"])
 	mode = Mode.FLY
 	visible = true
 	_show_flying(true)
@@ -80,17 +96,29 @@ func orbit(c: Vector3, r: float, w: float) -> void:
 	orbit_a = atan2(global_position.x - c.x, global_position.z - c.z)
 	task_t = 0.0
 
-func land_at(p: Vector3, yaw: float, id: int) -> void:
+func land_at(p: Vector3, yaw: float, id: int, on_water: bool = false) -> void:
 	if mode == Mode.PERCH:
 		_take_off()
 	task = "perch"
 	perch = p
 	perch_yaw = yaw
 	perch_id = id
+	afloat = on_water
+	task_t = 0.0
+
+## A gannet's dive: over the water at `at`, straight down, under, and up again.
+func plunge(at: Vector3) -> void:
+	if mode != Mode.FLY:
+		return
+	task = "plunge"
+	perch = at
 	task_t = 0.0
 
 func leave(dir: Vector3) -> void:
 	if mode == Mode.GONE:
+		return
+	if mode == Mode.UNDER:
+		mode = Mode.GONE
 		return
 	if mode == Mode.PERCH:
 		_take_off()
@@ -111,6 +139,9 @@ func is_perched() -> bool:
 func _take_off() -> void:
 	mode = Mode.FLY
 	perch_id = -1
+	if afloat:
+		_splash(0.3)
+	afloat = false
 	vel = Vector3(-sin(_yaw), 0.0, -cos(_yaw)) * 2.0 + Vector3(0.0, 3.2, 0.0)
 	_flap_burst = 1.2
 	_show_flying(true)
@@ -126,35 +157,57 @@ func _process(delta: float) -> void:
 	if mode == Mode.PERCH:
 		_stand(delta)
 		return
+	if mode == Mode.UNDER:
+		_under(delta)
+		return
 	var target := global_position
-	var speed := SPEED
+	var top := float(_k["speed"]) * haste
+	var speed := top
 	match task:
 		"orbit":
 			orbit_a += orbit_w * delta
 			target = orbit_c + Vector3(sin(orbit_a), 0.0, cos(orbit_a)) * orbit_r + Vector3(0.0, sin(orbit_a * 2.3) * 0.8, 0.0)
 		"perch":
-			target = perch + Vector3(0.0, STAND, 0.0)
+			target = perch
 			var d := global_position.distance_to(target)
 			# Come in from above and slow down to land.
 			if d > 2.5:
 				target += Vector3(0.0, minf(d * 0.35, 3.0), 0.0)
-			speed = clampf(d * 1.6, 1.0, SPEED)
+			speed = clampf(d * 1.6, 1.0, top)
 			if d < 0.3 or (d < 0.8 and task_t > 25.0):
 				_land()
 				return
 		"leave":
 			target = global_position + leave_dir * 20.0 + Vector3(0.0, 6.0 if global_position.y < 28.0 else 0.0, 0.0)
-			speed = SPEED * 1.15
-			if task_t > 16.0:
+			speed = top * 1.15
+			if task_t > 16.0 / haste:
 				mode = Mode.GONE
 				visible = false
 				return
+		"plunge":
+			var over := Vector3(perch.x, global_position.y, perch.z)
+			if _swept < 0.5 and Geo.flat_dist(global_position, perch) > 2.2 and task_t < 9.0:
+				target = over
+			else:
+				# Wings back, nose down, and let go.
+				_swept = move_toward(_swept, 1.0, delta * 4.0)
+				target = perch + Vector3(0.0, -4.0, 0.0)
+				speed = 19.0
+				vel = vel.lerp((target - global_position).normalized() * speed, 1.0 - exp(-delta * 5.0))
+				if global_position.y <= Terrain.SEA_LEVEL + 0.2:
+					_splash(1.15)
+					FX.ambient_plunge(get_parent(), Vector3(global_position.x, Terrain.SEA_LEVEL, global_position.z), 0.6)
+					mode = Mode.UNDER
+					visible = false
+					timer = randf_range(1.4, 2.6)
+					_swept = 0.0
+					return
 		"dive":
 			if victim == null or not is_instance_valid(victim) or task_t > 2.5:
 				task = "orbit"
 			else:
 				target = victim.global_position + Vector3(0.0, 2.4, 0.0)
-				speed = SPEED * 1.25
+				speed = top * 1.25
 				if global_position.distance_to(target) < 1.0:
 					task = "orbit"
 					vel.y += 4.0
@@ -163,6 +216,10 @@ func _process(delta: float) -> void:
 	vel = vel.move_toward(want, ACCEL * delta)
 	global_position += vel * delta
 	# Never into the ground or the sea.
+	if task == "plunge":
+		_orient(delta)
+		_wings(delta)
+		return
 	var floor_y := maxf(Terrain.height_at(global_position.x, global_position.z), Terrain.SEA_LEVEL) + 0.35
 	if global_position.y < floor_y and task != "perch":
 		global_position.y = floor_y
@@ -178,33 +235,38 @@ func _orient(delta: float) -> void:
 		_yaw = yaw
 		_roll = lerpf(_roll, clampf(-turn * 0.22, -0.8, 0.8), minf(1.0, delta * 4.0))
 	var pitch := clampf(atan2(vel.y, maxf(flat.length(), 0.1)) * 0.6, -0.5, 0.5)
+	pitch = lerpf(pitch, atan2(vel.y, maxf(flat.length(), 0.1)), _swept)
 	rotation = Vector3(pitch, _yaw, _roll)
 
 func _wings(delta: float) -> void:
-	# Flap climbing, slow, or in a burst now and then; otherwise soar.
+	# Flap climbing, slow, or in a burst now and then; otherwise soar, if it's one that can.
 	_flap_burst -= delta
 	if _flap_burst < -randf_range(3.0, 7.0):
 		_flap_burst = randf_range(0.8, 1.6)
-	var flap_want := 1.0 if vel.y > 0.6 or Vector2(vel.x, vel.z).length() < 3.5 or _flap_burst > 0.0 or task == "perch" else 0.0
-	_flapping = move_toward(_flapping, flap_want, delta * 3.0)
-	_flap += delta * TAU * FLAP_HZ * (1.0 + 0.3 * _flapping)
+	var hard: bool = not bool(_k["soar"]) or vel.y > 0.6 or Vector2(vel.x, vel.z).length() < 3.5 or _flap_burst > 0.0 or task == "perch"
+	_flapping = move_toward(_flapping, 1.0 if hard else 0.0, delta * 3.0)
+	_flap += delta * TAU * float(_k["flap"]) * (1.0 + 0.3 * _flapping)
 	var beat := sin(_flap) * 0.85 * _flapping
 	# Soaring, the arm raised a little and the hand bent down: the gull's M.
 	var inner := 0.12 * (1.0 - _flapping) + beat
 	var outer := -0.22 * (1.0 - _flapping) + sin(_flap - 0.6) * 0.35 * _flapping
 	if task == "perch" and global_position.distance_to(perch) < 1.4:
-		# Flaring to land: wings up and back, legs down.
+		# Flaring to land: wings up and back.
 		inner = 0.9
 		outer = 0.3
-		_legs.visible = true
+	inner = lerpf(inner, -0.15, _swept)
+	outer = lerpf(outer, 0.0, _swept)
 	for i in 2:
 		var s := 1.0 if i == 0 else -1.0
-		_wing_in[i].rotation.z = s * inner
-		_wing_out[i].rotation.z = s * outer
+		_wing_in[i].rotation = Vector3(0.0, -s * 1.15 * _swept, s * inner)
+		# (The hand is inside the arm's mirror: it needs no sign of its own.)
+		_wing_out[i].rotation = Vector3(0.0, -0.35 * _swept, outer)
 
 func _land() -> void:
 	mode = Mode.PERCH
-	global_position = perch + Vector3(0.0, STAND, 0.0)
+	global_position = perch
+	if afloat:
+		_splash(0.35)
 	_yaw = perch_yaw
 	rotation = Vector3(0.0, _yaw, 0.0)
 	vel = Vector3.ZERO
@@ -221,180 +283,118 @@ func _stand(delta: float) -> void:
 	if _idle_t <= 0.0:
 		_idle_t = randf_range(2.0, 6.0)
 		var r := randf()
-		if r < 0.45:
+		if r < 0.4:
 			# Turn about.
 			_yaw += randf_range(-1.2, 1.2)
-		elif r < 0.65:
+		elif r < 0.6:
 			# The long call: head thrown back.
 			_pose = "call"
 			_pose_t = 1.3
-		elif r < 0.75:
-			# A stretch of the wings.
-			_pose = "stretch"
-			_pose_t = 0.9
-	rotation.y = lerp_angle(rotation.y, _yaw, minf(1.0, delta * 5.0))
+		elif r < 0.8:
+			_pose = "peck"
+			_pose_t = 1.1
+		if species == "shag" and not afloat and r > 0.35:
+			_pose = "dry"
+			_pose_t = randf_range(7.0, 16.0)
+			_idle_t = _pose_t + randf_range(2.0, 6.0)
+	rotation = Vector3(0.0, lerp_angle(rotation.y, _yaw, minf(1.0, delta * 5.0)), 0.0)
+	if afloat:
+		# Riding the swell.
+		_bob += delta
+		global_position.y = perch.y + 0.05 * sin(_bob * 1.3 + perch.x) + 0.02 * sin(_bob * 2.9)
+		rotation.z = 0.07 * sin(_bob * 1.1 + perch.z)
 	match _pose:
 		"call":
-			_body.rotation.x = lerpf(_body.rotation.x, 0.55, minf(1.0, delta * 8.0))
-		"stretch":
-			_wing_in[0].get_parent().visible = true
-			_folded.visible = false
+			_body.rotation.x = lerpf(_body.rotation.x, 0.32, minf(1.0, delta * 8.0))
+		"peck":
+			_body.rotation.x = lerpf(_body.rotation.x, -0.42 * absf(sin(_pose_t * 6.0)), minf(1.0, delta * 14.0))
+		"dry":
+			_wings_node.visible = true
+			if _fold != null:
+				_fold.visible = false
+			var at: Vector3 = _k["dry"]
 			for i in 2:
 				var s := 1.0 if i == 0 else -1.0
-				_wing_in[i].rotation.z = s * 1.1
-				_wing_out[i].rotation.z = s * 0.3
+				_wing_in[i].position = Vector3(s * at.x, at.y, at.z)
+				# Hung out, trailing edge down, shivering a little.
+				_wing_in[i].rotation = Vector3(0.95, 0.0, s * (0.28 + 0.03 * sin(_pose_t * 9.0)))
+				_wing_out[i].rotation = Vector3(0.0, 0.0, -0.5)
+
+# A gannet with its fish: up it comes, sits a moment, and goes back to it.
+func _under(delta: float) -> void:
+	timer -= delta
+	if timer > 0.0:
+		return
+	afloat = true
+	perch = Vector3(global_position.x + randf_range(-1.0, 1.0), Terrain.SEA_LEVEL - float(_k["sink"]), global_position.z + randf_range(-1.0, 1.0))
+	perch_id = -1
+	visible = true
+	_land()
+	timer = randf_range(3.0, 7.0)
+
+var _bob := randf() * 10.0
+
+func _splash(size: float) -> void:
+	FX.ripple(get_parent(), Vector3(global_position.x, Terrain.SEA_LEVEL, global_position.z), size)
 
 func _show_flying(on: bool) -> void:
-	_wing_in[0].get_parent().visible = on
-	_folded.visible = not on
-	_legs.visible = not on
+	_fly.visible = on
+	_wings_node.visible = on
+	_stand_mesh.visible = not on
+	if _fold != null:
+		_fold.visible = not on
+	var at: Vector3 = _k["shoulder"]
+	for i in 2:
+		_wing_in[i].position = Vector3((1.0 if i == 0 else -1.0) * at.x, at.y, at.z)
 	_body.rotation = Vector3.ZERO
 
 # ---- the bird ----
 
 func _build() -> void:
-	if _meshes.is_empty():
-		_make_meshes()
+	var parts := parts_of(species)
 	_body = Node3D.new()
 	add_child(_body)
-	_mi(_body, "body")
-	_mi(_body, "bill")
-	var wings := Node3D.new()
-	_body.add_child(wings)
+	_fly = _mi(_body, parts, "fly")
+	_stand_mesh = _mi(_body, parts, "stand")
+	_fold = _mi(_body, parts, "fold") if parts.has("fold") else null
+	_wings_node = Node3D.new()
+	_body.add_child(_wings_node)
 	for i in 2:
 		var s := 1.0 if i == 0 else -1.0
 		var shoulder := Node3D.new()
-		shoulder.position = Vector3(s * 0.05, 0.03, -0.02)
+		var at: Vector3 = _k["shoulder"]
+		shoulder.position = Vector3(s * at.x, at.y, at.z)
 		shoulder.scale = Vector3(s, 1.0, 1.0)
-		wings.add_child(shoulder)
-		_mi(shoulder, "wing_in")
+		_wings_node.add_child(shoulder)
+		_mi(shoulder, parts, "wing_in")
 		var wrist := Node3D.new()
-		wrist.position = Vector3(0.34, 0.0, 0.0)
+		wrist.position = Vector3(float(_k["wrist"]), 0.0, 0.0)
 		shoulder.add_child(wrist)
-		_mi(wrist, "wing_out")
+		_mi(wrist, parts, "wing_out")
 		_wing_in.append(shoulder)
 		_wing_out.append(wrist)
-	_folded = Node3D.new()
-	_body.add_child(_folded)
-	for s: float in [-1.0, 1.0]:
-		var f := _mi(_folded, "folded")
-		f.position = Vector3(s * 0.055, 0.045, 0.0)
-		f.rotation.y = -s * 0.05
-	_legs = Node3D.new()
-	_body.add_child(_legs)
-	for s: float in [-1.0, 1.0]:
-		var l := _mi(_legs, "leg")
-		l.position = Vector3(s * 0.03, -0.11, 0.02)
 	_show_flying(true)
 
-func _mi(parent: Node3D, key: String) -> MeshInstance3D:
+func _mi(parent: Node3D, parts: Dictionary, key: String) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	mi.mesh = _meshes[key]
-	mi.material_override = _mat
+	mi.mesh = parts[key]
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	return mi
 
-static func _make_meshes() -> void:
-	_mat = StandardMaterial3D.new()
-	_mat.vertex_color_use_as_albedo = true
-	_mat.roughness = 0.8
-	_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	# The body, lofted head (-z) to tail (+z): z, half-width, half-height, lift.
-	var stations := [
-		[-0.33, 0.012, 0.012, 0.075], [-0.30, 0.032, 0.036, 0.08], [-0.25, 0.048, 0.05, 0.085],
-		[-0.19, 0.042, 0.045, 0.06], [-0.12, 0.068, 0.07, 0.02], [0.0, 0.085, 0.082, 0.0],
-		[0.12, 0.074, 0.07, 0.01], [0.24, 0.045, 0.035, 0.02], [0.36, 0.02, 0.012, 0.025],
-	]
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var segs := 10
-	for j in stations.size() - 1:
-		for i in segs:
-			var quad := []
-			for corner in [[j, i], [j, i + 1], [j + 1, i + 1], [j + 1, i]]:
-				var row: Array = stations[corner[0]]
-				var a := TAU * float(corner[1]) / float(segs)
-				quad.append(Vector3(cos(a) * float(row[1]), sin(a) * float(row[2]) + float(row[3]), float(row[0])))
-			for k in [0, 1, 2, 0, 2, 3]:
-				var v: Vector3 = quad[k]
-				# Grey on the back between the wings; white everywhere else.
-				var back := v.y > float(stations[5][3]) + 0.035 and v.z > -0.1 and v.z < 0.3
-				st.set_color(MANTLE if back else WHITE)
-				st.add_vertex(v)
-	# The tail: a short white fan.
-	for k in [[Vector3(-0.045, 0.02, 0.26), Vector3(0.045, 0.02, 0.26), Vector3(0.06, 0.025, 0.42)], [Vector3(-0.045, 0.02, 0.26), Vector3(0.06, 0.025, 0.42), Vector3(-0.06, 0.025, 0.42)]]:
-		for v in k:
-			st.set_color(WHITE)
-			st.add_vertex(v)
-	# An eye each side.
-	for s: float in [-1.0, 1.0]:
-		var c := Vector3(s * 0.047, 0.1, -0.27)
-		for v in [c + Vector3(0, 0.008, 0), c + Vector3(0, -0.006, -0.008), c + Vector3(0, -0.006, 0.008)]:
-			st.set_color(BLACK)
-			st.add_vertex(v)
-	st.generate_normals()
-	_meshes["body"] = st.commit()
-	# The bill: a yellow wedge with the red spot on the lower mandible.
-	st = SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var tip := Vector3(0.0, 0.065, -0.43)
-	var base := [Vector3(-0.013, 0.08, -0.325), Vector3(0.013, 0.08, -0.325), Vector3(0.012, 0.06, -0.325), Vector3(-0.012, 0.06, -0.325)]
-	for i in 4:
-		var a: Vector3 = base[i]
-		var b: Vector3 = base[(i + 1) % 4]
-		for v in [a, b, tip]:
-			st.set_color(Color(0.85, 0.2, 0.12) if i == 2 and v == tip else BILL)
-			st.add_vertex(v)
-	st.generate_normals()
-	_meshes["bill"] = st.commit()
-	# The arm of the wing: grey above, a white trailing edge.
-	_meshes["wing_in"] = _wing_mesh([Vector2(0.0, -0.07), Vector2(0.34, -0.085), Vector2(0.34, 0.1), Vector2(0.0, 0.13)], 0.0)
-	# The hand: grey, then black to the tip with a white mirror.
-	_meshes["wing_out"] = _wing_mesh([Vector2(0.0, -0.085), Vector2(0.2, -0.07), Vector2(0.36, -0.02), Vector2(0.42, 0.05), Vector2(0.3, 0.1), Vector2(0.12, 0.11), Vector2(0.0, 0.1)], 0.18)
-	# Folded: a grey blade along the back with black primaries over the tail.
-	st = SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var blade := [Vector3(0.0, 0.0, -0.08), Vector3(0.03, -0.02, 0.05), Vector3(0.02, -0.01, 0.3), Vector3(0.0, 0.0, 0.47), Vector3(-0.015, 0.0, 0.3), Vector3(-0.015, -0.01, 0.05)]
-	for i in range(1, blade.size() - 1):
-		for v in [blade[0], blade[i], blade[i + 1]]:
-			var vv: Vector3 = v
-			st.set_color(BLACK if vv.z > 0.27 else MANTLE)
-			st.add_vertex(vv)
-	st.generate_normals()
-	_meshes["folded"] = st.commit()
-	# A leg: a thin pink stick with a webbed foot.
-	st = SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for v in [Vector3(-0.008, 0.06, 0.0), Vector3(0.008, 0.06, 0.0), Vector3(0.008, -0.06, 0.0), Vector3(-0.008, 0.06, 0.0), Vector3(0.008, -0.06, 0.0), Vector3(-0.008, -0.06, 0.0),
-			Vector3(0.0, -0.06, 0.01), Vector3(-0.03, -0.06, -0.05), Vector3(0.03, -0.06, -0.05)]:
-		st.set_color(LEGS)
-		st.add_vertex(v)
-	st.generate_normals()
-	_meshes["leg"] = st.commit()
-
-# A flat wing part from its outline (x out from the joint, z back), coloured black past
-# `black_from` (0 for none) with a white spot near the tip.
-static func _wing_mesh(outline: Array, black_from: float) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var c := Vector2.ZERO
-	for p in outline:
-		c += p
-	c /= float(outline.size())
-	for i in outline.size():
-		var a: Vector2 = outline[i]
-		var b: Vector2 = outline[(i + 1) % outline.size()]
-		for p in [c, a, b]:
-			var q: Vector2 = p
-			var col := MANTLE
-			if black_from > 0.0 and q.x > black_from:
-				col = BLACK
-				if q.x > 0.32 and q.x < 0.38 and q.y > 0.0 and q.y < 0.06:
-					col = WHITE
-			elif q.y > 0.09:
-				col = WHITE
-			st.set_color(col)
-			st.add_vertex(Vector3(q.x, 0.0, q.y))
-	st.generate_normals()
-	return st.commit()
+## A model's meshes by name (art/wildlife, art/source/wildlife/build_wildlife.py), their
+## one material made to show from both sides.
+static func parts_of(model: String) -> Dictionary:
+	if _parts.has(model):
+		return _parts[model]
+	var out := {}
+	var inst: Node = load("res://art/wildlife/%s.glb" % model).instantiate()
+	for mi: MeshInstance3D in inst.find_children("*", "MeshInstance3D", true, false):
+		var mat := mi.mesh.surface_get_material(0) as BaseMaterial3D
+		if mat != null:
+			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			mat.roughness = 0.75
+		out[String(mi.name)] = mi.mesh
+	inst.free()
+	_parts[model] = out
+	return out

@@ -87,6 +87,7 @@ var _ridge := 0.0
 var _roof_tint := Color.WHITE
 
 func _ready() -> void:
+	add_to_group("houses")
 	collision_layer = HarbourProps.SOLID_LAYER
 	collision_mask = 0
 	_build()

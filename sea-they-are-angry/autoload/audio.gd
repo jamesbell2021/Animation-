@@ -115,6 +115,27 @@ const SOUNDS := {
 	"sting_rise": ["_s_sting_rise", false],
 	"door_slam": ["_s_door_slam", false],
 	"tally": ["_s_tally", false],
+	# What lives here (scenes/world/wildlife.gd) and the place itself (ambience.gd).
+	"gannet": ["_s_gannet", false],
+	"puffin": ["_s_puffin", false],
+	"seal": ["_s_seal", false],
+	"porpoise_blow": ["_s_porpoise_blow", false],
+	"whale_blow": ["_s_whale_blow", false],
+	"fish_jump": ["_s_fish_jump", false],
+	"wings": ["_s_wings", false],
+	"curlew": ["_s_curlew", false],
+	"oystercatcher": ["_s_oystercatcher", false],
+	"lap": ["_s_lap", true],
+	"halyard": ["_s_halyard", false],
+	"rope_creak": ["_s_rope_creak", false],
+	"far_moan": ["_s_far_moan", false],
+	# Fishing (scenes/fishing/).
+	"cast": ["_s_cast", false],
+	"reel": ["_s_reel", false],
+	"drag": ["_s_drag", false],
+	"plop": ["_s_plop", false],
+	"line_snap": ["_s_line_snap", false],
+	"fish_flap": ["_s_fish_flap", false],
 }
 
 func _ready() -> void:
@@ -226,11 +247,22 @@ func start_ambience() -> void:
 	loop("waves", true, WAVES, 3.0)
 	loop("rain", true, -60.0, 0.1)
 
+## How far the wind and the sea are turned down (dB, 0 or less): the hush when the fog
+## comes (scenes/world/ambience.gd).
+var ambient_duck := 0.0:
+	set(v):
+		if is_equal_approx(v, ambient_duck):
+			return
+		ambient_duck = v
+		var p: AudioStreamPlayer = _loops.get("waves")
+		if p != null and p.playing:
+			p.volume_db = WAVES + v
+
 ## Set a running loop's volume straight away (the weather drives rain and wind this way).
 func loop_volume(key: String, volume_db: float) -> void:
 	var p: AudioStreamPlayer = _loops.get(key)
 	if p != null and p.playing:
-		p.volume_db = volume_db
+		p.volume_db = volume_db + (ambient_duck if key == "wind" else 0.0)
 
 # ---- reactions to the game ----
 
@@ -1718,3 +1750,272 @@ func music(key: String, fade: float = 3.0) -> void:
 func music_now() -> String:
 	return _music_key
 
+# ---- what lives here ----
+
+# A voice through a throat: a buzzing source (a run of harmonics) with two resonances
+# riding on it. `f` and `loud` are curves of [time 0..1, value].
+func _voice(seconds: float, f: Array, loud: Array, f1: float, f2: float, rough: float, seed_value: int) -> PackedFloat32Array:
+	var n := _n(seconds)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var ph := 0.0
+	var r := RandomNumberGenerator.new()
+	r.seed = seed_value
+	var flutter := 0.0
+	for i in n:
+		var t := float(i) / float(n)
+		flutter = flutter * 0.996 + r.randf_range(-1.0, 1.0) * 0.004
+		var hz := _curve(f, t) * (1.0 + flutter * rough)
+		ph += TAU * hz / RATE
+		var v := 0.0
+		for h in range(1, 13):
+			var at := hz * float(h)
+			if at > RATE * 0.45:
+				break
+			# How near this harmonic is to either resonance.
+			var g := exp(-pow((at - f1) / (f1 * 0.28), 2.0)) + 0.7 * exp(-pow((at - f2) / (f2 * 0.2), 2.0)) + 0.06 / float(h)
+			v += sin(ph * float(h)) * g
+		v += r.randf_range(-1.0, 1.0) * 0.10 * rough
+		out[i] = v * _curve(loud, t) * 0.4
+	return out
+
+static func _curve(points: Array, t: float) -> float:
+	for k in range(1, points.size()):
+		if t <= float(points[k][0]):
+			var a: Array = points[k - 1]
+			var b: Array = points[k]
+			return lerpf(float(a[1]), float(b[1]), smoothstep(0.0, 1.0, (t - float(a[0])) / maxf(0.0001, float(b[0]) - float(a[0]))))
+	return float(points[-1][1])
+
+# Something heard from a long way off: the top gone, and the cliffs giving it back.
+func _far(b: PackedFloat32Array, cutoff: float, wet: float) -> PackedFloat32Array:
+	var dry := _lowpass(b, cutoff)
+	var out := PackedFloat32Array()
+	out.resize(b.size() + _n(1.1))
+	_mix(out, dry, 1.0)
+	for e: Array in [[0.11, 0.5], [0.19, 0.38], [0.31, 0.28], [0.47, 0.2], [0.68, 0.13], [0.93, 0.08]]:
+		_mix(out, _lowpass(dry, cutoff * 0.6), wet * float(e[1]), _n(float(e[0])))
+	return out
+
+# Gannets: a hard rolling "urrah, urrah".
+func _s_gannet() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(_n(1.3))
+	for k in 3:
+		_mix(out, _voice(0.3, [[0.0, 330.0], [0.4, 420.0], [1.0, 300.0]], [[0.0, 0.0], [0.15, 1.0], [0.7, 0.8], [1.0, 0.0]], 1150.0, 2300.0, 5.0, 1200 + k), 0.9 - 0.15 * float(k), _n(0.38 * float(k)))
+	return _far(out, 3200.0, 0.4)
+
+# A puffin in its burrow: a low, creaky, put-upon "aaarrr".
+func _s_puffin() -> PackedFloat32Array:
+	var b := _voice(1.5, [[0.0, 96.0], [0.3, 124.0], [0.65, 112.0], [1.0, 82.0]], [[0.0, 0.0], [0.1, 0.8], [0.35, 1.0], [0.5, 0.45], [0.65, 0.9], [1.0, 0.0]], 480.0, 1150.0, 3.0, 1210)
+	return _gain(_lowpass(b, 2400.0), 0.6)
+
+# Grey seals singing: a long hollow note that climbs and slides away.
+func _s_seal() -> PackedFloat32Array:
+	var b := _voice(3.0, [[0.0, 165.0], [0.25, 285.0], [0.5, 330.0], [0.75, 270.0], [1.0, 175.0]], [[0.0, 0.0], [0.18, 0.7], [0.5, 1.0], [0.8, 0.6], [1.0, 0.0]], 420.0, 860.0, 1.6, 1220)
+	return _gain(_far(b, 1500.0, 0.8), 1.1)
+
+# A porpoise's breath: a short hard puff.
+func _s_porpoise_blow() -> PackedFloat32Array:
+	var b := _env(_lowpass(_highpass(_noise(_n(0.45), 1230), 500.0), 3000.0), 0.015, 11.0)
+	_mix(b, _env(_lowpass(_noise(_n(0.4), 1231), 900.0), 0.05, 9.0), 0.4, _n(0.12))
+	return _gain(b, 1.3)
+
+# A whale's: a great slow gust, and the breath drawn back in after it.
+func _s_whale_blow() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(_n(2.6))
+	_mix(out, _env(_lowpass(_highpass(_noise(_n(1.5), 1240), 160.0), 1500.0), 0.05, 3.2), 1.6)
+	_mix(out, _env(_lowpass(_noise(_n(1.2), 1241), 260.0), 0.08, 3.0), 1.6)
+	_mix(out, _env(_highpass(_lowpass(_noise(_n(0.9), 1242), 1100.0), 420.0), 0.4, 4.0), 0.5, _n(1.35))
+	return _far(out, 1700.0, 0.5)
+
+# A bubble closing: the falling-in "bloop" that makes a splash a splash.
+func _bubble(f0: float, f1: float, seconds: float) -> PackedFloat32Array:
+	return _env(_tone(_n(seconds), f0, f1), 0.004, 5.0 / seconds)
+
+func _s_fish_jump() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(_n(0.7))
+	_mix(out, _env(_highpass(_lowpass(_noise(_n(0.35), 1250), 5200.0), 900.0), 0.004, 16.0), 0.9)
+	_mix(out, _bubble(420.0, 900.0, 0.09), 0.45, _n(0.05))
+	_mix(out, _bubble(650.0, 1300.0, 0.06), 0.3, _n(0.13))
+	_mix(out, _env(_highpass(_lowpass(_noise(_n(0.4), 1251), 3000.0), 700.0), 0.03, 10.0), 0.35, _n(0.16))
+	return out
+
+# A flock getting up: a clatter of wingbeats, each its own pace, thinning out.
+func _s_wings() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(_n(2.2))
+	var r := RandomNumberGenerator.new()
+	r.seed = 1260
+	for bird in 9:
+		var t := r.randf_range(0.0, 0.5)
+		var beat := r.randf_range(0.085, 0.13)
+		var g := r.randf_range(0.3, 0.7)
+		while t < 2.0 and g > 0.03:
+			_mix(out, _env(_lowpass(_highpass(_noise(_n(0.07), 1300 + bird), 300.0), r.randf_range(1400.0, 2600.0)), 0.012, 42.0), g, _n(t))
+			t += beat * r.randf_range(0.94, 1.08)
+			g *= 0.9
+	return _gain(out, 1.5)
+
+# A curlew over the shore: slow rising notes, then the long bubbling trill.
+func _s_curlew() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(_n(4.4))
+	var t := 0.0
+	for k in 3:
+		_mix(out, _whistle(0.55, 1050.0 + 60.0 * float(k), 1850.0 + 90.0 * float(k), 0.35), 0.5, _n(t))
+		t += 0.68
+	for k in 16:
+		var f := 1750.0 + 260.0 * sin(float(k) / 15.0 * PI)
+		_mix(out, _whistle(0.105, f, f * 1.22, 0.5), 0.42 * (1.0 - float(k) / 22.0), _n(t))
+		t += 0.118
+	return _far(out, 3400.0, 0.55)
+
+# One whistled note, sliding from f0 to f1.
+func _whistle(seconds: float, f0: float, f1: float, bend: float) -> PackedFloat32Array:
+	var n := _n(seconds)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var ph := 0.0
+	for i in n:
+		var t := float(i) / float(n)
+		ph += TAU * lerpf(f0, f1, pow(t, 1.0 + bend)) / RATE
+		out[i] = (sin(ph) + 0.16 * sin(ph * 2.0)) * sin(PI * t)
+	return out
+
+# Oystercatchers: quick piping "kleep, kleep, kleep-kleep-kleep".
+func _s_oystercatcher() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(_n(1.9))
+	var at := [0.0, 0.28, 0.54, 0.72, 0.88, 1.03, 1.17, 1.3]
+	for k in at.size():
+		_mix(out, _whistle(0.12, 2500.0 + 80.0 * float(k % 2), 3350.0, -0.4), 0.42 - 0.03 * float(k), _n(at[k]))
+	return _far(out, 5200.0, 0.4)
+
+# ---- the place ----
+
+# Water at the foot of a wall: slaps, gulps and trickles, never two the same.
+func _s_lap() -> PackedFloat32Array:
+	var n := _n(12.0)
+	var out := _gain(_lowpass(_noise(n, 1400), 420.0), 0.10)
+	var r := RandomNumberGenerator.new()
+	r.seed = 1401
+	var t := 0.2
+	var k := 0
+	while t < 10.6:
+		var g := r.randf_range(0.35, 1.0)
+		_mix(out, _env(_highpass(_lowpass(_noise(_n(0.5), 1410 + k), r.randf_range(900.0, 2200.0)), 180.0), r.randf_range(0.03, 0.09), 9.0), 0.55 * g, _n(t))
+		for b in r.randi_range(1, 4):
+			var f := r.randf_range(260.0, 760.0)
+			_mix(out, _bubble(f, f * r.randf_range(1.4, 2.0), r.randf_range(0.05, 0.12)), 0.16 * g, _n(t + r.randf_range(0.04, 0.45)))
+		t += r.randf_range(0.45, 1.35)
+		k += 1
+	return _seamless(out, 0.8)
+
+# A slack halyard on a mast in the wind: tink, tink-tink.
+func _s_halyard() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(_n(2.6))
+	var r := RandomNumberGenerator.new()
+	r.seed = 1500
+	for t: float in [0.0, 0.42, 0.58, 1.1, 1.62, 1.75]:
+		var g := r.randf_range(0.35, 1.0)
+		var f := 1480.0 * r.randf_range(0.985, 1.015)
+		for h: Array in [[1.0, 1.0, 9.0], [2.76, 0.5, 14.0], [5.4, 0.22, 24.0]]:
+			_mix(out, _env(_tone(_n(0.5), f * float(h[0]), f * float(h[0])), 0.001, float(h[2])), 0.2 * g * float(h[1]), _n(t))
+		_mix(out, _env(_highpass(_noise(_n(0.03), 1501), 2500.0), 0.001, 120.0), 0.25 * g, _n(t))
+	return _far(out, 5200.0, 0.25)
+
+# A boat easing on her ropes: wet rope and old timber, a run of tiny catches.
+func _s_rope_creak() -> PackedFloat32Array:
+	var n := _n(1.7)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var r := RandomNumberGenerator.new()
+	r.seed = 1510
+	var t := 0.05
+	while t < 1.45:
+		var p := t / 1.5
+		var g := sin(PI * p)
+		var f := lerpf(230.0, 330.0, p)
+		_mix(out, _env(_tone(_n(0.05), f, f * 0.9, 1), 0.001, 70.0), 0.30 * g, _n(t))
+		_mix(out, _env(_tone(_n(0.04), f * 3.1, f * 2.9), 0.001, 95.0), 0.14 * g, _n(t))
+		t += lerpf(0.034, 0.012, sin(PI * p)) * r.randf_range(0.85, 1.2)
+	return _gain(_lowpass(out, 2600.0), 1.1)
+
+# Far out in the fog, something that isn't a ship.
+func _s_far_moan() -> PackedFloat32Array:
+	var b := _voice(4.6, [[0.0, 44.0], [0.3, 62.0], [0.55, 57.0], [0.8, 71.0], [1.0, 40.0]], [[0.0, 0.0], [0.25, 0.8], [0.6, 1.0], [1.0, 0.0]], 170.0, 390.0, 2.6, 1520)
+	return _gain(_far(b, 620.0, 1.0), 0.8)
+
+# ---- fishing ----
+
+# The rod's swish and the reel's spool running out after it.
+func _s_cast() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(_n(1.5))
+	var n := _n(0.34)
+	var w := _highpass(_noise(n, 1600), 700.0)
+	var held := 0.0
+	for i in n:
+		var t := float(i) / float(n)
+		held += (w[i] - held) * (0.10 + 0.5 * sin(PI * t))
+		w[i] = held * pow(sin(PI * t), 2.0)
+	_mix(out, w, 1.0)
+	var run := _highpass(_lowpass(_noise(_n(1.1), 1601), 5200.0), 1700.0)
+	for i in run.size():
+		var t := float(i) / RATE
+		run[i] *= (1.0 - t / 1.1) * (0.5 + 0.5 * sin(TAU * t * lerpf(85.0, 40.0, t / 1.1))) * minf(1.0, t * 14.0)
+	_mix(out, run, 0.34, _n(0.24))
+	return out
+
+# One turn of the handle: the pawl ticking over the gear.
+func _s_reel() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(_n(0.34))
+	for k in 7:
+		_mix(out, _env(_highpass(_noise(_n(0.02), 1610 + k % 3), 2200.0), 0.001, 190.0), 0.42, _n(0.045 * float(k)))
+		_mix(out, _env(_tone(_n(0.03), 2350.0, 2200.0), 0.001, 150.0), 0.14, _n(0.045 * float(k)))
+	return out
+
+# Line torn off the reel: the ratchet screaming.
+func _s_drag() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(_n(0.62))
+	var t := 0.0
+	var k := 0
+	while t < 0.56:
+		_mix(out, _env(_highpass(_noise(_n(0.012), 1620 + k % 5), 1800.0), 0.0008, 260.0), 0.5, _n(t))
+		_mix(out, _env(_tone(_n(0.015), 2900.0, 2700.0, 1), 0.0008, 240.0), 0.16, _n(t))
+		t += 0.0115
+		k += 1
+	return out
+
+# The lead going in.
+func _s_plop() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(_n(0.5))
+	_mix(out, _env(_highpass(_lowpass(_noise(_n(0.12), 1630), 4200.0), 800.0), 0.002, 34.0), 0.5)
+	_mix(out, _bubble(300.0, 820.0, 0.13), 0.7, _n(0.03))
+	_mix(out, _bubble(520.0, 1100.0, 0.07), 0.3, _n(0.16))
+	return out
+
+func _s_line_snap() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(_n(0.7))
+	_mix(out, _env(_highpass(_noise(_n(0.05), 1640), 1500.0), 0.0005, 90.0), 1.0)
+	_mix(out, _env(_tone(_n(0.5), 620.0, 190.0), 0.001, 9.0), 0.4)
+	_mix(out, _env(_tone(_n(0.4), 1240.0, 420.0), 0.001, 14.0), 0.18)
+	return out
+
+# A fish on the stones: wet slaps, quicker and quicker, then slower.
+func _s_fish_flap() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(_n(1.2))
+	var at := [0.0, 0.15, 0.26, 0.35, 0.45, 0.60, 0.84]
+	for k in at.size():
+		_mix(out, _env(_lowpass(_highpass(_noise(_n(0.09), 1650 + k), 160.0), 1900.0), 0.002, 42.0), 0.8 - 0.07 * float(k), _n(at[k]))
+		_mix(out, _env(_tone(_n(0.05), 170.0, 95.0), 0.001, 55.0), 0.4, _n(at[k]))
+	return _gain(out, 1.2)

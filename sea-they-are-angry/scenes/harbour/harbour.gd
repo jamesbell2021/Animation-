@@ -121,6 +121,9 @@ func _ready() -> void:
 	atmosphere.fog._push_isles()
 	# On the last night it comes over the quay and up the terraces.
 	atmosphere.fog.add_flood_layers([HarbourMap.QUAY_H + 0.7, HarbourMap.QUAY_H + 1.5, HarbourMap.BACK_H + 0.9, HarbourMap.GREEN_H + 0.9])
+	wildlife = Wildlife.new()
+	add_child(wildlife)
+	_build_ambience()
 	hud = HudScript.new()
 	hud.lighthouse = lighthouse
 	hud.lamp = lighthouse.lamp
@@ -331,6 +334,16 @@ func _put(n: Node3D, x: float, z: float, yaw_deg: float = 0.0, lift: float = 0.0
 	n.rotation.y = deg_to_rad(yaw_deg)
 	add_child(n)
 	return n
+
+# What it sounds like, and the moths round its lamps.
+func _build_ambience(sparse: bool = false) -> void:
+	ambience = Ambience.new()
+	ambience.wildlife = wildlife
+	ambience.sparse = sparse
+	ambience.boats = _boats.duplicate()
+	for l in lamps:
+		ambience.lamps.append([l._light.global_position + Vector3(0.0, 0.1, 0.0), l])
+	add_child(ambience)
 
 # The harbour's furniture: bollards and ladders along the quay, creels and fish boxes
 # by the sheds, boats at their moorings and hauled up the strand, the kirkyard.

@@ -249,6 +249,11 @@ func _go() -> void:
 	if f.down:
 		f.get_up(1.0)
 	f.hp = f.max_hp
+	# (One may have been snatched already, if the wave was a while coming up.)
+	for v in folk.all:
+		if v.state > 2:
+			v.state = 1
+			v.pos = v.spot
 	check(folk.living() == 7 and folk.count(0) == 0, "at the horn the seven run for the kirk")
 	g.phase = "breath"
 	g.phase_t = 9999.0

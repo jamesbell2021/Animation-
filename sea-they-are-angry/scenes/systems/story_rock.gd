@@ -230,6 +230,8 @@ func _on_kraken_dead() -> void:
 	main.atmosphere.apply(Cycle.Phase.DAY, 9.0)
 	main.lighthouse.lamp._set_state(Lamp.State.OFF)
 	Audio.music("ending", 3.0)
+	# And everything that lives here comes back.
+	main.wildlife.hold = 1
 	var lines: Array = ["It went down at first light, and the fog went with it."]
 	if kraken != null and kraken.camp_had > 0:
 		lines.append("The camp: %s." % ("nothing left standing" if kraken.camp_left <= 0 else "%d of %d still standing" % [kraken.camp_left, kraken.camp_had]))

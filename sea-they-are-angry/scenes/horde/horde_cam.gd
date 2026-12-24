@@ -40,6 +40,8 @@ var _dist: Array[float] = []
 var _open: Array[float] = []
 var _attr: Array[CameraAttributesPractical] = []
 var _focus: Array[Vector3] = []
+var _glance: Array[Vector3] = []
+var _glance_t: Array[float] = []
 var _containers: Array[SubViewportContainer] = []
 var _subs: Array[SubViewport] = []
 var _line: ColorRect
@@ -96,6 +98,8 @@ func setup(n: int) -> void:
 	Feel.use_cameras(cams)
 	for i in cams.size():
 		third.append(false)
+		_glance.append(Vector3.ZERO)
+		_glance_t.append(0.0)
 		yaw.append(0.0)
 		pitch.append(0.12)
 		_blend.append(0.0)
@@ -123,6 +127,12 @@ func toggle(seat: int) -> void:
 	if third[seat] and seat < targets.size() and is_instance_valid(targets[seat]):
 		var a: Vector3 = targets[seat].aim
 		yaw[seat] = atan2(-a.x, -a.z)
+
+## Look a little way along `dir` for a moment (a kick that sends something over the quay).
+func glance(seat: int, dir: Vector3, metres: float = 6.0, seconds: float = 1.6) -> void:
+	if seat >= 0 and seat < _glance.size():
+		_glance[seat] = Vector3(dir.x, 0.0, dir.z).normalized() * metres
+		_glance_t[seat] = seconds
 
 ## The way a seat's third-person view looks, flat.
 func forward(seat: int) -> Vector3:
@@ -202,6 +212,10 @@ func _process(delta: float) -> void:
 				to.y = 0.0
 				lead = to.limit_length(9.0) * 0.36
 			want += lead
+		# Something's going into the sea: look that way long enough to see it go in.
+		if _glance_t[i] > 0.0:
+			_glance_t[i] -= delta
+			want += _glance[i]
 		_focus[i] = _focus[i].lerp(want, 1.0 - exp(-delta * FOLLOW))
 		var off := OFFSET * (SPLIT_PULL if split() else 1.0)
 		var over_pos := _focus[i] + off

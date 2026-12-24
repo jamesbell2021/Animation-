@@ -126,6 +126,9 @@ var story: StoryRock
 ## The story's rock days: each day's event, the special nights, the seven's requests.
 var days: RockDays
 var _sun: DirectionalLight3D
+## The seals, the fish and all the rest of what lives round the rock.
+var wildlife: Wildlife
+var ambience: Ambience
 ## Gull Rock's boat, and the gulls.
 var rowing_boat: RowingBoat
 var gulls: GullFlocks
@@ -1022,6 +1025,29 @@ func _build_islet() -> void:
 			gulls.add_perch(Terrain.beach_point(b, 0.42, lat), into_wind, 0)
 	for b in Terrain.HOLM_BEACHES.size():
 		gulls.add_perch(Terrain.holm_beach_point(b, 0.45, 1.0), into_wind, 1)
+	# Puffins on Gull Rock's turf, shags along its foot with their wings out.
+	for i in 300:
+		var a := rng.randf() * TAU
+		var p := Terrain.ISLET_C + Vector2(sin(a), cos(a)) * rng.randf_range(0.5, 9.0)
+		var h := Terrain.height_at(p.x, p.y)
+		var edge := Terrain.islet_edge_dist(p.x, p.y)
+		if Terrain.islet_slip_weight(p.x, p.y) > 0.05:
+			continue
+		if _count_perches(3) < 14 and edge < -0.6 and edge > -2.4 and h > Terrain.ISLET_HEIGHT - 0.6:
+			gulls.add_perch(Vector3(p.x, h, p.y), rng.randf() * TAU, 3)
+		elif _count_perches(4) < 8 and h > Terrain.SEA_LEVEL + 0.12 and h < Terrain.SEA_LEVEL + 0.7:
+			gulls.add_perch(Vector3(p.x, h, p.y), into_wind, 4)
+	wildlife = Wildlife.new()
+	add_child(wildlife)
+	wildlife.birds = gulls
+	gulls.fishing = wildlife.offing
+	ambience = Ambience.new()
+	ambience.wildlife = wildlife
+	ambience.boats = [rowing_boat]
+	add_child(ambience)
+
+func _count_perches(kind: int) -> int:
+	return gulls.perches.filter(func(p: Array) -> bool: return int(p[2]) == kind).size()
 
 func _islet_foot() -> Vector3:
 	var t := 0.0

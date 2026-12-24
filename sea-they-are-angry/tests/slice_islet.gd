@@ -167,7 +167,7 @@ func _go() -> void:
 	check(standing, "the colony settles on the rock")
 	var g0 = null
 	for g in gulls.birds:
-		if g.is_perched() and g.role == "colony":
+		if g.is_perched() and g.role == "colony" and not g.afloat:
 			g0 = g
 	p.global_position = g0.global_position + Vector3(1.0, 0.2, 0.0)
 	await _wait(12)

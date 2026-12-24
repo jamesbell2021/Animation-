@@ -8,12 +8,18 @@ extends Node3D
 
 signal taken(by: int)
 
-const TIME := 7.0
+const TIME := 8.0
 const RADIUS := 3.4
-const DPS := 150.0
+const DPS := 190.0
+## Nothing goes quicker than this, however frail (seconds in the light, near enough): time to see it stop, char, shake, swell and burst, one after another.
+const COOK := {"drowned": 0.75, "squid": 0.6, "smotherer": 1.0, "bloated": 1.0, "crab": 2.4}
 ## A burst scalds what stands this near, this much.
 const POP_RADIUS := 2.4
 const POP_DMG := 26
+## But no more of it than this, and never two at the same moment: a crowd goes off like
+## corn in a pan, one after another.
+const POP_SHARE := 0.1
+const POP_GAP := Vector2(0.05, 0.13)
 ## Kills to fill it, for one keeper (more with a bigger crew).
 const KILLS_TO_FILL := 42.0
 const SWING := 9.0
@@ -35,7 +41,7 @@ var _spot: SpotLight3D
 var _pool: MeshInstance3D
 var _glow: OmniLight3D
 var _hum: AudioStreamPlayer
-var _acc := 0.0
+var _pop_t := 0.0
 var _sizzle_t := 0.0
 var _shriek_t := 0.0
 var _lit := {}
@@ -163,41 +169,59 @@ func _physics_process(delta: float) -> void:
 	if swarm == null:
 		return
 	# What it falls on.
-	_acc += DPS * delta
-	var n := int(_acc)
-	_acc -= float(n)
+	_pop_t -= delta
 	var under := swarm.in_radius(point, RADIUS)
 	var now := {}
 	for m: Mob in under:
 		now[m] = true
 		swarm.slow(m, 0.3)
-		m.burning = maxf(m.burning, 0.4)
+		m.burning = maxf(m.burning, 1.2)
 		m.burn_by = by
 		if not _lit.has(m):
 			# Caught: it stops dead and throws its arms up.
 			if not swarm._play(m, "burn", 1.4, 0.08):
 				swarm._play(m, "hit", 1.0, 0.05)
-			if m.state == Mob.CHASE and real:
-				m.state = Mob.STAGGER
-				m.t = 0.5
+			if real:
+				swarm._let_go(m)
 			if swarm._fx_ok():
-				FX.steam(get_parent(), m.pos + Vector3(0.0, 1.0, 0.0))
-		if real and n > 0:
+				FX.steam(get_parent(), m.pos + Vector3(0.0, 1.0, 0.0), true)
+		m.swell = maxf(m.swell, clampf(1.0 - 1.6 * float(m.hp) / float(maxi(1, m.max_hp)), 0.05, 1.0))
+		if not real:
+			continue
+		# Held there, writhing, for as long as it's on them (a crab only slows).
+		if m.kind != "crab" and (m.state == Mob.CHASE or m.state == Mob.STAGGER):
+			m.state = Mob.STAGGER
+			m.t = 0.25
+			if m.anim != null and not m.anim.is_playing():
+				swarm._play(m, "burn", 1.5, 0.1)
+		var takes := float(COOK.get(m.kind, 0.8)) * (0.7 + 0.9 * fposmod(float(m.id) * 0.618, 1.0))
+		m.cook += minf(DPS, float(m.max_hp) / takes) * delta
+		var n := int(m.cook)
+		if n > 0:
+			m.cook -= float(n)
+			if n >= m.hp:
+				# Done: it hangs there, shaking, until it's its turn.
+				if _pop_t > 0.0:
+					m.swell = 1.0
+					continue
+				_pop_t = randf_range(POP_GAP.x, POP_GAP.y)
 			swarm.hurt(m, n, Vector3.ZERO, by, 0.0, true)
 	_lit = now
 	_sizzle_t -= delta
 	if _sizzle_t <= 0.0 and not under.is_empty():
-		_sizzle_t = randf_range(0.12, 0.22)
+		_sizzle_t = randf_range(0.07, 0.14)
 		var m: Mob = under[randi() % under.size()]
 		Audio.sfx("sizzle" if randf() < 0.6 else "crackle", m.pos, -2.0, 0.25)
 		if swarm._fx_ok():
 			FX.embers(get_parent(), m.pos + Vector3(0.0, 1.1, 0.0))
+			if randf() < 0.5:
+				FX.steam(get_parent(), m.pos + Vector3(0.0, 1.3, 0.0), true)
 	_shriek_t -= delta
 	if _shriek_t <= 0.0 and not under.is_empty():
 		_shriek_t = randf_range(0.25, 0.5)
 		var m: Mob = under[randi() % under.size()]
 		Audio.sfx("shriek", m.pos, 0.0, 0.3)
-	_glow.light_energy = 2.2 + randf_range(-0.4, 0.4) + 0.15 * float(mini(under.size(), 10))
+	_glow.light_energy = 0.8 + randf_range(-0.2, 0.2) + 0.03 * float(mini(under.size(), 10))
 
 ## Anything that dies in the light (or at its edge, scalded by a burst) bursts.
 func on_mob_killed(m: Mob, _by: int) -> void:
@@ -208,7 +232,7 @@ func on_mob_killed(m: Mob, _by: int) -> void:
 func _pop(m: Mob, real: bool) -> void:
 	pops += 1
 	var at := m.pos + Vector3(0.0, 0.9, 0.0)
-	FX.steam_burst(get_parent(), at)
+	FX.steam_burst(get_parent(), at, true)
 	Audio.sfx("pop", m.pos, 3.0, 0.3)
 	Audio.sfx("burn_hiss", m.pos, -2.0, 0.2)
 	if game != null:
@@ -224,7 +248,7 @@ func _pop(m: Mob, real: bool) -> void:
 		return
 	for o: Mob in swarm.in_radius(m.pos, POP_RADIUS):
 		if o != m and o.state < Mob.DYING:
-			swarm.hurt(o, POP_DMG, o.pos - m.pos, by, 1.5, true)
+			swarm.hurt(o, mini(POP_DMG, mini(maxi(1, int(float(o.max_hp) * POP_SHARE)), maxi(0, o.hp - 1)) if _lit.has(o) else POP_DMG), o.pos - m.pos, by, 1.0, true)
 			swarm.set_alight(o, 1.5, by)
 
 func _place() -> void:
@@ -246,7 +270,7 @@ func _place() -> void:
 	_spot.global_position = lamp_at
 	_spot.look_at(point, Vector3.UP)
 	_spot.spot_angle = rad_to_deg(atan(RADIUS / l)) * 1.15
-	_spot.light_energy = 12.0 * clampf(left / 0.4, 0.0, 1.0)
+	_spot.light_energy = 4.5 * clampf(left / 0.4, 0.0, 1.0)
 	_pool.global_position = point + Vector3(0.0, 0.12, 0.0)
 	_pool.visible = true
 	_glow.global_position = point + Vector3(0.0, 1.5, 0.0)

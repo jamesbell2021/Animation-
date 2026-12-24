@@ -224,6 +224,93 @@ static func splash(parent: Node, at: Vector3, size: float = 1.0) -> void:
 	_threads(parent, at, Color(0.62, 0.72, 0.78, 0.7), maxi(4, int(60 * size)), 0.9, Vector3.UP, 30.0, 2.2 * size, 5.2 * size, 9.0, 0.6, 1.5)
 	_mist(parent, at, Color(0.8, 0.88, 0.92, 0.5), 7, 1.0, 70.0, 0.5 * size, 1.6 * size, 0.6, 0.9 * size, 1.7 * size)
 
+## A ring spreading on the water where something touched it. (Each machine makes its own.)
+static func ripple(parent: Node, at: Vector3, size: float = 1.0) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	if _ring_tex == null:
+		var n := 128
+		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+		for y in n:
+			for x in n:
+				var r := (Vector2(x, y) + Vector2(0.5, 0.5)).distance_to(Vector2(n, n) * 0.5) / (float(n) * 0.5)
+				var a := exp(-pow((r - 0.86) / 0.05, 2.0)) + 0.55 * exp(-pow((r - 0.62) / 0.045, 2.0)) + 0.25 * exp(-pow((r - 0.4) / 0.04, 2.0))
+				img.set_pixel(x, y, Color(1.0, 1.0, 1.0, clampf(a, 0.0, 1.0)))
+		_ring_tex = ImageTexture.create_from_image(img)
+	var q := QuadMesh.new()
+	q.size = Vector2.ONE
+	q.orientation = PlaneMesh.FACE_Y
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_texture = _ring_tex
+	m.albedo_color = Color(0.78, 0.87, 0.9, 0.5)
+	m.roughness = 0.4
+	m.render_priority = 2
+	var ring := MeshInstance3D.new()
+	ring.mesh = q
+	ring.material_override = m
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(ring)
+	ring.global_position = at + Vector3(0.0, 0.1, 0.0)
+	ring.scale = Vector3(0.25, 1.0, 0.25) * size
+	var tw := ring.create_tween().set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3(3.4 * size, 1.0, 3.4 * size), 2.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(m, "albedo_color:a", 0.0, 2.2)
+	tw.chain().tween_callback(ring.queue_free)
+
+static var _ring_tex: ImageTexture
+
+## The sea's own splashes (a fish, a seal, a gannet): seen on each machine, sent to none.
+static func ambient_plunge(parent: Node, at: Vector3, size: float = 1.0) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	_meshes()
+	_threads(parent, at, Color(0.7, 0.8, 0.85, 0.75), maxi(6, int(70.0 * size)), 0.9, Vector3.UP, 26.0, 2.6 * sqrt(size), 6.4 * sqrt(size), 9.8, 0.5, 0.6 + 1.2 * size)
+	_mist(parent, at, Color(0.82, 0.9, 0.94, 0.45), maxi(2, int(8.0 * size)), 1.0, 50.0, 0.5 * size, 2.0 * size, 0.5, 0.8 * size, 1.6 * size)
+	ripple(parent, at, 1.2 * size)
+
+## A breath blown out of the sea: a porpoise's puff or a whale's column.
+static func blow(parent: Node, at: Vector3, size: float = 1.0) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	_meshes()
+	_mist(parent, at, Color(0.80, 0.87, 0.9, 0.22), int(8.0 + 18.0 * size), 0.9 + 1.4 * size, 10.0, 1.8 * size + 0.6, 4.6 * size + 1.2, 0.6, 0.35 * size + 0.08, 1.1 * size + 0.12)
+
+## Something the size of a man going into the sea: a crown of water, the column that jumps
+## up out of the middle of it a moment after, spray, and the foam it leaves spreading.
+static func plunge(parent: Node, at: Vector3) -> void:
+	if not ambient and not Net.fx_gate("plunge", [at]):
+		return
+	_meshes()
+	_threads(parent, at, Color(0.7, 0.8, 0.85, 0.8), 110, 1.1, Vector3.UP, 42.0, 2.5, 6.5, 9.8, 0.8, 2.0)
+	_mist(parent, at, Color(0.82, 0.9, 0.94, 0.6), 12, 1.3, 65.0, 0.8, 2.6, 0.5, 1.2, 2.4)
+	var foam := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2.ONE
+	q.orientation = PlaneMesh.FACE_Y
+	foam.mesh = q
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	soft_puff()
+	m.albedo_texture = _soft_tex
+	m.albedo_color = Color(0.8, 0.88, 0.9, 0.85)
+	m.roughness = 1.0
+	m.render_priority = 2
+	foam.material_override = m
+	foam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(foam)
+	foam.global_position = at + Vector3(0.0, 0.12, 0.0)
+	foam.rotation.y = randf() * TAU
+	foam.scale = Vector3(1.2, 1.0, 1.2)
+	var tw := foam.create_tween().set_parallel(true)
+	tw.tween_property(foam, "scale", Vector3(4.6, 1.0, 4.6), 2.6).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(m, "albedo_color:a", 0.0, 2.6).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(foam.queue_free)
+	if parent.is_inside_tree():
+		parent.get_tree().create_timer(0.16).timeout.connect(func() -> void:
+			if is_instance_valid(parent) and parent.is_inside_tree():
+				_threads(parent, at, Color(0.78, 0.87, 0.9, 0.85), 70, 1.0, Vector3.UP, 9.0, 4.5, 8.0, 9.8, 0.8, 2.2))
+
 ## The Bloated bursting: green-yellow gore, a sickly mist, and a flash.
 static func burst(parent: Node, at: Vector3) -> void:
 	if not ambient and not Net.fx_gate("burst", [at]):
@@ -264,11 +351,11 @@ static func impact(parent: Node, at: Vector3, dir: Vector3, color: Color, heavy:
 	emitter(parent, at, _drop_mesh, Color(color.r, color.g, color.b, 0.95), int(8 * k), 0.5, d, 25.0, 3.0 * k, 5.5 * k, 9.0, 0.5, 1.0)
 
 ## A puff of steam and embers from a creature being burned by the focused beam.
-static func steam(parent: Node, at: Vector3) -> void:
+static func steam(parent: Node, at: Vector3, thin: bool = false) -> void:
 	if not ambient and not Net.fx_gate("steam", [at]):
 		return
 	_meshes()
-	_soft_burst(parent, at, Color(0.88, 0.85, 0.8, 0.55), 4, 1.4, 20.0, 0.8, 1.5, 0.4, 0.7, 1.2)
+	_soft_burst(parent, at, Color(0.4, 0.39, 0.37, 0.35) if thin else Color(0.88, 0.85, 0.8, 0.55), 4, 1.4, 20.0, 0.8, 1.5, 0.4, 0.7, 1.2)
 	emitter(parent, at, _drop_mesh, Color(1.0, 0.6, 0.2, 1.0), 4, 0.8, Vector3.UP, 40.0, 1.0, 2.5, -0.5, 0.4, 0.8, true, false, 3.0)
 
 ## A few glowing embers spat out of something burning.
@@ -279,11 +366,15 @@ static func embers(parent: Node, at: Vector3) -> void:
 	emitter(parent, at, _drop_mesh, Color(1.0, 0.55, 0.15, 1.0), 6, 0.7, Vector3.UP, 60.0, 1.5, 3.5, 6.0, 0.25, 0.5, true, false, 5.0)
 
 ## The cloud of steam as a burnt creature dies: a big soft billow and a spray of embers.
-static func steam_burst(parent: Node, at: Vector3) -> void:
+## `thin`: less of it and greyer, where many go up at once and it mustn't hide them.
+static func steam_burst(parent: Node, at: Vector3, thin: bool = false) -> void:
 	if not ambient and not Net.fx_gate("steam_burst", [at]):
 		return
 	_meshes()
-	_soft_burst(parent, at, Color(0.9, 0.88, 0.84, 0.75), 16, 2.2, 60.0, 1.0, 3.0, 0.6, 1.4, 2.6)
+	if thin:
+		_soft_burst(parent, at, Color(0.34, 0.33, 0.32, 0.4), 6, 1.3, 50.0, 1.4, 3.6, 1.4, 0.8, 1.7)
+	else:
+		_soft_burst(parent, at, Color(0.9, 0.88, 0.84, 0.75), 16, 2.2, 60.0, 1.0, 3.0, 0.6, 1.4, 2.6)
 	emitter(parent, at, _drop_mesh, Color(1.0, 0.6, 0.2, 1.0), 24, 1.0, Vector3.UP, 80.0, 2.0, 5.0, 6.0, 0.3, 0.7, true, false, 5.0)
 
 static func _soft_burst(parent: Node, at: Vector3, color: Color, amount: int, lifetime: float, spread: float,

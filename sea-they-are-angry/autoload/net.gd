@@ -723,6 +723,8 @@ func _play_fx(name: String, a: Array) -> void:
 	match name:
 		"splash":
 			FX.splash(_main, a[0], a[1])
+		"plunge":
+			FX.plunge(_main, a[0])
 		"burst":
 			FX.burst(_main, a[0])
 		"spray":

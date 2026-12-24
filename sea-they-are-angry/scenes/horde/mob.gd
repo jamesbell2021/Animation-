@@ -40,6 +40,14 @@ var attack_cd := 0.0
 var target: Object
 var target_at := Vector3.ZERO
 var last_by := -1
+## How far cooked it looks (0 to 1), how near to bursting in the light, and its size before it swelled.
+var heat := 0.0
+var shown_heat := 0.0
+var swell := 0.0
+var size0 := 0.0
+var cook := 0.0
+## Boats it has slammed into on its way over the quay.
+var slaps := 0
 var burning := 0.0
 var burn_acc := 0.0
 var burn_by := -1
@@ -69,7 +77,6 @@ var anim: AnimationPlayer
 var clips := {}
 var clip := ""
 var shown_flash := 0.0
-var shown_burn := 0.0
 var shown_fade := 0.0
 ## A LAN client: where the host last had it.
 var net_pos := Vector3.ZERO

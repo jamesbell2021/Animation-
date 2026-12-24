@@ -93,6 +93,9 @@ var _was_fire: Array = []
 var _lamp_t := 0.0
 var _solids_done := false
 var _frames := 0
+var _bank := 0.0
+## How long before a wave the birds know of it.
+const HUSH := 4.0
 var _music: AudioStreamPlayer
 ## Something else at the controls (a bot: tools/horde_bot.gd): called with (game, fighter)
 ## for each seat in place of reading the keyboard or pad.
@@ -149,6 +152,13 @@ func _ready() -> void:
 	atmosphere._vignette.set_shader_parameter("strength", 0.22)
 	atmosphere._set_sheets(0.0)
 
+	# The sea's own creatures come back between the waves and are gone before the next.
+	wildlife = Wildlife.new()
+	wildlife.hold = 0
+	add_child(wildlife)
+	_build_ambience(true)
+	_bank = atmosphere._bank_mat.density
+
 	field = HordeField.new()
 	fx = HordeFx.new()
 	fx.field = field
@@ -156,6 +166,7 @@ func _ready() -> void:
 	swarm = Swarm.new()
 	swarm.field = field
 	swarm.kirk = self
+	swarm.hulls = _boats
 	var kc := HordeField.centre(field.kirk_cell.x, field.kirk_cell.y)
 	swarm.kirk_point = Vector3(kc.x, field.height(kc.x, kc.y), kc.y)
 	add_child(swarm)
@@ -421,6 +432,10 @@ func _run_waves(delta: float) -> void:
 		_last_night(delta)
 		return
 	if phase == "breath":
+		if phase_t < HUSH and wildlife.hold == 1:
+			# The birds know first: up they all go, and it's quiet.
+			wildlife.hold = 0
+			_fog_to(1.0, HUSH)
 		if phase_t <= 0.0:
 			_begin_wave()
 		return
@@ -447,6 +462,7 @@ func _begin_wave() -> void:
 	_spawn_t = 0.6
 	phase_t = 0.0
 	folk.call_in(2 + wave / 3)
+	_fog_to(1.0, 3.0)
 	_hunted = false
 	last_t = 0.0
 	Audio.sfx("wave_horn", Vector3.INF, -2.0, 0.0)
@@ -515,6 +531,9 @@ func _end_wave() -> void:
 	phase_t = BREATH if not quick else 1.0
 	score += 100 * wave + 50 * folk.living()
 	folk.let_out()
+	# It draws off, and what lives here comes back for a minute.
+	_fog_to(0.25, 4.0)
+	wildlife.hold = 1
 	for f in fighters:
 		if f.down:
 			f.get_up(0.5)
@@ -523,6 +542,10 @@ func _end_wave() -> void:
 	Audio.music("harbour_night", 2.5)
 	announce("Slack water", "All seven safe" if folk.living() == 7 else "%d of the seven left" % folk.living())
 	_wash_up_crate()
+
+# The bank off the quay, thinned to `share` of itself.
+func _fog_to(share: float, seconds: float) -> void:
+	create_tween().tween_property(atmosphere._bank_mat, "density", _bank * share, seconds)
 
 func _wash_up_crate() -> void:
 	var slip: Array = HarbourMap.LANDINGS[_rng.randi() % 2]

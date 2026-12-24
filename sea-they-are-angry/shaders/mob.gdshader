@@ -13,14 +13,32 @@ instance uniform float burn = 0.0;
 instance uniform float fade = 0.0;
 instance uniform vec3 tint : source_color = vec3(1.0);
 
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
 void fragment() {
 	vec3 c = texture(albedo_tex, UV).rgb * tint;
-	c = mix(c, vec3(0.06, 0.04, 0.03), burn * 0.75);
+	// Burning, it chars in patches, and the fire shows in the cracks between them.
+	float crack = 0.0;
+	if (burn > 0.0) {
+		float n = noise(UV * 30.0) * 0.65 + noise(UV * 74.0) * 0.35;
+		c = mix(c, vec3(0.035, 0.025, 0.02), smoothstep(0.0, 0.5, burn - n * 0.55) * 0.92);
+		crack = (1.0 - smoothstep(0.0, 0.02 + 0.035 * burn, abs(n - 0.5))) * smoothstep(0.15, 0.9, burn);
+		crack *= 0.75 + 0.25 * sin(TIME * 23.0 + n * 40.0);
+	}
 	// Lifted a little: they are dark things on dark ground, and must be seen.
 	ALBEDO = mix(c * 1.12 + vec3(0.006, 0.01, 0.014), vec3(1.0), flash * 0.6);
 	ROUGHNESS = 0.8;
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), rim_power);
-	EMISSION = rim_color * rim * rim_energy + vec3(1.0, 0.95, 0.85) * flash * 1.6 + vec3(1.0, 0.35, 0.08) * burn * 0.9;
+	EMISSION = rim_color * rim * rim_energy + vec3(1.0, 0.95, 0.85) * flash * 1.6 + vec3(1.0, 0.35, 0.08) * burn * rim * 1.4 + mix(vec3(1.0, 0.14, 0.01), vec3(1.0, 0.45, 0.1), crack) * crack * 3.0;
 	if (fade > 0.0) {
 		// Sinking away: dissolve by a screen-door pattern, bottom of the screen first.
 		float n = fract(sin(dot(floor(FRAGCOORD.xy), vec2(12.9898, 78.233))) * 43758.5453);

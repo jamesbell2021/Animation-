@@ -44,6 +44,12 @@ The Commons files marked "PDSounds" came to Commons from pdsounds.org. Their pag
 carry the template `{{PD-pdsounds.org}}`, which reads: "This audio file come from
 pdsounds.org and has been released into the public domain by its author."
 
+## Made in code
+
+Everything else is made in code, including what lives round the rock and the harbour
+(`gannet`, `puffin`, `seal`, `curlew`, `oystercatcher`, `porpoise_blow`, `whale_blow`,
+`wings`, `fish_jump`) and the place itself (`lap`, `halyard`, `rope_creak`, `far_moan`).
+
 ## What was done to them
 
 All of it with ffmpeg; nothing was added that is not in the table.

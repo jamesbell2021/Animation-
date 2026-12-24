@@ -124,10 +124,14 @@ const KICK_TIME := 0.28
 
 static func kick(f: Fighter, game: Node, real: bool) -> void:
 	Audio.sfx("swing", f.global_position, 1.0, 0.2)
-	if not real:
-		return
 	var swarm: Swarm = game.swarm
 	var got: Array = swarm.in_cone(f.global_position, f.aim, KICK_REACH, KICK_ARC)
+	# With the sea behind them, the view follows them in.
+	var over := f.global_position + f.aim * 5.5
+	if not got.is_empty() and Terrain.height_at(over.x, over.z) < Terrain.SEA_LEVEL and not swarm.field.is_open(over.x, over.z):
+		game.cam.glance(game.seats.find(f), f.aim)
+	if not real:
+		return
 	got.sort_custom(func(a: Mob, b: Mob) -> bool: return Geo.flat_dist(a.pos, f.global_position) < Geo.flat_dist(b.pos, f.global_position))
 	var n := 0
 	for m: Mob in got:

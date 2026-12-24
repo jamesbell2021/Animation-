@@ -36,19 +36,23 @@ var _lights: Array[OmniLight3D] = []
 var _light_t := PackedFloat32Array()
 ## Slime on the glass: [seat rect-less] blobs the HUD draws (HordeHud reads and ages them).
 var lens: Array = []
+## The most of it at once.
+const LENS := 10
+## How dark it dries on the stones (the lamps' shine on it does the rest).
+const STAIN_DARK := 0.5
 
 func _ready() -> void:
 	name = "HordeGore"
-	# Slime flies as strings, laid along the way it's thrown; meat as torn lumps.
+	# Slime flies in drops, drawn out along the way they're thrown; meat as torn lumps.
 	var drop := SphereMesh.new()
-	drop.radius = 0.022
-	drop.height = 0.26
+	drop.radius = 0.019
+	drop.height = 0.11
 	drop.radial_segments = 6
 	drop.rings = 4
 	var chunk := _lump(0.62)
 	var puff := FX.soft_puff()
 	for i in SPRAYS:
-		var spray := _emitter(drop, 64, 0.75, 15.0, 0.4, 1.5, false)
+		var spray := _emitter(drop, 96, 0.8, 15.0, 0.3, 1.5, false)
 		(spray.process_material as ParticleProcessMaterial).particle_flag_align_y = true
 		_sprays.append(spray)
 		_chunks.append(_emitter(chunk, 12, 1.2, 14.0, 0.4, 1.25, false))
@@ -183,7 +187,7 @@ func death(at: Vector3, dir: Vector3, size: float, colour: Color, blown: bool) -
 	var chest := at + Vector3(0.0, 1.0 * size / 0.42 * 0.6 + 0.4, 0.0)
 	var k := 1.7 if blown else 1.0
 	_fire(_sprays[i], chest, d, colour.lightened(0.15), 7.5 * k, 42.0 if not blown else 80.0)
-	_fire(_mists[i], chest, d, Color(colour.r, colour.g, colour.b, 0.5), 2.4 * k, 70.0)
+	_fire(_mists[i], chest, d, Color(colour.r * 0.45, colour.g * 0.45, colour.b * 0.45, 0.5), 2.4 * k, 70.0)
 	if blown or size > 0.6:
 		_fire(_chunks[i], chest, d, colour.darkened(0.35), 8.5 * k, 60.0 if not blown else 85.0)
 	# What's left on the stones: a pool where it fell, a streak thrown on from it, spots.
@@ -204,7 +208,7 @@ func slime_burst(at: Vector3, radius: float, colour: Color) -> void:
 		_next = (_next + 1) % SPRAYS
 		_fire(_sprays[i], at + Vector3(0.0, 0.9, 0.0), Vector3.UP, colour.lightened(0.2), 11.0, 85.0)
 		_fire(_chunks[i], at + Vector3(0.0, 0.9, 0.0), Vector3.UP, colour.darkened(0.3), 10.0, 85.0)
-		_fire(_mists[i], at + Vector3(0.0, 1.2, 0.0), Vector3.UP, Color(colour.r, colour.g, colour.b, 0.55), 4.0, 90.0)
+		_fire(_mists[i], at + Vector3(0.0, 1.2, 0.0), Vector3.UP, Color(colour.r * 0.5, colour.g * 0.5, colour.b * 0.5, 0.55), 4.0, 90.0)
 	stain(at, colour, radius * 1.9)
 	for s in 14:
 		var a := TAU * float(s) / 14.0 + randf_range(-0.2, 0.2)
@@ -263,8 +267,8 @@ func _build_stains() -> void:
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.albedo_texture = Swarm._blot()
 	# Wet slime: glossy, so the lamps slide over it.
-	mat.roughness = 0.08
-	mat.metallic = 0.25
+	mat.roughness = 0.3
+	mat.metallic = 0.0
 	mat.render_priority = -1
 	q.material = mat
 	_stains.mesh = q
@@ -283,7 +287,7 @@ func _ground(x: float, z: float) -> float:
 func stain(at: Vector3, colour: Color, size: float, alpha: float = 0.88) -> void:
 	var b := Basis(Vector3.UP, randf() * TAU).scaled(Vector3(size, 1.0, size * randf_range(0.75, 1.25)))
 	_stains.set_instance_transform(_stain_n, Transform3D(b, Vector3(at.x, _ground(at.x, at.z) + 0.035 + 0.0002 * float(_stain_n), at.z)))
-	_stains.set_instance_color(_stain_n, Color(colour.r * 0.85, colour.g * 0.85, colour.b * 0.85, alpha))
+	_stains.set_instance_color(_stain_n, Color(colour.r * STAIN_DARK, colour.g * STAIN_DARK, colour.b * STAIN_DARK, alpha))
 	_stain_n = (_stain_n + 1) % STAINS
 
 ## A long smear thrown along `dir`.
@@ -292,7 +296,7 @@ func streak(at: Vector3, dir: Vector3, colour: Color, length: float) -> void:
 	var x := Vector3.UP.cross(z).normalized()
 	var b := Basis(x * length * 0.28, Vector3.UP, z * length)
 	_stains.set_instance_transform(_stain_n, Transform3D(b, Vector3(at.x, _ground(at.x, at.z) + 0.04 + 0.0002 * float(_stain_n), at.z)))
-	_stains.set_instance_color(_stain_n, Color(colour.r * 0.85, colour.g * 0.85, colour.b * 0.85, 0.85))
+	_stains.set_instance_color(_stain_n, Color(colour.r * STAIN_DARK, colour.g * STAIN_DARK, colour.b * STAIN_DARK, 0.85))
 	_stain_n = (_stain_n + 1) % STAINS
 
 # A torn lump of something: a squashed ball pushed in and out, smooth and wet.
@@ -359,9 +363,13 @@ func litter(at: Vector3, dir: Vector3, colour: Color, count: int, spread: float)
 ## Slime thrown on the glass: `n` blobs of this colour, for the HUD to draw and let run.
 func on_lens(n: int, colour: Color) -> void:
 	for i in n:
-		if lens.size() > 26:
+		if lens.size() >= LENS:
 			lens.pop_front()
-		lens.append({"at": Vector2(randf(), randf_range(0.0, 0.8)), "size": randf_range(0.04, 0.13), "t": randf_range(2.2, 3.8), "life": 3.8, "colour": colour, "seed": randf() * 100.0})
+		# Round the edges of the view: the middle is for seeing the next one coming.
+		var a := randf() * TAU
+		var out := randf_range(0.34, 0.52)
+		var life := randf_range(2.2, 3.8)
+		lens.append({"at": Vector2(0.5 + cos(a) * out, clampf(0.46 + sin(a) * out, 0.02, 0.86)), "size": randf_range(0.1, 0.27), "t": life, "life": life, "colour": colour, "run": randf_range(0.2, 1.1), "seed": randf() * 100.0})
 
 func clear() -> void:
 	for i in STAINS:
