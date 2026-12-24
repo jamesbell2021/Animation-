@@ -1,0 +1,379 @@
+class_name HordeFolk
+extends Node3D
+## The seven of Kirkhaven in the fast game: who the fight is for.
+##
+## Between waves they are out in the streets, and each does the crew a good turn while
+## they live (DEEDS). At the horn they run for the kirk. The horde wants them: whatever
+## gets hold of one throws them over its shoulder and makes for the sea with them,
+## slower than it came. Kill it, kick it or knock it off its feet and they drop, and run
+## again. In the water they are gone for good. The kirk keeps them safe for as long as
+## its doors stand; with the doors down they are dragged out one at a time.
+##
+## Every one of them lost before the last night, and the run is over. On the last night
+## the town falls: when the last is gone the keepers run for the boat (HordeGame).
+
+signal grabbed(i: int)
+signal dropped(i: int)
+signal drowned(i: int)
+
+const OUT := 0
+const RUNNING := 1
+const INSIDE := 2
+const CARRIED := 3
+const LOST := 4
+
+## Slower than the Drowned: left alone with one behind them, they're caught.
+const RUN := 3.5
+const STROLL := 4.2
+## Let go, they can't be seized again for this long.
+const GRACE := 2.0
+const GRAB := 1.35
+## The ones with arms to carry with.
+const TAKERS := ["drowned", "smotherer", "crab"]
+## What each does for the crew in the slack water, while they live.
+const DEEDS := {
+	"baird": "bars the doors", "rennie": "+4 scrap", "coull": "tends the light", "duthie": "hot soup: +25",
+	"buchan": "dressings: +25", "geddes": "a petrol bomb each", "main": "mends the works",
+}
+
+class Folk extends RefCounted:
+	var id := ""
+	var title := ""
+	var state := OUT
+	var pos := Vector3.ZERO
+	var yaw := 0.0
+	var spot := Vector3.ZERO
+	var by := -1
+	var grace := 0.0
+	var did := true
+	var out_t := 0.0
+	## Seconds more they dawdle after the horn.
+	var dawdle := 0.0
+	var say_t := 0.0
+	var cry_t := 0.0
+	var moving := 0.0
+	var seen := Vector3.ZERO
+	var rig: CharacterRig
+	var tag: Label3D
+
+var game: Node
+var field: HordeField
+var swarm: Swarm
+var all: Array[Folk] = []
+var _t := 0.0
+
+func _ready() -> void:
+	name = "HordeFolk"
+	for w: Dictionary in Villagers.ROSTER:
+		var v := Folk.new()
+		v.id = String(w["id"])
+		v.title = String(w["name"])
+		var h: Vector2 = w["home"]
+		# To begin with they're at their own doors, but nobody's at the far ends of the town.
+		v.pos = _spot(Vector2(h.x * 0.72, h.y))
+		v.seen = v.pos
+		v.spot = v.pos
+		v.yaw = randf() * TAU
+		v.rig = CharacterRig.create(Players.MODELS[int(w["model"]) % Players.MODELS.size()])
+		if v.rig != null:
+			add_child(v.rig)
+			Outfits.dress(v.rig, v.id)
+		v.tag = Label3D.new()
+		v.tag.font_size = 34
+		v.tag.pixel_size = 0.0075
+		v.tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		v.tag.no_depth_test = true
+		v.tag.outline_modulate = Color(0.0, 0.0, 0.0, 0.8)
+		if Fonts.title() != null:
+			v.tag.font = Fonts.title()
+		add_child(v.tag)
+		all.append(v)
+
+func _spot(p: Vector2) -> Vector3:
+	var c := HordeField.centre(field.nearest_open(p).x, field.nearest_open(p).y)
+	return Vector3(c.x, field.height(c.x, c.y), c.y)
+
+# ---- counting ----
+
+func living() -> int:
+	return all.size() - count(LOST)
+
+func count(state: int) -> int:
+	var n := 0
+	for v in all:
+		if v.state == state:
+			n += 1
+	return n
+
+func lost_ids() -> Array:
+	var out: Array = []
+	for v in all:
+		if v.state == LOST:
+			out.append(v.id)
+	return out
+
+## Where the ones who can be seized are.
+func out_points() -> Array:
+	var out: Array = []
+	for v in all:
+		if v.state <= RUNNING:
+			out.append(v.pos)
+	return out
+
+## The nearest who can be seized (its number, or -1).
+func nearest_out(at: Vector3, reach: float) -> int:
+	var best := -1
+	var best_d := reach
+	for i in all.size():
+		var v := all[i]
+		if v.state > RUNNING or v.grace > 0.0:
+			continue
+		var d := Geo.flat_dist(v.pos, at)
+		if d < best_d:
+			best_d = d
+			best = i
+	return best
+
+## Whether the horde may take one more just now (`most`: how many at once).
+func may_take() -> bool:
+	return count(CARRIED) < game.most_carried()
+
+# ---- what happens to them ----
+
+## The horn: to the kirk. Most run at once; `late` of them don't (a door to lock, a cat
+## to find), and those are the ones the keepers have to stand over.
+func call_in(late: int = 0) -> void:
+	var out: Array = []
+	for v in all:
+		v.dawdle = 0.0
+		if v.state == OUT:
+			out.append(v)
+	out.shuffle()
+	for i in out.size():
+		var v: Folk = out[i]
+		v.state = RUNNING
+		if i < late:
+			v.dawdle = randf_range(6.0, 13.0)
+
+## Slack water: out they come, each to a place in the middle of the town.
+func let_out() -> void:
+	for i in all.size():
+		var v := all[i]
+		if v.state == LOST or v.state == CARRIED:
+			continue
+		var a := float(i) / float(all.size())
+		v.spot = _spot(Vector2(lerpf(-11.0, 11.0, a), -0.4 if i % 2 == 0 else 2.6))
+		if v.state == INSIDE:
+			v.pos = swarm.kirk_point
+			v.seen = v.pos
+		v.state = OUT
+		v.did = false
+		v.out_t = 0.0
+
+func grab(i: int, m: Mob) -> void:
+	var v := all[i]
+	v.state = CARRIED
+	v.by = m.id
+	v.pos = m.pos
+	m.carry = i
+	_cry(v)
+	grabbed.emit(i)
+
+## Dragged out from behind broken doors.
+func grab_inside(m: Mob) -> bool:
+	for i in all.size():
+		if all[i].state == INSIDE:
+			grab(i, m)
+			return true
+	return false
+
+func drop(i: int, at: Vector3) -> void:
+	var v := all[i]
+	if v.state != CARRIED:
+		return
+	v.state = RUNNING
+	v.by = -1
+	v.grace = GRACE
+	var c := HordeField.centre(field.nearest_open(Vector2(at.x, at.z)).x, field.nearest_open(Vector2(at.x, at.z)).y)
+	v.pos = at if field.is_open(at.x, at.z) else Vector3(c.x, 0.0, c.y)
+	v.pos.y = field.height(v.pos.x, v.pos.z)
+	dropped.emit(i)
+
+## Into the sea with them.
+func drown(i: int) -> void:
+	var v := all[i]
+	if v.state == LOST:
+		return
+	_gone(v)
+	drowned.emit(i)
+
+func _gone(v: Folk) -> void:
+	v.state = LOST
+	v.by = -1
+	_cry(v)
+	FX.splash(get_parent(), Vector3(v.pos.x, Terrain.SEA_LEVEL, v.pos.z), 1.4)
+
+func _cry(v: Folk) -> void:
+	v.cry_t = randf_range(1.8, 2.8)
+	Audio.sfx("scream", v.pos + Vector3(0.0, 1.2, 0.0), 0.0, 0.12)
+
+# ---- the frame ----
+
+func _physics_process(delta: float) -> void:
+	_t += delta
+	for v in all:
+		v.say_t = maxf(0.0, v.say_t - delta)
+		if not swarm.puppet:
+			_step(v, delta)
+		_show(v, delta)
+
+func _step(v: Folk, delta: float) -> void:
+	v.grace = maxf(0.0, v.grace - delta)
+	v.moving = 0.0
+	match v.state:
+		OUT:
+			var to := v.spot - v.pos
+			to.y = 0.0
+			v.out_t += delta
+			# Near enough will do, if something stands in the way of the exact place.
+			if to.length() > 0.6 and v.out_t > 9.0:
+				v.spot = v.pos
+			elif to.length() > 0.6:
+				var dir := to.normalized()
+				# Down from the kirk by the wynds, then straight across to their place.
+				if not swarm._clear(v.pos, v.spot):
+					dir = field.downhill(field.to_quay, v.pos.x, v.pos.z)
+				_walk(v, dir, STROLL, delta)
+			elif not v.did:
+				v.did = true
+				v.say_t = 3.5
+				game.deed(v.id)
+		RUNNING:
+			if Geo.flat_dist(v.pos, swarm.kirk_point) < 1.6:
+				v.state = INSIDE
+				return
+			# Something close by sends anyone running.
+			if v.dawdle > 0.0:
+				v.dawdle -= delta
+				# (After a moment rooted to the spot.)
+				if v.dawdle > 0.7 and swarm.nearest(v.pos, 3.5) != null:
+					v.dawdle = 0.7
+				return
+			v.dawdle = 0.0
+			_walk(v, field.downhill(field.to_kirk, v.pos.x, v.pos.z), RUN, delta)
+		CARRIED:
+			var m: Mob = swarm._by_id.get(v.by)
+			if m == null or m.state >= Mob.FLYING:
+				drop(all.find(v), v.pos)
+				return
+			v.pos = m.pos
+			v.yaw = m.yaw
+
+func _walk(v: Folk, dir: Vector3, speed: float, delta: float) -> void:
+	if dir == Vector3.ZERO:
+		return
+	var p := v.pos + dir * speed * delta
+	if not field.is_open(p.x, p.z):
+		# Along whatever's in the way; and square on to it, by the grid's own way round.
+		if absf(dir.x) > 0.2 and field.is_open(p.x, v.pos.z):
+			p.z = v.pos.z
+		elif absf(dir.z) > 0.2 and field.is_open(v.pos.x, p.z):
+			p.x = v.pos.x
+		else:
+			var c := HordeField.cell_of(v.pos.x, v.pos.z)
+			var mid := HordeField.centre(c.x, c.y)
+			p = v.pos.move_toward(Vector3(mid.x, v.pos.y, mid.y), speed * delta)
+	v.pos = Vector3(p.x, field.height(p.x, p.z), p.z)
+	v.yaw = lerp_angle(v.yaw, atan2(-dir.x, -dir.z), 1.0 - exp(-delta * 10.0))
+	v.moving = speed
+
+func _show(v: Folk, delta: float) -> void:
+	var on := v.state != INSIDE and v.state != LOST
+	v.tag.visible = on
+	if v.rig == null:
+		return
+	v.rig.visible = on
+	if not on:
+		return
+	if v.state == CARRIED:
+		_show_carried(v, delta)
+		return
+	v.seen = v.seen.lerp(v.pos, 1.0 - exp(-delta * 16.0)) if v.seen.distance_to(v.pos) < 4.0 else v.pos
+	v.rig.global_transform = Transform3D(Basis(Vector3.UP, v.yaw), v.seen)
+	v.rig.locomote(v.moving)
+	for b in ["thigh.L", "thigh.R", "shin.L", "shin.R", "spine", "upper_arm.L", "upper_arm.R"]:
+		v.rig.layer(b, Vector3.ZERO)
+	if v.state == RUNNING and v.moving > 0.0:
+		# Arms up and running for their lives.
+		v.rig.layer("upper_arm.L", Vector3(-0.5, 0.0, 0.35))
+		v.rig.layer("upper_arm.R", Vector3(-0.5, 0.0, -0.35))
+	v.tag.position = v.seen + Vector3(0.0, 2.2, 0.0)
+	v.tag.text = "%s: %s" % [v.title, DEEDS.get(v.id, "")] if v.say_t > 0.0 else v.title
+	v.tag.modulate = Color(0.6, 1.0, 0.75) if v.say_t > 0.0 else Outfits.label_colour(v.id)
+
+# Over its shoulder: folded at the waist, kicking and beating on its back.
+func _show_carried(v: Folk, delta: float) -> void:
+	var m: Mob = swarm._by_id.get(v.by)
+	if m != null:
+		v.pos = m.pos
+		v.yaw = m.yaw
+	v.seen = v.pos
+	var fwd := Vector3(-sin(v.yaw), 0.0, -cos(v.yaw))
+	var side := Vector3(-fwd.z, 0.0, fwd.x)
+	# Their own up runs back over the shoulder, and they face the ground.
+	var up := (-fwd * 0.96 + Vector3.UP * 0.18).normalized()
+	var face := (Vector3.DOWN - up * Vector3.DOWN.dot(up)).normalized()
+	var basis := Basis(up.cross(-face).normalized(), up, -face)
+	var high := 1.5 if m == null or m.kind != "crab" else 1.25
+	v.rig.global_transform = Transform3D(basis, v.pos + Vector3(0.0, high, 0.0) + side * 0.16 - up * 0.98)
+	v.rig.locomote(0.0)
+	var k := sin(_t * 13.0 + float(v.by))
+	v.rig.layer("thigh.L", Vector3(0.9 + k * 0.45, 0.0, 0.0))
+	v.rig.layer("thigh.R", Vector3(0.9 - k * 0.45, 0.0, 0.0))
+	v.rig.layer("shin.L", Vector3(0.5 - k * 0.4, 0.0, 0.0))
+	v.rig.layer("shin.R", Vector3(0.5 + k * 0.4, 0.0, 0.0))
+	v.rig.layer("spine", Vector3(0.55, 0.0, 0.0))
+	v.rig.layer("upper_arm.L", Vector3(-1.4 + k * 0.6, 0.0, 0.2))
+	v.rig.layer("upper_arm.R", Vector3(-1.4 - k * 0.6, 0.0, -0.2))
+	v.tag.position = v.pos + Vector3(0.0, 2.5, 0.0)
+	v.tag.text = v.title + "!"
+	v.tag.modulate = Color(1.0, 0.35, 0.25) if fmod(_t, 0.4) < 0.25 else Color(1.0, 0.85, 0.6)
+	v.cry_t -= delta
+	if v.cry_t <= 0.0:
+		_cry(v)
+
+# ---- the LAN ----
+
+func snap() -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(all.size() * 8)
+	var o := 0
+	for v in all:
+		out.encode_u8(o, v.state | (0x10 if v.moving > 0.0 else 0) | (0x20 if v.say_t > 0.0 else 0))
+		out.encode_s16(o + 1, clampi(roundi(v.pos.x * 100.0), -32767, 32767))
+		out.encode_s16(o + 3, clampi(roundi(v.pos.z * 100.0), -32767, 32767))
+		out.encode_u8(o + 5, int(fposmod(v.yaw, TAU) / TAU * 255.0))
+		out.encode_u16(o + 6, v.by & 0xFFFF)
+		o += 8
+	return out
+
+func apply_snap(data: PackedByteArray) -> void:
+	for i in mini(all.size(), data.size() / 8):
+		var v := all[i]
+		var o := i * 8
+		var b := data.decode_u8(o)
+		var state := b & 0x0F
+		var x := float(data.decode_s16(o + 1)) / 100.0
+		var z := float(data.decode_s16(o + 3)) / 100.0
+		v.pos = Vector3(x, field.height(x, z), z)
+		v.yaw = float(data.decode_u8(o + 5)) / 255.0 * TAU
+		v.by = data.decode_u16(o + 6)
+		v.moving = RUN if b & 0x10 else 0.0
+		if b & 0x20 and v.say_t <= 0.0:
+			v.say_t = 0.3
+		if state != v.state:
+			if state == LOST:
+				_gone(v)
+			elif state == CARRIED:
+				_cry(v)
+			v.state = state

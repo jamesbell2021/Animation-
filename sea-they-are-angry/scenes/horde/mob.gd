@@ -28,6 +28,8 @@ var speed := 3.0
 var radius := 0.4
 ## Goes for the kirk door, not the keepers (unless one is close).
 var raider := false
+## Which of the seven it has over its shoulder (HordeFolk.all), or -1.
+var carry := -1
 ## Which way it wants to go (thought out every third tick), and how fast it's moving.
 var want := Vector3.ZERO
 var sep := Vector3.ZERO

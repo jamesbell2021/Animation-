@@ -244,8 +244,79 @@ func _go() -> void:
 	g.phase_t = 0.01
 	var ok := await _until(func() -> bool: return g.swarm.alive >= 8, 600)
 	check(ok and g.wave == 1 and g.phase == "wave", "the first wave comes up over the front (%d ashore)" % g.swarm.alive)
-	# The end.
+	# The seven.
+	var folk = g.folk
+	if f.down:
+		f.get_up(1.0)
+	f.hp = f.max_hp
+	check(folk.living() == 7 and folk.count(0) == 0, "at the horn the seven run for the kirk")
+	g.phase = "breath"
+	g.phase_t = 9999.0
+	g.swarm.clear()
+	ok = await _until(func() -> bool: return folk.count(2) == 7, 1500)
+	check(ok, "and get there, with nothing in the way (%d in)" % folk.count(2))
+	var scrap_was: int = g.scrap
+	folk.let_out()
+	ok = await _until(func() -> bool: return folk.all.all(func(v) -> bool: return v.did), 1200)
+	check(ok and g.scrap >= scrap_was + 4, "in the slack water they come out and lend a hand")
+	f.global_position = Vector3(-20.0, field.height(-20.0, 2.0), 2.0)
+	var v0 = folk.all[3]
+	var thief = g.swarm.spawn("drowned", v0.pos + Vector3(2.5, 0.0, 0.0), true)
+	thief.state = 1
+	ok = await _until(func() -> bool: return v0.state == 3, 400)
+	check(ok and thief.carry == 3, "a Drowned seizes one of them")
+	g.swarm.kick(thief, Vector3(-1.0, 0.0, 0.0), 0)
+	check(v0.state == 1 and thief.carry == -1, "kicked, it lets go, and they run for it")
+	g.swarm.clear()
+	v0.grace = 0.0
+	thief = g.swarm.spawn("drowned", v0.pos + Vector3(0.4, 0.0, 0.0), true)
+	thief.state = 1
+	await _until(func() -> bool: return v0.state == 3, 400)
+	g.swarm.hurt(thief, 999, Vector3(1.0, 0.0, 0.0), 0)
+	check(v0.state == 1, "killed, the same")
+	g.swarm.clear()
+	v0.grace = 0.0
+	thief = g.swarm.spawn("drowned", v0.pos + Vector3(0.4, 0.0, 0.0), true)
+	thief.state = 1
+	ok = await _until(func() -> bool: return v0.state == 4, 1800)
+	check(ok and folk.living() == 6 and g.phase != "lost", "left alone, it takes them into the sea (%d left)" % folk.living())
+	g.phase = "wave"
+	folk.call_in()
+	await _until(func() -> bool: return folk.count(2) == 6, 1500)
 	g.take_hit(99999.0)
-	check(g.phase == "lost", "the kirk doors giving ends it")
+	check(g.phase == "wave", "the kirk doors going isn't the end of it")
+	g._plan = ["drowned"]
+	g._spawn_t = 999.0
+	var kp: Vector3 = g.swarm.kirk_point
+	thief = g.swarm.spawn("drowned", kp + Vector3(0.0, 0.0, 1.5), true)
+	thief.state = 1
+	ok = await _until(func() -> bool: return folk.count(3) == 1, 900)
+	check(ok, "but with them down the seven are dragged out")
+	g.swarm.clear()
+	for i in 7:
+		folk.drown(i)
+	check(g.phase == "lost" and g.lost_to == "folk", "all of them gone before the last night ends it")
+	# The last night: the town falls, and that's not the end.
+	g.phase = "wave"
+	g.wave = g.WAVES
+	g.lost_to = ""
+	g.hordehud._end = null
+	folk.all[0].state = 2
+	folk.drown(0)
+	check(g.phase == "flee" and g.boat.waiting, "on the last night it doesn't: the Mary Ann sounds her horn")
+	g.phase_t = 9999.0
+	g._spawn_t = 999.0
+	await _wait(5)
+	check(g.phase == "flee", "she waits for the keepers")
+	var bp: Vector3 = g.board_point()
+	check(field.is_open(bp.x, bp.z), "the plank can be walked to")
+	if f.down:
+		f.get_up(1.0)
+	f.hp = f.max_hp
+	f.global_position = bp
+	await _wait(5)
+	check(g.phase == "won", "and once they're aboard they're away")
+	var dn = load("res://scenes/horde/horde.gd")
+	check(dn != null and g.has_method("to_crossing"), "with the crossing to follow")
 	print("ALL PASS" if fails == 0 else "FAILED %d" % fails)
 	quit(1 if fails > 0 else 0)

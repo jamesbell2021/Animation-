@@ -107,7 +107,7 @@ func _physics_process(delta: float) -> void:
 			var fs: Array = []
 			for f in g.fighters:
 				fs.append(f.snap())
-			var st := [g.wave, g.phase, g.phase_t, g.kirk_hp, g.scrap, g.xp, g.level, g.score, g.combo, g.swarm.alive, g.swarm.kills, g.time, g.light.snap()]
+			var st := [g.wave, g.phase, g.phase_t, g.kirk_hp, g.scrap, g.xp, g.level, g.score, g.combo, g.swarm.alive, g.swarm.kills, g.time, g.light.snap(), g.folk.snap()]
 			_snap.rpc(g.swarm.snap(), fs, st)
 		_built_t -= delta
 		if _built_t <= 0.0:
@@ -139,6 +139,7 @@ func _snap(mobs: PackedByteArray, fs: Array, st: Array) -> void:
 	g.swarm.kills = int(st[10])
 	g.time = float(st[11])
 	g.light.apply_snap(st[12])
+	g.folk.apply_snap(st[13])
 
 @rpc("authority", "reliable")
 func _built(list: Array) -> void:
@@ -169,6 +170,9 @@ func _event(kind: String, a: Array) -> void:
 		"banner":
 			if g.hordehud != null:
 				g.hordehud.banner(String(a[0]), String(a[1]))
+		"alert":
+			if g.hordehud != null:
+				g.hordehud.alert(String(a[0]), bool(a[1]))
 		"sfx":
 			Audio.sfx(String(a[0]), Vector3.INF, -2.0, 0.0)
 		"drop":
@@ -183,6 +187,7 @@ func _event(kind: String, a: Array) -> void:
 			g.show_bomb(a[0], a[1], int(a[2]), false)
 		"finish":
 			g.phase = "won" if a[0] else "lost"
+			g.lost_to = String(a[1])
 			if g.hordehud != null:
 				g.hordehud.finish(bool(a[0]))
 

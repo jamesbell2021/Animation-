@@ -56,5 +56,6 @@ func _go() -> void:
 	HNet.send_build("barricade", cells[0], false)
 	check(await _until(func(): return g.build.built.size() == 1, 1800), "a barricade asked for is built on both")
 	check(await _until(func(): return g.phase == "lost", 3600), "the end comes from the host")
+	check(await _until(func(): return g.folk.living() == 0, 600) and g.lost_to == "folk", "and the seven are gone here too")
 	print("ALL PASS" if fails == 0 else "FAILED %d" % fails)
 	quit(1 if fails > 0 else 0)

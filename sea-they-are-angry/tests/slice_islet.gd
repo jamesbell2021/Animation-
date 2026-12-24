@@ -19,6 +19,7 @@ func _init() -> void:
 func _wait(frames: int) -> void:
 	for i in frames:
 		await physics_frame
+		await process_frame
 
 func _until(cond: Callable, frames: int) -> bool:
 	for i in frames:

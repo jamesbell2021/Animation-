@@ -29,6 +29,9 @@ var _seat: Array = []
 var _kirk_icon: HordeIcon
 var _light_icon: HordeIcon
 var _guns := {}
+## The seven: a head each under the kirk's bar, and arrows to whoever is being carried off.
+var _pips: Array = []
+var _arrows: Control
 var _end: Control
 var _kirk_seen := 0.0
 var _kirk_flash := 0.0
@@ -56,16 +59,21 @@ func _ready() -> void:
 	_kirk_bar.size = Vector2(300.0, 8.0)
 	_kirk_bar.position = Vector2(-150.0, 46.0)
 	_root.add_child(_kirk_bar)
-	_kirk_label = _label(14, DIM)
+	_kirk_label = _label(19, DIM)
 	_kirk_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_kirk_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_kirk_label.position.y = 56.0
-	_kirk_label.text = "the kirk doors"
+	_kirk_label.position.y = 86.0
 	_root.add_child(_kirk_label)
 	_kirk_icon = HordeIcon.make("door", 24.0, Color(0.85, 0.72, 0.45))
 	_kirk_icon.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_kirk_icon.position = Vector2(-182.0, 37.0)
 	_root.add_child(_kirk_icon)
+	for i in game.folk.all.size():
+		var pip := HordeIcon.make("head", 22.0, PALE)
+		pip.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		pip.position = Vector2(-88.0 + 25.5 * float(i), 60.0)
+		_root.add_child(pip)
+		_pips.append(pip)
 	_light_bar = _bar(Color(1.0, 0.86, 0.55), Color(0.0, 0.0, 0.0, 0.5))
 	_light_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_light_bar.custom_minimum_size = Vector2(260.0, 10.0)
@@ -129,6 +137,11 @@ func _ready() -> void:
 	_root.add_child(glass)
 	_root.move_child(glass, 0)
 	_glass = glass
+	_arrows = Control.new()
+	_arrows.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_arrows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_arrows.draw.connect(_draw_arrows)
+	_root.add_child(_arrows)
 
 var _glass: Control
 
@@ -150,6 +163,73 @@ func _draw_lens(c: Control) -> void:
 		var run := (float(b["life"]) - float(b["t"])) * r * 0.9
 		c.draw_rect(Rect2(p + Vector2(-r * 0.12, 0.0), Vector2(r * 0.24, r + run)), col)
 		c.draw_circle(p + Vector2(0.0, r + run), r * 0.16, col)
+
+# How each of the seven stands: in the kirk (gold), out in it (white), carried off (red,
+# blinking), gone (dark).
+func _show_folk() -> void:
+	var blink := fmod(game.time, 0.4) < 0.22
+	for i in _pips.size():
+		var c := PALE
+		match game.folk.all[i].state:
+			HordeFolk.INSIDE:
+				c = Color(0.85, 0.72, 0.45)
+			HordeFolk.CARRIED:
+				c = RED if blink else PALE
+			HordeFolk.LOST:
+				c = Color(0.16, 0.17, 0.19, 0.75)
+		(_pips[i] as HordeIcon).set_tint(c)
+
+func _draw_arrows() -> void:
+	if game == null or game.folk == null or _end != null:
+		return
+	var marks: Array = []
+	for v in game.folk.all:
+		if v.state == HordeFolk.CARRIED:
+			marks.append([v.pos + Vector3(0.0, 1.4, 0.0), RED, v.title])
+	if _door_t > 0.0 and game.phase == "wave" and game.folk.count(HordeFolk.INSIDE) > 0:
+		marks.append([game.swarm.kirk_point + Vector3(0.0, 1.6, 0.0), GOLD, "The kirk"])
+	if game.phase == "flee":
+		marks.append([game.board_point() + Vector3(0.0, 1.0, 0.0), GOLD, "The Mary Ann"])
+	for i in game.seats.size():
+		var r: Rect2 = game.cam.rect(i)
+		for m: Array in marks:
+			_draw_mark(r, i, m[0], m[1], m[2])
+
+func _draw_mark(r: Rect2, seat: int, at: Vector3, col: Color, text: String) -> void:
+	var cam: Camera3D = game.cam.cams[seat]
+	var p: Vector2 = game.cam.to_screen(seat, at)
+	var mid := r.get_center()
+	if cam.is_position_behind(at):
+		p = mid + (mid - p).normalized() * r.size.length()
+	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() / 90.0)
+	var c := Color(col.r, col.g, col.b, pulse)
+	var inner := r.grow_individual(-46.0, -112.0, -46.0, -96.0)
+	if inner.has_point(p):
+		# On the screen: a mark standing over them.
+		var q := p + Vector2(0.0, -46.0 - 5.0 * sin(Time.get_ticks_msec() / 120.0))
+		_arrow(q, Vector2.DOWN, 13.0, c)
+		return
+	var dir := (p - mid).normalized()
+	var k := INF
+	if absf(dir.x) > 0.001:
+		k = minf(k, inner.size.x * 0.5 / absf(dir.x))
+	if absf(dir.y) > 0.001:
+		k = minf(k, inner.size.y * 0.5 / absf(dir.y))
+	var e := inner.get_center() + dir * k
+	_arrow(e, dir, 20.0, c)
+	var f := ThemeDB.fallback_font if Fonts.logbook() == null else Fonts.logbook()
+	var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	var t := e - dir * 34.0 + Vector2(-w * 0.5, 6.0)
+	t.x = clampf(t.x, r.position.x + 8.0, r.end.x - w - 8.0)
+	_arrows.draw_string_outline(f, t, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 6, Color(0.0, 0.0, 0.0, 0.85))
+	_arrows.draw_string(f, t, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, col)
+
+func _arrow(at: Vector2, dir: Vector2, s: float, c: Color) -> void:
+	var n := Vector2(-dir.y, dir.x)
+	var pts := PackedVector2Array([at + dir * s, at - dir * s * 0.5 + n * s * 0.75, at - dir * s * 0.5 - n * s * 0.75])
+	var back := PackedVector2Array([at + dir * s * 1.35, at - dir * s * 0.72 + n * s * 1.08, at - dir * s * 0.72 - n * s * 1.08])
+	_arrows.draw_colored_polygon(back, Color(0.0, 0.0, 0.0, 0.7 * c.a))
+	_arrows.draw_colored_polygon(pts, c)
 
 func _label(size: int, color: Color) -> Label:
 	var l := Label.new()
@@ -263,6 +343,16 @@ func banner(text: String, sub: String = "") -> void:
 	_banner_sub.text = sub
 	_banner_t = 2.6
 
+var _alert_t := 0.0
+## Seconds more the kirk is pointed to, after a blow on its doors.
+var _door_t := 0.0
+var _alert_bad := true
+
+func alert(text: String, bad: bool) -> void:
+	_kirk_label.text = text
+	_alert_bad = bad
+	_alert_t = 3.0
+
 func toast(seat: int, text: String) -> void:
 	if seat < _seat.size():
 		(_seat[seat]["toast"] as Label).text = text
@@ -325,7 +415,7 @@ func finish(won: bool) -> void:
 	col.add_theme_constant_override("separation", 10)
 	_end.add_child(col)
 	var head := _label(58, GOLD if won else RED)
-	head.text = "Kirkhaven held" if won else ("The kirk doors gave" if game.kirk_hp <= 0.0 else "The keepers fell")
+	head.text = "Away" if won else ("The last of the seven" if game.lost_to == "folk" else "The keepers fell")
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(head)
 	var sub := _label(22, PALE)
@@ -375,22 +465,29 @@ func _process(delta: float) -> void:
 		_glass.queue_redraw()
 	if game.picking() or _end != null:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_show_folk()
+	_arrows.queue_redraw()
 	# The top.
 	if game.phase == "breath":
 		_top.text = "Wave %d comes in %d" % [game.wave + 1, int(ceil(maxf(game.phase_t, 0.0)))] if game.wave > 0 else "They come in %d" % int(ceil(maxf(game.phase_t, 0.0)))
 	elif game.phase == "wave":
-		_top.text = "Wave %d of %d   ·   %d ashore" % [game.wave, HordeGame.WAVES, game.swarm.alive]
+		_top.text = "Wave %d of %d   ·   %d ashore" % [game.wave, HordeGame.WAVES, game.swarm.alive] if game.wave < HordeGame.WAVES else "The last night   ·   %d of the seven left" % game.folk.living()
+	elif game.phase == "flee":
+		_top.text = "To the boat!"
 	else:
 		_top.text = ""
 	var k := game.kirk_hp / HordeGame.KIRK_HP
 	_kirk_bar.value = k
 	if k < _kirk_seen - 0.0005:
 		_kirk_flash = 1.0
+		_door_t = 2.5
 	_kirk_seen = k
 	_kirk_flash = maxf(0.0, _kirk_flash - delta * 1.5)
-	_kirk_label.text = "THE KIRK DOORS!" if _kirk_flash > 0.0 else "the kirk doors"
-	_kirk_label.add_theme_color_override("font_color", DIM.lerp(RED, _kirk_flash))
-	_kirk_label.visible = _kirk_flash > 0.0 or game.time < 20.0
+	_door_t = maxf(0.0, _door_t - delta)
+	_alert_t = maxf(0.0, _alert_t - delta)
+	_kirk_label.visible = _alert_t > 0.0
+	_kirk_label.modulate.a = clampf(_alert_t / 0.4, 0.0, 1.0)
+	_kirk_label.add_theme_color_override("font_color", Color(1.0, 0.5, 0.4) if _alert_bad else Color(0.6, 1.0, 0.75))
 	_kirk_icon.set_tint(Color(0.85, 0.72, 0.45).lerp(RED, maxf(_kirk_flash, 1.0 - smoothstep(0.0, 0.35, k))))
 	(_kirk_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = Color(0.85, 0.72, 0.45).lerp(RED, maxf(_kirk_flash, 1.0 - smoothstep(0.0, 0.35, k)))
 	_xp.value = float(game.xp) / float(maxi(1, game.xp_needed()))

@@ -27,7 +27,7 @@ const BLACK := Color(0.07, 0.07, 0.08)
 const WHITE := Color(0.93, 0.93, 0.9)
 const NAVY := Color(0.09, 0.12, 0.26)
 const BRASS := Color(0.85, 0.66, 0.22)
-const SEA_GREEN := Color(0.36, 0.78, 0.68)
+const SEA_GREEN := Color(0.3, 0.47, 0.42)
 
 ## The seven looks, by Villagers id. Each is made for the model that person has in the
 ## roster; a part the model hasn't got is passed over.
@@ -43,6 +43,7 @@ const SEA_GREEN := Color(0.36, 0.78, 0.68)
 ## "skirt": a skirt or coat tails that move with the legs: from and to (heights from the
 ## hips), wide (radius at the waist and at the hem), deep (front to back against side to
 ## side), colour, and "apron" for a white front.
+## "cloak": the same, hung from the chest, over the "arc" of degrees round the back.
 const LOOKS := {
 	# The minister: a long black coat, a white band at the throat, a bare grey head.
 	"baird": {
@@ -51,7 +52,7 @@ const LOOKS := {
 			"trousers": Color(0.09, 0.09, 0.1), "hair": Color(0.45, 0.45, 0.46), "brows": Color(0.45, 0.45, 0.46),
 			"hem": BLACK, "skin": [Color(0.8, 0.6, 0.5), 0.6]},
 		"hide": ["collar", "trim", "belt", "buckle"],
-		"skirt": {"from": 0.0, "to": -0.42, "wide": Vector2(0.2, 0.235), "deep": 0.82, "colour": BLACK},
+		"skirt": {"from": 0.0, "to": -0.42, "wide": Vector2(0.2, 0.25), "deep": 0.82, "colour": Color(0.14, 0.14, 0.15)},
 		"props": [
 			["neck", "cyl", Vector3(0.0, 0.1, 0.008), Vector3(0.064, 0.04, 0.06), Vector3.ZERO, WHITE],
 			["hand.L", "box", Vector3(0.0, -0.1, -0.02), Vector3(0.034, 0.2, 0.15), Vector3.ZERO, Color(0.78, 0.64, 0.3)],
@@ -68,17 +69,17 @@ const LOOKS := {
 			"cuffs": Color(0.4, 0.26, 0.14), "buttons": Color(0.2, 0.13, 0.07),
 			"trousers": Color(0.2, 0.2, 0.23), "boots": Color(0.1, 0.09, 0.08), "hair": Color(0.3, 0.2, 0.12), "brows": Color(0.3, 0.2, 0.12)},
 		"hide": ["braid", "kit", "hem"],
-		"skirt": {"from": 0.02, "to": -0.4, "wide": Vector2(0.19, 0.235), "deep": 0.82, "colour": Color(0.46, 0.3, 0.16)},
+		"skirt": {"from": 0.02, "to": -0.4, "wide": Vector2(0.195, 0.25), "deep": 0.82, "colour": Color(0.46, 0.3, 0.16)},
 		"props": [
 			["head", "ball", Vector3(0.0, 0.088, 0.03), Vector3(0.185, 0.22, 0.2), Vector3.ZERO, SEA_GREEN],
 			["head", "ball", Vector3(0.0, 0.0, 0.092), Vector3(0.13, 0.12, 0.06), Vector3(25.0, 0.0, 0.0), SEA_GREEN],
 		],
 	},
-	# The engineer: a bright blue boiler suit, white ice-plant boots, a sandy beard.
+	# The engineer: a faded blue boiler suit, white ice-plant boots, a sandy beard.
 	"coull": {
 		"label": Color(0.62, 0.76, 1.0),
-		"paint": {"coat": Color(0.16, 0.3, 0.62), "trousers": Color(0.16, 0.3, 0.62), "trim": Color(0.14, 0.27, 0.56),
-			"cuffs": Color(0.14, 0.27, 0.56), "collar": Color(0.14, 0.27, 0.56), "hem": Color(0.14, 0.27, 0.56),
+		"paint": {"coat": Color(0.15, 0.21, 0.34), "trousers": Color(0.15, 0.21, 0.34), "trim": Color(0.13, 0.18, 0.3),
+			"cuffs": Color(0.13, 0.18, 0.3), "collar": Color(0.13, 0.18, 0.3), "hem": Color(0.13, 0.18, 0.3),
 			"boots": Color(0.86, 0.86, 0.8), "beard": Color(0.74, 0.4, 0.14), "hair": Color(0.58, 0.31, 0.12), "brows": Color(0.6, 0.33, 0.12)},
 		"hide": ["kit"],
 		"props": [
@@ -107,20 +108,21 @@ const LOOKS := {
 	# The district nurse: a navy cape over a pale blue dress, a small white cap.
 	"buchan": {
 		"label": Color(0.75, 0.88, 1.0),
-		"paint": {"coat": [Color(0.56, 0.72, 0.88), 0.5], "tails": Color(0.56, 0.72, 0.88), "trim": Color(0.56, 0.72, 0.88), "collar": WHITE, "cuffs": WHITE,
+		"paint": {"coat": [Color(0.46, 0.57, 0.68), 0.5], "tails": Color(0.46, 0.57, 0.68), "trim": Color(0.46, 0.57, 0.68), "collar": WHITE, "cuffs": WHITE,
 			"trousers": Color(0.13, 0.13, 0.16), "boots": Color(0.08, 0.08, 0.08),
 			"hair": Color(0.68, 0.66, 0.62), "bun": Color(0.68, 0.66, 0.62), "brows": Color(0.5, 0.48, 0.45)},
 		"hide": ["braid", "hem", "kit"],
-		"skirt": {"from": 0.02, "to": -0.44, "wide": Vector2(0.19, 0.27), "deep": 0.85, "colour": Color(0.56, 0.72, 0.88)},
+		"skirt": {"from": 0.02, "to": -0.44, "wide": Vector2(0.19, 0.27), "deep": 0.85, "colour": Color(0.46, 0.57, 0.68)},
+		"cloak": {"from": 0.2, "to": -0.5, "wide": Vector2(0.17, 0.27), "deep": 0.78, "arc": Vector2(196.0, 344.0), "back": 0.03, "colour": NAVY},
 		"props": [
-			["chest", "cyl", Vector3(0.0, 0.03, 0.005), Vector3(0.29, 0.3, 0.085), Vector3.ZERO, NAVY, Vector3(1.0, 1.0, 0.68)],
+			["neck", "cyl", Vector3(0.0, 0.055, 0.012), Vector3(0.098, 0.05, 0.074), Vector3.ZERO, NAVY],
 			["head", "cyl", Vector3(0.0, 0.19, 0.01), Vector3(0.078, 0.048, 0.07), Vector3(-8.0, 0.0, 0.0), WHITE],
 		],
 	},
 	# The harbour master: a navy uniform coat with brass buttons, a white-topped cap.
 	"geddes": {
 		"label": Color(0.7, 0.76, 1.0),
-		"paint": {"coat": NAVY, "hem": NAVY, "cuffs": NAVY,
+		"paint": {"coat": NAVY, "tails": NAVY, "hem": NAVY, "cuffs": NAVY,
 			"trousers": Color(0.07, 0.08, 0.13), "hair": Color(0.5, 0.5, 0.5), "beard": Color(0.6, 0.6, 0.58), "brows": Color(0.4, 0.4, 0.4)},
 		"hide": ["trim", "belt", "buckle", "collar"],
 		"props": [
@@ -197,6 +199,7 @@ static func dress(rig: CharacterRig, id: String) -> void:
 		if cut != null:
 			rig.mesh.mesh = cut
 	_add_skirt(rig, key, look.get("skirt", {}))
+	_add_cloak(rig, key, look.get("cloak", {}))
 	_add_props(rig, key, look.get("props", []))
 
 ## The tint for a villager's name: a pale shade of what they wear.
@@ -480,86 +483,68 @@ static func _shapes(list: Array) -> ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
 
-# A skirt (or the tails of a long coat) hung from the hips. It is skinned like the
-# models' own coats: each side follows its thigh more toward the hem.
+# A skirt (or the tails of a long coat) hung from the hips, that drapes over the legs
+# (OutfitDrape); and a cloak down the back, that hangs from the shoulders.
 static func _add_skirt(rig: CharacterRig, key: String, spec: Dictionary) -> void:
-	if spec.is_empty() or rig.mesh.skin == null or not rig.has_bone("hips"):
+	if spec.is_empty() or not rig.has_bone("hips"):
 		return
 	if not _prop_meshes.has(key + "/skirt"):
-		_prop_meshes[key + "/skirt"] = _skirt_mesh(rig, spec)
-	var mi := MeshInstance3D.new()
+		_prop_meshes[key + "/skirt"] = _band_mesh(spec)
+	var mi := OutfitDrape.new()
 	mi.name = "Outfit_skirt"
 	mi.mesh = _prop_meshes[key + "/skirt"]
-	mi.skin = rig.mesh.skin
-	mi.material_override = _material(true)
-	mi.extra_cull_margin = 2.0
-	rig.mesh.add_sibling(mi)
+	rig.attach_aligned("hips", mi)
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/drape.gdshader")
+	mat.set_shader_parameter("top_y", float(spec["from"]))
+	mat.set_shader_parameter("long", float(spec["from"]) - float(spec["to"]))
+	mi.setup(rig, mat)
 
-static func _skirt_mesh(rig: CharacterRig, spec: Dictionary) -> ArrayMesh:
-	var skel := rig.skeleton
-	var skin := rig.mesh.skin
-	var bind := {}
-	for i in skin.get_bind_count():
-		var n := String(skin.get_bind_name(i))
-		bind[n if n != "" else skel.get_bone_name(skin.get_bind_bone(i))] = i
-	var hips: int = bind.get("hips", 0)
-	var left: int = bind.get("thigh.L", hips)
-	var right: int = bind.get("thigh.R", hips)
-	var hips_y := skel.get_bone_global_rest(skel.find_bone("hips")).origin.y
-	var wide: Vector2 = spec.get("wide", Vector2(0.19, 0.27))
-	var data := {"verts": PackedVector3Array(), "normals": PackedVector3Array(), "colours": PackedColorArray(),
-		"bones": PackedInt32Array(), "weights": PackedFloat32Array(), "idx": PackedInt32Array(),
-		"y0": hips_y + float(spec.get("from", 0.02)), "y1": hips_y + float(spec.get("to", -0.45)),
-		"r0": wide.x, "r1": wide.y, "deep": float(spec.get("deep", 0.85)), "bind": [hips, left, right]}
-	_skirt_band(data, 0.0, TAU, 18, 0.0, 1.0, 0.0, spec.get("colour", Color.GRAY))
+static func _add_cloak(rig: CharacterRig, key: String, spec: Dictionary) -> void:
+	if spec.is_empty() or not rig.has_bone("chest"):
+		return
+	if not _prop_meshes.has(key + "/cloak"):
+		_prop_meshes[key + "/cloak"] = _band_mesh(spec)
+	var mi := MeshInstance3D.new()
+	mi.name = "Outfit_cloak"
+	mi.mesh = _prop_meshes[key + "/cloak"]
+	mi.material_override = _material(true)
+	rig.attach_aligned("chest", mi)
+
+static func _band_mesh(spec: Dictionary) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var arc: Vector2 = spec.get("arc", Vector2(0.0, 360.0))
+	var count := _band(st, spec, deg_to_rad(arc.x), deg_to_rad(arc.y), 0.0, 1.0, 0.0, spec.get("colour", Color.GRAY), 0)
 	if spec.has("apron"):
 		# The apron: the front of the skirt again, a finger's width proud of it.
-		_skirt_band(data, deg_to_rad(28.0), deg_to_rad(152.0), 7, 0.12, 0.88, 0.014, spec["apron"])
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = data["verts"]
-	arrays[Mesh.ARRAY_NORMAL] = data["normals"]
-	arrays[Mesh.ARRAY_COLOR] = data["colours"]
-	arrays[Mesh.ARRAY_BONES] = data["bones"]
-	arrays[Mesh.ARRAY_WEIGHTS] = data["weights"]
-	arrays[Mesh.ARRAY_INDEX] = data["idx"]
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
+		_band(st, spec, deg_to_rad(28.0), deg_to_rad(152.0), 0.05, 0.9, 0.014, spec["apron"], count)
+	st.generate_normals()
+	return st.commit()
 
-# Part of a skirt: round from angle a0 to a1 (the front is a quarter turn), down from
-# t0 to t1 of its length, `proud` metres outside it.
-static func _skirt_band(data: Dictionary, a0: float, a1: float, segs: int, t0: float, t1: float, proud: float, colour: Color) -> void:
-	var verts: PackedVector3Array = data["verts"]
-	var normals: PackedVector3Array = data["normals"]
-	var colours: PackedColorArray = data["colours"]
-	var bones: PackedInt32Array = data["bones"]
-	var weights: PackedFloat32Array = data["weights"]
-	var idx: PackedInt32Array = data["idx"]
-	var bind: Array = data["bind"]
-	var rows := 5
-	var from := verts.size()
+# Part of a skirt: round from angle a0 to a1 (the front, -Z, is a quarter turn), down from
+# t0 to t1 of its length, `proud` metres outside it, falling in folds that deepen to the
+# hem. `from` is how many points are there already; gives how many there are now.
+static func _band(st: SurfaceTool, spec: Dictionary, a0: float, a1: float, t0: float, t1: float, proud: float, colour: Color, from: int) -> int:
+	var rows := 9
+	var segs := maxi(8, int((a1 - a0) / TAU * 48.0))
+	var wide: Vector2 = spec.get("wide", Vector2(0.19, 0.27))
+	var deep := float(spec.get("deep", 0.85))
 	for r in rows:
 		var t := lerpf(t0, t1, float(r) / float(rows - 1))
-		# Gathered in at the waist, then widening to the hem.
-		var radius: float = lerpf(data["r0"], data["r1"], t) * (0.8 if t <= 0.0 else 1.0) + proud
 		for s in segs + 1:
 			var ang := lerpf(a0, a1, float(s) / float(segs))
-			var v := Vector3(cos(ang) * radius, lerpf(data["y0"], data["y1"], t), sin(ang) * radius * float(data["deep"]) - 0.01)
-			verts.append(v)
-			normals.append(Vector3(cos(ang), 0.25, sin(ang)).normalized())
-			colours.append(colour)
-			var follow := t * 0.8 * clampf(absf(v.x) / 0.08, 0.0, 1.0)
-			bones.append_array(PackedInt32Array([bind[0], bind[1] if v.x > 0.0 else bind[2], 0, 0]))
-			weights.append_array(PackedFloat32Array([1.0 - follow, follow, 0.0, 0.0]))
+			# Gathered in at the waist, then widening to the hem.
+			var fold := sin(ang * 12.0) * 0.007 * t + sin(ang * 5.0 + 1.0) * 0.006 * t
+			var radius: float = lerpf(wide.x, wide.y, t) * (0.86 if t <= 0.0 else 1.0) + proud + fold
+			var shade := 1.0 + fold * 14.0 - 0.12 * t
+			st.set_smooth_group(0)
+			st.set_color(Color(colour.r * shade, colour.g * shade, colour.b * shade))
+			st.add_vertex(Vector3(cos(ang) * radius, lerpf(float(spec["from"]), float(spec["to"]), t), -sin(ang) * radius * deep + float(spec.get("back", 0.01))))
 	for r in rows - 1:
 		for s in segs:
 			var a := from + r * (segs + 1) + s
 			var b := a + segs + 1
-			idx.append_array(PackedInt32Array([a, b, a + 1, a + 1, b, b + 1]))
-	data["verts"] = verts
-	data["normals"] = normals
-	data["colours"] = colours
-	data["bones"] = bones
-	data["weights"] = weights
-	data["idx"] = idx
+			for i in [a, a + 1, b, a + 1, b + 1, b]:
+				st.add_index(i)
+	return from + rows * (segs + 1)

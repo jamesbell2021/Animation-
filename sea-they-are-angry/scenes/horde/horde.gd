@@ -1,14 +1,17 @@
 class_name HordeGame
 extends "res://scenes/harbour/harbour.gd"
-## Hold the Town: the fast game. Kirkhaven at night, the seven behind the kirk doors,
-## and the sea coming up over the quay in waves, each bigger than the last.
+## Hold the Town: the fast game. Kirkhaven at night, the sea coming up over the quay in
+## waves, each bigger than the last, and seven people to keep out of its hands
+## (HordeFolk: they run for the kirk at the horn, and are carried off to the water).
 ##
 ## It is a twin-stick horde fight: run, aim, hold the trigger, sweep the boathook, roll.
 ## The dead leave sea-glass (the crew's levels: each level every keeper picks one of
 ## three knacks) and scrap (barricades, spikes, petrol drums, tar, arc lamps, which the
 ## horde tears down). Crates wash up with better guns. Between waves the tide slackens
-## for a few breaths: build, mend, pick the fallen up. The run ends when the kirk doors
-## give or every keeper is down; it is won when the last wave is.
+## for a few breaths: build, mend, pick the fallen up. The run ends when the
+## last of the seven is taken or every keeper is down. On the last night the town falls
+## whatever is done: when the last of them is gone the keepers run down the pier to the
+## Mary Ann and get away (and go on, if they like, to the story's crossing).
 ##
 ## One or two people on this machine (two: the screen split down the middle), or up to
 ## four on machines of their own (HordeNet). The town is harbour.gd's, built as it is
@@ -18,7 +21,13 @@ const SCENE := "res://scenes/horde/horde.tscn"
 const START := [Vector2(-1.5, 2.2), Vector2(1.5, 2.2), Vector2(-3.5, 1.2), Vector2(3.5, 1.2)]
 const WAVES := 12
 const FIRST_BREATH := 7.0
-const BREATH := 14.0
+const BREATH := 18.0
+## How long the kirk doors last on the last night, struck or not; and the longest that
+## night can go before the sea has everyone.
+const LAST_DOORS := 100.0
+const LAST_NIGHT := 280.0
+## The pier at the Mary Ann's plank: every keeper on their feet within this of it is away.
+const BOARD_RANGE := 4.5
 const KIRK_HP := 700.0
 const MOST_ALIVE := 150
 ## The crew's level n needs this much sea-glass.
@@ -49,10 +58,16 @@ var seats: Array[Fighter] = []
 var hordehud: Node
 
 var wave := 0
-## "breath" (between waves), "wave", "won", "lost".
+## "breath" (between waves), "wave", "flee" (the town lost, to the boat), "won" (away), "lost".
 var phase := "breath"
 var phase_t := FIRST_BREATH
 var kirk_hp := KIRK_HP
+var folk: HordeFolk
+## Why it was lost: "folk" or "keepers".
+var lost_to := ""
+var last_t := 0.0
+var _hunted := false
+var _door_shown := -1
 var scrap := START_SCRAP
 var xp := 0
 var level := 1
@@ -165,6 +180,18 @@ func _ready() -> void:
 	light.lamp_at = lighthouse.global_position + Vector3(0.0, 8.6, 0.0)
 	add_child(light)
 	swarm.killed.connect(light.on_mob_killed)
+	folk = HordeFolk.new()
+	folk.game = self
+	folk.field = field
+	folk.swarm = swarm
+	add_child(folk)
+	swarm.folk = folk
+	field.flood_kirk()
+	field.flood_sea()
+	field.flood_quay()
+	folk.grabbed.connect(_on_grabbed)
+	folk.dropped.connect(_on_dropped)
+	folk.drowned.connect(_on_drowned)
 	_spawn_fighters()
 	cam = HordeCam.new()
 	add_child(cam)
@@ -252,6 +279,13 @@ func say(f: Fighter, text: String) -> void:
 	if hordehud != null and f != null and f.seat >= 0:
 		hordehud.toast(f.seat, text)
 
+## A line under the seven's heads: what's happening to them. Small, and out of the way.
+func alert(text: String, bad: bool = true) -> void:
+	if hordehud != null:
+		hordehud.alert(text, bad)
+	if HordeNet.is_host():
+		HordeNet.send_event("alert", [text, bad])
+
 func announce(text: String, sub: String = "") -> void:
 	if hordehud != null:
 		hordehud.banner(text, sub)
@@ -285,6 +319,7 @@ func _physics_process(delta: float) -> void:
 	if phase == "won" or phase == "lost":
 		return
 	time += delta
+	_show_doors()
 	if authority():
 		_run_waves(delta)
 		_revive(delta)
@@ -319,6 +354,8 @@ func _close_solids() -> void:
 		if field.open[e.y * HordeField.W + e.x] == 1:
 			fresh.append(e)
 	field.edges = fresh
+	field.flood_sea()
+	field.flood_quay()
 
 func _read_controls() -> void:
 	for i in seats.size():
@@ -378,6 +415,11 @@ func wave_plan(n: int) -> Array:
 
 func _run_waves(delta: float) -> void:
 	phase_t -= delta
+	if phase == "flee":
+		_flee()
+	if wave >= WAVES:
+		_last_night(delta)
+		return
 	if phase == "breath":
 		if phase_t <= 0.0:
 			_begin_wave()
@@ -404,24 +446,43 @@ func _begin_wave() -> void:
 	_spawn_every = clampf(length / (float(total) / 5.0), 0.35, 4.0)
 	_spawn_t = 0.6
 	phase_t = 0.0
+	folk.call_in(2 + wave / 3)
+	_hunted = false
+	last_t = 0.0
 	Audio.sfx("wave_horn", Vector3.INF, -2.0, 0.0)
 	Audio.music("finale", 1.0)
-	announce("Wave %d" % wave if wave < WAVES else "The last wave", _wave_line(wave))
+	announce("Wave %d" % wave if wave < WAVES else "The last night", _wave_line(wave))
 	if HordeNet.is_host():
 		HordeNet.send_event("sfx", ["wave_horn"])
 
 func _wave_line(n: int) -> String:
 	if n == WAVES:
-		return "Everything the sea has."
+		return "Everything the sea has. The town will not stand."
 	if n % 4 == 0:
 		return "Something heavy drags itself up."
-	return ["They come over the quay.", "Faster ones among them.", "The swollen ones: don't let them close.", "Hold the wynds.", "Pale things, climbing.", "More of them.", "The fog's on the pier.", "Hold.", "Hold.", "Hold.", "Hold."][clampi(n - 1, 0, 10)]
+	return ["Get the seven to the kirk.", "Faster ones among them.", "The swollen ones: don't let them close.", "Hold the wynds.", "Pale things, climbing.", "More of them.", "The fog's on the pier.", "Hold.", "Hold.", "Hold.", "Hold."][clampi(n - 1, 0, 10)]
 
 func _spawn_clump() -> void:
 	var spots := _front_cells()
 	if spots.is_empty():
 		return
 	var c: Vector2i = spots[_rng.randi() % spots.size()]
+	# As often as not they come up nearest whoever's still out of doors.
+	var out := folk.out_points()
+	# (The first ashore always do, once the first night's taught the way of it.)
+	var hunting := not out.is_empty() and ((wave >= 2 and not _hunted) or _rng.randf() < 0.5)
+	var share := 0.5 if wave >= WAVES else 0.16 + 0.015 * float(wave)
+	if hunting:
+		share = 0.3 if _hunted else 0.6
+		_hunted = true
+	if hunting:
+		var who: Vector3 = out[_rng.randi() % out.size()]
+		var best := INF
+		for e: Vector2i in spots:
+			var d := HordeField.centre(e.x, e.y).distance_to(Vector2(who.x, who.z)) + _rng.randf() * 5.0
+			if d < best:
+				best = d
+				c = e
 	var hp_mult := 1.0 + 0.07 * float(wave - 1) + 0.12 * float(crew() - 1)
 	var n := mini(_plan.size(), _rng.randi_range(4, 7))
 	for i in n:
@@ -429,7 +490,7 @@ func _spawn_clump() -> void:
 		var p := HordeField.centre(c.x, c.y) + Vector2(_rng.randf_range(-2.2, 2.2), _rng.randf_range(-0.6, 0.6))
 		var cell := field.nearest_open(p)
 		var at := HordeField.centre(cell.x, cell.y) + Vector2(_rng.randf_range(-0.3, 0.3), _rng.randf_range(-0.3, 0.3))
-		var raider := wave >= 2 and kind != "squid" and _rng.randf() < 0.2
+		var raider := kind != "squid" and _rng.randf() < share
 		swarm.spawn(kind, Vector3(at.x, 0.0, at.y), raider, hp_mult)
 
 # Edge cells neither too near a keeper nor too far: they come up within reach of the
@@ -450,19 +511,17 @@ func _front_cells() -> Array:
 	return out if not out.is_empty() else any
 
 func _end_wave() -> void:
-	if wave >= WAVES:
-		_finish(true)
-		return
 	phase = "breath"
 	phase_t = BREATH if not quick else 1.0
-	score += 100 * wave
+	score += 100 * wave + 50 * folk.living()
+	folk.let_out()
 	for f in fighters:
 		if f.down:
 			f.get_up(0.5)
 		else:
 			f.heal(15)
 	Audio.music("harbour_night", 2.5)
-	announce("Slack water", "Build, mend, catch your breath")
+	announce("Slack water", "All seven safe" if folk.living() == 7 else "%d of the seven left" % folk.living())
 	_wash_up_crate()
 
 func _wash_up_crate() -> void:
@@ -491,17 +550,138 @@ func _revive(delta: float) -> void:
 func _on_fighter_down(f: Fighter) -> void:
 	announce("%s is down" % Players.NAMES[f.slot % 4], "Stand over them to get them up" if crew() > 1 else "")
 	if authority() and alive_fighters() == 0:
+		lost_to = "keepers"
 		_finish(false)
 
 ## The kirk doors, struck (Swarm calls this).
 func take_hit(amount: float) -> void:
 	if phase == "won" or phase == "lost" or not authority():
 		return
+	var was := kirk_hp
 	kirk_hp = maxf(0.0, kirk_hp - amount)
-	if kirk_hp <= 0.0:
+	if kirk_hp <= 0.0 and was > 0.0:
+		announce("The kirk doors are down!", "Stop them dragging the seven out")
+
+# The kirk's own boards show how its doors stand.
+func _show_doors() -> void:
+	var step := ceili(kirk_hp / KIRK_HP * 12.0)
+	if step == _door_shown:
+		return
+	if _door_shown > 0 and step == 0:
+		Audio.sfx("door_slam", swarm.kirk_point, 4.0, 0.05)
+	_door_shown = step
+	kirk.hp = roundi(float(kirk.max_hp) * float(step) / 12.0)
+	kirk._refresh()
+
+# ---- the seven ----
+
+## How many the horde may be carrying at once.
+func most_carried() -> int:
+	return 1 + wave / 4 if wave < WAVES else 3 + int(last_t / 18.0)
+
+func _on_grabbed(i: int) -> void:
+	alert("They have %s! Kill it, or kick it." % folk.all[i].title)
+
+func _on_dropped(i: int) -> void:
+	score += 150
+	alert("%s is free" % folk.all[i].title, false)
+
+func _on_drowned(i: int) -> void:
+	var left := folk.living()
+	Audio.sfx("dark", Vector3.INF, -4.0, 0.0)
+	if left > 0:
+		alert("The sea has %s. %s" % [folk.all[i].title, "One left." if left == 1 else "%d left." % left])
+		return
+	if wave >= WAVES:
+		_begin_flight()
+	else:
+		lost_to = "folk"
 		_finish(false)
 
+## A villager's good turn to the crew in the slack water (HordeFolk.DEEDS).
+func deed(id: String) -> void:
+	if wave < 1:
+		return
+	match id:
+		"baird":
+			kirk_hp = minf(KIRK_HP, kirk_hp + 150.0)
+		"rennie":
+			scrap += 4
+		"coull":
+			light.charge = minf(1.0, light.charge + 0.3)
+		"duthie", "buchan":
+			for f in fighters:
+				f.heal(25)
+		"geddes":
+			for f in fighters:
+				f.bombs = mini(5, f.bombs + 1)
+		"main":
+			for b in build.built:
+				if b.max_hp > 0.0 and b.hp < b.max_hp:
+					build.mend(b)
+
+# The last night has no end but one. They keep coming, the doors go whatever's done, and
+# the town falls; what the keepers fight for is time.
+func _last_night(delta: float) -> void:
+	last_t += delta
+	if _plan.size() < 8:
+		for row: Array in wave_plan(7):
+			for i in int(row[1]):
+				_plan.append(String(row[0]))
+		_plan.shuffle()
+	_spawn_t -= delta
+	if _spawn_t <= 0.0 and swarm.alive < mini(MOST_ALIVE, 70 + int(last_t * 0.4)):
+		_spawn_t = maxf(0.7, _spawn_every)
+		_spawn_clump()
+	if phase != "wave":
+		return
+	take_hit(KIRK_HP / LAST_DOORS * delta)
+	# Later, nothing slows them.
+	swarm.game_pace = 1.0 + clampf((last_t - 120.0) / 100.0, 0.0, 0.6)
+	if last_t > LAST_NIGHT:
+		for i in folk.all.size():
+			folk.drown(i)
+
+# The town is lost: the Mary Ann's horn, and the keepers run for her.
+func _begin_flight() -> void:
+	if phase == "flee":
+		return
+	phase = "flee"
+	boat.open_plank()
+	Audio.sfx("boat_horn", boat.global_position, 8.0, 0.0)
+	if HordeNet.is_host():
+		HordeNet.send_event("sfx", ["boat_horn"])
+	announce("The town is lost", "The Mary Ann's horn: down the pier to the boat!")
+
+func _flee() -> void:
+	var up := 0
+	var there := 0
+	for f in fighters:
+		if f.down:
+			continue
+		up += 1
+		if Geo.flat_dist(f.global_position, board_point()) < BOARD_RANGE:
+			there += 1
+	if up > 0 and there == up:
+		_finish(true)
+
+func board_point() -> Vector3:
+	return _ground(BOARD_AT.x, BOARD_AT.y)
+
+## On, from the pier, to the story's crossing: the keepers alone, and nobody saved.
+func to_crossing() -> void:
+	get_tree().paused = false
+	var c: Dictionary = load("res://scenes/escape/escape.gd").default_carry()
+	c["villagers"] = []
+	c["lost"] = Villagers.all_ids()
+	Run.carry = c
+	Run.escape_carry = {}
+	Players.wanted = clampi(seats.size(), 1, Players.MAX)
+	_to_escape()
+
 func _finish(won: bool) -> void:
+	if phase == "won" or phase == "lost":
+		return
 	phase = "won" if won else "lost"
 	for f in fighters:
 		f.firing = false
@@ -514,7 +694,7 @@ func _finish(won: bool) -> void:
 	if hordehud != null:
 		hordehud.finish(won)
 	if HordeNet.is_host():
-		HordeNet.send_event("finish", [won])
+		HordeNet.send_event("finish", [won, lost_to])
 
 # ---- the mess ----
 

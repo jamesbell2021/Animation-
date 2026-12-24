@@ -50,7 +50,8 @@ func _go() -> void:
 	check(g.scrap == 47, "for the crew's scrap (%d)" % g.scrap)
 	for i in 30:
 		await physics_frame
-	g.take_hit(999999.0)
+	for i in 7:
+		g.folk.drown(i)
 	check(g.phase == "lost", "the run ends")
 	for i in 90:
 		await physics_frame

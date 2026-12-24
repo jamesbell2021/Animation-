@@ -92,7 +92,7 @@ func _ready() -> void:
 		_stage()
 	_cues = [[0.25, "foghorn", -9.0], [1.0, "fog_roll", -5.0], [KIRK_AT - 0.25, "page_turn", -6.0], [KIRK_AT + 0.2, "kirk_bell", -9.0],
 		[SLAM_AT, "door_slam", -1.0], [RISE_AT - 0.25, "page_turn", -6.0], [RISE_AT + 0.3, "night_sting", -3.0], [SOAK_FROM, "sting_rise", -8.0]]
-	_lines = [[0.7, "Kirkhaven. The fog is on the quay."], [KIRK_AT + 0.5, "The seven are behind the kirk doors."], [RISE_AT + 0.4, "Three keepers, and the harbour light."]]
+	_lines = [[0.7, "Kirkhaven. The fog is on the quay."], [KIRK_AT + 0.5, "Seven people. The kirk will keep them, if they can get to it."], [RISE_AT + 0.4, "Three keepers, and the harbour light."]]
 	Audio.music("harbour_night", 2.0)
 	_frame(0.0)
 
@@ -122,7 +122,7 @@ func _build() -> void:
 	_title.add_theme_constant_override("outline_size", 14)
 	_title.modulate.a = 0.0
 	_sub = _label(root, Fonts.logbook(), 26, PALE)
-	_sub.text = "Twelve waves. Keep the doors."
+	_sub.text = "Keep the seven out of the sea."
 	_sub.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85))
 	_sub.add_theme_constant_override("outline_size", 6)
 	_sub.modulate.a = 0.0

@@ -16,7 +16,7 @@ const WHITE := Color(1.0, 0.95, 0.85)
 ## ground wants this much. A long range and a soft falloff: the pool fades into the
 ## dark, it does not stop at an edge, and the stone under the lamp is not burnt white.
 const ENERGY := 6.4
-const SHEEN_ABOVE := 0.06
+const SHEEN_ABOVE := 0.02
 const SHEEN_ALONG := 0.45
 const RANGE := 14.0
 const FALLOFF := 1.2

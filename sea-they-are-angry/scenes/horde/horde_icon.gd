@@ -59,6 +59,11 @@ func _draw() -> void:
 			draw_line(Vector2(0.5, 0.08) * w, Vector2(0.5, 0.95) * w, Color(0.0, 0.0, 0.0, 0.75), maxf(1.0, w * 0.05))
 			for y: float in [0.42, 0.72]:
 				draw_line(Vector2(0.24, y) * w, Vector2(0.76, y) * w, Color(0.0, 0.0, 0.0, 0.55), maxf(1.0, w * 0.045))
+		"head":
+			# One of the seven: head and shoulders.
+			_shape([[0.08, 0.98], [0.14, 0.7], [0.34, 0.58], [0.66, 0.58], [0.86, 0.7], [0.92, 0.98]], tint)
+			draw_circle(Vector2(0.5, 0.33) * w, w * 0.27, Color(0.0, 0.0, 0.0, 0.8))
+			draw_circle(Vector2(0.5, 0.33) * w, w * 0.22, tint)
 		"glass":
 			_shape([[0.5, 0.06], [0.86, 0.4], [0.62, 0.94], [0.3, 0.88], [0.14, 0.42]], tint)
 			draw_line(Vector2(0.42, 0.24) * w, Vector2(0.3, 0.5) * w, Color(1.0, 1.0, 1.0, 0.7), maxf(1.0, w * 0.06))

@@ -74,7 +74,7 @@ func pages() -> Array:
 			["R  ·  d-pad down", "Mend what's built beside you, or the kirk doors, for a scrap"],
 			["V  ·  click the right stick", "Overhead or third person"],
 			["1 2 3  ·  X Y B", "Take a knack when the crew gains a level"],
-			["", "The dead leave sea-glass (the crew's levels) and scrap (to build with). Crates bring better guns. Raiders go for the kirk doors: if those give, or everyone is down, the town is lost."],
+			["", "The dead leave sea-glass (the crew's levels) and scrap (to build with). Crates bring better guns. Keep the seven villagers out of the sea: whatever carries one off drops them if it's killed or kicked. Lose all seven, or have every keeper down, and it's over; but on the last night the town falls, and you run for the boat."],
 		]],
 		["Controls", "The story: keeper one's keys", [
 			["%s %s %s %s" % [k.call("move_up"), k.call("move_left"), k.call("move_down"), k.call("move_right")], "Walk"],

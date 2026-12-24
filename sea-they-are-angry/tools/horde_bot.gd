@@ -13,9 +13,52 @@ static func ctl(game: Node, f: Fighter) -> Dictionary:
 	var c := HordeInput.blank()
 	var swarm: Swarm = game.swarm
 	var here := f.global_position
+	# The town lost: down the pier to the boat, shooting what's near.
+	if game.phase == "flee":
+		var goal: Vector3 = game.board_point()
+		# Round by the foot of the pier.
+		if here.z < 6.0 and absf(here.x) > 1.6:
+			goal = Vector3(0.0, 0.0, 5.0)
+		elif here.z < 17.0:
+			goal = Vector3(0.0, 0.0, 19.0)
+		var way := goal - here
+		way.y = 0.0
+		if here.z < 0.0:
+			way = game.field.downhill(game.field.to_quay, here.x, here.z)
+		c["move"] = Vector2(way.x, way.z).normalized() if way.length() > 0.9 else Vector2.ZERO
+		var near := swarm.nearest(here, 12.0)
+		if near != null:
+			var a := near.pos - here
+			a.y = 0.0
+			c["aim"] = a.normalized()
+			c["point"] = near.pos
+			c["fire"] = true
+			c["kick"] = a.length() < 2.0
+		return c
+	# Whoever has one of the seven, before anything else.
+	for o in swarm.mobs:
+		if o.carry >= 0 and o.state < Mob.FLYING:
+			var a := o.pos - here
+			a.y = 0.0
+			c["aim"] = a.normalized()
+			c["point"] = o.pos
+			c["fire"] = a.length() < 16.0
+			c["kick"] = a.length() < 2.0
+			c["sweep"] = swarm.in_radius(here, 2.4).size() >= 3
+			if a.length() > 4.0:
+				var by: Vector3 = game.field.downhill(game.field.to_sea, here.x, here.z) if not swarm._clear(here, o.pos) else a.normalized()
+				c["move"] = Vector2(by.x, by.z)
+			return c
 	var m := swarm.nearest(here, 26.0)
 	var key := f.get_instance_id()
 	_roll_t[key] = float(_roll_t.get(key, 0.0)) - 1.0 / 60.0
+	if m == null and game.phase == "wave" and swarm.nearest(game.swarm.kirk_point, 9.0) != null:
+		# Something at the kirk's doors: up there.
+		var up: Vector3 = game.field.downhill(game.field.to_kirk, here.x, here.z)
+		c["move"] = Vector2(up.x, up.z)
+		if up != Vector3.ZERO:
+			c["aim"] = up
+		return c
 	if m == null:
 		# Nothing about: drift back toward the middle of the quay, pick up what's lying.
 		var home := Vector3(0.0, 0.0, 2.0)

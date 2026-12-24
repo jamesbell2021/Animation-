@@ -1,11 +1,34 @@
 # Hold the Town: the fast game
 
-The first thing on the title. Kirkhaven at night, the seven behind the kirk doors, and
-the sea coming up over the quay in twelve waves. It was made because the story plays
+The first thing on the title. Kirkhaven at night, the sea
+coming up over the quay in twelve waves, and seven people to keep out of it. It was made because the story plays
 slowly and the fighting in it was not fun: this is all fighting, and quick.
 
 It is a twin-stick horde game. The town is the story's (`scenes/harbour`); everything
 that moves is in `scenes/horde`.
+
+## Who it's for: the seven
+
+The point of it is the seven villagers (`HordeFolk`), not the ground.
+
+- **Between waves they are out in the streets**, and each does the crew a good turn while
+  they live: Father Baird bars the kirk doors, Isla Rennie finds scrap, Sandy Coull tends
+  the light, Morag Duthie and Nurse Buchan heal, Tam Geddes hands out petrol bombs, Peter
+  Main mends what's built. Lose one and that's lost too.
+- **At the horn they run for the kirk.** A few are always late, and the first of the horde
+  ashore go for them.
+- **What gets hold of one carries them off** over its shoulder, slowly, to the sea. Kill
+  it, kick it or knock it over and they drop, and run again. In the water they're gone.
+  A red arrow points to anyone being carried; the seven heads under the kirk's bar show
+  how each stands (gold in the kirk, white outside, red carried off, dark gone).
+- **The kirk keeps them** while its doors stand. With the doors down they are dragged out
+  one at a time. The doors can be mended, even from nothing.
+- **It ends** when the last of the seven is taken, or when every keeper is down at once.
+- **The last night (wave twelve) can't be held.** The sea doesn't stop, the doors go
+  whatever is done, and the town falls. When the last of the seven is gone it is not a
+  defeat: the Mary Ann sounds her horn, and every keeper still standing runs down the pier
+  to her. Aboard, they're away, and playing on one machine can go straight on to the
+  story's crossing (the Escape) with the keepers alone.
 
 ## How it plays
 
@@ -44,9 +67,8 @@ that moves is in `scenes/horde`.
 - **The horde destroys what you build.** Nothing built is a wall to them: it is a long
   way round. Where going round is shorter they go round; where it isn't, they tear it
   down. So a barricade across a wynd holds them there, under your guns, until it gives.
-- Some of each wave are **raiders**: they ignore you and go for the kirk doors. If the
-  doors give, or every keeper is down at once, the town is lost. Twelve waves and it's held.
-- Between waves the tide slackens for fourteen seconds: build, mend, and anyone down
+- Some of each wave are **raiders**: they ignore you and go for the seven, or the kirk doors.
+- Between waves the tide slackens for eighteen seconds: build, mend, and anyone down
   gets up. During a wave a keeper who is down is got up by a mate standing over them.
 
 - **V** (a click of the right stick) goes between the overhead view and one from behind

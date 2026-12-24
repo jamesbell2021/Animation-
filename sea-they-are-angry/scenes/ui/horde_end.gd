@@ -56,8 +56,6 @@ var _lamps: Array = []
 var _lamp_from := 1.0
 var _lamp_every := 0.4
 var _lamps_out := 0
-var _planks: Array = []
-var _fall_at := -1.0
 var _stage := false
 
 ## Build the ending under the HUD's `root` and start it. Null if it could not be made
@@ -101,19 +99,19 @@ func _build() -> void:
 	_dim_mat.shader = sh
 	dim.material = _dim_mat
 	add_child(dim)
-	var doors: bool = float(game.kirk_hp) <= 0.0
+	var folk: bool = game.lost_to == "folk"
 	_head = _label(Fonts.title(), GOLD if won else ASH)
-	_head.text = "Kirkhaven held" if won else ("The kirk doors gave" if doors else "The keepers fell")
+	_head.text = "Away" if won else ("They took them all" if folk else "The keepers fell")
 	_kills = int(game.swarm.kills) if game.swarm != null else 0
 	var mins := int(game.time) / 60
 	var clock := "%d:%02d" % [mins, int(game.time) % 60]
 	var texts: Array[String] = []
 	if won:
-		texts.append("First light. The tide took them back.")
-	elif doors:
-		texts.append("The lamps went out one after another.")
+		texts.append("The town is gone, and all seven with it. The Mary Ann stood out past the light.")
+	elif folk:
+		texts.append("There was nobody left in Kirkhaven to hold it for.")
 	else:
-		texts.append("Nobody was left to keep the doors.")
+		texts.append("%s of the seven were still in the kirk." % _cap(COUNTS[clampi(int(game.folk.living()), 0, 12)]) if game.folk.living() != 1 else "One of the seven was still in the kirk.")
 	texts.append("")  # the tally's line
 	if won:
 		texts.append("%s waves  ·  %s  ·  best run of %d  ·  score %d" % [_cap(COUNTS[clampi(int(game.wave), 0, 12)]), clock, int(game.best_combo), int(game.score)])
@@ -141,7 +139,11 @@ func _build() -> void:
 	_row.add_theme_constant_override("separation", 34)
 	_row.modulate.a = 0.0
 	add_child(_row)
-	if not HordeNet.is_client():
+	# Away in the boat: on to the crossing (the story's Escape), playing on one machine.
+	if won and not HordeNet.online():
+		_first = _button("The crossing", game.to_crossing)
+		_button("Again", game.again)
+	elif not HordeNet.is_client():
 		_first = _button("Again", game.again)
 	var title_b := _button("Title", game.to_title)
 	if _first == null:
@@ -196,13 +198,15 @@ func _set_stage() -> void:
 		gc = game.cam.cams[0]
 	if won:
 		Audio.music("chapter_end", 2.0)
-		_cues = [[1.0, "kirk_bell", -6.0], [2.7, "kirk_bell", -7.0], [3.6, "gull_call", -14.0], [4.4, "kirk_bell", -8.0], [6.2, "gull_laugh", -16.0]]
-		# West to east, off for the day.
-		_lamps.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.x < b.global_position.x)
-		_lamp_from = 4.2
-		_lamp_every = 0.3
-		_dawn()
-		_cam_to = Transform3D(Basis.IDENTITY, Vector3(-7.0, 15.0, -19.0)).looking_at(Vector3(0.0, 3.0, 20.0), Vector3.UP)
+		_cues = [[0.6, "boat_horn", 2.0], [3.4, "kirk_bell", -8.0], [5.2, "fog_roll", -6.0], [7.4, "kirk_bell", -14.0]]
+		# The town goes dark behind them, from the kirk down to the quay.
+		_lamps.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.z < b.global_position.z)
+		_lamp_from = 2.0
+		_lamp_every = 0.45
+		for f in game.fighters:
+			f.visible = false
+		game.boat.depart()
+		_cam_to = Transform3D(Basis.IDENTITY, Vector3(13.5, 5.5, 36.0)).looking_at(Vector3(1.0, 2.5, 6.0), Vector3.UP)
 		_cam_time = 8.0
 	else:
 		Audio.music("game_over", 2.0)
@@ -211,11 +215,6 @@ func _set_stage() -> void:
 		_lamps.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.z > b.global_position.z)
 		_lamp_from = 1.0
 		_lamp_every = 0.42
-		if float(game.kirk_hp) <= 0.0 and kirk != null:
-			var planks = kirk.get("_planks")
-			if planks is Array:
-				_planks = planks
-				_fall_at = 0.5
 		_night_closes(kirk)
 		_cam_to = Transform3D(Basis.IDENTITY, door + Vector3(2.6, 5.2, 9.5)).looking_at(door + Vector3(0.0, 1.2, 0.0), Vector3.UP)
 		_cam_time = 6.5
@@ -227,19 +226,6 @@ func _set_stage() -> void:
 		_cam_from = gc.global_transform
 		_cam.global_transform = _cam_from
 		_cam.current = true
-
-# First light over the town (the town's own dawn, asked for by name: it is built elsewhere).
-func _dawn() -> void:
-	if game.has_method("_apply_lighting"):
-		game.call("_apply_lighting", Cycle.Phase.DAWN, 7.0)
-	var atmosphere = game.get("atmosphere")
-	if atmosphere != null and atmosphere.has_method("apply"):
-		atmosphere.apply(Cycle.Phase.DAWN, 7.0)
-	var env = game.get("_env")
-	if env is Environment:
-		var tw := create_tween().set_parallel(true)
-		tw.tween_property(env, "fog_density", env.fog_density * 0.25, 7.0).set_delay(7.1)
-		tw.tween_property(env, "volumetric_fog_density", env.volumetric_fog_density * 0.25, 7.0).set_delay(7.1)
 
 # The fog shuts down on the town, and the kirk's candles go.
 func _night_closes(kirk) -> void:
@@ -253,22 +239,6 @@ func _night_closes(kirk) -> void:
 		get_tree().create_timer(5.6).timeout.connect(func() -> void:
 			if is_instance_valid(kirk):
 				kirk.set_glow(0.0, 1.6))
-
-# The doors down: each plank let go, to fall inward and lie where it lands.
-func _fell_doors() -> void:
-	Audio.sfx("door_slam", Vector3.INF, -2.0, 0.08)
-	Audio.sfx("glass", Vector3.INF, -14.0, 0.1)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 44
-	for plank in _planks:
-		if not is_instance_valid(plank):
-			continue
-		var p: Node3D = plank
-		var tw := create_tween().set_parallel(true)
-		var d := rng.randf_range(0.0, 0.25)
-		var lie := p.position + Vector3(rng.randf_range(-0.3, 0.3), -p.position.y + 0.12, -rng.randf_range(0.9, 1.7))
-		tw.tween_property(p, "position", lie, 0.55).set_delay(d).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.tween_property(p, "rotation", Vector3(-PI * 0.5 + rng.randf_range(-0.1, 0.1), rng.randf_range(-0.5, 0.5), rng.randf_range(-0.2, 0.2)), 0.55).set_delay(d).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 
 # ---- the frame ----
 
@@ -341,9 +311,6 @@ func _frame(_delta: float) -> void:
 		if is_instance_valid(l) and l.on:
 			l.on = false
 			Audio.sfx("lamp_off", Vector3.INF, -16.0 if won else -9.0, 0.06)
-	if _fall_at >= 0.0 and _t >= _fall_at:
-		_fall_at = -1.0
-		_fell_doors()
 	if _cam != null and is_instance_valid(_cam):
 		var k := smoothstep(0.0, 1.0, clampf((_t - 0.3) / _cam_time, 0.0, 1.0))
 		var q := _cam_from.basis.get_rotation_quaternion().slerp(_cam_to.basis.get_rotation_quaternion(), k)

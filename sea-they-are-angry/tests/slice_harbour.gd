@@ -16,9 +16,12 @@ func check(c: bool, w: String) -> void:
 func _init() -> void:
 	_go.call_deferred()
 
+# (Both kinds of frame: the town's business is done on drawn ones, and on a busy machine
+# several physics steps go by in one of those.)
 func _wait(frames: int) -> void:
 	for i in frames:
 		await physics_frame
+		await process_frame
 
 func _go() -> void:
 	if FileAccess.file_exists("user://run.json"):

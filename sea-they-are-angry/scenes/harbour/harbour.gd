@@ -872,6 +872,10 @@ func _on_villager_taken(v: Villager) -> void:
 	_count("lost")
 	_lost_tonight.append(v.display_name())
 	hud.warn("They have taken %s." % v.display_name())
+	# Nobody left to keep: before the last night that's the end of it. On the last night
+	# the town was always going to fall, and the keepers make for the boat.
+	if Villagers.count() == 0 and _evac == 0 and not Rescue.is_last_night():
+		Run.end_run("The sea has taken the last of the seven. There is nobody left in Kirkhaven to keep the light for.")
 
 func _on_villager_arrived(v: Villager) -> void:
 	if v.state == "aboard":
@@ -893,6 +897,8 @@ func _people_step(delta: float) -> void:
 				var inside := _inside()
 				if not inside.is_empty():
 					(inside[randi() % inside.size()] as Villager).take()
+	if _evac == 0 and Rescue.is_last_night() and dark and Villagers.count() == 0:
+		_begin_evacuation()
 	if _evac == 0 and Rescue.is_last_night() and Cycle.phase == Cycle.Phase.NIGHT and Cycle.progress() >= EVAC_AT:
 		_begin_evacuation()
 	if _evac == 1:

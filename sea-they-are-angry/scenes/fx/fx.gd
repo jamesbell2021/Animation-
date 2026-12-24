@@ -6,6 +6,8 @@ extends RefCounted
 static var _drop_mesh: Mesh
 static var _puff_mesh: Mesh
 static var _chunk_mesh: Mesh
+## Water and spit fly as threads, laid along the way they're thrown.
+static var _thread_mesh: Mesh
 
 static func _meshes() -> void:
 	if _drop_mesh != null:
@@ -22,6 +24,12 @@ static func _meshes() -> void:
 	p.radial_segments = 6
 	p.rings = 3
 	_puff_mesh = p
+	var th := SphereMesh.new()
+	th.radius = 0.009
+	th.height = 0.17
+	th.radial_segments = 6
+	th.rings = 3
+	_thread_mesh = th
 	var c := BoxMesh.new()
 	c.size = Vector3(0.1, 0.06, 0.08)
 	_chunk_mesh = c
@@ -167,6 +175,24 @@ static func emitter(parent: Node, at: Vector3, mesh: Mesh, color: Color, amount:
 
 # ---- named effects ----
 
+# A one-shot burst of threads.
+static func _threads(parent: Node, at: Vector3, color: Color, amount: int, lifetime: float, dir: Vector3, spread: float,
+		speed_min: float, speed_max: float, gravity: float, scale_min: float, scale_max: float) -> void:
+	_meshes()
+	var p := emitter(parent, at, _thread_mesh, color, amount, lifetime, dir, spread, speed_min, speed_max, gravity, scale_min, scale_max)
+	if p:
+		var pm := p.process_material as ParticleProcessMaterial
+		pm.particle_flag_align_y = true
+		pm.angular_velocity_min = 0.0
+		pm.angular_velocity_max = 0.0
+
+# A one-shot breath of mist, soft-edged.
+static func _mist(parent: Node, at: Vector3, color: Color, amount: int, lifetime: float, spread: float, speed_min: float, speed_max: float,
+		gravity: float, scale_min: float, scale_max: float) -> void:
+	var p := emitter(parent, at, soft_puff(), color, amount, lifetime, Vector3.UP, spread, speed_min, speed_max, gravity, scale_min, scale_max, true, true)
+	if p:
+		p.material_override = null
+
 ## A number floating up off what was hit and fading (Settings can turn them off).
 static func damage_number(parent: Node, at: Vector3, amount: int, color: Color = Color(1.0, 0.95, 0.8)) -> void:
 	if parent == null or not parent.is_inside_tree() or not Settings.damage_numbers or amount <= 0:
@@ -195,8 +221,8 @@ static func splash(parent: Node, at: Vector3, size: float = 1.0) -> void:
 	if not ambient and not Net.fx_gate("splash", [at, size]):
 		return
 	_meshes()
-	emitter(parent, at, _drop_mesh, Color(0.75, 0.86, 0.9, 0.9), int(26 * size), 0.9, Vector3.UP, 28.0, 2.5 * size, 4.5 * size, 9.0, 0.6, 1.4)
-	emitter(parent, at, _puff_mesh, Color(0.85, 0.9, 0.92, 0.45), 6, 1.0, Vector3.UP, 80.0, 0.4, 1.0, 0.0, 0.5 * size, 0.9 * size, true, true)
+	_threads(parent, at, Color(0.62, 0.72, 0.78, 0.7), maxi(4, int(60 * size)), 0.9, Vector3.UP, 30.0, 2.2 * size, 5.2 * size, 9.0, 0.6, 1.5)
+	_mist(parent, at, Color(0.8, 0.88, 0.92, 0.5), 7, 1.0, 70.0, 0.5 * size, 1.6 * size, 0.6, 0.9 * size, 1.7 * size)
 
 ## The Bloated bursting: green-yellow gore, a sickly mist, and a flash.
 static func burst(parent: Node, at: Vector3) -> void:
@@ -205,8 +231,8 @@ static func burst(parent: Node, at: Vector3) -> void:
 	Feel.shake(0.45, at)
 	_meshes()
 	emitter(parent, at, _chunk_mesh, Color(0.45, 0.55, 0.28, 1.0), 40, 1.1, Vector3.UP, 75.0, 3.0, 7.0, 12.0, 0.8, 2.2)
-	emitter(parent, at, _drop_mesh, Color(0.7, 0.85, 0.35, 0.95), 50, 0.9, Vector3.UP, 85.0, 2.0, 6.0, 9.0, 0.8, 1.8)
-	emitter(parent, at, _puff_mesh, Color(0.6, 0.75, 0.4, 0.5), 14, 1.8, Vector3.UP, 90.0, 0.8, 2.2, -0.3, 1.0, 2.2, true, true)
+	_threads(parent, at, Color(0.7, 0.85, 0.35, 0.95), 70, 0.9, Vector3.UP, 85.0, 2.0, 7.0, 9.0, 0.8, 2.0)
+	_mist(parent, at, Color(0.6, 0.75, 0.4, 0.55), 14, 1.8, 90.0, 0.8, 2.2, -0.3, 1.6, 3.2)
 	var flash := OmniLight3D.new()
 	flash.light_color = Color(0.7, 1.0, 0.45)
 	flash.light_energy = 6.0
@@ -222,7 +248,7 @@ static func spray(parent: Node, at: Vector3, dir: Vector3, color: Color) -> void
 	if not ambient and not Net.fx_gate("spray", [at, dir, color]):
 		return
 	_meshes()
-	emitter(parent, at, _drop_mesh, Color(color.r, color.g, color.b, 0.95), 14, 0.55, (dir + Vector3.UP * 0.6).normalized(), 35.0, 2.0, 4.0, 9.0, 0.5, 1.1)
+	_threads(parent, at, Color(color.r, color.g, color.b, 0.95), 16, 0.55, (dir + Vector3.UP * 0.6).normalized(), 35.0, 2.0, 4.0, 9.0, 0.5, 1.1)
 
 ## Where a blow lands: a quick pale spark-burst and a spit of droplets thrown on along
 ## the blow (`dir`), bigger for a heavy one. Drawn on the machine that dealt the blow only

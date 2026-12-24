@@ -34,6 +34,11 @@ var built_by: Array = []
 ## Cost to the nearest keeper, and to the kirk door, from each cell.
 var to_keepers := PackedInt32Array()
 var to_kirk := PackedInt32Array()
+## And to the nearest villager in the open, to the sea (whoever has one of them), and to
+## the middle of the quay (the villagers coming down from the kirk).
+var to_folk := PackedInt32Array()
+var to_sea := PackedInt32Array()
+var to_quay := PackedInt32Array()
 ## Open cells with the sea beside them: where they haul themselves up over the quay's
 ## lip, the pier's sides, the slips and the strand.
 var edges: Array[Vector2i] = []
@@ -47,6 +52,12 @@ func _init() -> void:
 	built_by.resize(W * H)
 	to_keepers.resize(W * H)
 	to_kirk.resize(W * H)
+	to_folk.resize(W * H)
+	to_folk.fill(FAR)
+	to_sea.resize(W * H)
+	to_sea.fill(FAR)
+	to_quay.resize(W * H)
+	to_quay.fill(FAR)
 	to_keepers.fill(FAR)
 	to_kirk.fill(FAR)
 	heights.resize((W + 1) * (H + 1))
@@ -204,6 +215,23 @@ func flood_keepers(points: Array) -> void:
 	if src.is_empty():
 		src.append(kirk_cell)
 	to_keepers = flood(to_keepers, src)
+
+func flood_folk(points: Array) -> void:
+	var src: Array = []
+	for p: Vector3 in points:
+		src.append(nearest_open(Vector2(p.x, p.z)))
+	to_folk = flood(to_folk, src)
+
+func flood_sea() -> void:
+	to_sea = flood(to_sea, edges)
+
+func flood_quay() -> void:
+	to_quay = flood(to_quay, [nearest_open(Vector2(-6.0, 1.5)), nearest_open(Vector2(6.0, 1.5))])
+
+## What a field says from a point (FAR where nothing leads).
+func cost_at(field: PackedInt32Array, x: float, z: float) -> int:
+	var c := cell_of(x, z)
+	return field[c.y * W + c.x]
 
 func flood_kirk() -> void:
 	to_kirk = flood(to_kirk, [kirk_cell])

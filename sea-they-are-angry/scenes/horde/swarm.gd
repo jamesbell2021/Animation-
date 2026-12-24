@@ -65,6 +65,10 @@ var field: HordeField
 var fighters: Array = []
 var kirk: Object
 var kirk_point := Vector3.ZERO
+## The seven (HordeFolk), or null.
+var folk: HordeFolk
+## A villager over the shoulder slows it to this much of its pace.
+const CARRY_PACE := 0.62
 ## True on a LAN client: the creatures are the host's, shown here.
 var puppet := false
 var mobs: Array[Mob] = []
@@ -268,6 +272,7 @@ func _add(m: Mob) -> void:
 
 func clear() -> void:
 	for m in mobs:
+		_let_go(m)
 		if m.rag != null and is_instance_valid(m.rag):
 			m.rag.queue_free()
 		if is_instance_valid(m.body):
@@ -321,10 +326,15 @@ func _refresh_fields(delta: float) -> void:
 	_field_t -= delta
 	if _field_t > 0.0:
 		return
-	_field_t = 0.2
+	_field_t = 0.16
 	_field_turn += 1
-	if _field_turn % 3 == 0:
+	var lane := _field_turn % 6
+	if lane == 0:
 		field.flood_kirk()
+	elif lane == 3 and folk != null and folk.count(HordeFolk.CARRIED) > 0:
+		field.flood_sea()
+	elif (lane == 2 or lane == 5) and folk != null and not folk.out_points().is_empty():
+		field.flood_folk(folk.out_points())
 	else:
 		var pts: Array = []
 		for f in fighters:
@@ -463,11 +473,31 @@ func _chase(m: Mob, cfg: Dictionary, delta: float) -> void:
 	m.attack_cd = maxf(0.0, m.attack_cd - delta)
 	var prey := _nearest_fighter(m.pos)
 	var prey_d := Geo.flat_dist(m.pos, prey.global_position) if prey != null else INF
-	var for_kirk := m.raider and prey_d > 4.5
+	if m.carry >= 0:
+		_carry(m, cfg, delta)
+		return
+	# One of the seven within its grasp, and arms to carry them with.
+	var taker: bool = folk != null and m.kind in HordeFolk.TAKERS
+	var victim := -1
+	if taker and folk.may_take():
+		victim = folk.nearest_out(m.pos, INF if m.raider else HordeFolk.GRAB + 1.5)
+		if victim >= 0 and Geo.flat_dist(folk.all[victim].pos, m.pos) < HordeFolk.GRAB:
+			folk.grab(victim, m)
+			return
+	var broken: bool = folk != null and kirk != null and kirk.kirk_hp <= 0.0
+	var for_kirk := m.raider and prey_d > 3.0 and victim < 0 and (not broken or folk.count(HordeFolk.INSIDE) > 0)
 	# Think every third tick (in turns): which way, and what's in the way.
 	if (m.id + _tick) % 3 == 0:
 		var want := Vector3.ZERO
-		if not for_kirk and prey != null and prey_d < 6.0 and _clear(m.pos, prey.global_position):
+		if victim >= 0:
+			var at: Vector3 = folk.all[victim].pos
+			if Geo.flat_dist(at, m.pos) < 6.0 and _clear(m.pos, at):
+				want = at - m.pos
+				want.y = 0.0
+				want = want.normalized()
+			else:
+				want = field.downhill(field.to_folk, m.pos.x, m.pos.z)
+		elif not for_kirk and prey != null and prey_d < 6.0 and _clear(m.pos, prey.global_position):
 			want = prey.global_position - m.pos
 			want.y = 0.0
 			want = want.normalized()
@@ -489,6 +519,12 @@ func _chase(m: Mob, cfg: Dictionary, delta: float) -> void:
 	# The kirk door.
 	if for_kirk or prey == null:
 		if kirk != null and Geo.flat_dist(m.pos, kirk_point) < float(cfg["reach"]) + 1.2:
+			if broken:
+				# Nothing between it and them.
+				if taker and folk.may_take():
+					folk.grab_inside(m)
+				m.moving = 0.0
+				return
 			_begin_blow(m, cfg, kirk_point, null)
 			return
 	# A keeper within reach.
@@ -502,7 +538,34 @@ func _chase(m: Mob, cfg: Dictionary, delta: float) -> void:
 			return
 		_begin_blow(m, cfg, prey.global_position, prey)
 		return
-	var slow := 0.45 if m.slow_t > 0.0 else 1.0
+	_advance(m, cfg, delta, 1.0)
+
+# Off with one of the seven, to the nearest water.
+func _carry(m: Mob, cfg: Dictionary, delta: float) -> void:
+	if field.cost_at(field.to_sea, m.pos.x, m.pos.z) <= 0:
+		var i := m.carry
+		m.carry = -1
+		folk.drown(i)
+		_fx_splash(m.pos)
+		# It goes under with them.
+		alive -= 1
+		_remove(m)
+		return
+	if (m.id + _tick) % 3 == 0:
+		m.want = field.downhill(field.to_sea, m.pos.x, m.pos.z)
+	_advance(m, cfg, delta, CARRY_PACE * game_pace)
+
+var game_pace := 1.0
+
+## Let go of whoever it has.
+func _let_go(m: Mob) -> void:
+	if m.carry >= 0:
+		var i := m.carry
+		m.carry = -1
+		folk.drop(i, m.pos)
+
+func _advance(m: Mob, cfg: Dictionary, delta: float, pace: float) -> void:
+	var slow := (0.45 if m.slow_t > 0.0 else 1.0) * pace
 	var step := m.want * m.speed * slow * delta
 	if step.length_squared() > 0.000001:
 		# Something built in the way: tear at it.
@@ -586,6 +649,7 @@ func hurt(m: Mob, dmg: int, dir: Vector3, by: int = -1, push: float = 1.0, quiet
 		return
 	# A hard shove staggers: a swell or a claw is broken off.
 	if push >= 3.0 and float(cfg["weight"]) < 5.0 and m.state != Mob.EMERGE and m.state < Mob.FLYING:
+		_let_go(m)
 		m.state = Mob.STAGGER
 		m.t = 0.35
 		if not _play(m, "stagger_back", 1.6, 0.05):
@@ -607,6 +671,7 @@ func kick(m: Mob, dir: Vector3, by: int, power: float = 1.0) -> bool:
 	if float(cfg["weight"]) >= 5.0:
 		hurt(m, KICK_DMG, flat, by, 6.0)
 		return false
+	_let_go(m)
 	m.last_by = by
 	m.hp = maxi(1, m.hp - KICK_DMG)
 	m.flash = 1.0
@@ -776,6 +841,7 @@ func slow(m: Mob, seconds: float) -> void:
 	m.slow_t = maxf(m.slow_t, seconds)
 
 func _die(m: Mob, dir: Vector3, by: int) -> void:
+	_let_go(m)
 	var cfg: Dictionary = KINDS[m.kind]
 	if m.rag != null:
 		_drop_rag(m)
