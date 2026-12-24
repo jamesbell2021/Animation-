@@ -443,6 +443,44 @@ func _act(a: String) -> String:
 
 # An action pressed this frame, or held: from the keeper's own controls, or for a
 # helper keeper, from its KeeperAI (which calls the one-off actions directly).
+## The conversation this keeper is in (Villager.talk_to), if any.
+var talking: TalkStrip
+## Walk this far off and it's over.
+const TALK_REACH := 3.4
+
+func begin_talk(s: TalkStrip) -> void:
+	talking = s
+	s.confirm_key = Settings.keys_in(_keys("[E]"), idx)
+	s.numbers = idx == 0 and not InputSetup.pad_active
+
+# In a conversation: E goes on or says what's lit, the wheel or the d-pad moves along,
+# the number keys say one straight off. Everything else still works, and hitting
+# something, being hit or walking away ends it.
+func _talk_step() -> void:
+	if not is_instance_valid(talking) or not talking.is_open():
+		talking = null
+		return
+	var them := talking.speaker
+	if them == null or not is_instance_valid(them) or Geo.flat_dist(them.global_position, global_position) > TALK_REACH or downed or _just("attack") or _just("operate") or _just("kick"):
+		talking.shut()
+		talking = null
+		return
+	if velocity.length() < 0.3 and not operating:
+		var d := them.global_position - global_position
+		facing = lerp_angle(facing, atan2(-d.x, -d.z), 0.15)
+		rotation.y = facing
+	if _just("weapon_next"):
+		talking.move(1)
+	elif _just("weapon_prev"):
+		talking.move(-1)
+	if idx == 0 and not remote:
+		for i in 5:
+			var a := "weapon_%d" % (i + 1)
+			if InputMap.has_action(a) and Input.is_action_just_pressed(a):
+				talking.pick(i + 1)
+	if _just("interact"):
+		talking.confirm()
+
 func _just(a: String) -> bool:
 	if remote:
 		return Net.just(idx, a)
@@ -755,7 +793,7 @@ func _physics_process(delta: float) -> void:
 			_pour_dirty()
 		# On a pad A is both use and jump: it jumps only with nothing to hand to use.
 		var pad_a := _just("interact") and _just("jump")
-		if _just("jump") and is_on_floor() and riding == null and not (pad_a and _find_interactable() != null):
+		if _just("jump") and is_on_floor() and riding == null and not (pad_a and (talking != null or _find_interactable() != null)):
 			_vy = JUMP_SPEED
 			Audio.sfx("step", global_position, -4.0, 0.15)
 	velocity.y = _fall(delta)
@@ -780,6 +818,10 @@ func _physics_process(delta: float) -> void:
 		mate.revive_progress += delta / float(Upgrades.pick("garden", Upgrades.REVIVE_TIME))
 		if mate.revive_progress >= 1.0:
 			mate.revive(REVIVE_HP)
+		return
+	if talking != null:
+		_target = null
+		_talk_step()
 		return
 	_target = _find_interactable()
 	if _just("interact") and _target != null:
@@ -1031,6 +1073,9 @@ func _clamp_to_island(before: Vector3) -> void:
 # Tab / a pad's d-pad change what's in hand (the mouse wheel too, unless it's zooming
 # the free camera); 1 to 5 pick it outright.
 func _switch_weapon() -> void:
+	# The same keys choose what to say.
+	if talking != null:
+		return
 	if idx == 0 and not remote and not ai and InputSetup.wheel_zooming():
 		pass
 	elif _just("weapon_next"):
@@ -1420,8 +1465,14 @@ func _start_job(tool: String, target: Node, action: String = "interact") -> void
 func work_speed() -> float:
 	return Players.perk(idx, "work")
 
+## With one of the seven beside them to hold the other end, hammering goes this much faster.
+const HAND := 1.5
+
 func _work(delta: float) -> void:
-	_job_t += delta * work_speed()
+	var hand := Villager.helping(self) if _job_tool == "hammer" else null
+	if hand != null:
+		hand.help_word()
+	_job_t += delta * work_speed() * (HAND if hand != null else 1.0)
 	if _job_target == null or not is_instance_valid(_job_target):
 		_end_job(false)
 		return
@@ -1692,6 +1743,9 @@ func _find_interactable() -> Node:
 			d -= 0.8
 		elif n is ReliefBoat:
 			d -= 1.5
+		elif n is Villager:
+			# Work to hand comes before a word with whoever's standing by it.
+			d += 0.5
 		if d > best_d:
 			continue
 		if _prompt_of(n) == "":
@@ -1708,6 +1762,8 @@ func interact_prompt() -> String:
 	var mate := _downed_mate()
 	if mate != null:
 		return _keys("[E] Hold to revive %s  (%d%%)" % [mate.keeper_name(), roundi(mate.revive_progress * 100.0)])
+	if talking != null:
+		return ""
 	if operating:
 		if _climber_on_tower():
 			return _keys("Something's on the tower!  [R] Leave the lamp and harpoon it down")
@@ -1792,6 +1848,8 @@ func take_damage(amount: int, from: Vector3 = Vector3.INF) -> void:
 	if puppet or hp <= 0 or downed or not Run.active or _inside or riding != null:
 		return
 	amount = maxi(1, roundi(float(amount) * Difficulty.keeper_damage()))
+	if talking != null and is_instance_valid(talking):
+		talking.shut()
 	hp = maxi(0, hp - amount)
 	var away := global_position - from if from != Vector3.INF else -aim_dir()
 	away.y = 0.0

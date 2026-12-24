@@ -93,6 +93,31 @@ for the lighthouse. Its arms can be cut back. The focused beam in its eyes blind
 it stops, its arms go slack, and it can be hurt; it learns to turn its head sooner each
 time. At the last it rears up out of the sea, the whole of it. When it dies, the fog rolls out, the storm ends, the sky clears blue.
 
+## What the seven have to tell
+
+(Added 2026-12-24 at the owner's request: talking to the villagers.) Each has a story in
+four parts, heard by stopping to talk: a part a day in the town, the last on the rock.
+The words are in `scenes/people/talk_words.gd`; the facts are here.
+
+- **Mr Baird**, minister twenty-two years. Thirty-one stones in his kirkyard have nobody
+  under them. Some of what comes up the slips wears ganseys he knows.
+- **Isla Rennie** came home from Aberdeen nine years ago to shut her dead father's shop.
+  He never closed the account of a lost boat. She keeps the book now, and it is with her
+  on the rock.
+- **Sandy Coull** fitted the Board's clock to the harbour light: forty pounds, cash. A
+  ten-pence cam and the salt. He still has the forty pounds.
+- **Morag Duthie's** husband Dougie was lost with the *Guiding Star* on 3 November 1971.
+  His glass is on the top shelf of The Creel, upside down.
+- **Peter Main** was sixteen, the only one saved off her, on a fish box eleven miles out.
+  Something under the sea had hold of the boat, and of him, and let go when the rock's
+  light came round. Dougie put him on the box. He tells Morag on the rock, if both live.
+- **Nurse Buchan** took in a man one February who was as cold as the sea and shut his
+  eyes whenever the light came round. He walked back into it. She saw him again on the
+  quay, the night they left.
+- **Tam Geddes**, born in 1926, took bread to the internees' camp on the supply boat.
+  Two hundred and six went out; a hundred and sixty-one came back in May 1945. The Navy
+  took his book, but he had copied it, and he read the names out on the holm.
+
 ## The keeper's log (the sketch pages)
 
 Pencil on a ruled notebook, one drawing and one or two lines a page, in the first

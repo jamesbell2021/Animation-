@@ -239,6 +239,20 @@ func _mend() -> void:
 	if g != null and Net.is_host() and slot > 0 and slot < g.fighters.size():
 		g.mend_for(g.fighters[slot])
 
+func send_folk(i: int, order: String) -> void:
+	_folk.rpc_id(1, i, order)
+
+@rpc("any_peer", "reliable")
+func _folk(i: int, order: String) -> void:
+	var g := _find_game()
+	var slot := _slot_of(multiplayer.get_remote_sender_id())
+	if g == null or not Net.is_host() or slot <= 0 or slot >= g.fighters.size():
+		return
+	if order == "shout":
+		g.folk.shout(g.fighters[slot].global_position, HordeTalk.SHOUT)
+	elif order in ["kirk", "follow", "stay"] and g.phase == "breath":
+		g.folk.order(i, order, slot)
+
 func send_bomb(to: Vector3) -> void:
 	_bomb.rpc_id(1, to)
 

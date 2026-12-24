@@ -564,6 +564,9 @@ func _apply_carry(c: Dictionary) -> void:
 		Run.arms[i] = (a[i] as Array).duplicate()
 	Run.villagers = (c.get("villagers", []) as Array).duplicate()
 	Run.lost = (c.get("lost", []) as Array).duplicate()
+	Run.heard = {}
+	for k in c.get("heard", {}):
+		Run.heard[String(k)] = int(c["heard"][k])
 
 ## The save while she is at sea: the run, and what came off the pier, so Continue (or
 ## a try again) begins the crossing again as it was.
@@ -1163,7 +1166,7 @@ func _arrive() -> void:
 		(b as Boarder).flee()
 	SaveSys.clear_run()
 	var out := {"stock": Stock.all(), "arms": Run.arms.duplicate(true), "villagers": Run.villagers.duplicate(),
-		"lost": Run.lost.duplicate(), "difficulty": Run.difficulty}
+		"lost": Run.lost.duplicate(), "heard": Run.heard.duplicate(), "difficulty": Run.difficulty}
 	if DisplayServer.get_name() != "headless" and not skip_pages:
 		hud.visible = false
 		var book := StoryPages.open(self, StoryText.crossing_after(lost_here), "")

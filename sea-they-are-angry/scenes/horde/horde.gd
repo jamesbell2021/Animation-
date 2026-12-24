@@ -56,6 +56,8 @@ var fighters: Array[Fighter] = []
 ## The keepers played on this machine, by seat.
 var seats: Array[Fighter] = []
 var hordehud: Node
+## Conversations with the seven (HordeTalk).
+var talk: HordeTalk
 
 var wave := 0
 ## "breath" (between waves), "wave", "flee" (the town lost, to the boat), "won" (away), "lost".
@@ -203,6 +205,9 @@ func _ready() -> void:
 	folk.grabbed.connect(_on_grabbed)
 	folk.dropped.connect(_on_dropped)
 	folk.drowned.connect(_on_drowned)
+	talk = HordeTalk.new()
+	talk.game = self
+	add_child(talk)
 	_spawn_fighters()
 	cam = HordeCam.new()
 	add_child(cam)
@@ -394,6 +399,8 @@ func _read_controls() -> void:
 			var pick: int = c["pick"]
 			c = HordeInput.blank()
 			c["pick"] = pick
+		elif talk != null:
+			talk.step(i, f, c, get_physics_process_delta_time())
 		f.ctl = c
 
 # ---- the waves ----

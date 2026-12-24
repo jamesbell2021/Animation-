@@ -208,6 +208,14 @@ Synthesised in code (`autoload/audio.gd`, cached in `user://`), unless a recordi
 | `page_turn` | no |
 | `pencil` | no |
 | `boat_horn` | no (recording present) |
+| `murmur_low1` | no |
+| `murmur_high1` | no |
+| `murmur_low2` | no |
+| `murmur_high2` | no |
+| `murmur_low3` | no |
+| `murmur_high3` | no |
+| `murmur_low4` | no |
+| `murmur_high4` | no |
 | `scream` | no |
 | `clock_tick` | yes |
 | `type_key` | no |
@@ -235,4 +243,4 @@ Synthesised in code (`autoload/audio.gd`, cached in `user://`), unless a recordi
 | `line_snap` | no |
 | `fish_flap` | no |
 
-112 sound effects (20 of them recordings), 15 models, 43 textures, 10 pieces of music.
+120 sound effects (20 of them recordings), 15 models, 43 textures, 10 pieces of music.

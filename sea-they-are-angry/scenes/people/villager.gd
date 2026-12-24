@@ -28,6 +28,19 @@ var _label: Label3D
 var _yaw := 0.0
 ## Standing with the keepers on the last night: in the open, but nothing's prey.
 var fighting := false
+## What a keeper has told them to do (TalkWords.ORDERS): "follow" keeps them at `leader`'s
+## shoulder until they're told otherwise; anything else they go and do.
+var order := ""
+var leader: Node3D
+## The conversation they're in, if any: they stand and face whoever it's with.
+var talking: TalkStrip
+var _talker: Node3D
+var _follow_t := 0.0
+var _help_t := 0.0
+## A pace or so off the keeper they're with, and how far behind before they hurry.
+const HEEL := 1.9
+const HURRY_FROM := 5.0
+const CATCH_UP := 4.6
 
 func _init(p_id: String = "") -> void:
 	id = p_id
@@ -47,7 +60,9 @@ func _ready() -> void:
 	_label = Label3D.new()
 	_label.text = String(w.get("name", id))
 	_label.font_size = 30
-	_label.pixel_size = 0.007
+	# The same size on the screen from overhead or beside them.
+	_label.fixed_size = true
+	_label.pixel_size = 0.00043
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.no_depth_test = true
 	_label.modulate = Outfits.label_colour(id)
@@ -64,15 +79,79 @@ func display_name() -> String:
 func _days() -> Node:
 	return get_tree().get_first_node_in_group("rock_days") if is_inside_tree() else null
 
+## Where this is, if it's somewhere they can be talked to (see Talk).
+func place_now() -> Node:
+	return get_tree().get_first_node_in_group("talk_place") if is_inside_tree() else null
+
+func can_talk() -> bool:
+	return visible and talking == null and (state == "about" or state == "walking") and place_now() != null and place_now().talk_open()
+
+# Only a person has anything to say to them: the helpers get on with it.
+func prompt_for(keeper: Node) -> String:
+	return "" if bool(keeper.get("ai")) else interact_prompt()
+
 func interact_prompt() -> String:
 	var d := _days()
-	if d == null or not visible or state != "about":
-		return ""
-	return d.villager_prompt(id)
+	var ask: String = d.villager_prompt(id) if d != null and visible and state == "about" else ""
+	if ask.begins_with("[E]"):
+		return ask
+	if not can_talk():
+		return ask
+	var line := "[E] Talk to %s" % display_name()
+	return line if ask == "" else "%s   (%s)" % [line, ask]
 
 func interact(keeper: Node) -> bool:
 	var d := _days()
-	return d != null and visible and state == "about" and d.villager_interact(id, keeper)
+	if d != null and visible and state == "about" and d.villager_interact(id, keeper):
+		return true
+	return can_talk() and talk_to(keeper) != null
+
+## Stop and talk (the strip at the foot of the screen).
+func talk_to(keeper: Node) -> TalkStrip:
+	var place := place_now()
+	if place == null:
+		return null
+	_talker = keeper as Node3D
+	talking = TalkStrip.open(place, Talk.new(id, keeper, place), keeper, self)
+	talking.closed.connect(_on_talked)
+	if keeper.has_method("begin_talk"):
+		keeper.begin_talk(talking)
+	return talking
+
+func _on_talked() -> void:
+	talking = null
+
+## Do as they're told (from Talk, by way of the place).
+func follow(who: Node3D) -> void:
+	order = "follow"
+	leader = who
+	state = "about"
+	_way = []
+
+## Off whatever they were told before.
+func no_orders() -> void:
+	order = ""
+	leader = null
+
+func stay() -> void:
+	no_orders()
+	order = "stay"
+	state = "about"
+	_way = []
+
+## One of them close enough to lend a hand to a keeper's work, or null.
+static func helping(keeper: Node3D) -> Villager:
+	for v in keeper.get_tree().get_nodes_in_group("villagers"):
+		if v is Villager and v.order == "follow" and v.leader == keeper and v.visible and Geo.flat_dist(v.global_position, keeper.global_position) < 3.6:
+			return v
+	return null
+
+## A word while they hold the other end (now and then).
+func help_word() -> void:
+	if _help_t > 0.0:
+		return
+	_help_t = 40.0
+	Events.message.emit("%s: \"%s\"" % [display_name(), TalkWords.HELPING.get(id, "")])
 
 ## Out of doors where something could reach them.
 func exposed() -> bool:
@@ -82,6 +161,7 @@ func exposed() -> bool:
 func walk_to(target: Vector3, then: String = "about", hurry: bool = false) -> void:
 	if state == "lost" or state == "aboard":
 		return
+	no_orders()
 	visible = true
 	state = "walking"
 	_then = then
@@ -89,13 +169,15 @@ func walk_to(target: Vector3, then: String = "about", hurry: bool = false) -> vo
 	if Terrain.chapter == 2:
 		_way = HarbourMap.path(global_position, target, false)
 	else:
-		_way = []
+		_way = _route(target)
+		_way.pop_back()
 	_way.append(target)
 
 ## Put them somewhere at once.
 func place(at: Vector3, p_state: String = "about") -> void:
 	global_position = Vector3(at.x, Terrain.height_at(at.x, at.z), at.z)
 	_way = []
+	no_orders()
 	state = p_state
 	visible = p_state == "about" or p_state == "walking"
 	_set_prey(false)
@@ -104,6 +186,9 @@ func place(at: Vector3, p_state: String = "about") -> void:
 func go_inside() -> void:
 	if state == "lost":
 		return
+	no_orders()
+	if talking != null:
+		talking.shut()
 	state = "inside"
 	visible = false
 	_way = []
@@ -114,6 +199,9 @@ func take() -> void:
 	if state == "lost" or state == "aboard":
 		return
 	state = "lost"
+	if talking != null:
+		talking.shut()
+	no_orders()
 	_way = []
 	_set_prey(false)
 	Villagers.lose(id)
@@ -137,8 +225,15 @@ func _physics_process(delta: float) -> void:
 	if state == "lost" or state == "aboard" or state == "inside":
 		return
 	_set_prey(exposed() and _dark() and Run.active and not fighting)
+	_help_t = maxf(0.0, _help_t - delta)
 	var moving := 0.0
-	if state == "walking":
+	if talking != null and _talker != null and is_instance_valid(_talker):
+		var at := _talker.global_position - global_position
+		if Vector2(at.x, at.z).length() > 0.1:
+			_yaw = lerp_angle(_yaw, atan2(-at.x, -at.z), 1.0 - exp(-delta * 6.0))
+	elif order == "follow":
+		moving = _heel(delta)
+	elif state == "walking":
 		while not _way.is_empty() and Geo.flat_dist(global_position, _way[0]) < ARRIVE:
 			_way.pop_front()
 		if _way.is_empty():
@@ -155,6 +250,7 @@ func _physics_process(delta: float) -> void:
 	if rig != null:
 		rig.rotation.y = _yaw
 		rig.locomote(moving)
+		_gesture(delta)
 	if not is_in_group("prey"):
 		_near_t = 0.0
 		return
@@ -170,6 +266,90 @@ func _physics_process(delta: float) -> void:
 	_near_t = _near_t + delta if near else maxf(0.0, _near_t - delta)
 	if _near_t >= TAKE_TIME:
 		take()
+
+# At a keeper's heel: by the streets' own ways round, and straight across the last of it.
+func _heel(delta: float) -> float:
+	if leader == null or not is_instance_valid(leader):
+		stay()
+		return 0.0
+	var place := place_now()
+	if place != null and place.has_method("talk_may_go") and not place.talk_may_go(leader.global_position):
+		# Out of the camp: that's as far as they go.
+		if Geo.flat_dist(global_position, leader.global_position) > 6.0:
+			stay()
+			Events.message.emit("%s: \"%s\"" % [display_name(), TalkWords.NO_FURTHER])
+			return 0.0
+		return 0.0
+	var gap := Geo.flat_dist(global_position, leader.global_position)
+	state = "about" if gap < HEEL + 0.3 else "walking"
+	if gap < HEEL:
+		_way = []
+		var at := leader.global_position - global_position
+		_yaw = lerp_angle(_yaw, atan2(-at.x, -at.z), 1.0 - exp(-delta * 3.0))
+		return 0.0
+	_follow_t -= delta
+	if _follow_t <= 0.0:
+		_follow_t = 0.4
+		_way = _route(leader.global_position)
+	while _way.size() > 1 and Geo.flat_dist(global_position, _way[0]) < ARRIVE + 0.2:
+		_way.pop_front()
+	if _way.is_empty():
+		return 0.0
+	var to := _way[0] - global_position
+	to.y = 0.0
+	if to.length() < 0.05:
+		return 0.0
+	var speed := CATCH_UP if gap > HURRY_FROM else minf(RUN, 1.2 + gap * 0.7)
+	var p := global_position + to.normalized() * speed * delta
+	global_position = Vector3(p.x, Terrain.height_at(p.x, p.z), p.z)
+	_yaw = lerp_angle(_yaw, atan2(-to.x, -to.z), 1.0 - exp(-delta * 8.0))
+	return speed
+
+func _route(to: Vector3) -> Array[Vector3]:
+	var way: Array[Vector3] = []
+	if Geo.flat_dist(global_position, to) > 3.0:
+		if Terrain.chapter == 2:
+			way = HarbourMap.path(global_position, to, false)
+		elif Terrain.in_camp(to.x, to.z) and Terrain.in_camp(global_position.x, global_position.z):
+			for s: Dictionary in KeeperNav.route(global_position, to):
+				way.append(s["p"])
+			way.pop_back()
+	way.append(to)
+	return way
+
+# Talking, they look at you and their hands move; standing with you, they watch the way you go.
+func _gesture(delta: float) -> void:
+	_talk_k = move_toward(_talk_k, 1.0 if talking != null else 0.0, delta * 3.0)
+	if _talk_k <= 0.0:
+		if _hands:
+			_hands = false
+			for b in ["upper_arm.R", "forearm.R", "upper_arm.L", "forearm.L", "head"]:
+				rig.layer(b, Vector3.ZERO)
+			rig.look_at_point(Vector3.INF, 0.0)
+		return
+	_hands = true
+	_talk_t += delta
+	var going := 1.0 if talking != null and talking.speaking() else 0.25
+	_talk_go = lerpf(_talk_go, going, 1.0 - exp(-delta * 5.0))
+	var k := _talk_k * _talk_go
+	hands(rig, _talk_t, k)
+	if _talker != null and is_instance_valid(_talker):
+		rig.look_at_point(_talker.global_position + Vector3(0.0, 1.55, 0.0), _talk_k)
+
+## The hands and the head of somebody talking, `k` of the way into it.
+static func hands(r: CharacterRig, t: float, k: float) -> void:
+	var a := sin(t * 2.3) * 0.5 + sin(t * 3.9 + 1.0) * 0.5
+	var b := sin(t * 1.7 + 2.0)
+	r.layer("upper_arm.R", Vector3(0.30 + a * 0.14, 0.0, -0.10) * k)
+	r.layer("forearm.R", Vector3(0.85 + a * 0.35, 0.0, 0.0) * k)
+	r.layer("upper_arm.L", Vector3(0.14 + b * 0.08, 0.0, 0.06) * k)
+	r.layer("forearm.L", Vector3(0.45 + b * 0.2, 0.0, 0.0) * k)
+	r.layer("head", Vector3(sin(t * 4.3) * 0.05, sin(t * 1.1) * 0.07, sin(t * 1.9) * 0.05) * k)
+
+var _talk_k := 0.0
+var _talk_t := 0.0
+var _talk_go := 0.0
+var _hands := false
 
 func _arrive() -> void:
 	match _then:

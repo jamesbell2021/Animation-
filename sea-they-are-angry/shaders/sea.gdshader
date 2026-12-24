@@ -55,7 +55,7 @@ float surf_height(vec2 p, float sd, float ph) {
 	float stand = smoothstep(8.5, 1.9, sd) * smoothstep(0.1, 1.5, sd);
 	float c = 0.5 + 0.5 * sin(ph);
 	// Long flat troughs between narrow crests.
-	return pow(c, 3.2) * stand * surf_size(ph) * surf_run(p) * (0.17 + 0.52 * min(storm, 1.0)) * shelter_at(p);
+	return pow(c, 3.2) * stand * surf_size(ph) * surf_run(p) * (0.17 + 0.52 * min(storm, 1.0)) * pow(shelter_at(p), 2.0);
 }
 
 void vertex() {
@@ -133,7 +133,9 @@ void fragment() {
 	}
 	// Where it breaks: further out the bigger it is.
 	float near = smoothstep(2.4 + 2.6 * st + big, 0.7, sd) * smoothstep(-0.9 - st, -0.1, sd);
-	float amount = near * mix(0.45, 1.0, big) * mix(0.35, 1.0, shelter);
+	// (Behind a harbour's arms nothing breaks: it only laps.)
+	float lets_in = pow(shelter, 3.0);
+	float amount = near * mix(0.45, 1.0, big) * lets_in;
 	// The face of it, just before the crest.
 	float face = smoothstep(0.86, 0.97, age) * smoothstep(8.0, 2.0, sd) * smoothstep(-0.3, 0.8, sd);
 	// White as it goes over, then thinning until the next.
@@ -151,7 +153,7 @@ void fragment() {
 	float thin = amount * left;
 	foam = max(foam, smoothstep(1.02 - thin * 0.95, 1.3 - thin * 0.95, lace + 0.18 * f1.b) * 0.8 * smoothstep(0.02, 0.25, thin));
 	// A last white thread along the water's very edge.
-	float edge = smoothstep(0.34, 0.05, abs(sd + 0.05 - 0.12 * sin(ph))) * (0.35 + 0.65 * f2.r) * mix(0.4, 1.0, shelter);
+	float edge = smoothstep(0.34, 0.05, abs(sd + 0.05 - 0.12 * sin(ph))) * (0.35 + 0.65 * f2.r) * mix(0.12, 1.0, lets_in);
 	foam = max(foam, edge * 0.75);
 	// Whitecaps: only on crests, only when it blows, and streaks of spume down the wind.
 	float crest = smoothstep(0.16 + 0.28 * st, 0.30 + 0.60 * st, lift + (r1.b - 0.5) * 0.14);

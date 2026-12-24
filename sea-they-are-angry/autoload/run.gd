@@ -61,6 +61,10 @@ var bell_rung_night := 0
 var story := false
 ## Who of Kirkhaven's seven still lives (Villagers ids), and who was lost (ids, in order).
 var villagers: Array = []
+## What the seven have told the keepers (Talk): parts of each one's story heard, by id.
+var heard := {}
+## The night each keeper was last seen to by the nurse, by keeper index.
+var patched := {}
 var lost: Array = []
 ## Set by the town as the Mary Ann sails: the rock begins a run with this carried over
 ## ({"stock": ..., "arms": ...}). Cleared once read.
@@ -98,6 +102,8 @@ func start_new() -> void:
 	hard_light = SaveSys.unlocked("hard_light") and bool(SaveSys.choice("hard_light", false))
 	villagers = []
 	lost = []
+	heard = {}
+	patched = {}
 	lamps_on = []
 	bell_mended = false
 	bell_rung_night = 0
@@ -152,6 +158,10 @@ func start_loaded(d: Dictionary) -> void:
 	lost = []
 	for v in d.get("lost", []):
 		lost.append(String(v))
+	heard = {}
+	for k in d.get("heard", {}):
+		heard[String(k)] = int(d["heard"][k])
+	patched = {}
 	difficulty = clampi(int(d.get("difficulty", 1)), 0, 2)
 	endless = bool(d.get("endless", false))
 	jobs = []

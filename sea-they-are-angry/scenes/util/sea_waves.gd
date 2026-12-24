@@ -97,7 +97,7 @@ static func height(x: float, z: float) -> float:
 	if off < 9.0:
 		var ph := surf_phase(p, off)
 		var stand := (1.0 - smoothstep(1.9, 8.5, off)) * smoothstep(0.1, 1.5, off)
-		h += pow(0.5 + 0.5 * sin(ph), 3.2) * stand * surf_size(ph) * surf_run(p) * (0.17 + 0.52 * minf(st, 1.0)) * sh
+		h += pow(0.5 + 0.5 * sin(ph), 3.2) * stand * surf_size(ph) * surf_run(p) * (0.17 + 0.52 * minf(st, 1.0)) * sh * sh
 	return h
 
 static func _calm(off: float, sh: float) -> float:

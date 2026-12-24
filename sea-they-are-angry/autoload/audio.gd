@@ -107,6 +107,14 @@ const SOUNDS := {
 	"page_turn": ["_s_page_turn", false],
 	"pencil": ["_s_pencil", false],
 	"boat_horn": ["_s_boat_horn", false],
+	"murmur_low1": ["_s_murmur_low1", false],
+	"murmur_high1": ["_s_murmur_high1", false],
+	"murmur_low2": ["_s_murmur_low2", false],
+	"murmur_high2": ["_s_murmur_high2", false],
+	"murmur_low3": ["_s_murmur_low3", false],
+	"murmur_high3": ["_s_murmur_high3", false],
+	"murmur_low4": ["_s_murmur_low4", false],
+	"murmur_high4": ["_s_murmur_high4", false],
 	"scream": ["_s_scream", false],
 	# The cut scenes (scenes/ui/story_pages.gd, horde_intro.gd, horde_end.gd).
 	"clock_tick": ["_s_clock_tick", true],
@@ -185,6 +193,16 @@ func ambient_sfx(key: String, at: Vector3 = Vector3.INF, volume_db: float = 0.0,
 	sfx(key, at, volume_db, pitch_jitter)
 	_ambient = false
 
+## A scrap of someone's voice with no words in it, for a conversation (TalkStrip).
+func murmur(low: bool, pitch: float, at: Vector3) -> void:
+	var key := "murmur_%s%d" % ["low" if low else "high", 1 + _rng.randi() % 4]
+	_ambient = true
+	_murmur_pitch = pitch
+	sfx(key, at, -7.0, 0.05)
+	_murmur_pitch = 1.0
+	_ambient = false
+
+var _murmur_pitch := 1.0
 var _ambient := false
 ## The place's own sounds whoever sends them: on the "Sea, weather, wildlife" slider.
 const OF_THE_PLACE := ["gust", "thunder", "fog_roll"]
@@ -196,8 +214,8 @@ func sfx(key: String, at: Vector3 = Vector3.INF, volume_db: float = 0.0, pitch_j
 	var stream: AudioStream = _streams.get(key)
 	if stream == null:
 		return
-	var pitch := 1.0 + _rng.randf_range(-pitch_jitter, pitch_jitter)
-	var bus := "Ambience" if _ambient or OF_THE_PLACE.has(key) else "SFX"
+	var pitch := (1.0 + _rng.randf_range(-pitch_jitter, pitch_jitter)) * _murmur_pitch
+	var bus := "Ambience" if (_ambient and not key.begins_with("murmur")) or OF_THE_PLACE.has(key) else "SFX"
 	if at == Vector3.INF or not is_inside_tree():
 		var p := _pool2d[_next2d]
 		_next2d = (_next2d + 1) % POOL_2D
@@ -1791,6 +1809,48 @@ static func _curve(points: Array, t: float) -> float:
 			var b: Array = points[k]
 			return lerpf(float(a[1]), float(b[1]), smoothstep(0.0, 1.0, (t - float(a[0])) / maxf(0.0001, float(b[0]) - float(a[0]))))
 	return float(points[-1][1])
+
+# Two or three syllables of somebody talking in the next room: each an open vowel with
+# its own two resonances, run together, and the top taken off.
+func _murmurs(hz: float, seed_value: int) -> PackedFloat32Array:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed_value
+	var out := PackedFloat32Array()
+	out.resize(_n(0.62))
+	var at := 0.0
+	var wide := 1.16 if hz > 150.0 else 1.0
+	for k in 3:
+		var v: Array = [[620.0, 1180.0], [430.0, 1850.0], [480.0, 900.0], [330.0, 760.0], [560.0, 1600.0]][r.randi() % 5]
+		var dur := r.randf_range(0.11, 0.19)
+		var f := hz * r.randf_range(0.93, 1.12) * (1.0 - 0.05 * float(k))
+		var b := _voice(dur, [[0.0, f * 0.96], [0.35, f * 1.05], [1.0, f * 0.9]], [[0.0, 0.0], [0.22, 1.0], [0.65, 0.8], [1.0, 0.0]], float(v[0]) * wide, float(v[1]) * wide, 0.7, seed_value * 7 + k)
+		_mix(out, b, r.randf_range(0.7, 1.0), _n(at))
+		at += dur * r.randf_range(0.86, 1.15)
+	return _gain(_lowpass(out, 1900.0), 0.9)
+
+func _s_murmur_low1() -> PackedFloat32Array:
+	return _murmurs(112.0, 1301)
+
+func _s_murmur_high1() -> PackedFloat32Array:
+	return _murmurs(196.0, 1311)
+
+func _s_murmur_low2() -> PackedFloat32Array:
+	return _murmurs(118.0, 1302)
+
+func _s_murmur_high2() -> PackedFloat32Array:
+	return _murmurs(205.0, 1312)
+
+func _s_murmur_low3() -> PackedFloat32Array:
+	return _murmurs(106.0, 1303)
+
+func _s_murmur_high3() -> PackedFloat32Array:
+	return _murmurs(188.0, 1313)
+
+func _s_murmur_low4() -> PackedFloat32Array:
+	return _murmurs(122.0, 1304)
+
+func _s_murmur_high4() -> PackedFloat32Array:
+	return _murmurs(212.0, 1314)
 
 # Something heard from a long way off: the top gone, and the cliffs giving it back.
 func _far(b: PackedFloat32Array, cutoff: float, wet: float) -> PackedFloat32Array:

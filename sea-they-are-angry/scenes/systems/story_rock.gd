@@ -32,6 +32,7 @@ const CINE_AFTER := 4.5
 
 func _ready() -> void:
 	name = "StoryRock"
+	add_to_group("talk_place")
 	for id in Run.villagers:
 		var v := Villager.new(String(id))
 		main.add_child(v)
@@ -52,6 +53,98 @@ func _living() -> Array:
 		if v.state != "lost":
 			out.append(v)
 	return out
+
+func _person(id: String) -> Villager:
+	for v in people:
+		if v.id == id:
+			return v
+	return null
+
+# ---- a word with one of them (Talk) ----
+
+func talk_open() -> bool:
+	return Run.active and not done and kraken == null and Cycle.phase != Cycle.Phase.NIGHT
+
+func talk_hurried(_id: String) -> bool:
+	return Cycle.phase == Cycle.Phase.DUSK and not Rescue.is_last_night()
+
+func talk_stage() -> int:
+	return 4
+
+func talk_last() -> bool:
+	return Rescue.is_last_night()
+
+func talk_lost() -> Array:
+	return Run.lost
+
+## None of them leaves the holm before the last night.
+func talk_may_go(p: Vector3) -> bool:
+	return Terrain.in_camp(p.x, p.z, -1.5)
+
+func talk_orders(id: String) -> Array:
+	var v := _person(id)
+	if v == null or v.fighting:
+		return []
+	var out: Array = ["stay"] if v.order == "follow" else ["follow"]
+	if Geo.flat_dist(v.global_position, _camp_spot(v)) > 3.0:
+		out.append("camp")
+	out.append("hut")
+	return out
+
+func talk_order(id: String, order: String, keeper: Node) -> void:
+	var v := _person(id)
+	if v == null:
+		return
+	match order:
+		"follow":
+			v.follow(keeper as Node3D)
+		"stay":
+			v.stay()
+		"camp":
+			v.walk_to(_camp_spot(v), "about")
+		"hut":
+			var c := Terrain.CAMP_C + Vector2(-4.6, -1.7)
+			v.walk_to(Vector3(c.x, Terrain.height_at(c.x, c.y), c.y), "inside")
+
+func talk_patch(id: String, keeper: Node) -> int:
+	return Villagers.patch_state(id, keeper)
+
+func talk_do_patch(keeper: Node) -> void:
+	Villagers.patch(keeper)
+
+func talk_news(id: String) -> String:
+	var key := ""
+	var camp: Camp = main.camp
+	match id:
+		"baird":
+			key = "calm" if Anger.value <= 4 else "angry"
+		"rennie":
+			if Stock.get_amount("bombs") < 3:
+				key = "bombs"
+			elif Stock.get_amount("shells") < 8:
+				key = "shells"
+			else:
+				key = "arrows" if Stock.get_amount("arrows") < 12 else "plenty"
+		"coull":
+			key = "camp_good"
+			if camp != null and camp.generator != null:
+				if camp.generator.fuel < 40.0:
+					key = "camp_low"
+				elif camp.wire_down() > 0 or camp.buildings.values().any(func(s) -> bool: return s.health_ratio() < 0.6):
+					key = "camp_hurt"
+		"duthie":
+			if Stock.get_amount("food") == 0 and Stock.get_amount("eggs") == 0:
+				key = "no_food"
+			else:
+				key = "hungry" if Run.hunger.any(func(h) -> bool: return float(h) < 50.0) else "fed"
+		"buchan":
+			key = "hurt" if main.players.any(func(p) -> bool: return p.hp < p.max_hp * 0.7) else "well"
+		"geddes":
+			var left := Rescue.nights_left()
+			return String(TalkWords.NEWS["nights"]) % ("Tonight's the last of them" if left <= 1 else "%s nights to go" % ["None", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"][clampi(left, 0, 9)])
+		"main":
+			key = "kraken"
+	return TalkWords.NEWS.get(key, "")
 
 func _on_taken(v: Villager) -> void:
 	_lost_tonight.append(v.display_name())

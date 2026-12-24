@@ -320,6 +320,9 @@ func _unpack_carry() -> void:
 	Run.story = true
 	Run.villagers = (c.get("villagers", []) as Array).duplicate()
 	Run.lost = (c.get("lost", []) as Array).duplicate()
+	Run.heard = {}
+	for k in c.get("heard", {}):
+		Run.heard[String(k)] = int(c["heard"][k])
 	var stock: Dictionary = c.get("stock", {})
 	for k in stock:
 		Stock.set_amount(k, maxi(Stock.get_amount(k), int(stock[k])))

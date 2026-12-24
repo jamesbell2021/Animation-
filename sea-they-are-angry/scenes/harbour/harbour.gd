@@ -843,6 +843,7 @@ func _dawn_report() -> void:
 # ---- the seven ----
 
 func _spawn_villagers() -> void:
+	add_to_group("talk_place")
 	for id in Run.villagers:
 		var v := Villager.new(String(id))
 		add_child(v)
@@ -862,6 +863,95 @@ func _inside() -> Array:
 		if v.state == "inside":
 			out.append(v)
 	return out
+
+func _villager(id: String) -> Villager:
+	for v in villagers:
+		if v.id == id:
+			return v
+	return null
+
+# ---- a word with one of them (Talk) ----
+
+func talk_open() -> bool:
+	return Run.active and _evac < 2
+
+func talk_hurried(_id: String) -> bool:
+	return _evac > 0 or Cycle.phase == Cycle.Phase.NIGHT or Cycle.phase == Cycle.Phase.DUSK
+
+func talk_stage() -> int:
+	return clampi(Run.night, 1, 3)
+
+func talk_last() -> bool:
+	return false
+
+func talk_lost() -> Array:
+	return Run.lost
+
+func talk_orders(id: String) -> Array:
+	var v := _villager(id)
+	if v == null:
+		return []
+	if _evac > 0:
+		return ["boat"] if v.order == "follow" else ["boat", "follow"]
+	var out: Array = ["kirk"] if not kirk.is_destroyed() else []
+	if v.order != "follow":
+		out.append("follow")
+	else:
+		out.append("stay")
+	if not talk_hurried(id) and Geo.flat_dist(v.global_position, _home_of(v)) > 3.0:
+		out.append("home")
+	return out
+
+func talk_order(id: String, order: String, keeper: Node) -> void:
+	var v := _villager(id)
+	if v == null:
+		return
+	match order:
+		"kirk":
+			v.walk_to(kirk.door_point(), "inside", talk_hurried(id))
+		"home":
+			v.walk_to(_home_of(v), "about")
+		"follow":
+			v.follow(keeper as Node3D)
+		"stay":
+			v.stay()
+		"boat":
+			v.walk_to(_ground(BOARD_AT.x, BOARD_AT.y), "aboard", true)
+
+func talk_patch(id: String, keeper: Node) -> int:
+	return Villagers.patch_state(id, keeper)
+
+func talk_do_patch(keeper: Node) -> void:
+	Villagers.patch(keeper)
+
+func talk_news(id: String) -> String:
+	var key := ""
+	match id:
+		"baird":
+			key = "doors" if kirk.health_ratio() < 0.7 else ("bell" if not Run.bell_mended else "kirk_sound")
+		"rennie":
+			if generator.fuel < 50.0 and Stock.get_amount("diesel") == 0:
+				key = "diesel"
+			elif Stock.get_amount("scrap") < 2:
+				key = "scrap"
+			else:
+				key = "boards" if Stock.get_amount("driftwood") < 2 else "plenty"
+		"coull":
+			if generator.is_destroyed():
+				key = "gen_dead"
+			elif generator.fuel < 45.0:
+				key = "gen_low"
+			else:
+				key = "lamps_out" if _lamps_on() * 2 < lamps.size() else "gen_good"
+		"duthie":
+			key = "slips" if _lamps_on() < 4 else "slips_lit"
+		"buchan":
+			key = "hurt" if players.any(func(p) -> bool: return p.hp < p.max_hp * 0.7) else "well"
+		"geddes":
+			key = ["clear", "squall", "storm"][Weather.tonight()]
+		"main":
+			key = "horn" if Rescue.is_last_night() else "light"
+	return TalkWords.NEWS.get(key, "")
 
 # Late in the day they make for the kirk.
 func _call_in() -> void:
@@ -918,6 +1008,9 @@ func _people_step(delta: float) -> void:
 			spawner._queue_group({"kind": "B" if _trickles % 3 != 0 else "S", "count": 2, "point": (_trickles % 2) * 2 + randi() % 2, "opp": false})
 		var ashore := false
 		for v in villagers:
+			# Brought as far as the boat, or left by whoever was bringing them: aboard with them.
+			if v.order == "follow" and (v.leader == null or not is_instance_valid(v.leader) or bool(v.leader.get("downed")) or Geo.flat_dist(v.global_position, _ground(BOARD_AT.x, BOARD_AT.y)) < 5.0):
+				v.walk_to(_ground(BOARD_AT.x, BOARD_AT.y), "aboard", true)
 			ashore = ashore or (v.state != "aboard" and v.state != "lost")
 		if not ashore:
 			_evac = 2
@@ -975,7 +1068,7 @@ func _after_town() -> void:
 	SaveSys.finish_chapter(2)
 	SaveSys.clear_run()
 	Run.carry = {"stock": Stock.all(), "arms": Run.arms.duplicate(true), "villagers": Run.villagers.duplicate(),
-		"lost": Run.lost.duplicate(), "difficulty": Run.difficulty}
+		"lost": Run.lost.duplicate(), "heard": Run.heard.duplicate(), "difficulty": Run.difficulty}
 	if DisplayServer.get_name() != "headless":
 		hud.visible = false
 		var book := StoryPages.open(self, StoryText.crossing_before(Villagers.count(), Villagers.lost_names()), "")

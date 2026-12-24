@@ -27,6 +27,7 @@ func snapshot() -> Dictionary:
 		"hard_light": Run.hard_light,
 		"villagers": Run.villagers,
 		"lost": Run.lost,
+		"heard": Run.heard,
 		"difficulty": Run.difficulty,
 		"endless": Run.endless,
 		"jobs": Run.jobs,

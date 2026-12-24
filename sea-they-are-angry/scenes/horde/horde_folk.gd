@@ -55,6 +55,12 @@ class Folk extends RefCounted:
 	var seen := Vector3.ZERO
 	var rig: CharacterRig
 	var tag: Label3D
+	## The keeper they've been told to stay with (Fighter.slot), or -1.
+	var lead := -1
+	var way: Array = []
+	var way_t := 0.0
+	## Whoever they're talking to (HordeTalk), while they are.
+	var facing: Node3D
 
 var game: Node
 var field: HordeField
@@ -80,7 +86,8 @@ func _ready() -> void:
 			Outfits.dress(v.rig, v.id)
 		v.tag = Label3D.new()
 		v.tag.font_size = 34
-		v.tag.pixel_size = 0.0075
+		v.tag.fixed_size = true
+		v.tag.pixel_size = 0.00046
 		v.tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		v.tag.no_depth_test = true
 		v.tag.outline_modulate = Color(0.0, 0.0, 0.0, 0.8)
@@ -149,11 +156,41 @@ func call_in(late: int = 0) -> void:
 		if v.state == OUT:
 			out.append(v)
 	out.shuffle()
+	# Those told to stay by a keeper have their coats on: they're never the late ones.
+	out.sort_custom(func(a, b) -> bool: return a.lead < 0 and b.lead >= 0)
 	for i in out.size():
 		var v: Folk = out[i]
 		v.state = RUNNING
-		if i < late:
+		if i < late and v.lead < 0:
 			v.dawdle = randf_range(6.0, 13.0)
+
+## Told something by a keeper (HordeTalk): to the kirk now, with them, or to wait there.
+func order(i: int, what: String, slot: int) -> void:
+	if i < 0 or i >= all.size() or all[i].state != OUT:
+		return
+	var v := all[i]
+	v.lead = slot if what == "follow" else -1
+	v.way = []
+	match what:
+		"stay":
+			v.spot = v.pos
+		"kirk":
+			# Their good turn first, wherever they've got to.
+			if not v.did:
+				v.did = true
+				v.say_t = 3.5
+				game.deed(v.id)
+			v.state = RUNNING
+			v.dawdle = 0.0
+
+## A shout from a keeper: whoever's dawdling within earshot runs. How many did.
+func shout(at: Vector3, reach: float) -> int:
+	var n := 0
+	for v in all:
+		if v.state == RUNNING and v.dawdle > 0.3 and Geo.flat_dist(v.pos, at) < reach:
+			v.dawdle = 0.0
+			n += 1
+	return n
 
 ## Slack water: out they come, each to a place in the middle of the town.
 func let_out() -> void:
@@ -167,6 +204,7 @@ func let_out() -> void:
 			v.pos = swarm.kirk_point
 			v.seen = v.pos
 		v.state = OUT
+		v.lead = -1
 		v.did = false
 		v.out_t = 0.0
 
@@ -232,6 +270,12 @@ func _step(v: Folk, delta: float) -> void:
 	v.moving = 0.0
 	match v.state:
 		OUT:
+			if v.facing != null and is_instance_valid(v.facing):
+				if v.did:
+					return
+			elif v.lead >= 0 and v.did:
+				_heel(v, delta)
+				return
 			var to := v.spot - v.pos
 			to.y = 0.0
 			v.out_t += delta
@@ -269,6 +313,28 @@ func _step(v: Folk, delta: float) -> void:
 			v.pos = m.pos
 			v.yaw = m.yaw
 
+# At a keeper's heel.
+func _heel(v: Folk, delta: float) -> void:
+	var f: Fighter = game.fighters[v.lead] if v.lead < game.fighters.size() else null
+	if f == null or f.down:
+		v.lead = -1
+		v.spot = v.pos
+		return
+	var gap := Geo.flat_dist(v.pos, f.global_position)
+	if gap < 2.0:
+		return
+	v.way_t -= delta
+	if v.way_t <= 0.0:
+		v.way_t = 0.4
+		v.way = HarbourMap.path(v.pos, f.global_position, false) if gap > 4.0 else []
+		v.way.append(f.global_position)
+	while v.way.size() > 1 and Geo.flat_dist(v.pos, v.way[0]) < 0.8:
+		v.way.pop_front()
+	var to: Vector3 = v.way[0] - v.pos
+	to.y = 0.0
+	if to.length() > 0.05:
+		_walk(v, to.normalized(), 5.4 if gap > 5.0 else 3.4, delta)
+
 func _walk(v: Folk, dir: Vector3, speed: float, delta: float) -> void:
 	if dir == Vector3.ZERO:
 		return
@@ -298,17 +364,28 @@ func _show(v: Folk, delta: float) -> void:
 	if v.state == CARRIED:
 		_show_carried(v, delta)
 		return
+	if v.facing != null:
+		if is_instance_valid(v.facing) and v.state == OUT:
+			var at := v.facing.global_position - v.pos
+			v.yaw = lerp_angle(v.yaw, atan2(-at.x, -at.z), 1.0 - exp(-delta * 7.0))
+			v.rig.look_at_point(v.facing.global_position + Vector3(0.0, 1.55, 0.0), 1.0)
 	v.seen = v.seen.lerp(v.pos, 1.0 - exp(-delta * 16.0)) if v.seen.distance_to(v.pos) < 4.0 else v.pos
 	v.rig.global_transform = Transform3D(Basis(Vector3.UP, v.yaw), v.seen)
 	v.rig.locomote(v.moving)
-	for b in ["thigh.L", "thigh.R", "shin.L", "shin.R", "spine", "upper_arm.L", "upper_arm.R"]:
+	for b in ["thigh.L", "thigh.R", "shin.L", "shin.R", "spine", "upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R", "head"]:
 		v.rig.layer(b, Vector3.ZERO)
+	if v.facing != null and v.state == OUT and v.moving <= 0.0:
+		Villager.hands(v.rig, _t, 0.8)
 	if v.state == RUNNING and v.moving > 0.0:
 		# Arms up and running for their lives.
 		v.rig.layer("upper_arm.L", Vector3(-0.5, 0.0, 0.35))
 		v.rig.layer("upper_arm.R", Vector3(-0.5, 0.0, -0.35))
 	v.tag.position = v.seen + Vector3(0.0, 2.2, 0.0)
 	v.tag.text = "%s: %s" % [v.title, DEEDS.get(v.id, "")] if v.say_t > 0.0 else v.title
+	if v.facing == null and v.say_t <= 0.0:
+		for i in game.seats.size():
+			if game.talk != null and game.talk.near(game.seats[i]) >= 0 and all[game.talk.near(game.seats[i])] == v:
+				v.tag.text = "%s  %s" % [v.title, "(d-pad up)" if HordeInput.on_pad(i) else "[T]"]
 	v.tag.modulate = Color(0.6, 1.0, 0.75) if v.say_t > 0.0 else Outfits.label_colour(v.id)
 
 # Over its shoulder: folded at the waist, kicking and beating on its back.
@@ -349,7 +426,7 @@ func snap() -> PackedByteArray:
 	out.resize(all.size() * 8)
 	var o := 0
 	for v in all:
-		out.encode_u8(o, v.state | (0x10 if v.moving > 0.0 else 0) | (0x20 if v.say_t > 0.0 else 0))
+		out.encode_u8(o, v.state | (0x10 if v.moving > 0.0 else 0) | (0x20 if v.say_t > 0.0 else 0) | (0x40 if v.lead >= 0 else 0))
 		out.encode_s16(o + 1, clampi(roundi(v.pos.x * 100.0), -32767, 32767))
 		out.encode_s16(o + 3, clampi(roundi(v.pos.z * 100.0), -32767, 32767))
 		out.encode_u8(o + 5, int(fposmod(v.yaw, TAU) / TAU * 255.0))
@@ -369,6 +446,7 @@ func apply_snap(data: PackedByteArray) -> void:
 		v.yaw = float(data.decode_u8(o + 5)) / 255.0 * TAU
 		v.by = data.decode_u16(o + 6)
 		v.moving = RUN if b & 0x10 else 0.0
+		v.lead = 0 if b & 0x40 else -1
 		if b & 0x20 and v.say_t <= 0.0:
 			v.say_t = 0.3
 		if state != v.state:

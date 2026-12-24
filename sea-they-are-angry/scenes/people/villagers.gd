@@ -155,6 +155,20 @@ static func dawn_nursing(keepers: Array) -> bool:
 			did = true
 	return did
 
+## Whether Nurse Buchan can see to a keeper who asks her (Talk): 0 nothing to see to,
+## 1 she can, 2 she has already today.
+static func patch_state(id: String, keeper: Node) -> int:
+	if id != "buchan" or keeper == null or keeper.get("max_hp") == null or keeper.hp >= keeper.max_hp:
+		return 0
+	return 2 if int(Run.patched.get(keeper.idx, 0)) == Run.night else 1
+
+const PATCH := 45
+
+static func patch(keeper: Node) -> void:
+	Run.patched[keeper.idx] = Run.night
+	keeper.hp = mini(keeper.max_hp, keeper.hp + PATCH)
+	Audio.sfx("eat", keeper.global_position, -8.0)
+
 ## Dusk, once Nurse Buchan has her dressings: each hurt keeper gets DRESSINGS back.
 ## True if she saw to anyone.
 static func dusk_dressings(keepers: Array) -> bool:

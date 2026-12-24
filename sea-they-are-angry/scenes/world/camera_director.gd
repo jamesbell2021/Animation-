@@ -148,6 +148,9 @@ var zoom := 1.0
 var zoom_target := 1.0
 var _dragging := false
 var _near_at := Vector3.INF
+## In close while the one person here is talking to somebody (Player.talking).
+const TALK_ZOOM := 0.40
+var _lean := 0.0
 
 func _input(ev: InputEvent) -> void:
 	if not free_on:
@@ -330,14 +333,17 @@ func _place(delta: float) -> void:
 	if n <= 1 or _split <= 0.0:
 		var f: Vector3 = foci[0] if n == 1 else mean
 		# In close, the view closes on the keeper rather than the island's middle.
-		var close := clampf(inverse_lerp(1.0, ZOOM_MIN, zoom), 0.0, 1.0)
+		var me_now: Node = _groups[0][0] if n == 1 and _groups[0].size() == 1 and is_instance_valid(_groups[0][0]) else null
+		_lean = move_toward(_lean, 1.0 if me_now != null and free_on and me_now.get("talking") != null else 0.0, delta * 1.3)
+		var z := lerpf(zoom, minf(zoom, TALK_ZOOM), _smooth(_lean))
+		var close := clampf(inverse_lerp(1.0, ZOOM_MIN, z), 0.0, 1.0)
 		if close > 0.0 and n == 1 and not _groups[0].is_empty() and is_instance_valid(_groups[0][0]):
 			var me: Vector3 = (_groups[0][0] as Node3D).global_position + Vector3(0.0, 0.8, 0.0)
 			_near_at = me if _near_at == Vector3.INF else _near_at.lerp(me, 1.0 - exp(-delta * 6.0))
 			f = f.lerp(_near_at, smoothstep(0.0, 1.0, close))
 		else:
 			_near_at = Vector3.INF
-		_pose(main_camera, f, Vector2.ZERO, (_group_zoom(_groups[0]) if n == 1 else 1.0) * zoom, yaw, close)
+		_pose(main_camera, f, Vector2.ZERO, (_group_zoom(_groups[0]) if n == 1 else 1.0) * z, yaw, close)
 		_overlay.visible = false
 		for sv in _subs:
 			sv.render_target_update_mode = SubViewport.UPDATE_DISABLED

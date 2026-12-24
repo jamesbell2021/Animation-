@@ -766,6 +766,9 @@ func _process(delta: float) -> void:
 		_camp_alarm = g.fuel < Generator.LOW or hurt
 		_camp_label.add_theme_color_override("font_color", RED if _camp_alarm else PALE)
 	_layout()
+	var strip := TalkStrip.height()
+	_msg_label.offset_top = -134.0 - (strip - 10.0 if strip > 0.0 else 0.0)
+	_msg_label.offset_bottom = _msg_label.offset_top + 32.0
 	if _msg_t > 0.0:
 		_msg_t = maxf(0.0, _msg_t - dt)
 		_msg_label.modulate.a = clampf(_msg_t / MSG_FADE, 0.0, 1.0)
