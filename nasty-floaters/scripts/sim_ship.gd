@@ -44,6 +44,20 @@ var breach_from := Vector2.ZERO
 var breach_to := Vector2.ZERO
 var damage_dealt := 0.0   # to the Kraken (for the awards)
 
+var slow_t := 0.0         # sails torn by chain shot
+
+# Campaign ships (left alone in ordinary games)
+var ammo := -1            # special shot always loaded: C.Pick.CHAIN, GRAPE or FIRE
+var hp_mult := 1.0
+var spd_mult := 1.0
+var guns := -1            # cannons a side, or -1 to go by the upgrade level
+
+# For the battle report
+var shots := 0
+var hits := 0
+var dmg_out := 0.0
+var dmg_in := 0.0
+
 # Economy and stats
 var gold := 0
 var spent := 0
@@ -66,16 +80,22 @@ var done_mine := 0
 
 
 func max_hp() -> float:
-	return C.max_hp(up[C.Up.HULL])
+	return C.max_hp(up[C.Up.HULL]) * hp_mult
 
 
 func top_speed() -> float:
-	var s := C.max_speed(up[C.Up.SAILS])
+	var s := C.max_speed(up[C.Up.SAILS]) * spd_mult
+	if slow_t > 0.0:
+		s *= C.CHAIN_SLOW
 	if cargo:
 		s *= C.CARGO_SPEED_MULT
 	if power == C.Pick.SPEED:
 		s *= 1.5
 	return s
+
+
+func cannons() -> int:
+	return guns if guns >= 0 else C.cannons(up[C.Up.CANNONS])
 
 
 func worth() -> int:
@@ -105,3 +125,8 @@ func reset_round_stats() -> void:
 	power_t = 0.0
 	mines = 0
 	damage_dealt = 0.0
+	slow_t = 0.0
+	shots = 0
+	hits = 0
+	dmg_out = 0.0
+	dmg_in = 0.0

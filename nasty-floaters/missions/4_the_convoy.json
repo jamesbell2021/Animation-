@@ -1,0 +1,150 @@
+{
+  "title": "The Convoy",
+  "story": "Three merchants will pay well to reach Scurvy Cove alive. There's fog on the water, and pirates in the fog.",
+  "map_seed": 404,
+  "weather": "fog",
+  "time_limit": 240,
+  "par_time": 85,
+  "lives": 3,
+  "reward": 300,
+  "powder_kegs": 3,
+  "crates": 6,
+  "objective": {
+    "type": "escort",
+    "count": 2
+  },
+  "allies": [
+    {
+      "ship": "merchant",
+      "count": 3
+    }
+  ],
+  "waves": [
+    {
+      "at": 3,
+      "from": "middle",
+      "ships": [
+        {
+          "ship": "sloop",
+          "count": 2
+        }
+      ],
+      "message": "Shapes in the fog ahead!"
+    },
+    {
+      "at": 20,
+      "from": "middle",
+      "ships": [
+        {
+          "ship": "raider",
+          "count": 1
+        },
+        {
+          "ship": "sloop",
+          "count": 1
+        }
+      ],
+      "message": "More of them! Stay close to the merchants."
+    },
+    {
+      "at": 36,
+      "from": "east",
+      "ships": [
+        {
+          "ship": "raider",
+          "count": 1
+        },
+        {
+          "ship": "sloop",
+          "count": 1
+        }
+      ],
+      "message": "One last ambush. We're nearly there!"
+    }
+  ],
+  "messages": [
+    {
+      "at": 2,
+      "text": "Two of the three must make it. Follow the green arrow if you lose them."
+    }
+  ],
+  "cutscene": [
+    {
+      "text": "Three merchants came to the captain with a chest and a problem. \"We must cross the Fogway,\" they whispered, \"and nobody ever does.\"",
+      "sky": "fog",
+      "props": [
+        {
+          "art": "merchant",
+          "x": 0.16,
+          "row": 0.8,
+          "size": 0.9
+        },
+        {
+          "art": "merchant",
+          "x": 0.42,
+          "row": 1.4
+        },
+        {
+          "art": "merchant",
+          "x": 0.22,
+          "row": 2.4,
+          "size": 1.1
+        },
+        {
+          "art": "chest",
+          "x": 0.6,
+          "row": 2.6,
+          "size": 0.8
+        },
+        {
+          "art": "captain",
+          "x": 0.82,
+          "row": 2.2,
+          "size": 1.1
+        }
+      ]
+    },
+    {
+      "text": "Into the white they sailed. And in the white, something sailed after them.",
+      "sky": "fog",
+      "props": [
+        {
+          "art": "merchant",
+          "x": 0.3,
+          "row": 1.6,
+          "size": 0.95,
+          "move": "slide"
+        },
+        {
+          "art": "ship",
+          "x": 0.52,
+          "row": 2.2,
+          "size": 1.05,
+          "move": "slide"
+        },
+        {
+          "art": "enemy_ship",
+          "x": 0.84,
+          "row": 0.9,
+          "size": 0.9,
+          "move": "slide",
+          "flip": true
+        },
+        {
+          "art": "fog_bank",
+          "x": 0.2,
+          "row": 0.5,
+          "size": 1.1,
+          "move": "slide"
+        },
+        {
+          "art": "fog_bank",
+          "x": 0.78,
+          "row": 2.7,
+          "size": 1.2,
+          "move": "slide"
+        }
+      ]
+    }
+  ]
+}

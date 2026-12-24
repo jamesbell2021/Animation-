@@ -15,7 +15,7 @@ var _next := 0
 var _rng := RandomNumberGenerator.new()
 ## Per-sound loudness and how far away it can be heard (cannons carry right across the bay).
 const GAIN := {"cannon": 2.0, "boom": 1.6, "roar": 1.4}
-const REACH := {"cannon": 1500.0, "boom": 1300.0, "roar": 1500.0}
+const REACH := {"cannon": 1500.0, "boom": 1300.0, "thunder": 99999.0, "roar": 1500.0}
 
 
 func _ready() -> void:
@@ -52,6 +52,12 @@ func _ready() -> void:
 		var snap := sin(t * TAU * (140.0 - t * 200.0)) * exp(-t * 16.0)
 		var crunch := _noise() * exp(-t * 22.0) * (0.6 + 0.4 * sin(t * TAU * 35.0))
 		return tanh((snap * 1.2 + crunch * 1.1) * 1.4) * 0.9)
+	# The pop-up book: a page swishing over, card springing up, a quill scratching.
+	_streams["page"] = _make(0.55, func(t: float, _i: int) -> float: return _lp_noise(0.25 + 0.5 * t) * 0.5 * sin(minf(1.0, t / 0.5) * PI) + _noise() * 0.1 * exp(-absf(t - 0.42) * 40.0))
+	_streams["pop"] = _make(0.13, func(t: float, _i: int) -> float: return sin(t * TAU * (260.0 + t * 2600.0)) * exp(-t * 26.0) * 0.6 + _noise() * exp(-t * 120.0) * 0.3)
+	_streams["quill"] = _make(0.05, func(t: float, _i: int) -> float: return _noise() * exp(-t * 90.0) * 0.4)
+	# Storms: thunder rolls in slowly and takes its time leaving.
+	_streams["thunder"] = _make(2.6, func(t: float, _i: int) -> float: return tanh(_lp_noise(0.05) * (1.0 + 0.6 * sin(t * 9.0)) * minf(1.0, t * 6.0) * exp(-t * 1.3) * 2.2))
 	# Festive: sleigh bells, used in place of the coin sound in Christmas mode.
 	_streams["jingle"] = _make(0.45, func(t: float, _i: int) -> float:
 		var shake := 0.0

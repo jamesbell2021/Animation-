@@ -26,6 +26,7 @@ const FLAG_BOSS := 256
 const FLAG_SPECIAL := 512
 const FLAG_SIDE_BLUE := 1024
 const FLAG_SIDE_SET := 2048
+const FLAG_SLOWED := 4096
 
 var map := WorldMap.new()
 var ships := {}            # id -> SimShip
@@ -41,6 +42,10 @@ var results := {}
 ## The mode being played (or, during warm-up, the one the next round will use).
 var mode := C.Mode.PLUNDER
 var boss_ai := true      # Kraken mode: true = the computer plays it, false = a random player
+var weather_pick := C.Weather.CLEAR   # what the host chose (maybe "random")
+var weather := C.Weather.CLEAR        # what it's actually doing this round
+var bot_skill := C.Skill.NORMAL
+var mission: Mission = null           # campaign only: scripts the round and decides who won
 var team_score := [0, 0]   # Team Battle: sinks per side. Kraken mode: [fleet lives, ships sunk]
 var boss_id := -1
 var boss_kind := C.Boss.KRAKEN   # which boss this round (set from the mode)
@@ -77,6 +82,8 @@ func take_events() -> Array:
 
 func _emit(type: int, args: Array = []) -> void:
 	_events.append([type, time] + args)
+	if mission:
+		mission.on_event(type, args)
 
 
 # =============================================================================================
@@ -105,7 +112,7 @@ func are_enemies(a: SimShip, b: SimShip) -> bool:
 		C.Mode.TEAMS:
 			return a.side != b.side
 	if C.is_boss_mode(mode):
-		return a.boss != b.boss
+		return a.side != b.side   # the boss is side 1, and a mission can give it helpers
 	return true
 
 
@@ -134,7 +141,7 @@ func add_ship(ship_name: String, team: int, peer: int, is_bot: bool) -> SimShip:
 	s.team = free_team(team)
 	s.peer = peer
 	if is_bot:
-		s.bot = BotBrain.new(_rng.randi())
+		s.bot = BotBrain.new(_rng.randi(), bot_skill)
 	ships[s.id] = s
 	if round_state == C.Round.PLAYING:
 		s.gold = C.LATE_JOIN_GOLD   # a little catch-up money for late arrivals
@@ -151,6 +158,33 @@ func add_ship(ship_name: String, team: int, peer: int, is_bot: bool) -> SimShip:
 	_emit(Ev.SHIP_ADD, [s.id, s.name, s.team, is_bot])
 	_emit(Ev.FEED, ["%s %s" % [s.name, "joins the fleet" if not is_bot else "sets sail"], s.team])
 	_respawn(s, true)
+	return s
+
+
+## Campaign: a scripted ship on one side, built from C.SHIP_TYPES.
+func add_mission_ship(type: String, ship_name: String, team: int, side: int, pos: Vector2, rot: float, hp_mult: float, skill: int) -> SimShip:
+	if ships.size() >= C.MAX_SHIPS:
+		return null
+	var t: Dictionary = C.SHIP_TYPES[type]
+	var s := SimShip.new()
+	while ships.has(_next_ship_id):
+		_next_ship_id = _next_ship_id % 250 + 1
+	s.id = _next_ship_id
+	_next_ship_id = _next_ship_id % 250 + 1
+	s.name = ship_name.left(16)
+	s.team = team
+	s.side = side
+	s.bot = BotBrain.new(_rng.randi(), skill)
+	s.hp_mult = float(t.hp) * hp_mult
+	s.spd_mult = t.speed
+	s.guns = t.guns
+	s.gold = t.gold
+	s.pos = pos
+	s.rot = rot
+	s.hp = s.max_hp()
+	s.life = 1
+	ships[s.id] = s
+	_emit(Ev.SHIP_ADD, [s.id, s.name, s.team, true])
 	return s
 
 
@@ -211,8 +245,8 @@ func buy(id: int, kind: int) -> void:
 	var s: SimShip = ships.get(id)
 	if s == null or not s.alive or s.docked < 0 or kind < 0 or kind > 3:
 		return
-	if round_state != C.Round.PLAYING:
-		return
+	if round_state != C.Round.PLAYING or mission:
+		return   # campaign upgrades are bought between missions
 	var lv: int = s.up[kind]
 	if lv >= C.UPGRADE_MAX or s.gold < C.UPGRADE_COST[lv]:
 		return
@@ -247,6 +281,9 @@ func start_countdown() -> void:
 	var order := ships.values()
 	order.shuffle()
 	team_score = [0, 0]
+	weather = weather_pick
+	if weather == C.Weather.RANDOM:
+		weather = [C.Weather.CLEAR, C.Weather.FOG, C.Weather.STORM][_rng.randi() % 3]
 	var n := 0
 	for s in order:
 		s.reset_round_stats()
@@ -258,6 +295,10 @@ func start_countdown() -> void:
 		n += 1
 	if C.is_boss_mode(mode):
 		_make_boss()
+	if mission:
+		mission.begin(self)
+		_emit(Ev.ROUND, [round_state, round_t])
+		return
 	for s in order:
 		if s.boss:
 			continue
@@ -276,6 +317,7 @@ func start_countdown() -> void:
 func back_to_warmup() -> void:
 	round_state = C.Round.WARMUP
 	round_t = 0.0
+	weather = C.Weather.CLEAR
 	_slams.clear()
 	_clear_boats()
 	_clear_boss()
@@ -307,7 +349,7 @@ func _make_boss() -> void:
 		_next_ship_id = _next_ship_id % 250 + 1
 		k.name = C.BOSS_NAMES[C.boss_kind(mode)]
 		k.team = 4
-		k.bot = BotBrain.new(_rng.randi())
+		k.bot = BotBrain.new(_rng.randi(), bot_skill)
 		k.set_meta("ai_boss", true)
 		ships[k.id] = k
 		_emit(Ev.SHIP_ADD, [k.id, k.name, k.team, true])
@@ -357,11 +399,13 @@ func _update_round(dt: float) -> void:
 			round_t -= dt
 			if round_t <= 0.0:
 				round_state = C.Round.PLAYING
-				round_t = round_minutes * 60.0
+				round_t = round_minutes * 60.0 if mission == null else mission.time_limit
 				_emit(Ev.ROUND, [round_state, round_t])
 		C.Round.PLAYING:
 			round_t -= dt
-			if round_t <= 0.0:
+			if mission:
+				mission.tick(dt)
+			elif round_t <= 0.0:
 				_end_round()
 
 
@@ -396,7 +440,27 @@ func _end_round(winner_side := -2, winner_text := "") -> void:
 	if C.is_boss_mode(mode):
 		awards[2] = _award(["Kraken Wrangler", "Ghostbuster", "Monster Tamer", "Shark Hunter"][boss_kind], "damage to the boss", func(s): return int(s.damage_dealt))
 	results = {"podium": podium, "awards": awards, "mode": mode, "winner": winner_text, "winner_side": winner_side,
-		"scores": team_score.duplicate()}
+		"scores": team_score.duplicate(), "report": battle_report()}
+	_emit(Ev.ROUND, [round_state, 0.0, results])
+
+
+## Every captain's numbers for the end-of-round battle report, best damage first:
+## [id, name, team, shots, hits, damage dealt, damage taken, sinks, sunk, deliveries, worth]
+func battle_report() -> Array:
+	var out := []
+	for s in ships.values():
+		if not s.boss or s.peer > 0:
+			out.append([s.id, s.name, s.team, s.shots, s.hits, int(s.dmg_out), int(s.dmg_in), s.kills, s.deaths, s.deliveries, s.worth()])
+	out.sort_custom(func(a, b): return a[5] > b[5])
+	return out
+
+
+## Campaign: the mission has decided. Called once, from Mission.tick.
+func finish_mission(info: Dictionary) -> void:
+	round_state = C.Round.ENDED
+	results = info
+	results["mode"] = mode
+	results["report"] = battle_report()
 	_emit(Ev.ROUND, [round_state, 0.0, results])
 
 
@@ -450,10 +514,16 @@ func _update_ship(s: SimShip, dt: float) -> void:
 		s.sink_t += dt
 		s.respawn_t -= dt
 		if s.respawn_t <= 0.0:
+			if mission and not mission.may_respawn(s):
+				if s.id != mission.player_id:
+					ships.erase(s.id)   # campaign ships stay sunk
+					_emit(Ev.SHIP_DEL, [s.id])
+				return
 			_respawn(s, false)
 		return
 	s.shield_t = maxf(0.0, s.shield_t - dt)
 	s.ram_cd = maxf(0.0, s.ram_cd - dt)
+	s.slow_t = maxf(0.0, s.slow_t - dt)
 	if s.power >= 0:
 		s.power_t -= dt
 		if s.power_t <= 0.0:
@@ -474,6 +544,8 @@ func _update_ship(s: SimShip, dt: float) -> void:
 	var steer := clampf(0.4 + 0.6 * s.speed / C.BASE_SPEED, 0.4, 1.1)
 	s.rot = wrapf(s.rot + rudder * C.TURN_RATE * steer * dt, -PI, PI)
 	s.pos += Vector2.from_angle(s.rot) * s.speed * dt
+	if weather == C.Weather.STORM and s.harbor < 0 and is_live():
+		s.pos += C.wind(time) * dt   # gusts shove you off course; harbours are sheltered
 
 	# --- Land: test bow and stern circles so long ships can't poke their nose into islands ---
 	var fwd := Vector2.from_angle(s.rot) * 8.0
@@ -490,6 +562,8 @@ func _update_ship(s: SimShip, dt: float) -> void:
 
 	# --- Harbour, docking, trade ---
 	s.harbor = map.harbor_of(s.pos)
+	if mission and s.side == 1:
+		s.harbor = -1   # no port will shelter the campaign's villains
 	var was_docked := s.docked
 	s.docked = -1
 	if s.harbor >= 0 and s.pos.distance_to(map.docks[s.harbor]) < C.DOCK_RADIUS and s.speed < C.DOCK_MAX_SPEED:
@@ -497,7 +571,7 @@ func _update_ship(s: SimShip, dt: float) -> void:
 	if s.docked >= 0:
 		s.hp = minf(s.max_hp(), s.hp + C.DOCK_REPAIR_PER_SEC * dt)
 		s.burn_t = 0.0
-		if was_docked != s.docked or not s.cargo:
+		if mission == null and (was_docked != s.docked or not s.cargo):
 			_trade(s)
 
 	# --- Burning ---
@@ -551,26 +625,51 @@ func _try_fire(s: SimShip, side: int) -> void:
 	if s.harbor >= 0:
 		return   # no firing in the harbour: it's a safe zone
 	s.reload[side] = C.reload_time(s.up[C.Up.RELOAD])
-	var n := C.cannons(s.up[C.Up.CANNONS])
+	var n := s.cannons()
+	if n <= 0:
+		return
+	# A special-shot powerup beats whatever the ship's own locker holds.
+	var special: int = s.power if s.power in [C.Pick.FIRE, C.Pick.CHAIN, C.Pick.GRAPE] else s.ammo
+	var kind := C.Shot.ROUND
+	var dmg := C.BALL_DAMAGE
+	var spread := C.BALL_SPREAD
+	var range_k := 1.0
+	var pellets := 1
+	match special:
+		C.Pick.FIRE:
+			kind = C.Shot.FIRE
+		C.Pick.CHAIN:
+			kind = C.Shot.CHAIN
+			dmg = C.CHAIN_DAMAGE
+		C.Pick.GRAPE:
+			kind = C.Shot.GRAPE
+			dmg = C.GRAPE_DAMAGE
+			spread = C.GRAPE_SPREAD
+			range_k = C.GRAPE_FLIGHT / C.BALL_FLIGHT
+			pellets = C.GRAPE_PELLETS
+	if s.bot:
+		spread *= C.SKILL_SPREAD[s.bot.skill]
 	var rows := 2 if s.power == C.Pick.TRIPLE else 1
-	var fire := s.power == C.Pick.FIRE
 	var out := C.side_dir(s.rot, side)
 	var along := Vector2.from_angle(s.rot)
 	var ship_vel := along * s.speed
 	var shot := []
 	for row in rows:
-		for i in n:
-			var k := (float(i) / maxf(1.0, n - 1.0) - 0.5) if n > 1 else 0.0
+		for i in n * pellets:
+			var gun := i / pellets
+			var k := (float(gun) / maxf(1.0, n - 1.0) - 0.5) if n > 1 else 0.0
 			var origin := s.pos + along * k * C.SHIP_HALF_LEN * 1.5 + out * 6.0
-			var dir := out.rotated(_rng.randf_range(-C.BALL_SPREAD, C.BALL_SPREAD) + (row - 0.5) * 0.12 * (rows - 1))
+			var dir := out.rotated(_rng.randf_range(-spread, spread) + (row - 0.5) * 0.12 * (rows - 1))
 			var spd := C.BALL_SPEED * _rng.randf_range(0.95, 1.05) * (1.0 + 0.1 * row)
 			var vel := dir * spd + ship_vel * 0.6
-			var flight := C.BALL_FLIGHT * _rng.randf_range(0.92, 1.0)
+			var flight := C.BALL_FLIGHT * range_k * _rng.randf_range(0.92, 1.0)
 			var b := {"id": _next_ball, "o": origin, "v": vel, "t0": time, "flight": flight,
-				"owner": s.id, "fire": fire, "delay": row * 0.12 + i * 0.03}
+				"owner": s.id, "kind": kind, "delay": row * 0.12 + gun * 0.03, "dmg": dmg}
 			_next_ball += 1
 			balls.append(b)
-			shot.append([b.id, origin.x, origin.y, vel.x, vel.y, flight, fire, b.delay])
+			shot.append([b.id, origin.x, origin.y, vel.x, vel.y, flight, kind, b.delay])
+	if is_live():
+		s.shots += shot.size()
 	_emit(Ev.SHOT, [s.id, side, shot])
 
 
@@ -603,8 +702,9 @@ func _ship_collisions() -> void:
 				b.ram_cd = 0.8
 				damage(b, C.RAM_DAMAGE * closing / 60.0, a.id, false)
 				damage(a, C.RAM_DAMAGE * 0.4, b.id, false)
-			a.speed *= 0.7
-			b.speed *= 0.7
+			if closing > 0.0:     # only while pushing together, or touching hulls would be glued in place
+				a.speed *= 0.7
+				b.speed *= 0.7
 
 
 func _update_balls(dt: float) -> void:
@@ -631,10 +731,15 @@ func _update_balls(dt: float) -> void:
 			if struck:
 				end = BallEnd.SHIP
 				target_id = s.id
-				damage(s, b.get("dmg", C.BALL_DAMAGE), b.owner, true)
-				if b.fire and s.alive and is_live() and s.harbor < 0 and s.shield_t <= 0.0:
-					s.burn_t = C.FIRE_BURN_TIME
-					s.burn_by = b.owner
+				if shooter and is_live():
+					shooter.hits += 1
+				damage(s, b.dmg, b.owner, true)
+				if s.alive and is_live() and (s.harbor < 0 or s.boss) and s.shield_t <= 0.0:
+					if b.kind == C.Shot.FIRE:
+						s.burn_t = C.FIRE_BURN_TIME
+						s.burn_by = b.owner
+					elif b.kind == C.Shot.CHAIN:
+						s.slow_t = C.CHAIN_SLOW_TIME
 				break
 		if end < 0:
 			for id in mines.keys():
@@ -698,6 +803,8 @@ func _update_pickups() -> void:
 				continue
 			if pk.type == C.Pick.CARGO and s.cargo:
 				continue   # the hold is full
+			if mission and (s.side == 1 or (pk.type == C.Pick.CHEST and s.id != mission.player_id)):
+				continue   # loot is for the good guys, and treasure is for you
 			_collect(s, pk)
 			pickups.erase(id)
 			_emit(Ev.PICK_DEL, [id, s.id])
@@ -718,6 +825,8 @@ func _collect(s: SimShip, pk: Dictionary) -> void:
 			s.burn_t = 0.0
 		C.Pick.MINES:
 			s.mines += C.MINES_PER_PICKUP
+		C.Pick.CHEST:
+			s.gold += pk.amount
 		_:
 			s.power = t
 			s.power_t = C.POWER_TIME[t]
@@ -736,7 +845,7 @@ func _update_spawners(dt: float) -> void:
 		for pk in pickups.values():
 			if pk.type != C.Pick.COIN:
 				crates += 1
-		if crates < C.MAX_SEA_CRATES:
+		if crates < (C.MAX_SEA_CRATES if mission == null else mission.max_crates()):
 			_spawn_sea_crate()
 	_mine_t -= dt
 	if _mine_t <= 0.0:
@@ -745,19 +854,21 @@ func _update_spawners(dt: float) -> void:
 		for m in mines.values():
 			if m.owner == -1:
 				wild += 1
-		if wild < C.MAX_SEA_MINES:
+		if wild < (C.MAX_SEA_MINES if mission == null else mission.max_mines()):
 			_spawn_mine(map.random_open_water(_rng, 0.4), -1, true)
 
 
 func _spawn_sea_crate() -> void:
 	var roll := _rng.randf()
 	var t: int
-	if roll < 0.18: t = C.Pick.REPAIR
-	elif roll < 0.34: t = C.Pick.TRIPLE
-	elif roll < 0.50: t = C.Pick.FIRE
-	elif roll < 0.64: t = C.Pick.SPEED
-	elif roll < 0.76: t = C.Pick.SHIELD
-	elif roll < 0.88: t = C.Pick.MINES
+	if roll < 0.17: t = C.Pick.REPAIR
+	elif roll < 0.29: t = C.Pick.TRIPLE
+	elif roll < 0.40: t = C.Pick.FIRE
+	elif roll < 0.51: t = C.Pick.CHAIN
+	elif roll < 0.62: t = C.Pick.GRAPE
+	elif roll < 0.73: t = C.Pick.SPEED
+	elif roll < 0.82: t = C.Pick.SHIELD
+	elif roll < 0.91: t = C.Pick.MINES
 	else: t = C.Pick.COIN
 	_spawn_pickup(t, map.random_open_water(_rng), 40 if t == C.Pick.COIN else 0)
 
@@ -795,6 +906,12 @@ func damage(s: SimShip, amount: float, by: int, from_ball: bool) -> void:
 	if not is_live() or (s.harbor >= 0 and not s.boss) or s.shield_t > 0.0:
 		_emit(Ev.DEFLECT, [s.id])
 		return
+	if mission and attacker and attacker.boss:
+		amount *= C.DIFF_BOSS_DAMAGE[mission.difficulty]
+	var dealt := minf(amount, s.hp)
+	s.dmg_in += dealt
+	if attacker and attacker != s:
+		attacker.dmg_out += dealt
 	s.hp -= amount
 	if s.boss and attacker and attacker != s:
 		attacker.damage_dealt += amount
@@ -812,7 +929,7 @@ func damage(s: SimShip, amount: float, by: int, from_ball: bool) -> void:
 
 
 func bounty(s: SimShip) -> int:
-	if C.is_boss_mode(mode) and round_state != C.Round.WARMUP:
+	if mission or (C.is_boss_mode(mode) and round_state != C.Round.WARMUP):
 		return 0
 	var b := s.streak * C.STREAK_BOUNTY
 	if s.id == leader_id:
@@ -844,6 +961,8 @@ func _sink(s: SimShip, killer_id: int) -> void:
 		_emit(Ev.FEED, ["%s defeated %s!  +%d" % [killer.name, bn, C.BOSS_SLAYER_PAY] if killer else "%s is beaten!" % bn, 4])
 		_emit(Ev.SINK, [s.id, killer_id, C.BOSS_SLAYER_PAY if killer else 0])
 		_clear_boats()
+		if mission:
+			return   # the mission decides what a dead boss means
 		_end_round(0, ["The Kraken is slain!", "The Mary Celeste is laid to rest!", "The Scorchasaur is beaten!", "The Megalodon is landed!"][boss_kind] + " The fleet wins!")
 		return
 	if killer != null and killer.boss:
@@ -851,7 +970,7 @@ func _sink(s: SimShip, killer_id: int) -> void:
 		_emit(Ev.FEED, [["The Kraken dragged %s under", "The Mary Celeste claimed %s", "The Scorchasaur sank %s", "The Megalodon devoured %s"][boss_kind] % s.name, s.team])
 		killer = null
 		killer_id = boss_id
-	if C.is_boss_mode(mode) and is_live():
+	if C.is_boss_mode(mode) and is_live() and mission == null:
 		team_score[0] -= 1
 		team_score[1] += 1
 	if killer != null and killer != s:
@@ -862,19 +981,21 @@ func _sink(s: SimShip, killer_id: int) -> void:
 		killer.streak += 1
 		killer.gold += pay
 		_emit(Ev.FEED, ["%s sank %s  +%d" % [killer.name, s.name, pay], killer.team])
-		if killer.streak == 3:
+		if mission:
+			pass   # no rampage banners: the first mate does the talking
+		elif killer.streak == 3:
 			_emit(Ev.BANNER, [-1, "%s is on a rampage!" % killer.name, killer.team])
 		elif killer.streak == 5:
 			_emit(Ev.BANNER, [-1, "%s is the TERROR OF THE SEAS!" % killer.name, killer.team])
 	else:
 		_emit(Ev.FEED, ["%s went to Davy Jones" % s.name, s.team])
-	if s.streak >= 3 and killer != null:
+	if s.streak >= 3 and killer != null and mission == null:
 		_emit(Ev.BANNER, [-1, "%s ended %s's rampage!" % [killer.name, s.name], killer.team])
 	s.streak = 0
 	s.clean_runs = 0
 	_drop_loot(s)
 	_emit(Ev.SINK, [s.id, killer_id, pay])
-	if C.is_boss_mode(mode) and is_live() and team_score[0] <= 0:
+	if C.is_boss_mode(mode) and is_live() and mission == null and team_score[0] <= 0:
 		_end_round(1, "The fleet is lost! %s wins!" % C.BOSS_NAMES[boss_kind])
 
 
@@ -891,13 +1012,15 @@ func _drop_loot(s: SimShip) -> void:
 		s.cargo = false
 		s.cargo_from = -1
 	if _rng.randf() < 0.45:
-		_spawn_pickup([C.Pick.REPAIR, C.Pick.TRIPLE, C.Pick.FIRE, C.Pick.SPEED, C.Pick.SHIELD, C.Pick.MINES][_rng.randi() % 6],
+		_spawn_pickup([C.Pick.REPAIR, C.Pick.TRIPLE, C.Pick.FIRE, C.Pick.SPEED, C.Pick.SHIELD, C.Pick.MINES, C.Pick.CHAIN, C.Pick.GRAPE][_rng.randi() % 8],
 			s.pos + Vector2.from_angle(_rng.randf() * TAU) * 20.0)
 
 
 func _respawn(s: SimShip, first: bool, port := -1, slot := -1) -> void:
 	if s.boss:
 		return
+	if mission:
+		port = 0
 	if port < 0 and mode == C.Mode.TEAMS and s.side >= 0 and round_state != C.Round.WARMUP:
 		port = s.side
 	if port < 0:
@@ -921,6 +1044,7 @@ func _respawn(s: SimShip, first: bool, port := -1, slot := -1) -> void:
 	s.reload = [0.0, 0.0]
 	s.shield_t = C.SPAWN_SHIELD
 	s.burn_t = 0.0
+	s.slow_t = 0.0
 	s.cargo = false
 	s.cargo_from = -1
 	s.docked = -1
@@ -933,7 +1057,7 @@ func _update_leader() -> void:
 		if best == null or s.worth() > best.worth():
 			best = s
 	var new_id := -1
-	if best != null and best.worth() >= 300 and is_live() and mode == C.Mode.PLUNDER:
+	if best != null and best.worth() >= 300 and is_live() and mode == C.Mode.PLUNDER and mission == null:
 		new_id = best.id
 	if new_id != leader_id and new_id >= 0:
 		_emit(Ev.BANNER, [-1, "%s is the richest pirate: +%d bounty!" % [best.name, C.LEADER_BOUNTY], best.team])
@@ -959,6 +1083,7 @@ func snapshot() -> Dictionary:
 		if s.docked >= 0: flags |= FLAG_DOCKED
 		if s.side >= 0: flags |= FLAG_SIDE_SET
 		if s.side == 1: flags |= FLAG_SIDE_BLUE
+		if s.slow_t > 0.0: flags |= FLAG_SLOWED
 		var rl := C.reload_time(s.up[C.Up.RELOAD])
 		var ready_l: float = 1.0 - s.reload[0] / rl
 		var ready_r: float = 1.0 - s.reload[1] / rl
@@ -978,7 +1103,7 @@ func snapshot() -> Dictionary:
 			s.power, maxf(s.power_t, 0.0), s.docked, ready_l, ready_r,
 			s.sink_t, mines_or_dive, s.gold, s.life, s.cargo_from, s.respawn_t]
 	return {"t": time, "state": round_state, "round_t": round_t, "ships": out,
-		"mode": mode, "score_a": team_score[0], "score_b": team_score[1]}
+		"mode": mode, "weather": weather, "score_a": team_score[0], "score_b": team_score[1]}
 
 
 ## Slower-changing per-player numbers for the scoreboard.
@@ -1000,7 +1125,7 @@ func welcome_state() -> Dictionary:
 	for id in mines:
 		mn.append([id, mines[id].pos.x, mines[id].pos.y, mines[id].owner])
 	return {"seed": map.map_seed, "roster": roster, "pickups": pk, "mines": mn,
-		"state": round_state, "round_t": round_t, "time": time, "results": results, "minutes": round_minutes, "mode": mode}
+		"state": round_state, "round_t": round_t, "time": time, "results": results, "minutes": round_minutes, "mode": mode, "weather": weather}
 
 
 # =============================================================================================
@@ -1033,7 +1158,8 @@ func _update_boss(s: SimShip, dt: float) -> void:
 	s.burn_t = 0.0   # bosses don't catch fire
 	var mhp: float = s.get_meta("max_hp", s.hp)
 	if time - s.last_hit_time > 4.0:
-		s.hp = minf(mhp, s.hp + C.BOSS_REGEN * dt)
+		s.hp = minf(mhp, s.hp + C.BOSS_REGEN * dt * (1.0 if mission == null else 0.25))
+	var before := s.pos
 	var sail := 0 if locked else s.in_sail
 	var rudder := 0.0 if locked else s.in_rudder
 	match boss_kind:
@@ -1045,6 +1171,8 @@ func _update_boss(s: SimShip, dt: float) -> void:
 			_move_monster(s, sail, rudder, dt)
 		C.Boss.SHARK:
 			_move_shark(s, sail, rudder, dt)
+	if s.slow_t > 0.0 and s.breach_t <= 0.0 and s.special_t <= 0.0:
+		s.pos = before.lerp(s.pos, C.CHAIN_BOSS_SLOW)   # chain shot tangles even a monster a little
 	# Harbours are sanctuaries: no boss can come in.
 	for d in map.docks:
 		var away := s.pos - d
@@ -1072,7 +1200,10 @@ func _update_boss(s: SimShip, dt: float) -> void:
 	s.done_mine = s.in_mine
 	if locked:
 		return
-	var cds: Array = C.BOSS_COOLDOWNS[boss_kind]
+	var cds: Array = C.BOSS_COOLDOWNS[boss_kind].duplicate()
+	if s.bot:
+		for i in 3:
+			cds[i] *= C.SKILL_BOSS_COOLDOWN[s.bot.skill]
 	# Nothing else while dived or phantom; a charging monster can still breathe and stomp.
 	var busy := untouchable(s)
 	if wants[0] and s.cd_q <= 0.0 and not busy:
@@ -1206,10 +1337,10 @@ func _ghost_broadside(s: SimShip) -> void:
 			var vel := out.rotated(_rng.randf_range(-C.BALL_SPREAD, C.BALL_SPREAD)) * C.BALL_SPEED * _rng.randf_range(0.95, 1.05) + along * s.speed * 0.6
 			var flight := C.BALL_FLIGHT * _rng.randf_range(0.92, 1.0)
 			var b := {"id": _next_ball, "o": origin, "v": vel, "t0": time, "flight": flight,
-				"owner": s.id, "fire": false, "delay": i * 0.04, "dmg": C.GHOST_BALL_DAMAGE}
+				"owner": s.id, "kind": C.Shot.GHOST, "delay": i * 0.04, "dmg": C.GHOST_BALL_DAMAGE}
 			_next_ball += 1
 			balls.append(b)
-			shot.append([b.id, origin.x, origin.y, vel.x, vel.y, flight, false, b.delay, true])
+			shot.append([b.id, origin.x, origin.y, vel.x, vel.y, flight, C.Shot.GHOST, b.delay])
 	_emit(Ev.SHOT, [s.id, 0, shot])
 
 
@@ -1217,7 +1348,7 @@ func _ghost_broadside(s: SimShip) -> void:
 func _ghost_launch_boats(s: SimShip) -> void:
 	var prey := []
 	for o in ships.values():
-		if o.alive and not o.boss and o.harbor < 0:
+		if o.alive and are_enemies(s, o) and o.harbor < 0:
 			prey.append(o)
 	prey.sort_custom(func(a, b): return a.pos.distance_squared_to(s.pos) < b.pos.distance_squared_to(s.pos))
 	for i in mini(C.GHOST_BOATS, prey.size()):

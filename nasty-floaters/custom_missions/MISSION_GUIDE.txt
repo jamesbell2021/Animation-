@@ -1,0 +1,90 @@
+MAKE YOUR OWN NASTY FLOATERS MISSIONS
+=====================================
+
+A mission is one text file ending in .json. No programming needed.
+
+QUICK START
+1. In the game: Campaign > Custom missions > Open missions folder.
+2. Copy example_mission.json and give the copy a new name.
+3. Open the copy in a text editor (Notepad works; VS Code is nicer).
+4. Change something, save it, then press "Look again" in the game.
+5. While playing, press ESC then R to restart. The file is read again, so you can edit, save
+   and retry without closing the game.
+
+You can also put missions in a folder called "missions" next to the game itself.
+
+If something is wrong, the game tells you what to fix. It also spots missions that can't be won,
+like "sink 5 ships" when only 2 ever arrive.
+
+THE RULES OF JSON
+- Text goes in "double quotes". Numbers don't.
+- Put a comma between items, but not after the last one.
+- Every { needs a } and every [ needs a ].
+
+SETTINGS
+title          The mission's name. You need this one.
+story          A sentence or two for the mission screen.
+map_seed       Any whole number. Each number makes a different map.
+weather        "clear", "fog" or "storm"
+time_limit     Seconds, 30 to 1800
+par_time       Finish within this many seconds to earn the third star
+lives          How many ships the player gets, 1 to 9
+crates         How many supply crates float about, 0 to 20
+powder_kegs    How many loose mines float about, 0 to 20
+ship           The player's upgrades, 0 to 3 each: hull, cannons, reload, sails.
+               Add "shot": "chain", "grape" or "fire" for special cannonballs.
+boss           "kraken", "mary_celeste", "scorchasaur" or "megalodon"
+boss_health    Try 500 for a quick fight, 1000 for a long one
+
+OBJECTIVE  (how you win)
+{"type": "sink", "count": 3}      Sink this many enemy ships
+{"type": "collect", "count": 10}  Pick up this many treasure chests
+{"type": "defend"}                Beat every wave before the port falls
+{"type": "escort", "count": 2}    Get this many merchants to the far port
+{"type": "boss"}                  Defeat the boss
+{"type": "survive"}               Stay afloat until time runs out
+
+SHIPS
+sloop      quick and weak
+raider     a fair fight
+brig       tough
+warship    slow, with a lot of guns
+rowboat    tiny
+merchant   no guns; for escort missions, as an ally
+
+WAVES  (enemies)
+at        Seconds into the mission. A wave comes early if the sea is empty.
+from      "west", "middle", "east", "north", "south" or "anywhere".
+          The player starts in the west.
+ships     A list. Each has "ship", and can have "count", "name" and "orders":
+            "hunt"    chase the nearest enemy
+            "raid"    attack the port
+            "pirate"  go for the merchants
+message   What the first mate shouts
+
+ALLIES
+The same as ships in a wave, but orders are "guard" (stay close) or "hunt".
+
+MESSAGES
+{"at": 10, "text": "Watch out!"}  Something for the first mate to say, 10 seconds in.
+
+CUTSCENE and ENDING  (the pop-up book)
+Each is a list of pages. "cutscene" plays before the mission, "ending" after you win.
+text      The words on the page. Keep it to a sentence or two.
+sky       "day", "sunset", "night", "storm", "fog" or "fire"
+props     The paper cut-outs. Each one can have:
+            art    ship, enemy_ship, ghost_ship, merchant, rowboat, captain, port, island,
+                   burning_island, kraken, dinosaur, shark, fin, chest, map, sun, moon, cloud,
+                   storm_cloud, fog_bank, skeleton, crown, teacup, waves
+            x      0 is the left edge, 1 is the right
+            row    0 is the back of the book, 3 is the front
+            size   1 is normal, 2 is double
+            move   "still", "bob", "sway", "shake", "slide" or "rise"
+            flip   true to face the other way
+
+DESIGN TIPS
+- Start easy. Let the player win the first fight.
+- Change one thing at a time, then play it again.
+- Watch a friend play without helping them. Where do they get stuck?
+- Beating your own mission is easy, because you know what's coming. Make it a bit easier than
+  feels right to you.

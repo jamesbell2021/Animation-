@@ -1,0 +1,191 @@
+{
+  "title": "The Megalodon",
+  "story": "The oldest hunter in the sea has your scent. No crews dare sail with you. It's you, your ship, and a lot of teeth.",
+  "map_seed": 808,
+  "boss": "megalodon",
+  "boss_health": 850,
+  "time_limit": 480,
+  "par_time": 150,
+  "lives": 5,
+  "reward": 700,
+  "powder_kegs": 8,
+  "crates": 12,
+  "objective": {
+    "type": "boss"
+  },
+  "messages": [
+    {
+      "at": 4,
+      "text": "It smells blood. Keep the hull patched, or it'll bite harder."
+    },
+    {
+      "at": 20,
+      "text": "When it leaps, get out of the red ring!"
+    },
+    {
+      "at": 45,
+      "text": "Chain shot slows it down, Captain."
+    }
+  ],
+  "cutscene": [
+    {
+      "text": "One corner of the map was left. The captain's friends looked at it, and remembered they had things to do. So the captain sailed alone.",
+      "sky": "sunset",
+      "props": [
+        {
+          "art": "sun",
+          "x": 0.5,
+          "row": 0
+        },
+        {
+          "art": "ship",
+          "x": 0.5,
+          "row": 2,
+          "size": 1.2,
+          "move": "slide"
+        },
+        {
+          "art": "cloud",
+          "x": 0.15,
+          "row": 0,
+          "size": 0.8
+        },
+        {
+          "art": "cloud",
+          "x": 0.87,
+          "row": 0,
+          "size": 0.8
+        }
+      ]
+    },
+    {
+      "text": "The sea went quiet. The gulls went quiet. And behind the ship, very gently, the water opened.",
+      "sky": "night",
+      "props": [
+        {
+          "art": "moon",
+          "x": 0.76,
+          "row": 0
+        },
+        {
+          "art": "ship",
+          "x": 0.72,
+          "row": 1.4
+        },
+        {
+          "art": "fin",
+          "x": 0.3,
+          "row": 2.4,
+          "size": 1.5,
+          "move": "slide"
+        }
+      ]
+    },
+    {
+      "text": "The oldest hunter in the sea. The last page of the map. The MEGALODON!",
+      "sky": "night",
+      "props": [
+        {
+          "art": "shark",
+          "x": 0.5,
+          "row": 1.6,
+          "size": 1.9,
+          "move": "rise"
+        },
+        {
+          "art": "ship",
+          "x": 0.13,
+          "row": 2.5,
+          "size": 0.8
+        },
+        {
+          "art": "waves",
+          "x": 0.87,
+          "row": 2.4,
+          "size": 0.9
+        }
+      ]
+    }
+  ],
+  "ending": [
+    {
+      "text": "And so the last monster sank out of sight, and the sea was still. It was, the captain noticed, nearly four o'clock.",
+      "sky": "sunset",
+      "props": [
+        {
+          "art": "sun",
+          "x": 0.5,
+          "row": 0,
+          "size": 1.1
+        },
+        {
+          "art": "ship",
+          "x": 0.4,
+          "row": 2,
+          "size": 1.35
+        },
+        {
+          "art": "fin",
+          "x": 0.84,
+          "row": 1,
+          "size": 0.7,
+          "move": "bob",
+          "flip": true
+        }
+      ]
+    },
+    {
+      "text": "All of Port Grub was on the quay. They cheered. They threw their hats. The mayor threw the baker.",
+      "sky": "day",
+      "props": [
+        {
+          "art": "port",
+          "x": 0.24,
+          "row": 0.5,
+          "size": 1.3
+        },
+        {
+          "art": "captain",
+          "x": 0.62,
+          "row": 2.4,
+          "size": 1.25
+        },
+        {
+          "art": "crown",
+          "x": 0.84,
+          "row": 2.2,
+          "size": 0.9
+        },
+        {
+          "art": "sun",
+          "x": 0.78,
+          "row": 0,
+          "size": 0.8
+        }
+      ]
+    },
+    {
+      "text": "And the captain was home in time for tea. THE END. (Unless, of course, there's another map...)",
+      "sky": "sunset",
+      "props": [
+        {
+          "art": "teacup",
+          "x": 0.3,
+          "row": 2.2,
+          "size": 1.6
+        },
+        {
+          "art": "captain",
+          "x": 0.58,
+          "row": 2.3,
+          "size": 1.2
+        },
+        {
+          "art": "map",
+          "x": 0.85,
+          "row": 1.2
+        }
+      ]
+    }
+  ]
+}

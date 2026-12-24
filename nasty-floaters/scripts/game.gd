@@ -4,6 +4,7 @@ extends Node2D
 ## local input and the network.
 
 signal quit_to_menu(reason: String)
+signal mission_over(choice: String)      # "retry", "continue" (after a win) or "port"
 
 var is_host := false
 var spectator := false
@@ -12,6 +13,12 @@ var view: View
 var hud: Hud
 var camera: Camera2D
 var my_id := -1
+var solo := false            # no network: the game can be paused
+var mission: Mission = null
+var mission_id := ""         # a campaign mission's save name; "" for custom missions
+var payout: Array = []       # the gold lines on the mission results screen
+var paused := false
+var autopilot := false       # testing: the computer sails your ship
 var ip_list: Array[String] = []
 
 # Local controls (also read by the HUD)
@@ -52,6 +59,7 @@ func _build(seed_value: int, local: bool) -> void:
 	layer.add_child(hud)
 	view.feed.connect(hud.add_feed)
 	view.banner.connect(hud.show_banner)
+	view.coins.connect(func(at, n): hud.fly_coins(view.get_global_transform_with_canvas() * at, n))
 	view.shake.connect(_on_shake)
 	view.round_changed.connect(_on_round_changed)
 	view.respawned.connect(func(_l): sail = 0)
@@ -63,13 +71,15 @@ func _build(seed_value: int, local: bool) -> void:
 # Starting
 # =============================================================================================
 
-func start_host(player_name: String, team: int, spectate: bool, bots: int, minutes: int, seed_value: int, mode := C.Mode.PLUNDER, boss_by_ai := true) -> void:
+func start_host(player_name: String, team: int, spectate: bool, bots: int, minutes: int, seed_value: int, mode := C.Mode.PLUNDER, boss_by_ai := true, skill := C.Skill.NORMAL, weather := C.Weather.CLEAR) -> void:
 	is_host = true
 	spectator = spectate
 	sim = Sim.new()
 	sim.round_minutes = minutes
 	sim.mode = mode
 	sim.boss_ai = boss_by_ai
+	sim.bot_skill = skill
+	sim.weather_pick = weather
 	_minutes_idx = maxi(0, C.ROUND_LENGTHS.find(minutes))
 	sim.setup(seed_value)
 	if not spectate:
@@ -86,6 +96,37 @@ func start_host(player_name: String, team: int, spectate: bool, bots: int, minut
 	Net.player_buy.connect(_on_remote_buy)
 	if spectate:
 		_zoom = 1.5
+
+
+## A single-player mission: no network, one round, straight into the countdown.
+func start_mission(spec: Dictionary, id: String, player_name: String, team: int) -> void:
+	is_host = true
+	solo = true
+	mission_id = id
+	sim = Sim.new()
+	sim.mode = Mission.mode_for(spec)
+	sim.weather_pick = Mission.weather_for(spec)
+	sim.bot_skill = Profile.difficulty
+	sim.setup(int(Mission._num(spec, "map_seed", 1)))
+	sim._rng.randomize()     # the same map every time, but not the same fight
+	mission = Mission.new(spec, Profile.difficulty)
+	var me := sim.add_ship(player_name, 2 if team == 9 else team, 1, false)   # black sails are the enemy's
+	my_id = me.id
+	mission.player_id = my_id
+	if id != "":
+		mission.fit_out(Profile.up, Profile.ammo)
+	else:
+		mission.fit_out([0, 0, 0, 0], -1)
+	sim.mission = mission
+	sim.start_countdown()
+	if autopilot:
+		me.bot = BotBrain.new(randi(), C.Skill.NORMAL)
+		me.bot.orders = "auto"
+	_build(sim.map.map_seed, true)
+	view.campaign = true
+	view.apply_welcome(sim.welcome_state())
+	sim.take_events()
+	_on_round_changed(C.Round.COUNTDOWN, C.COUNTDOWN_TIME, {})
 
 
 func start_client(you_id: int, state: Dictionary) -> void:
@@ -170,10 +211,15 @@ func _flush_events() -> void:
 func _physics_process(delta: float) -> void:
 	if is_host:
 		_read_local_input(delta)
-		if my_id >= 0:
+		if paused:
+			return
+		if my_id >= 0 and not autopilot:
 			sim.set_input(my_id, _life, sail, _rudder(), _fire[0], _fire[1], _mine)
 		sim.tick(delta)
 		_flush_events()
+		if mission:
+			for line in mission.take_radio():
+				hud.radio(line)
 		var snap := sim.snapshot()
 		view.push_snapshot(snap)
 		_snap_t -= delta
@@ -266,7 +312,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var key: int = event.physical_keycode
-		if key >= KEY_1 and key <= KEY_4:
+		if mission and view.state == C.Round.ENDED:
+			_mission_key(key)
+		elif paused:
+			match key:
+				KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER: paused = false
+				KEY_BACKSPACE: _leave_solo()
+				KEY_R:
+					if mission:
+						mission_over.emit("retry")
+		elif solo and key == KEY_ESCAPE:
+			paused = true
+			Haptics.stop()
+		elif key >= KEY_1 and key <= KEY_4:
 			_buy(key - KEY_1)
 		elif key == KEY_ESCAPE:
 			if _esc_t > 0.0:
@@ -278,8 +336,25 @@ func _unhandled_input(event: InputEvent) -> void:
 			hud.show_banner("Music on" if Music.toggle() else "Music off", Color.WHITE, false)
 		elif key == KEY_M and spectator:
 			overview = not overview
-		elif is_host:
+		elif is_host and mission == null:
 			_host_key(key)
+
+
+func _leave_solo() -> void:
+	if mission:
+		mission_over.emit("port")
+	else:
+		quit_to_menu.emit("")
+
+
+func _mission_key(key: int) -> void:
+	if hud.results_t < 1.0:
+		return    # so a stray key press in the last fight can't skip the results
+	match key:
+		KEY_ENTER, KEY_KP_ENTER:
+			mission_over.emit("continue" if view.results.get("won", false) else "retry")
+		KEY_R: mission_over.emit("retry")
+		KEY_ESCAPE, KEY_BACKSPACE: mission_over.emit("port")
 
 
 func _host_key(key: int) -> void:
@@ -304,10 +379,25 @@ func _host_key(key: int) -> void:
 			if sim.round_state == C.Round.WARMUP:
 				sim.mode = (sim.mode + 1) % C.MODE_NAMES.size()
 				Sfx.play("blip")
+		KEY_V:
+			if sim.round_state == C.Round.WARMUP:
+				sim.weather_pick = (sim.weather_pick + 1) % C.WEATHER_NAMES.size()
+				Sfx.play("blip")
+		KEY_B:
+			if sim.round_state == C.Round.WARMUP:
+				set_bot_skill((sim.bot_skill + 1) % C.SKILL_NAMES.size())
+				Sfx.play("blip")
 		KEY_K:
 			if sim.round_state == C.Round.WARMUP:
 				sim.boss_ai = not sim.boss_ai
 				Sfx.play("blip")
+
+
+func set_bot_skill(skill: int) -> void:
+	sim.bot_skill = skill
+	for s in sim.ships.values():
+		if s.bot:
+			s.bot.skill = skill
 
 
 func _buy(kind: int) -> void:
@@ -321,6 +411,16 @@ func _buy(kind: int) -> void:
 
 func _on_round_changed(state: int, _t: float, _results: Dictionary) -> void:
 	match state:
+		C.Round.ENDED when mission:
+			hud.results_t = 0.0
+			if mission_id != "":
+				payout = Profile.bank(mission_id, int(Mission._num(mission.spec, "reward", 0)), _results)
+		C.Round.COUNTDOWN when mission:
+			hud.show_banner(Mission.goal_text(mission.spec), Color("ffd23f"), true)
+			for i in 3:
+				get_tree().create_timer(float(i)).timeout.connect(func(): Sfx.play("count"))
+		C.Round.PLAYING when mission:
+			pass    # the first mate takes it from here
 		C.Round.COUNTDOWN:
 			hud.show_banner("Round starting! Gold and upgrades reset.", Color("ffd23f"), true)
 			for i in 3:
@@ -332,6 +432,10 @@ func _on_round_changed(state: int, _t: float, _results: Dictionary) -> void:
 				"All hands! Bring down the Scorchasaur!", "All hands! Hunt the Megalodon! Don't bleed..."][view.mode]
 			if me and me.is_boss():
 				msg = "Drag every ship to the bottom!"
+			if view.weather == C.Weather.FOG:
+				msg += "  Fog: you can't see far."
+			elif view.weather == C.Weather.STORM:
+				msg += "  Storm: watch the wind!"
 			if view.festive:
 				msg = "Merry Christmas, ye scurvy dogs!  " + msg
 			hud.show_banner(msg, Color("ffd23f"), true)
@@ -393,6 +497,7 @@ func _update_camera(delta: float) -> void:
 		camera.position.y = clampf(camera.position.y, half.y, C.MAP_H - half.y)
 	else:
 		camera.position.y = C.MAP_H * 0.5
+	view.cam_zoom = z
 	view.cam_rect = Rect2(camera.position - half, half * 2.0)
 	Sfx.listener = camera.position
 	Sfx.hear_radius = maxf(700.0, half.x * 1.4)

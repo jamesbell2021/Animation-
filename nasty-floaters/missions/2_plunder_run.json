@@ -1,0 +1,114 @@
+{
+  "title": "Plunder Run",
+  "story": "A treasure ship broke up in the storm last night, and its chests are still floating. Grab them before the tide, or a rival, takes them.",
+  "map_seed": 202,
+  "time_limit": 210,
+  "par_time": 90,
+  "lives": 3,
+  "reward": 200,
+  "powder_kegs": 12,
+  "crates": 5,
+  "objective": {
+    "type": "collect",
+    "count": 10
+  },
+  "waves": [
+    {
+      "at": 40,
+      "from": "east",
+      "ships": [
+        {
+          "ship": "sloop",
+          "count": 1
+        },
+        {
+          "ship": "raider",
+          "count": 1
+        }
+      ],
+      "message": "Rivals! They'd rather sink us than race us."
+    }
+  ],
+  "messages": [
+    {
+      "at": 3,
+      "text": "Follow the arrow to the nearest chest."
+    },
+    {
+      "at": 12,
+      "text": "Red fuses are powder kegs. Shoot them from a distance."
+    }
+  ],
+  "cutscene": [
+    {
+      "text": "That night a great storm smashed a treasure ship to splinters. By breakfast, the sea was full of gold.",
+      "sky": "storm",
+      "props": [
+        {
+          "art": "storm_cloud",
+          "x": 0.25,
+          "row": 0
+        },
+        {
+          "art": "storm_cloud",
+          "x": 0.72,
+          "row": 0,
+          "size": 1.1
+        },
+        {
+          "art": "chest",
+          "x": 0.2,
+          "row": 1.4,
+          "size": 0.8,
+          "move": "bob"
+        },
+        {
+          "art": "chest",
+          "x": 0.5,
+          "row": 2.3,
+          "size": 1.1,
+          "move": "bob"
+        },
+        {
+          "art": "chest",
+          "x": 0.8,
+          "row": 1.6,
+          "size": 0.9,
+          "move": "bob"
+        }
+      ]
+    },
+    {
+      "text": "\"Finders keepers!\" cried the captain. But somebody else had smelled the treasure too...",
+      "sky": "day",
+      "props": [
+        {
+          "art": "sun",
+          "x": 0.5,
+          "row": 0,
+          "size": 0.8
+        },
+        {
+          "art": "ship",
+          "x": 0.22,
+          "row": 2,
+          "size": 1.2
+        },
+        {
+          "art": "chest",
+          "x": 0.5,
+          "row": 2.7,
+          "size": 0.9,
+          "move": "bob"
+        },
+        {
+          "art": "enemy_ship",
+          "x": 0.8,
+          "row": 1.4,
+          "size": 1.1,
+          "flip": true
+        }
+      ]
+    }
+  ]
+}

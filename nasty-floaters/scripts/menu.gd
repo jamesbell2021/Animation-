@@ -3,7 +3,9 @@ extends Control
 ## Title screen: pick a name and a colour, then host or join. Games on the LAN appear by
 ## themselves (UDP beacons); typing the host's IP works when a network blocks broadcasts.
 
-signal host_requested(player_name: String, team: int, spectate: bool, bots: int, minutes: int, mode: int, boss_ai: bool)
+signal host_requested(player_name: String, team: int, spectate: bool, bots: int, minutes: int, mode: int, boss_ai: bool, skill: int, weather: int, solo: bool)
+signal campaign_requested(player_name: String, team: int)
+signal options_requested
 signal join_requested(ip: String, player_name: String, team: int)
 
 const FONT := preload("res://fonts/DotGothic16-Regular.ttf")
@@ -15,6 +17,8 @@ var _bots: SpinBox
 var _minutes: OptionButton
 var _mode: OptionButton
 var _boss_pick: OptionButton
+var _skill: OptionButton
+var _weather: OptionButton
 var _mode_help: Label
 var _screen_btn: Button
 var _hosts: ItemList
@@ -26,7 +30,6 @@ var _t := 0.0
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS)
 	_team = cfg.get_value("player", "team", randi() % C.TEAM_COLORS.size())
@@ -87,8 +90,8 @@ func _ready() -> void:
 		_swatches.append(b)
 	_pick_team(_team)
 
-	left.add_child(_spacer(16))
-	left.add_child(_label("HOST A GAME (the teacher's PC, or anyone)", 18, Color("ffd23f")))
+	left.add_child(_spacer(4))
+	left.add_child(_label("SET UP A BATTLE", 18, Color("ffd23f")))
 	var opts := HBoxContainer.new()
 	opts.add_theme_constant_override("separation", 12)
 	left.add_child(opts)
@@ -118,6 +121,21 @@ func _ready() -> void:
 	_boss_pick.add_item("Boss: random player")
 	_boss_pick.select(cfg.get_value("host", "kraken_idx", 0))
 	mrow.add_child(_boss_pick)
+	var wrow := HBoxContainer.new()
+	wrow.add_theme_constant_override("separation", 12)
+	left.add_child(wrow)
+	wrow.add_child(_label("Weather", 16))
+	_weather = OptionButton.new()
+	for w in C.WEATHER_NAMES:
+		_weather.add_item(w)
+	_weather.select(clampi(cfg.get_value("host", "weather", 0), 0, 3))
+	wrow.add_child(_weather)
+	wrow.add_child(_label("   Bot skill", 16))
+	_skill = OptionButton.new()
+	for k in C.SKILL_NAMES:
+		_skill.add_item(k)
+	_skill.select(clampi(cfg.get_value("host", "skill", C.Skill.NORMAL), 0, 2))
+	wrow.add_child(_skill)
 	_mode_help = _label("", 14, Color(1, 1, 1, 0.7))
 	left.add_child(_mode_help)
 	_mode.item_selected.connect(func(_i): _update_mode_help())
@@ -160,9 +178,28 @@ func _ready() -> void:
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right.add_theme_constant_override("separation", 10)
 	root.add_child(right)
+	right.add_child(_label("PLAY ON YOUR OWN", 18, Color("ffd23f")))
+	var solo := HBoxContainer.new()
+	solo.add_theme_constant_override("separation", 12)
+	right.add_child(solo)
+	var stars := 0
+	for id in Profile.stars:
+		stars += Profile.star_count(id)
+	var camp := _button("Campaign: the story" + ("   (%d stars)" % stars if stars > 0 else ""), func():
+		_save()
+		campaign_requested.emit(_name.text.strip_edges(), _team))
+	camp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	camp.custom_minimum_size = Vector2(0, 60)
+	camp.add_theme_font_size_override("font_size", 24)
+	camp.add_theme_color_override("font_color", Color("ffd23f"))
+	solo.add_child(camp)
+	var alone := _button("Battle the bots", func(): _host(false, true))
+	alone.tooltip_text = "Uses the battle set up on the left, without the network"
+	solo.add_child(alone)
+	right.add_child(_spacer(8))
 	right.add_child(_label("JOIN A GAME ON THIS NETWORK", 18, Color("ffd23f")))
 	_hosts = ItemList.new()
-	_hosts.custom_minimum_size = Vector2(0, 200)
+	_hosts.custom_minimum_size = Vector2(0, 150)
 	_hosts.add_theme_font_size_override("font_size", 18)
 	_hosts.item_activated.connect(func(i): _join(_hosts.get_item_metadata(i)))
 	right.add_child(_hosts)
@@ -183,7 +220,9 @@ func _ready() -> void:
 	_ip.text_submitted.connect(func(t): _join(t))
 	jb.add_child(_ip)
 	jb.add_child(_button("Join", func(): _join(_ip.text)))
-	right.add_child(_spacer(8))
+	right.add_child(_button("Options: keys, text size, colour-blind colours", func():
+		_save()
+		options_requested.emit()))
 	_status = _label("", 17, Color("ffb0a0"))
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right.add_child(_status)
@@ -254,6 +293,9 @@ func _update_mode_help() -> void:
 
 func _save() -> void:
 	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS)     # keep everything else that's saved in there
+	cfg.set_value("host", "skill", _skill.selected)
+	cfg.set_value("host", "weather", _weather.selected)
 	cfg.set_value("player", "name", _name.text.strip_edges())
 	cfg.set_value("player", "team", _team)
 	cfg.set_value("host", "bots", int(_bots.value))
@@ -264,10 +306,10 @@ func _save() -> void:
 	cfg.save(SETTINGS)
 
 
-func _host(spectate: bool) -> void:
+func _host(spectate: bool, solo := false) -> void:
 	_save()
 	host_requested.emit(_name.text.strip_edges(), _team, spectate, int(_bots.value), C.ROUND_LENGTHS[maxi(0, _minutes.selected)],
-		maxi(0, _mode.selected), _boss_pick.selected != 1)
+		maxi(0, _mode.selected), _boss_pick.selected != 1, _skill.selected, _weather.selected, solo)
 
 
 func _join(ip: String) -> void:
@@ -301,7 +343,7 @@ func _draw_preview() -> void:
 	_preview.draw_string(FONT, Vector2(sz.x * 0.5 - w * 0.5, 118), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("ffd23f"))
 	if fest:
 		_draw_festive(sz, w, fs)
-	var sub := "a %d-pirate LAN battle   -   trade cargo, sink rivals, grab the loot" % C.MAX_SHIPS
+	var sub := "a pop-up campaign and a %d-pirate LAN battle   -   trade cargo, sink rivals, grab the loot" % C.MAX_SHIPS
 	if fest:
 		sub = "Merry Christmas, me hearties!   -   the festive edition"
 	var sw := FONT.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x

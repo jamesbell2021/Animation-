@@ -3,12 +3,12 @@ class_name C
 ## (Good place for students to start modding: change a value, host, play, discuss.)
 
 const GAME_NAME := "Nasty Floaters"
-const VERSION := "1.3.1"
+const VERSION := "2.0"
 
 # --- Network -----------------------------------------------------------------------------------
 const PORT := 47480
 const DISCOVERY_PORT := 47481
-const MAGIC := "NASTYFLOATERS4"  # bump whenever the network messages change
+const MAGIC := "NASTYFLOATERS5"  # bump whenever the network messages change
 const MAX_SHIPS := 20
 const SNAP_RATE := 30.0          # host -> clients world snapshots per second
 const INPUT_RATE := 30.0         # client -> host input packets per second
@@ -64,10 +64,10 @@ const UP_NAMES := ["Hull", "Cannons", "Reload", "Sails"]
 const UP_DESC := ["+35 max HP", "+1 cannon a side", "faster reload", "faster ship"]
 
 # --- Pickups and floaters ----------------------------------------------------------------------
-enum Pick { COIN, CARGO, REPAIR, TRIPLE, FIRE, SPEED, SHIELD, MINES }
-const PICK_NAMES := ["Gold", "Salvaged cargo", "Repair kit", "Double shot", "Fire shot", "Fair wind", "Ghost hull", "Powder kegs"]
-const PICK_COLORS := [Color("ffd23f"), Color("c08a4a"), Color("5fd35f"), Color("ff9a2e"), Color("ff4b2b"), Color("e8f6ff"), Color("b07cff"), Color("2b2b2b")]
-const POWER_TIME := {Pick.TRIPLE: 15.0, Pick.FIRE: 15.0, Pick.SPEED: 10.0, Pick.SHIELD: 8.0}
+enum Pick { COIN, CARGO, REPAIR, TRIPLE, FIRE, SPEED, SHIELD, MINES, CHAIN, GRAPE, CHEST }
+const PICK_NAMES := ["Gold", "Salvaged cargo", "Repair kit", "Double shot", "Fire shot", "Fair wind", "Ghost hull", "Powder kegs", "Chain shot", "Grapeshot", "Treasure chest"]
+const PICK_COLORS := [Color("ffd23f"), Color("c08a4a"), Color("5fd35f"), Color("ff9a2e"), Color("ff4b2b"), Color("e8f6ff"), Color("b07cff"), Color("2b2b2b"), Color("5ab4ff"), Color("ff8ad0"), Color("ffd23f")]
+const POWER_TIME := {Pick.TRIPLE: 15.0, Pick.FIRE: 15.0, Pick.SPEED: 10.0, Pick.SHIELD: 8.0, Pick.CHAIN: 15.0, Pick.GRAPE: 15.0}
 const REPAIR_AMOUNT := 50.0
 const MINES_PER_PICKUP := 3
 const MAX_SEA_CRATES := 10
@@ -79,6 +79,62 @@ const MINE_BLAST_RADIUS := 46.0
 const MINE_ARM_TIME := 1.0
 const PICKUP_RADIUS := 18.0
 const COIN_LIFETIME := 45.0
+
+# --- Special shot ------------------------------------------------------------------------------
+# What a cannonball is (sent to every PC with the shot, so it draws the right thing).
+enum Shot { ROUND, FIRE, GHOST, CHAIN, GRAPE }
+const CHAIN_DAMAGE := 6.0            # weaker than a round shot (9)...
+const CHAIN_SLOW_TIME := 4.0         # ...but it tears sails: the target crawls for this long
+const CHAIN_SLOW := 0.5              # speed multiplier while slowed
+const CHAIN_BOSS_SLOW := 0.75        # bosses are only slowed this much
+const GRAPE_PELLETS := 3             # small balls per cannon...
+const GRAPE_DAMAGE := 4.5            # ...each doing this much
+const GRAPE_FLIGHT := 0.42           # half the normal range: get in close
+const GRAPE_SPREAD := 0.2
+
+# --- Weather -----------------------------------------------------------------------------------
+enum Weather { CLEAR, FOG, STORM, RANDOM }   # RANDOM is only ever a choice: it becomes one of the others
+const WEATHER_NAMES := ["Clear skies", "Thick fog", "Storm", "Random weather"]
+const FOG_SIGHT := 270.0             # how far a pirate can see in fog
+const STORM_WIND := 26.0             # strongest gust, in pixels per second of drift
+
+
+## The wind at a moment in a storm. Worked out from the clock alone, so every PC agrees on it
+## without sending anything.
+static func wind(t: float) -> Vector2:
+	var gust := 0.45 + 0.55 * maxf(0.0, sin(t * 0.55))
+	return Vector2.from_angle(t * 0.06 + sin(t * 0.17) * 0.9) * STORM_WIND * gust
+
+
+# --- Bot skill ---------------------------------------------------------------------------------
+enum Skill { EASY, NORMAL, HARD }
+const SKILL_NAMES := ["Easy", "Normal", "Hard"]
+const SKILL_SPREAD := [3.2, 1.0, 0.7]          # how wild their gunnery is
+const SKILL_REACTION := [1.6, 0.0, 0.0]        # seconds they dither before firing a loaded gun
+const SKILL_BOSS_COOLDOWN := [1.45, 1.0, 0.85] # a computer boss's abilities recharge this much slower
+
+# --- Campaign ----------------------------------------------------------------------------------
+# The ships a mission file can send. hp and speed multiply a basic ship's.
+const SHIP_TYPES := {
+	"rowboat": {"name": "Boarders", "hp": 0.3, "speed": 0.9, "guns": 1, "gold": 60},
+	"sloop": {"name": "Sloop", "hp": 0.5, "speed": 1.05, "guns": 2, "gold": 100},
+	"raider": {"name": "Raider", "hp": 0.8, "speed": 0.95, "guns": 3, "gold": 160},
+	"brig": {"name": "War Brig", "hp": 1.4, "speed": 0.85, "guns": 4, "gold": 240},
+	"warship": {"name": "Man o' War", "hp": 2.4, "speed": 0.65, "guns": 6, "gold": 400},
+	"merchant": {"name": "Merchant", "hp": 1.3, "speed": 0.45, "guns": 0, "gold": 0},
+}
+const DIFF_NAMES := ["Easy", "Normal", "Hard"]
+const DIFF_HP := [0.75, 1.0, 1.15]             # enemy hull strength
+const DIFF_BOSS_DAMAGE := [0.45, 0.6, 0.72]     # campaign bosses face a ship or two, not twenty
+const DIFF_LIVES := [2, 0, -1]                 # added to a mission's lives
+const DIFF_REWARD := [0.8, 1.0, 1.3]
+const STAR_GOLD := 50                          # for each star the first time you earn it
+const REPLAY_REWARD := 0.3                     # share of the reward when you replay a mission
+const LOSS_KEEP := 0.5                         # share of plunder you keep when you lose
+const PORT_HP := 500.0                         # "defend" missions: how much shelling the port can take
+const PORT_SHOT_DAMAGE := 0.9                  # per cannonball fired at it
+# Special shot lockers in the campaign shipyard: always loaded once fitted.
+const LOCKER := {Pick.CHAIN: 250, Pick.GRAPE: 300, Pick.FIRE: 450}
 
 # --- Game modes --------------------------------------------------------------------------------
 enum Mode { PLUNDER, TEAMS, KRAKEN, GHOST, MONSTER, SHARK }
@@ -219,6 +275,16 @@ static func max_hp(hull_lv: int) -> float:
 
 static func max_speed(sail_lv: int) -> float:
 	return BASE_SPEED + SPEED_PER_LV * sail_lv
+
+
+## Team Battle colours and names. The colour-blind option swaps red for orange, which stays
+## distinct from blue for every common kind of colour blindness.
+static func side_color(side: int) -> Color:
+	return Color("ff9a1e") if side == 0 and Settings.colorblind else SIDE_COLORS[side]
+
+
+static func side_text(text: String) -> String:
+	return text.replace("Red Raiders", "Orange Raiders") if Settings.colorblind else text
 
 
 static func reload_time(lv: int) -> float:

@@ -207,6 +207,13 @@ static func _small_voxel(kind: int, x: int, y: int, z: int) -> Color:
 				return Color("fff3a0")
 			return Color("ffd23f") if r < rad[z] - 1.0 else Color("c99a18")
 		return clear
+	if kind == C.Pick.CHEST:
+		# A long, dark chest with gold straps and a domed lid.
+		if x < -6 or x >= 6 or z > 7 or absf(fy) > (4.0 if z < 5 else 4.0 - (z - 4) * 0.9):
+			return clear
+		if x == -4 or x == 3 or z == 4 or (absi(x) < 2 and z == 3):
+			return Color("ffd23f") if z != 4 else Color("d8952a")
+		return Color("7a3f1c") if z < 5 else Color("93522a")
 	# Crates: wood with a coloured band and a symbol on the lid.
 	var half := 4 if kind != C.Pick.CARGO else 5
 	var top := 6 if kind != C.Pick.CARGO else 7

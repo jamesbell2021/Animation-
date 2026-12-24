@@ -45,6 +45,36 @@ jobs:
             grep -q "^PASS" sim$m.log
           done
 
+      - name: Weapons, weather, saved settings and the single-player screens
+        working-directory: nasty-floaters
+        run: |
+          for t in weapon_test save_test flow_test book_check; do
+            timeout 120 ../godot --headless --path . -s tools/$t.gd 2>&1 | tee $t.log
+            grep -q "^PASS" $t.log
+            if grep -q "SCRIPT ERROR\|Invalid polygon" $t.log; then exit 1; fi
+          done
+
+      - name: Play all eight campaign missions
+        working-directory: nasty-floaters
+        run: |
+          for m in 1 2 3 4 5 6 7 8; do
+            timeout 600 ../godot --headless --path . -s tools/mission_test.gd -- --only=$m --runs=8 > mission$m.log 2>&1 &
+          done
+          wait
+          cat mission?.log
+          for m in 1 2 3 4 5 6 7 8; do grep -q "^PASS" mission$m.log; done
+          ! grep -q "SCRIPT ERROR" mission?.log
+
+      - name: Run a mission and a solo battle in the real game
+        working-directory: nasty-floaters
+        run: |
+          ../godot --headless --path . -- --mission=6 --autopilot --log --quit-after=25 > play1.log 2>&1 &
+          ../godot --headless --path . -- --mission=1 --story --log --quit-after=8 > play2.log 2>&1 &
+          ../godot --headless --path . -- --solo --bots=8 --weather=storm --autostart --log --quit-after=20 > play3.log 2>&1 &
+          wait
+          grep "final" play1.log play3.log
+          ! grep -q "SCRIPT ERROR" play1.log play2.log play3.log
+
       - name: Network test (host + 6 headless clients)
         working-directory: nasty-floaters
         run: |
@@ -71,7 +101,7 @@ jobs:
             cat bhost$m.log
             grep -q "peers=3" bhost$m.log
             for i in 1 2 3; do grep -q "has_data=true" bclient$m-$i.log; done
-            ! grep -q "SCRIPT ERROR" bhost$m.log bclient$m-*.log
+            if grep -q "SCRIPT ERROR" bhost$m.log bclient$m-*.log; then exit 1; fi
           done
 
       - name: Export Windows and Linux
@@ -84,6 +114,15 @@ jobs:
           test -s build/linux/NastyFloaters.x86_64
           cp HOW_TO_PLAY.txt build/windows/
           cp HOW_TO_PLAY.txt build/linux/
+          for os in windows linux; do
+            mkdir -p build/$os/missions
+            cp custom_missions/* build/$os/missions/
+          done
+          # The exported game must have the campaign inside it.
+          (cd build/linux && timeout 60 ./NastyFloaters.x86_64 --headless -- --mission=8 --autopilot --log --quit-after=10) > export.log 2>&1
+          cat export.log
+          grep -q "final" export.log
+          if grep -q "SCRIPT ERROR\|no game" export.log; then exit 1; fi
           (cd build/windows && zip -q -r ../nasty-floaters-windows.zip .)
           (cd build/linux && zip -q -r ../nasty-floaters-linux.zip .)
           ls -la build

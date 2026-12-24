@@ -271,6 +271,7 @@ static func encode_snapshot(snap: Dictionary) -> PackedByteArray:
 	b.put_u8(snap.state)
 	b.put_float(snap.round_t)
 	b.put_u8(snap.get("mode", 0))
+	b.put_u8(snap.get("weather", 0))
 	b.put_16(snap.get("score_a", 0))
 	b.put_16(snap.get("score_b", 0))
 	b.put_u8(snap.ships.size())
@@ -303,6 +304,7 @@ static func decode_snapshot(bytes: PackedByteArray) -> Dictionary:
 	b.data_array = bytes
 	var snap := {"t": b.get_double(), "state": b.get_u8(), "round_t": b.get_float(), "ships": {}}
 	snap.mode = b.get_u8()
+	snap.weather = b.get_u8()
 	snap.score_a = b.get_16()
 	snap.score_b = b.get_16()
 	var n := b.get_u8()

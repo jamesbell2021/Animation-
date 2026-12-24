@@ -11,6 +11,7 @@ signal banner(text: String, color: Color, big: bool)
 signal shake(amount: float)
 signal round_changed(state: int, round_t: float, results: Dictionary)
 signal respawned(life: int)
+signal coins(at: Vector2, amount: int)     # you picked up gold: fly it to the counter
 
 # Snapshot field indexes (see Sim.snapshot)
 const S_X := 0
@@ -111,6 +112,13 @@ var _snaps: Array = []
 var _slams: Array = []         # incoming tentacle slams: {pos, hit_t, owner, from}
 var _boats := {}               # Mary Celeste skeleton boats: id -> {pos, target}, steered locally
 var _breaches: Array = []      # Megalodon leaps: {id, from, to, start, land, landed}
+var weather := C.Weather.CLEAR
+var campaign := false          # a mission: enemies are ringed in red, friends in blue
+var _gloom := 0.0              # fades the fog or storm in and out
+var _bolt := -10.0             # when lightning last struck
+var _next_bolt := 0.0
+var _fog: ColorRect
+var _rain: Array = []          # storm raindrops in screen space: [pos, speed]
 var festive := false           # Christmas mode (decided on each PC; purely cosmetic)
 var _trees: Array = []         # festive Christmas trees: {pos, base}
 var _snow: Array = []          # festive snowflakes in screen space: [pos, speed, size, phase]
@@ -165,6 +173,19 @@ func setup(seed_value: int, me: int, is_local: bool) -> void:
 	_water.material = _water_mat
 	_water.draw.connect(func(): _water.draw_rect(cam_rect.grow(64), Color.WHITE))
 	add_child(_water)
+	var sky := CanvasLayer.new()
+	sky.layer = 1
+	add_child(sky)
+	_fog = ColorRect.new()
+	_fog.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fog.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fog.visible = false
+	var fog_mat := ShaderMaterial.new()
+	fog_mat.shader = preload("res://shaders/fog.gdshader")
+	_fog.material = fog_mat
+	sky.add_child(_fog)
+	for i in 170:
+		_rain.append([Vector2(_rng.randf() * 1920.0, _rng.randf() * 1080.0), _rng.randf_range(620.0, 900.0)])
 	var layer := CanvasLayer.new()
 	layer.layer = 2
 	add_child(layer)
@@ -184,6 +205,7 @@ func apply_welcome(w: Dictionary) -> void:
 	round_t = w.round_t
 	results = w.get("results", {})
 	mode = w.get("mode", C.Mode.PLUNDER)
+	weather = w.get("weather", C.Weather.CLEAR)
 
 
 func _add_ship(id: int, ship_name: String, team: int, is_bot: bool) -> void:
@@ -205,8 +227,9 @@ func team_color(team: int) -> Color:
 
 ## The sail colour a ship shows: its own in free-for-all, red or blue in Team Battle.
 func look_team(v: VShip) -> int:
-	if mode == C.Mode.TEAMS and v.side() >= 0 and state != C.Round.WARMUP:
-		return v.side()   # TEAM_COLORS[0] is red, [1] is blue
+	if mode == C.Mode.TEAMS and not campaign and v.side() >= 0 and state != C.Round.WARMUP:
+		# TEAM_COLORS[0] is red, [1] is blue and [5] is the orange used for colour-blind players
+		return 5 if v.side() == 0 and Settings.colorblind else v.side()
 	return v.team
 
 
@@ -222,7 +245,21 @@ func boss_hidden(v: VShip) -> bool:
 func ship_color(v: VShip) -> Color:
 	if v.is_boss():
 		return C.BOSS_COLORS[boss_kind()]
+	if campaign and v.side() == 1:
+		return C.side_color(0)     # the enemy's black sails would be unreadable as text
 	return team_color(look_team(v))
+
+
+## Can this PC's player make out something at a point? Fog hides what's far away.
+func in_sight(p: Vector2) -> bool:
+	if weather != C.Weather.FOG:
+		return true
+	var m := me()
+	return m == null or not m.has_data or m.is_boss() or p.distance_to(m.pos) < C.FOG_SIGHT
+
+
+func in_sight_ship(v: VShip) -> bool:
+	return in_sight(v.pos) or (campaign and v.side() == 0)
 
 
 func boss() -> VShip:
@@ -279,6 +316,7 @@ func _process(delta: float) -> void:
 	_update_ships_fx(delta)
 	_update_fx(delta)
 	_update_snow(delta)
+	_update_weather(delta)
 	_water_mat.set_shader_parameter("time_s", Time.get_ticks_msec() / 1000.0)
 	_water.queue_redraw()
 	queue_redraw()
@@ -286,6 +324,8 @@ func _process(delta: float) -> void:
 
 
 func _interpolate() -> void:
+	if not _snaps.is_empty():
+		weather = _snaps[-1].get("weather", C.Weather.CLEAR)
 	if _snaps.is_empty():
 		return
 	var a: Dictionary = _snaps[0]
@@ -337,12 +377,13 @@ func _apply_event(ev: Array) -> void:
 		Sim.Ev.SHOT:
 			var v: VShip = ships.get(ev[2])
 			for bd in ev[4]:
-				balls[bd[0]] = {"o": Vector2(bd[1], bd[2]), "v": Vector2(bd[3], bd[4]), "t0": ev[1], "flight": bd[5], "fire": bd[6], "delay": bd[7], "ghost": bd.size() > 8 and bd[8]}
+				balls[bd[0]] = {"o": Vector2(bd[1], bd[2]), "v": Vector2(bd[3], bd[4]), "t0": ev[1], "flight": bd[5], "kind": bd[6], "delay": bd[7]}
+				var spooky: bool = bd[6] == C.Shot.GHOST
 				var o := Vector2(bd[1], bd[2])
 				var dir := Vector2(bd[3], bd[4]).normalized()
 				for i in 4:
-					_puff(o + dir * _rng.randf_range(2, 8), dir * _rng.randf_range(10, 40), Color(0.6, 1.0, 0.75, 0.8) if bd.size() > 8 and bd[8] else Color(0.92, 0.92, 0.88, 0.9), 3.0, 0.9, 6.0)
-				_pixel(o + dir * 4.0, dir * 60.0, C.BOSS_COLORS[C.Boss.GHOST] if bd.size() > 8 and bd[8] else Color("ffe08a"), 0.12, 2.0, 2.0)
+					_puff(o + dir * _rng.randf_range(2, 8), dir * _rng.randf_range(10, 40), Color(0.6, 1.0, 0.75, 0.8) if spooky else Color(0.92, 0.92, 0.88, 0.9), 3.0, 0.9, 6.0)
+				_pixel(o + dir * 4.0, dir * 60.0, C.BOSS_COLORS[C.Boss.GHOST] if spooky else Color("ffe08a"), 0.12, 2.0, 2.0)
 			if v:
 				v.roll_v += (5.0 if ev[3] == 0 else -5.0)
 				Sfx.play("cannon", v.pos)
@@ -415,8 +456,9 @@ func _apply_event(ev: Array) -> void:
 				elif ev[3] == my_id and v.is_boss():
 					banner.emit("You finished off %s!  +%d gold" % [C.BOSS_NAMES[boss_kind()].replace("The ", "the "), ev[4]], Color("ffd23f"), true)
 				elif ev[3] == my_id:
-					banner.emit("You sank %s!  +%d gold" % [v.name, ev[4]], Color("ffd23f"), true)
+					banner.emit("You sank %s!  +%d gold" % [v.name, ev[4]], Color("ffd23f"), not campaign)
 					Sfx.play("coin")
+					coins.emit(v.pos, ev[4])
 		Sim.Ev.RESPAWN:
 			var v: VShip = ships.get(ev[2])
 			if v:
@@ -463,9 +505,13 @@ func _apply_event(ev: Array) -> void:
 			var v: VShip = ships.get(ev[2])
 			if v:
 				var kind: int = ev[3]
-				if kind == C.Pick.COIN:
+				if kind == C.Pick.COIN or kind == C.Pick.CHEST:
 					_text(v.pos + Vector2(0, -34), "+%d" % ev[4], Color("ffd23f"), 1.0, 14)
 					Sfx.play("coin", v.pos)
+					if v.id == my_id:
+						coins.emit(v.pos, ev[4])
+						if kind == C.Pick.CHEST:
+							Sfx.play("bell", v.pos, 0.6)
 				else:
 					_text(v.pos + Vector2(0, -34), C.PICK_NAMES[kind], C.PICK_COLORS[kind] if kind != C.Pick.MINES else Color("dddddd"), 1.2, 14)
 					Sfx.play("power", v.pos)
@@ -485,7 +531,7 @@ func _apply_event(ev: Array) -> void:
 				C.Round.PLAYING:
 					Sfx.play("go")
 				C.Round.ENDED:
-					Sfx.play("fanfare")
+					Sfx.play("fanfare" if results.get("won", true) else "bell")
 			round_changed.emit(state, round_t, results)
 		Sim.Ev.SHIP_ADD:
 			if not ships.has(ev[2]):
@@ -1020,10 +1066,11 @@ func _draw() -> void:
 		draw_circle(b.to, C.SHARK_BREACH_RADIUS * bk, Color(1.0, 0.15, 0.1, 0.15))
 		draw_arc(b.to, C.SHARK_BREACH_RADIUS, 0.0, TAU, 40, Color(1.0, 0.25, 0.15, blink), 1.5)
 	# Team Battle: a coloured ring under every ship, so friend and foe read at a glance.
-	if mode == C.Mode.TEAMS and state != C.Round.WARMUP:
+	if (mode == C.Mode.TEAMS or campaign) and state != C.Round.WARMUP:
 		for v in ships.values():
-			if v.has_data and v.alive() and v.side() >= 0 and view.has_point(v.pos):
-				draw_arc(v.pos, 17.0, 0.0, TAU, 24, Color(C.SIDE_COLORS[v.side()], 0.55), 1.5)
+			if v.has_data and v.alive() and v.side() >= 0 and not v.is_boss() and view.has_point(v.pos):
+				var side: int = v.side() if not campaign else 1 - v.side()
+				draw_arc(v.pos, 17.0, 0.0, TAU, 24, Color(C.side_color(side), 0.7 if campaign else 0.55), 1.5)
 	# Ship shadows on the water.
 	for v in ships.values():
 		if v.has_data and v.alive() and view.has_point(v.pos):
@@ -1125,11 +1172,19 @@ func _draw() -> void:
 		var k := clampf(age / b.flight, 0.0, 1.0)
 		var h := 64.0 * k * (1.0 - k) * 0.35 + 6.0 * (1.0 - k)
 		var p: Vector2 = b.o + b.v * age - Vector2(0, h)
-		if b.get("ghost", false):
+		if b.kind == C.Shot.GHOST:
 			draw_circle(p, 3.0, Color(0.55, 1.0, 0.7, 0.3))
 			draw_circle(p, 1.9, C.BOSS_COLORS[C.Boss.GHOST])
 			draw_rect(Rect2(p.floor() - Vector2(1, 1), Vector2(1, 1)), Color.WHITE)
-		elif b.fire:
+		elif b.kind == C.Shot.CHAIN:
+			# Two small balls whirling on a chain.
+			var arm := Vector2.from_angle(render_t * 22.0 + b.o.x) * 4.0
+			draw_line(p - arm, p + arm, Color("9aa3ad"), 1.0)
+			draw_circle(p - arm, 1.6, Color("151515"))
+			draw_circle(p + arm, 1.6, Color("151515"))
+		elif b.kind == C.Shot.GRAPE:
+			draw_rect(Rect2(p.floor(), Vector2(2, 2)), Color("151515"))
+		elif b.kind == C.Shot.FIRE:
 			draw_circle(p, 2.2, Color("ff7a1e"))
 			draw_rect(Rect2(p.floor() - Vector2(1, 1), Vector2(2, 2)), Color("ffe08a"))
 			if _rng.randf() < 0.5:
@@ -1195,6 +1250,13 @@ func _draw_ship(v: VShip, t: float) -> void:
 	if v.flag(Sim.FLAG_SHIELD):
 		var pulse := 0.5 + 0.5 * sin(t * 8.0)
 		draw_arc(v.pos + Vector2(0, -8), 22.0, 0.0, TAU, 32, Color(0.75, 0.6, 1.0, 0.25 + 0.3 * pulse), 1.0)
+	if v.flag(Sim.FLAG_SLOWED):
+		# Chain shot wrapped round the masts, and shreds of sail coming away.
+		for i in 7:
+			var a := i * TAU / 7.0 + t * 1.5
+			draw_rect(Rect2((v.pos + Vector2(cos(a) * 11.0, -17.0 + sin(a) * 4.0 + bob)).floor(), Vector2(2, 2)), Color("cfd8e2") if i % 2 == 0 else Color("76828e"))
+		if _rng.randf() < 0.12:
+			_pixel(v.pos + Vector2(_rng.randf_range(-9, 9), -18), Vector2(_rng.randf_range(-16, 16), 6), C.SAIL, 0.8, 2.0, 0.6, 10.0)
 	var power: int = v.f[S_POWER]
 	if power == C.Pick.SPEED and _rng.randf() < 0.4:
 		_pixel(v.pos + Vector2(_rng.randf_range(-10, 10), -_rng.randf_range(10, 26)), -Vector2.from_angle(v.rot) * 50.0, Color(1, 1, 1, 0.7), 0.3, 1.0)
@@ -1467,6 +1529,49 @@ func _draw_tree(tr: Dictionary, t: float) -> void:
 
 ## Falling snow over the whole screen. Flakes drift against the camera's movement, so they feel
 ## like they're in the world rather than stuck to the glass.
+## Fog rolls in as a shader with a clear patch around your ship. A storm dims the sea, throws
+## rain across it and rumbles. Lightning is a slow, soft glow, never a strobe.
+func _update_weather(delta: float) -> void:
+	_gloom = move_toward(_gloom, 0.0 if weather == C.Weather.CLEAR else 1.0, delta * 0.6)
+	var m := me()
+	_fog.visible = weather == C.Weather.FOG and _gloom > 0.0
+	if _fog.visible:
+		var xf := get_global_transform_with_canvas()
+		var mat: ShaderMaterial = _fog.material
+		var sees := m != null and m.has_data and not m.is_boss()
+		mat.set_shader_parameter("screen", _fog.size)
+		mat.set_shader_parameter("centre", xf * (m.pos if sees else cam_rect.get_center()))
+		mat.set_shader_parameter("radius", C.FOG_SIGHT * xf.get_scale().x if sees else 9999.0)
+		mat.set_shader_parameter("base", 0.0 if sees else 0.35)   # the projector sees through a light haze
+		mat.set_shader_parameter("drift", cam_rect.position * xf.get_scale().x)
+		mat.set_shader_parameter("amount", _gloom)
+		mat.set_shader_parameter("time_s", Time.get_ticks_msec() / 1000.0)
+	if weather == C.Weather.STORM:
+		var now := Time.get_ticks_msec() / 1000.0
+		if _next_bolt == 0.0:
+			_next_bolt = now + 4.0
+		elif now > _next_bolt:
+			_bolt = now
+			_next_bolt = now + _rng.randf_range(8.0, 16.0)
+			get_tree().create_timer(_rng.randf_range(0.5, 1.6)).timeout.connect(func(): Sfx.play("thunder", null, 0.8, 0.2))
+		var blow := C.wind(render_t)
+		var vp := get_viewport_rect().size
+		for r in _rain:
+			r[0] += Vector2(blow.x * 9.0, r[1]) * delta
+			r[0] = Vector2(fposmod(r[0].x, vp.x), fposmod(r[0].y, vp.y))
+
+
+func _draw_storm() -> void:
+	var vp := get_viewport_rect().size
+	_overlay.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.03, 0.07, 0.16, 0.34 * _gloom))
+	var lean := Vector2(C.wind(render_t).x * 0.4, 22.0)
+	for r in _rain:
+		_overlay.draw_line(r[0], r[0] + lean, Color(0.8, 0.9, 1.0, 0.3 * _gloom), 1.5)
+	var since := Time.get_ticks_msec() / 1000.0 - _bolt
+	if since < 0.8:
+		_overlay.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.85, 0.9, 1.0, 0.22 * sin(since / 0.8 * PI)))
+
+
 func _update_snow(delta: float) -> void:
 	if not festive:
 		return
@@ -1555,19 +1660,23 @@ func _draw_mine(id: int, t: float) -> void:
 # --- Screen-space overlay: names, health bars, popup numbers (crisp text at any zoom) ---------
 
 func _draw_overlay() -> void:
+	if weather == C.Weather.STORM:
+		_draw_storm()
 	if festive:
 		_draw_snow()
 	var xf := get_global_transform_with_canvas()
 	for v in ships.values():
 		if not v.has_data or not v.alive() or not cam_rect.grow(40).has_point(v.pos):
 			continue
-		if boss_hidden(v):
+		if boss_hidden(v) or not in_sight_ship(v):
 			continue
 		var sp: Vector2 = xf * (v.pos + Vector2(0, -36 if not v.is_boss() else -56))
 		var col := ship_color(v)
+		if campaign and v.side() == 0:
+			col = Color.WHITE if v.id == my_id else Color("9ccbff")     # friends in blue, whatever their sails
 		var label: String = v.name if not v.is_boss() or v.name in C.BOSS_NAMES else "%s (%s)" % [v.name, C.BOSS_NAMES[boss_kind()].trim_prefix("The ").to_upper()]
 		var wanted: bool = v.flag(Sim.FLAG_WANTED)
-		var fs := 15
+		var fs := int(15 * Settings.text_scale())
 		var w := FONT.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		_overlay.draw_string_outline(FONT, sp + Vector2(-w * 0.5, 0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(0, 0, 0, 0.8))
 		_overlay.draw_string(FONT, sp + Vector2(-w * 0.5, 0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col.lightened(0.15) if col.get_luminance() < 0.25 else col)

@@ -3,11 +3,18 @@ extends Node
 ## used for testing:
 ##   --host [--bots=N] [--spectate] [--autostart[=SECONDS]] [--minutes=M] [--mode=0..4] [--humanboss]
 ##   --join=IP [--randominput]
+##   --solo [--bots=N]   a battle against bots with no network
+##   --mission=N or --mission=FILE.json  [--story] [--autopilot]   --campaign[=custom]   --options
+##   --text=0..2  --colorblind  --report (opens the scores, or the battle report at the end)
+##   --weather=clear|fog|storm|random  --skill=0..2
 ##   --name=NAME  --quit-after=SECONDS  --log  --shot=FILE.png --shot-at=S[,S...]
 ##   --fullscreen / --windowed  --festive / --nofestive  --nohud (clean screenshots)  --overview (projector host starts on the whole map)  --zoom=Z
 
 var menu: Menu
 var game: Game
+var screen: Control          # the campaign, options or pop-up book, whichever is showing
+var _mission_path := ""
+var _me := ["Tester", 0]     # name and colour from the menu
 var _args := {}
 var _log_t := 0.0
 var _quit_after := -1.0
@@ -17,8 +24,14 @@ var _shot_t := 0.0
 
 func _ready() -> void:
 	_setup_input()
+	Settings.load_all()
+	Profile.load_all()
 	_args = _parse_args()
 	Screen.apply_saved(_args)
+	if _args.has("text"):
+		Settings.text_size = clampi(int(_args.text), 0, 2)
+	if _args.has("colorblind"):
+		Settings.colorblind = true
 	if _args.has("festive"):
 		Festive.force(true)
 	elif _args.has("nofestive"):
@@ -27,14 +40,27 @@ func _ready() -> void:
 	_quit_after = float(_args.get("quit-after", "-1"))
 	Net.welcomed.connect(_on_welcomed)
 	Net.rejected.connect(_on_rejected)
-	if _args.has("host"):
-		var err := Net.host(_args.get("name", "Host"))
+	if _args.has("mission"):
+		var m: String = _args.mission
+		if m.is_valid_int():
+			m = Profile.mission_files()[clampi(int(m) - 1, 0, Profile.mission_files().size() - 1)]
+		_sail(m, _args.has("story"))
+	elif _args.has("campaign"):
+		if _args.campaign == "custom":
+			_mission_path = CampaignScreen.custom_files()[0] if not CampaignScreen.custom_files().is_empty() else "none"
+		_show_campaign()
+	elif _args.has("options"):
+		_show_options()
+	elif _args.has("host") or _args.has("solo"):
+		var err := Net.host(_args.get("name", "Host")) if _args.has("host") else ""
 		if err != "":
 			push_error(err)
 			get_tree().quit(1)
 			return
 		_start_host(_args.get("name", "Host"), 0, _args.has("spectate"), int(_args.get("bots", "0")), int(_args.get("minutes", "8")),
-			int(_args.get("mode", "0")), not _args.has("humanboss"))
+			int(_args.get("mode", "0")), not _args.has("humanboss"), int(_args.get("skill", "1")),
+			maxi(0, ["clear", "fog", "storm", "random"].find(_args.get("weather", "clear"))))
+		game.solo = _args.has("solo")
 		game.random_input = _args.has("randominput")
 		if _args.has("autostart"):
 			# --autostart starts now; --autostart=S waits S seconds so test clients can join first.
@@ -130,6 +156,7 @@ func _show_menu(message: String) -> void:
 	if game:
 		game.queue_free()
 		game = null
+	_close_screen()
 	Net.leave()
 	Music.set_mode(false)
 	menu = Menu.new()
@@ -137,30 +164,140 @@ func _show_menu(message: String) -> void:
 	menu.status(message)
 	menu.host_requested.connect(_on_host_requested)
 	menu.join_requested.connect(_on_join_requested)
+	menu.campaign_requested.connect(func(player_name, team):
+		_me = [player_name, team]
+		_show_campaign())
+	menu.options_requested.connect(_show_options)
 
 
-func _on_host_requested(player_name: String, team: int, spectate: bool, bots: int, minutes: int, mode: int, boss_ai: bool) -> void:
-	var err := Net.host(player_name)
+# --- Single player -----------------------------------------------------------------------------
+
+func _close_screen() -> void:
+	if screen:
+		screen.queue_free()
+		screen = null
+
+
+## Clears whatever is up (menu, game or screen) and shows one full-window screen.
+func _open(s: Control) -> void:
+	_close_screen()
+	if menu:
+		menu.queue_free()
+		menu = null
+	if game:
+		game.queue_free()
+		game = null
+	screen = s
+	if s:
+		add_child(s)
+
+
+func _show_options() -> void:
+	var o := OptionsScreen.new()
+	o.closed.connect(_show_menu.bind(""))
+	_open(o)
+
+
+func _show_campaign() -> void:
+	Music.set_mode(false)
+	var c := CampaignScreen.new()
+	_open(c)
+	if _mission_path != "":
+		c.open_at(_mission_path)
+	c.closed.connect(_show_menu.bind(""))
+	c.sail.connect(_sail)
+	c.read_story.connect(func(path):
+		_mission_path = path
+		var m: Dictionary = Mission.load_file(path).spec
+		_read(m, "cutscene", func():
+			if m.has("ending") and Profile.star_count(Profile.id_of(path)) > 0:
+				_read(m, "ending", _show_campaign)
+			else:
+				_show_campaign()))
+
+
+## Opens the pop-up book at a mission's cutscene or ending, then carries on.
+func _read(m: Dictionary, part: String, then: Callable) -> void:
+	var pages: Array = m.get(part, [])
+	if pages.is_empty():
+		then.call()
+		return
+	Music.set_mode(false)
+	var book := PopupBook.new()
+	book.title = m.title
+	book.pages = pages
+	book.auto = _args.has("autopilot")
+	book.finished.connect(then, CONNECT_ONE_SHOT)
+	_open(book)
+
+
+## The file is read again every time, so a student can edit a mission and press R to try it.
+func _sail(path: String, with_story: bool) -> void:
+	_mission_path = path
+	var loaded := Mission.load_file(path)
+	if not loaded.errors.is_empty():
+		_show_campaign()     # which lists what's wrong with it
+		return
+	if with_story:
+		_read(loaded.spec, "cutscene", _start_mission.bind(loaded.spec))
+	else:
+		_start_mission(loaded.spec)
+
+
+func _start_mission(spec: Dictionary) -> void:
+	var g := Game.new()
+	g.autopilot = _args.has("autopilot")
+	_open(null)
+	game = g
+	add_child(game)
+	game.quit_to_menu.connect(_show_menu)
+	game.mission_over.connect(_on_mission_over.bind(spec))
+	game.start_mission(spec, Profile.id_of(_mission_path) if _mission_path.begins_with("res://") else "", _me[0], _me[1])
+	_apply_view_args()
+
+
+func _on_mission_over(choice: String, spec: Dictionary) -> void:
+	match choice:
+		"retry":
+			_sail(_mission_path, false)
+		"continue":
+			# A win: the ending if there is one, then home with the next mission picked out.
+			var files := Profile.mission_files()
+			var i := files.find(_mission_path)
+			if i >= 0 and i + 1 < files.size():
+				_mission_path = files[i + 1]
+			_read(spec, "ending", _show_campaign)
+		_:
+			_show_campaign()
+
+
+func _on_host_requested(player_name: String, team: int, spectate: bool, bots: int, minutes: int, mode: int, boss_ai: bool, skill: int, weather: int, solo: bool) -> void:
+	var err := "" if solo else Net.host(player_name)
 	if err != "":
 		menu.status(err)
 		return
-	_start_host(player_name, team, spectate, bots, minutes, mode, boss_ai)
+	_start_host(player_name, team, spectate, bots, minutes, mode, boss_ai, skill, weather)
+	game.solo = solo
+	if solo:
+		game.sim.start_countdown()
 
 
-func _start_host(player_name: String, team: int, spectate: bool, bots: int, minutes: int, mode := 0, boss_ai := true) -> void:
+func _start_host(player_name: String, team: int, spectate: bool, bots: int, minutes: int, mode := 0, boss_ai := true, skill := C.Skill.NORMAL, weather := C.Weather.CLEAR) -> void:
 	if menu:
 		menu.queue_free()
 		menu = null
 	game = Game.new()
 	add_child(game)
 	game.quit_to_menu.connect(_show_menu)
-	game.start_host(player_name, team, spectate, bots, minutes, randi(), mode, boss_ai)
+	game.start_host(player_name, team, spectate, bots, minutes, randi(), mode, boss_ai, skill, weather)
 	_apply_view_args()
 
 
 func _apply_view_args() -> void:
 	if _args.has("nohud"):
 		game.hud.get_parent().visible = false
+	if _args.has("report"):
+		game.hud.show_scores = true
 	if _args.has("overview"):
 		game.overview = true
 	if _args.has("zoom"):
@@ -202,16 +339,10 @@ func _on_rejected(reason: String) -> void:
 
 # =============================================================================================
 
+## The game's action keys live in Settings, as players can change them. These are the rest.
 static func _setup_input() -> void:
+	Settings.apply_keys()
 	var binds := {
-		"sail_up": [KEY_W, KEY_UP],
-		"sail_down": [KEY_S, KEY_DOWN],
-		"steer_left": [KEY_A, KEY_LEFT],
-		"steer_right": [KEY_D, KEY_RIGHT],
-		"fire_port": [KEY_Q, KEY_J],
-		"fire_starboard": [KEY_E, KEY_L],
-		"drop_mine": [KEY_SPACE, KEY_F],
-		"scores": [KEY_TAB],
 		"zoom_in": [KEY_PAGEUP],
 		"zoom_out": [KEY_PAGEDOWN],
 	}

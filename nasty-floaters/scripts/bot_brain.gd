@@ -15,10 +15,15 @@ var reverse_t := 0.0
 var reverse_dir := 1.0
 var aggression := 0.5
 var aim_error := 0.0
+var skill := C.Skill.NORMAL
+var orders := ""                 # campaign ships only: see _think_orders
+var _dither := [0.0, 0.0]        # easy bots hesitate this long over each loaded side
+var _leg := 1.0                  # which way a raider is sailing along the port
 
 
-func _init(seed_value: int) -> void:
+func _init(seed_value: int, skill_level := C.Skill.NORMAL) -> void:
 	rng.seed = seed_value
+	skill = skill_level
 	aggression = rng.randf_range(0.2, 0.9)   # some bots are traders, some are bloodthirsty
 	aim_error = rng.randf_range(0.08, 0.25)
 
@@ -30,6 +35,9 @@ func think(sim: Sim, s: SimShip, dt: float) -> void:
 			C.Boss.MONSTER: _think_monster(sim, s, dt)
 			C.Boss.SHARK: _think_shark(sim, s, dt)
 			_: _think_kraken(sim, s, dt)
+		return
+	if orders != "":
+		_think_orders(sim, s, dt)
 		return
 	think_t -= dt
 	if think_t <= 0.0:
@@ -59,6 +67,12 @@ func think(sim: Sim, s: SimShip, dt: float) -> void:
 		else:
 			goal = sim.map.docks[_nearest_port(sim, s.pos)]
 
+	_steer(sim, s, goal, want_sail, dt)
+	if target != null:
+		_shoot(sim, s, target, dt)
+
+
+func _steer(sim: Sim, s: SimShip, goal: Vector2, want_sail: int, dt: float) -> void:
 	# Slow down to dock.
 	for i in sim.map.docks.size():
 		var dd := s.pos.distance_to(sim.map.docks[i])
@@ -69,7 +83,7 @@ func think(sim: Sim, s: SimShip, dt: float) -> void:
 				want_sail = 1
 
 	# When docked: shop, then leave once the cargo is aboard and the hull is repaired.
-	if s.docked >= 0:
+	if s.docked >= 0 and orders == "":
 		_shop(sim, s)
 		if s.cargo and s.hp >= s.max_hp() * 0.95:
 			goal = sim.map.docks[1 - s.docked]
@@ -77,7 +91,7 @@ func think(sim: Sim, s: SimShip, dt: float) -> void:
 
 	var desired := (goal - s.pos).angle()
 	var rudder := clampf(angle_difference(s.rot, desired) * 2.5, -1.0, 1.0)
-	rudder += _avoid_land(sim, s)
+	rudder += _avoid_land(sim, s) + _avoid_friends(sim, s)
 	if absf(angle_difference(s.rot, desired)) > 1.2 and want_sail == 3:
 		want_sail = 2   # take in some sail to turn tighter
 
@@ -97,21 +111,152 @@ func think(sim: Sim, s: SimShip, dt: float) -> void:
 	s.in_sail = want_sail
 	s.in_rudder = clampf(rudder, -1.0, 1.0)
 
-	# Broadsides: fire a side when the target sits in its arc and range.
-	if target != null:
-		var rel := target.pos - s.pos
-		var dist := rel.length()
-		if dist < C.BALL_SPEED * C.BALL_FLIGHT * 0.95:
-			var arc := 0.3 + aim_error
-			if target.boss:
-				arc += atan2(sim.boss_radius(), maxf(dist, 1.0))   # a big target is easier to hit
+
+## Give way to ships on our own side. Two bots after the same target would otherwise sail into
+## each other, lock hulls and stop dead.
+func _avoid_friends(sim: Sim, s: SimShip) -> float:
+	var push := 0.0
+	for o in sim.ships.values():
+		if o == s or not o.alive or o.docked >= 0 or sim.are_enemies(s, o):
+			continue
+		var rel: Vector2 = o.pos - s.pos
+		var d := rel.length()
+		if d > 80.0:
+			continue
+		var a := angle_difference(s.rot, rel.angle())
+		if absf(a) < 2.0:      # ahead or alongside: turn away from it (dead ahead, both go right)
+			push += (-1.0 if a > 0.0 else 1.0) * (1.0 - d / 80.0) * 2.0
+	return clampf(push, -1.6, 1.6)
+
+
+## Broadsides: fire a side when the target sits in its arc and range. Easy bots dither first;
+## hard ones aim where the target is going to be.
+func _shoot(sim: Sim, s: SimShip, target: SimShip, dt: float) -> void:
+	var rel := target.pos - s.pos
+	var dist := rel.length()
+	if dist > C.BALL_SPEED * C.BALL_FLIGHT * 0.95:
+		return
+	var arc := 0.3 + aim_error
+	if skill == C.Skill.HARD:
+		var t := dist / C.BALL_SPEED
+		rel += (Vector2.from_angle(target.rot) * target.speed - Vector2.from_angle(s.rot) * s.speed * 0.6) * t
+		arc = 0.24
+	if target.boss:
+		arc += atan2(sim.boss_radius(), maxf(dist, 1.0))   # a big target is easier to hit
+	for side in 2:
+		var a := absf(angle_difference(C.side_dir(s.rot, side).angle(), rel.angle()))
+		if a < arc and s.reload[side] <= 0.0:
+			_dither[side] += dt
+			if _dither[side] >= C.SKILL_REACTION[skill]:
+				_dither[side] = 0.0
+				s.in_fire[side] += 1
+	# Drop a keg when being chased.
+	if s.mines > 0 and dist < 70.0 and rel.dot(Vector2.from_angle(s.rot)) < 0.0 and rng.randf() < 0.05:
+		s.in_mine += 1
+
+
+# --- Campaign orders -----------------------------------------------------------------------------
+## hunt ...... go after the nearest enemy, wherever it is
+## raid ...... sail up and down outside the player's port, shelling it
+## pirate .... go for the merchants first
+## guard ..... stay with the merchants (or the captain) and fight whatever comes close
+## merchant .. keep sailing for the far port
+## auto ...... play the mission like a human would (used by the tests)
+func _think_orders(sim: Sim, s: SimShip, dt: float) -> void:
+	var job := orders
+	if job == "auto":
+		job = {"escort": "guard", "collect": "collect"}.get(sim.mission.goal_type(), "hunt")
+	think_t -= dt
+	if think_t <= 0.0:
+		think_t = rng.randf_range(0.4, 0.8)
+		target_id = _mission_target(sim, s, job)
+	var target: SimShip = sim.ships.get(target_id)
+	if target != null and (not target.alive or sim.untouchable(target)):
+		target = null
+	var goal := Vector2(C.MAP_W, C.MAP_H) * 0.5
+	var sail := 3
+	var home: Vector2 = sim.map.docks[0]
+
+	# The good guys go home for repairs; the villains fight to the last plank.
+	var mending := s.docked >= 0 and s.hp < s.max_hp() * 0.9
+	if s.side == 0 and job != "merchant" and (s.hp < s.max_hp() * 0.3 or mending):
+		_steer(sim, s, home, sail, dt)
+		if target != null:
+			_shoot(sim, s, target, dt)
+		return
+
+	match job:
+		"merchant":
+			goal = sim.map.docks[1]
+		"raid":
+			# Up and down a line just outside the harbour, so each pass brings the guns to bear.
+			var x := home.x + C.HARBOR_RADIUS + 70.0
+			if absf(s.pos.x - x) < 90.0 and (s.pos.y - home.y) * _leg > 170.0:
+				_leg = -_leg
+			goal = Vector2(x, home.y + 260.0 * _leg)
 			for side in 2:
-				var a := absf(angle_difference(C.side_dir(s.rot, side).angle(), rel.angle()))
-				if a < arc and s.reload[side] <= 0.0:
-					s.in_fire[side] += 1
-		# Drop a keg when being chased.
-		if s.mines > 0 and dist < 70.0 and rel.dot(Vector2.from_angle(s.rot)) < 0.0 and rng.randf() < 0.05:
-			s.in_mine += 1
+				var a := absf(angle_difference(C.side_dir(s.rot, side).angle(), (home - s.pos).angle()))
+				if a < 0.45 and s.pos.distance_to(home) < 330.0:
+					sail = 1      # slow down to aim at the port, which makes them easier to hit
+					if s.reload[side] <= 0.0:
+						s.in_fire[side] += 1
+		"guard":
+			var lead := _leader(sim, s)
+			if target != null:
+				goal = _engage(s, target)
+			elif lead != null:
+				var post := lead.pos + Vector2.from_angle(lead.rot + (1.2 if s.id % 2 == 0 else -1.2)) * 90.0
+				goal = post
+				sail = 1 if s.pos.distance_to(post) < 60.0 else 3
+		"collect":
+			var best := INF
+			for pk in sim.pickups.values():
+				var d: float = s.pos.distance_to(pk.pos)
+				if pk.type == C.Pick.CHEST and d < best:
+					best = d
+					goal = pk.pos
+			if absf(angle_difference(s.rot, (goal - s.pos).angle())) > 0.7:
+				sail = 1   # a tight turn, or it circles the chest for ever
+		_:
+			if target != null:
+				goal = _engage(s, target)
+	_steer(sim, s, goal, sail, dt)
+	if target != null:
+		_shoot(sim, s, target, dt)
+
+
+func _leader(sim: Sim, s: SimShip) -> SimShip:
+	var best: SimShip = sim.ships.get(sim.mission.player_id)
+	if best == s or (best != null and not best.alive):
+		best = null
+	var best_d := INF
+	for o in sim.ships.values():
+		if o.alive and o.bot != null and o.bot.orders == "merchant" and o.pos.distance_to(s.pos) < best_d:
+			best_d = o.pos.distance_to(s.pos)
+			best = o
+	return best
+
+
+func _mission_target(sim: Sim, s: SimShip, job: String) -> int:
+	var lead := _leader(sim, s) if job == "guard" else null
+	var best := -1
+	var best_d := INF
+	for o in sim.ships.values():
+		if not o.alive or not sim.are_enemies(s, o) or o.harbor >= 0 or sim.untouchable(o):
+			continue
+		var d: float = s.pos.distance_to(o.pos)
+		if job in ["raid", "collect", "merchant"] and d > 270.0:
+			continue
+		if lead != null and minf(d, o.pos.distance_to(lead.pos)) > 420.0:
+			continue
+		if job == "pirate" and o.bot != null and o.bot.orders == "merchant":
+			d -= 700.0
+		if o.boss and sim.mission.goal_type() != "boss":
+			d += 400.0   # deal with the small fry first
+		if d < best_d:
+			best_d = d
+			best = o.id
+	return best
 
 
 func _pick_target(sim: Sim, s: SimShip) -> int:
@@ -119,7 +264,9 @@ func _pick_target(sim: Sim, s: SimShip) -> int:
 		return -1
 	var best := -1
 	var best_score := 0.0
-	var reach := 280.0 + aggression * 260.0
+	var reach: float = (280.0 + aggression * 260.0) * [0.75, 1.0, 1.15][skill]
+	if sim.weather == C.Weather.FOG:
+		reach = minf(reach, C.FOG_SIGHT)   # bots can't see through fog either
 	if C.is_boss_mode(sim.mode) and sim.round_state == C.Round.PLAYING:
 		# The whole fleet hunts the monster, wherever it is (unless it's underwater).
 		var k: SimShip = sim.ships.get(sim.boss_id)
@@ -127,7 +274,7 @@ func _pick_target(sim: Sim, s: SimShip) -> int:
 			return k.id
 		return -1
 	for o in sim.ships.values():
-		if o == s or not o.alive or o.harbor >= 0 or o.shield_t > 0.0 or not sim.are_enemies(s, o):
+		if not sim.are_enemies(s, o) or not o.alive or o.harbor >= 0 or o.shield_t > 0.0 or not sim.are_enemies(s, o):
 			continue
 		var d: float = s.pos.distance_to(o.pos)
 		if d > reach:
@@ -244,7 +391,7 @@ func _think_kraken(sim: Sim, s: SimShip, dt: float) -> void:
 		target_id = -1
 		var best_d := INF
 		for o in sim.ships.values():
-			if o == s or not o.alive or o.harbor >= 0:
+			if not sim.are_enemies(s, o) or not o.alive or o.harbor >= 0:
 				continue
 			var d: float = s.pos.distance_to(o.pos)
 			d -= (1.0 - o.hp / o.max_hp()) * 120.0   # finish off the wounded
@@ -269,7 +416,7 @@ func _think_kraken(sim: Sim, s: SimShip, dt: float) -> void:
 	var reach_pt := s.pos + Vector2.from_angle(s.rot) * C.KRAKEN_SLAM_REACH
 	var near := 0
 	for o in sim.ships.values():
-		if o == s or not o.alive:
+		if not sim.are_enemies(s, o) or not o.alive:
 			continue
 		var d: float = o.pos.distance_to(s.pos)
 		if d < C.KRAKEN_WAVE_RADIUS * 0.8:
@@ -293,7 +440,7 @@ func _boss_target(sim: Sim, s: SimShip, dt: float) -> SimShip:
 		target_id = -1
 		var best_d := INF
 		for o in sim.ships.values():
-			if o == s or not o.alive or o.harbor >= 0:
+			if not sim.are_enemies(s, o) or not o.alive or o.harbor >= 0:
 				continue
 			var d: float = s.pos.distance_to(o.pos) - (1.0 - o.hp / o.max_hp()) * 120.0
 			if d < best_d:
@@ -333,7 +480,7 @@ func _think_ghost(sim: Sim, s: SimShip, dt: float) -> void:
 	var near := 0
 	var broadside := false
 	for o in sim.ships.values():
-		if o == s or not o.alive or o.harbor >= 0:
+		if not sim.are_enemies(s, o) or not o.alive or o.harbor >= 0:
 			continue
 		var rel: Vector2 = o.pos - s.pos
 		var d := rel.length()
@@ -373,7 +520,7 @@ func _think_monster(sim: Sim, s: SimShip, dt: float) -> void:
 		return
 	var near := 0
 	for o in sim.ships.values():
-		if o != s and o.alive and o.harbor < 0 and o.pos.distance_to(s.pos) < C.MONSTER_STOMP_RADIUS * 0.9:
+		if sim.are_enemies(s, o) and o.alive and o.harbor < 0 and o.pos.distance_to(s.pos) < C.MONSTER_STOMP_RADIUS * 0.9:
 			near += 1
 	if target != null:
 		var to_t := (target.pos - s.pos).angle()
@@ -410,7 +557,7 @@ func _think_shark(sim: Sim, s: SimShip, dt: float) -> void:
 	var near := 0
 	var at_landing := 0
 	for o in sim.ships.values():
-		if o == s or not o.alive or o.harbor >= 0:
+		if not sim.are_enemies(s, o) or not o.alive or o.harbor >= 0:
 			continue
 		var d: Vector2 = o.pos - mouth
 		if d.length() < C.SHARK_BITE_RANGE * 0.95 and absf(angle_difference(s.rot, d.angle())) < C.SHARK_BITE_ANGLE * 0.9:

@@ -1,12 +1,20 @@
-NASTY FLOATERS - a 20-pirate LAN battle
-=======================================
+NASTY FLOATERS - a pop-up campaign and a 20-pirate LAN battle
+=============================================================
+
+ON YOUR OWN
+  CAMPAIGN .......... eight missions, told by a pop-up book. Spend your gold on your ship between
+                      missions. ESC pauses; from there R restarts and BACKSPACE leaves.
+  BATTLE THE BOTS ... any game mode, without a network.
+  MAKE YOUR OWN ..... Campaign > Custom missions. There's a guide in the missions folder.
+
+ON A NETWORK
 
 ONE PC HOSTS (usually the teacher):  "Host and play"  or  "Host on projector (watch only)".
 EVERYONE ELSE: pick a name and colour, then pick the game from the list (or type the host's IP).
 All PCs must be on the same network. If Windows asks about the firewall, tick "Private networks"
 and click Allow.
 
-CONTROLS
+CONTROLS  (change the keys in Options, along with text size and colour-blind colours)
   W / S ............ raise / lower sail (3 levels)
   A / D ............ steer
   Q or left click .. fire the PORT (left side) guns
@@ -25,12 +33,19 @@ HOW TO GET RICH
   * PLUNDER: sink ships for 60 gold plus their bounty. Sunk ships spill gold, cargo and crates.
   * SCAVENGE: coloured crates float around the middle of the map:
       green = repair   orange = double shot   red = fire shot   white = fair wind (speed)
+      blue = chain shot (slows them down)   pink = grapeshot (deadly up close, short range)
       purple = ghost hull (no damage)   black = powder kegs   gold = coins
   * BEWARE the "nasty floaters": powder kegs with a red fuse. They blow up when touched or shot.
 
   Ports are safe: no damage and no firing inside the harbour ring.
   The richest pirate and anyone on a winning streak get a bounty (skull flag). Hunt them!
   When the timer runs out, the pirate worth the most (gold + upgrades bought) wins.
+
+WEATHER (the host picks on the menu, or presses V in warm-up)
+  FOG ............. you can only see ships close to you.
+  STORM ........... gusts push you off course. Watch the wind dial by the map.
+
+AFTER THE ROUND: hold TAB for the battle report (shots, accuracy, damage).
 
 GAME MODES (the host picks on the menu, or presses G in warm-up)
   PLUNDER ......... every pirate for themselves. Richest pirate wins.

@@ -1,0 +1,139 @@
+{
+  "title": "Ghost Fleet",
+  "story": "The Mary Celeste has raised a fleet of the drowned. Sink her escorts, and she'll fade back into the storm. For now.",
+  "map_seed": 606,
+  "weather": "storm",
+  "boss": "mary_celeste",
+  "boss_health": 1100,
+  "time_limit": 420,
+  "par_time": 210,
+  "lives": 4,
+  "reward": 450,
+  "powder_kegs": 4,
+  "crates": 9,
+  "objective": {
+    "type": "sink",
+    "count": 7
+  },
+  "allies": [
+    {
+      "ship": "raider",
+      "count": 1
+    }
+  ],
+  "waves": [
+    {
+      "at": 3,
+      "from": "middle",
+      "ships": [
+        {
+          "ship": "sloop",
+          "count": 3,
+          "name": "Drowned Crew"
+        }
+      ],
+      "message": "The drowned are rowing out to meet us!"
+    },
+    {
+      "at": 60,
+      "from": "north",
+      "ships": [
+        {
+          "ship": "raider",
+          "count": 2,
+          "name": "Drowned Crew"
+        }
+      ],
+      "message": "More of the dead, from the north!"
+    },
+    {
+      "at": 120,
+      "from": "south",
+      "ships": [
+        {
+          "ship": "raider",
+          "count": 2,
+          "name": "Drowned Crew"
+        }
+      ],
+      "message": "The last of them! Finish it."
+    }
+  ],
+  "messages": [
+    {
+      "at": 6,
+      "text": "The storm will shove us about. Steer against the gusts."
+    },
+    {
+      "at": 16,
+      "text": "Don't fight the Mary Celeste. Stay off her sides and hunt the small ones."
+    }
+  ],
+  "cutscene": [
+    {
+      "text": "With the Kraken gone, the captain slept soundly. Until a bell rang, far out at sea, on a ship that sank a hundred years ago.",
+      "sky": "night",
+      "props": [
+        {
+          "art": "moon",
+          "x": 0.22,
+          "row": 0,
+          "size": 1.1
+        },
+        {
+          "art": "ghost_ship",
+          "x": 0.66,
+          "row": 0.9,
+          "size": 1.35
+        },
+        {
+          "art": "fog_bank",
+          "x": 0.4,
+          "row": 2,
+          "move": "slide"
+        }
+      ]
+    },
+    {
+      "text": "\"All aboard,\" said the crew of the Mary Celeste, politely, for they had been dead a very long time and had learned to be patient.",
+      "sky": "storm",
+      "props": [
+        {
+          "art": "ghost_ship",
+          "x": 0.5,
+          "row": 0.4,
+          "size": 1.15
+        },
+        {
+          "art": "skeleton",
+          "x": 0.2,
+          "row": 2,
+          "size": 1.05
+        },
+        {
+          "art": "skeleton",
+          "x": 0.42,
+          "row": 2.5,
+          "size": 1.2
+        },
+        {
+          "art": "skeleton",
+          "x": 0.66,
+          "row": 2,
+          "size": 1.05
+        },
+        {
+          "art": "skeleton",
+          "x": 0.87,
+          "row": 2.5,
+          "size": 1.15
+        },
+        {
+          "art": "storm_cloud",
+          "x": 0.84,
+          "row": 0
+        }
+      ]
+    }
+  ]
+}

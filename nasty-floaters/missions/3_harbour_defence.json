@@ -1,0 +1,119 @@
+{
+  "title": "Harbour Defence",
+  "story": "The raiders know where you live. Port Grub can take some shelling, but not much. Hold them off.",
+  "map_seed": 303,
+  "time_limit": 540,
+  "par_time": 220,
+  "lives": 4,
+  "reward": 250,
+  "powder_kegs": 3,
+  "crates": 7,
+  "objective": {
+    "type": "defend"
+  },
+  "waves": [
+    {
+      "at": 3,
+      "from": "west",
+      "ships": [
+        {
+          "ship": "sloop",
+          "count": 2
+        }
+      ],
+      "message": "Here they come. Catch them outside the harbour ring!"
+    },
+    {
+      "at": 70,
+      "from": "west",
+      "ships": [
+        {
+          "ship": "raider",
+          "count": 2
+        }
+      ],
+      "message": "Second wave! Bigger ships this time."
+    },
+    {
+      "at": 140,
+      "from": "west",
+      "ships": [
+        {
+          "ship": "raider",
+          "count": 1
+        },
+        {
+          "ship": "brig",
+          "count": 1
+        }
+      ],
+      "message": "Last wave, and they've brought a war brig!"
+    }
+  ],
+  "allies": [
+    {
+      "ship": "raider",
+      "count": 1,
+      "orders": "hunt"
+    }
+  ],
+  "cutscene": [
+    {
+      "text": "Word gets about when you're rich. One red dawn, the raiders came to Port Grub.",
+      "sky": "sunset",
+      "props": [
+        {
+          "art": "port",
+          "x": 0.22,
+          "row": 0.6,
+          "size": 1.25
+        },
+        {
+          "art": "cloud",
+          "x": 0.6,
+          "row": 0
+        },
+        {
+          "art": "enemy_ship",
+          "x": 0.66,
+          "row": 1.2,
+          "size": 0.95,
+          "move": "slide",
+          "flip": true
+        },
+        {
+          "art": "enemy_ship",
+          "x": 0.88,
+          "row": 2,
+          "size": 1.15,
+          "move": "slide",
+          "flip": true
+        }
+      ]
+    },
+    {
+      "text": "The baker hid under the bread. The mayor hid under the baker. But the captain ran up the sails.",
+      "sky": "day",
+      "props": [
+        {
+          "art": "port",
+          "x": 0.2,
+          "row": 0.5,
+          "size": 1.2
+        },
+        {
+          "art": "captain",
+          "x": 0.5,
+          "row": 2.4,
+          "size": 1.1
+        },
+        {
+          "art": "ship",
+          "x": 0.78,
+          "row": 1.8,
+          "size": 1.25
+        }
+      ]
+    }
+  ]
+}

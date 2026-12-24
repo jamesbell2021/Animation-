@@ -1,0 +1,172 @@
+{
+  "title": "First Blood",
+  "story": "You've swapped your rowing boat for a real ship. Three sloops think you're an easy target. Prove them wrong.",
+  "map_seed": 101,
+  "time_limit": 360,
+  "par_time": 130,
+  "lives": 3,
+  "reward": 150,
+  "powder_kegs": 2,
+  "crates": 6,
+  "objective": {
+    "type": "sink",
+    "count": 3
+  },
+  "waves": [
+    {
+      "at": 2,
+      "from": "west",
+      "ships": [
+        {
+          "ship": "sloop",
+          "count": 1
+        }
+      ],
+      "message": "A sloop! Turn side-on to it, then fire that side's guns."
+    },
+    {
+      "at": 35,
+      "from": "west",
+      "ships": [
+        {
+          "ship": "sloop",
+          "count": 2
+        }
+      ],
+      "message": "Two more! Don't let them both line up on you."
+    }
+  ],
+  "messages": [
+    {
+      "at": 14,
+      "text": "Hurt? Slow down inside the port's ring and we'll patch the hull."
+    }
+  ],
+  "cutscene": [
+    {
+      "text": "Once upon a tide, in the little town of Port Grub, there lived a captain with a very big hat and a very small boat.",
+      "sky": "day",
+      "props": [
+        {
+          "art": "port",
+          "x": 0.24,
+          "row": 0,
+          "size": 1.1
+        },
+        {
+          "art": "sun",
+          "x": 0.8,
+          "row": 0
+        },
+        {
+          "art": "cloud",
+          "x": 0.52,
+          "row": 0,
+          "size": 0.8
+        },
+        {
+          "art": "rowboat",
+          "x": 0.66,
+          "row": 2,
+          "size": 1.25
+        },
+        {
+          "art": "island",
+          "x": 0.9,
+          "row": 1,
+          "size": 0.7
+        }
+      ]
+    },
+    {
+      "text": "One morning, a bottle washed up with a map inside. It showed the whole sea, and in every corner somebody had drawn a monster.",
+      "sky": "day",
+      "props": [
+        {
+          "art": "map",
+          "x": 0.36,
+          "row": 1,
+          "size": 1.35
+        },
+        {
+          "art": "captain",
+          "x": 0.72,
+          "row": 2,
+          "size": 1.15
+        },
+        {
+          "art": "cloud",
+          "x": 0.86,
+          "row": 0
+        }
+      ]
+    },
+    {
+      "text": "\"I shall defeat all four,\" said the captain, \"and be home in time for tea.\" And the captain swapped the rowing boat for a proper ship.",
+      "sky": "sunset",
+      "props": [
+        {
+          "art": "port",
+          "x": 0.2,
+          "row": 0,
+          "size": 0.9
+        },
+        {
+          "art": "ship",
+          "x": 0.58,
+          "row": 2,
+          "size": 1.45
+        },
+        {
+          "art": "teacup",
+          "x": 0.88,
+          "row": 2.6,
+          "size": 0.8
+        },
+        {
+          "art": "sun",
+          "x": 0.42,
+          "row": 0,
+          "size": 0.8
+        }
+      ]
+    },
+    {
+      "text": "But three sly sloops were already waiting, just outside the harbour...",
+      "sky": "night",
+      "props": [
+        {
+          "art": "moon",
+          "x": 0.18,
+          "row": 0
+        },
+        {
+          "art": "enemy_ship",
+          "x": 0.7,
+          "row": 0.4,
+          "size": 0.8
+        },
+        {
+          "art": "enemy_ship",
+          "x": 0.88,
+          "row": 1.1,
+          "size": 0.9,
+          "flip": true
+        },
+        {
+          "art": "enemy_ship",
+          "x": 0.66,
+          "row": 1.8,
+          "size": 1.05,
+          "flip": true
+        },
+        {
+          "art": "ship",
+          "x": 0.24,
+          "row": 2.3,
+          "size": 1.1
+        }
+      ]
+    }
+  ]
+}

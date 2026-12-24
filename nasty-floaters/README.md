@@ -5,12 +5,69 @@ Every ship, island, port, crate and powder keg is a **stacked sprite** (voxel sl
 on top of another), which gives a chunky 3D look from a top-down camera. All the art and sound
 is generated in code, so there are no asset files apart from the pixel font.
 
+It also has a **single-player campaign**: eight missions, with the story told by a children's
+pop-up book. Students can **make their own missions** in a text file.
+
+![The pop-up book](docs/popup_book.png)
+
 **The loop:** dock at a port, load cargo, and sail it across the map to the other port for gold.
 You can also hunt the traders, sink rivals and scoop up what they spill. Spend your gold on
 upgrades at either port. When the timer runs out, the pirate **worth** the most (gold plus
 upgrades bought) wins.
 
 ![Combat](docs/combat.png)
+
+## The campaign
+
+*Campaign: the story* on the menu. No network needed.
+
+| # | Mission | Goal |
+|---|---|---|
+| 1 | First Blood | Sink three raiders |
+| 2 | Plunder Run | Collect ten treasure chests before time runs out |
+| 3 | Harbour Defence | Beat three waves before Port Grub falls |
+| 4 | The Convoy | Get two of three merchants through the fog |
+| 5 | The Kraken | Boss, with three friendly ships |
+| 6 | Ghost Fleet | Sink the drowned crew in a storm while the Mary Celeste hunts you |
+| 7 | The Scorchasaur | Boss, with two friendly ships |
+| 8 | The Megalodon | Final boss, alone |
+
+- Each mission has three stars: win, don't lose a ship, and beat the target time.
+- Gold buys upgrades and special shot in the shipyard between missions. You keep half your
+  plunder when you lose, so you can always get stronger and try again.
+- Easy, Normal or Hard can be changed at any time.
+- **ESC** pauses. From there, **R** restarts and **BACKSPACE** leaves.
+- Progress is saved on each PC, in `user://campaign.cfg`.
+
+**Battle the bots** on the menu plays any of the modes below on your own.
+
+### Make your own missions
+
+*Campaign > Custom missions > Open missions folder* gives you an example and a guide
+(`custom_missions/MISSION_GUIDE.txt`). A mission is one JSON file: ships, waves, weather, goal,
+messages and even its own pop-up book story. If something is wrong, the game says what to fix in
+plain English, and it spots missions that can't be won. **ESC** then **R** reloads the file, so
+students can edit and retry without closing the game.
+
+![The campaign screen](docs/campaign.png)
+
+## Weather
+
+The host picks it on the menu (or presses **V** in warm-up).
+
+- **Fog:** you can only see ships near you. So can the bots.
+- **Storm:** gusts push ships off course. The dial by the minimap shows the wind. Harbours are
+  sheltered. Lightning is a slow, soft glow rather than a flash.
+
+## Accessibility
+
+*Options* on the menu:
+
+- change any key
+- large or extra large text in the game
+- colour-blind team colours (red becomes orange)
+
+They're remembered on each PC and don't affect anyone else.
 
 ## Game modes
 
@@ -107,9 +164,11 @@ mixed settings in one game are fine.
    stays empty (some school networks block broadcasts), type the IP shown on the host's screen.
 4. While in **warm-up**, everyone sails around and practises with no damage. When everyone's in,
    the host presses **ENTER**. There's a 3-second countdown, then the round runs
-   (5/8/10/15 minutes; **R** cycles the length, **G** the game mode, **K** who plays the boss).
+   (5/8/10/15 minutes; **R** cycles the length, **G** the game mode, **K** who plays the boss, **V** the weather, **B** how good the bots are).
 5. At the end there's a podium and awards (*Scourge of the Seas*, *Merchant Prince*,
-   *Shipwright*, *Fish Food*). The host presses **ENTER** to go back to warm-up.
+   *Shipwright*, *Fish Food*). Hold **TAB** for the
+   **battle report**: everyone's shots, accuracy, damage dealt and taken. It's worth a screenshot
+   for coursework. The host presses **ENTER** to go back to warm-up.
 
 **Bots** fill empty places (choose how many on the menu; **+ / -** in warm-up). A real player
 joining a full game always bumps a bot. Bots are useful for testing alone or for small groups.
@@ -131,11 +190,13 @@ Bandwidth is roughly 16 KB/s per student, which is fine on any LAN.
 | Scores | TAB (hold) | Back |
 | Zoom | Mouse wheel | |
 | Fullscreen on/off (remembered) | F11 or Alt+Enter | |
+| Leave (LAN game) / pause (on your own) | ESC twice / ESC | |
+
+These are the starting keys. Change them in *Options*.
 
 **Controller rumble:** a gamepad vibrates whenever the camera shakes: a short kick for your own
 broadside, a thump when you're hit, a big rumble for nearby explosions and boss attacks. The
 **Rumble** button on the menu turns it off (remembered).
-| Leave | ESC twice | |
 
 ## Rules at a glance
 
@@ -147,7 +208,8 @@ broadside, a thump when you're hit, a big rumble for nearby explosions and boss 
   everyone's minimap. Sunk ships drop 25% of their gold as coins, their cargo as a salvage crate
   (deliverable to either port), and sometimes a powerup.
 - **Harbours are safe:** no damage and no firing inside the ring. Docked ships repair.
-- **Crates** in mid-sea: repair, double shot, fire shot (burns), fair wind (+50% speed), ghost
+- **Crates** in mid-sea: repair, double shot, fire shot (burns), chain shot (halves
+  the target's speed for 4 seconds), grapeshot (short range, three small balls per gun), fair wind (+50% speed), ghost
   hull (no damage), powder kegs (drop behind you with SPACE).
 - **Nasty floaters:** wild powder kegs with a red fuse. They explode on contact or when shot, and
   chain-react. Kegs that players drop blink faster.
@@ -169,9 +231,18 @@ scripts/
   view.gd        draws the world, interpolates snapshots, turns events into effects
   hud.gd         HUD, shop, minimap, scoreboard, podium
   game.gd        wires sim + view + HUD + camera + input together
+  mission.gd     a campaign mission: reads the JSON, sends in ships, decides who won
+  popup_book.gd  the pop-up book cutscenes, drawn entirely with polygons
+  campaign_screen.gd   mission list, shipyard, custom missions
+  options_screen.gd    keys, text size, colour-blind colours
+  profile.gd     campaign save: gold, upgrades, stars
+  settings.gd    accessibility and key settings
+  menu_kit.gd    buttons and labels shared by the menu screens
   menu.gd        title screen, colour picker, host/join
   sfx.gd         autoload: retro sounds synthesised at startup
+missions/*.json          the eight campaign missions and their stories
 shaders/water.gdshader   pixel-art sea in world space
+shaders/fog.gdshader     fog with a clear patch around your ship
 tools/sim_test.gd        headless balance test: a full round of 20 bots in about 20 s (any mode)
 ```
 
@@ -192,6 +263,11 @@ tools/sim_test.gd        headless balance test: a full round of 20 bots in about
 ```bash
 godot --headless --path . -s tools/sim_test.gd                     # balance test, prints PASS/FAIL
 godot --headless --path . -s tools/sim_test.gd -- --mode=2         # ...for a mode (0 Plunder, 1 Teams, 2 Kraken, 3 Mary Celeste, 4 Scorchasaur, 5 Megalodon)
+godot --headless --path . -s tools/mission_test.gd                 # plays every campaign mission; add -- --only=3 for one
+godot --headless --path . -s tools/weapon_test.gd                  # each kind of shot, and the storm
+godot --headless --path . -s tools/save_test.gd                    # settings, keys, gold and stars
+godot --headless --path . -s tools/flow_test.gd                    # presses the keys through the campaign screens
+godot --path . -- --mission=5 --autopilot                          # watch the computer play a mission
 godot --headless --path . -- --host --bots=19 --autostart --log    # headless host
 godot --headless --path . -- --join=127.0.0.1 --randominput --log  # headless client
 ```
@@ -211,12 +287,12 @@ Each of these touches one or two systems, so they work well as assignment briefs
 
 1. **Balance pass:** change one number in `const.gd` (e.g. `DELIVERY_PAY`, `KILL_PAY`), run
    `tools/sim_test.gd` and a class match, then argue whether trading or plundering is now better.
-2. **A new powerup:** e.g. *Chain shot*, which slows the ship it hits. Add it to `C.Pick`, give it
-   a colour, handle it in `Sim._collect()` and `_update_balls()`, and add a crate band colour.
+2. **Design a campaign mission:** write one in JSON with its own pop-up story, then swap with a
+   classmate and playtest. Watch where they get stuck, then rebalance it.
 3. **A new ship part:** add a crow's nest or a second deck to `StackArt._ship_voxel()`. It's a
    good intro to thinking in voxel slices.
-4. **Weather:** a wind direction that speeds up ships sailing downwind (`Sim._update_ship()`),
-   shown by drifting wave dashes in `water.gdshader`.
+4. **A new paper cut-out:** draw one for the pop-up book by adding an `_art_` function to
+   `popup_book.gd` and its name to `Mission.ARTS`.
 5. **A new boss ability:** e.g. a Kraken *Ink cloud*, a dark patch that hides ships inside it. Add an
    event in `Sim._update_boss()`, an effect in `View._apply_event()`, and a line in
    `C.BOSS_ABILITIES`. Then rebalance with `tools/sim_test.gd -- --mode=2`.

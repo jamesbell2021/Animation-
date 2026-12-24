@@ -1,0 +1,34 @@
+{
+  "title": "My First Mission",
+  "story": "Three raiders are after your lunch. Sink them before it gets cold.",
+  "map_seed": 1234,
+  "weather": "clear",
+  "time_limit": 240,
+  "par_time": 120,
+  "lives": 3,
+  "crates": 6,
+  "powder_kegs": 4,
+  "ship": {"hull": 1, "cannons": 1, "reload": 0, "sails": 0},
+  "allies": [
+    {"ship": "sloop", "count": 1, "orders": "guard", "name": "Old Friend"}
+  ],
+  "objective": {"type": "sink", "count": 3},
+  "waves": [
+    {"at": 3, "from": "west", "ships": [{"ship": "sloop", "count": 2}], "message": "Here come the first two!"},
+    {"at": 40, "from": "middle", "ships": [{"ship": "raider", "count": 1, "name": "Lunch Thief"}], "message": "That's the one who wants your sandwiches!"}
+  ],
+  "messages": [
+    {"at": 10, "text": "Change this mission in any text editor, save it, then press R to play it again."}
+  ],
+  "cutscene": [
+    {
+      "text": "Once upon a lunchtime, a captain sat down with a very good sandwich.",
+      "sky": "day",
+      "props": [
+        {"art": "port", "x": 0.2, "row": 0},
+        {"art": "captain", "x": 0.6, "row": 2, "size": 1.2},
+        {"art": "sun", "x": 0.8, "row": 0}
+      ]
+    }
+  ]
+}
