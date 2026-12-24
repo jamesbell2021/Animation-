@@ -108,6 +108,8 @@ itch.io asks whether the project contains the output of generative AI. The decla
 | Setting | Value |
 |---|---|
 | Banner | `banner-960x300.png` |
+| Background image | `background-tile.png`, set to repeat |
+| Embed background | `embed-1280x720.png` (behind the Run game button) |
 | Background | `#0B0605` |
 | Background 2 (the panel) | `#1C110D` |
 | Text | `#F3E3BD` |
