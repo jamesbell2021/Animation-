@@ -1,5 +1,5 @@
 class_name Haptics
-## Controller rumble. Driven by the same "shake" the camera feels, so what you see and what
+## Controller rumble, and phone vibration. Driven by the same "shake" the camera feels, so what you see and what
 ## you feel always match: your own broadside is a short kick, a hit thumps, a powder keg,
 ## a tidal wave or a Scorchasaur stomp nearby is a big, long rumble.
 ## Can be turned off in the menu; remembered in user://settings.cfg.
@@ -37,7 +37,7 @@ static func pulse(weak: float, strong: float, seconds: float) -> void:
 	if not is_enabled():
 		return
 	var pads := Input.get_connected_joypads()
-	if pads.is_empty():
+	if pads.is_empty() and not OS.has_feature("mobile"):
 		return
 	var now := Time.get_ticks_msec() / 1000.0
 	var s := maxf(weak, strong)
@@ -45,6 +45,8 @@ static func pulse(weak: float, strong: float, seconds: float) -> void:
 		return
 	_until = now + seconds
 	_strength = s
+	if OS.has_feature("mobile"):
+		Input.vibrate_handheld(int(clampf(seconds * 700.0, 20.0, 300.0)), clampf(s, 0.1, 1.0))
 	for pad in pads:
 		Input.start_joy_vibration(pad, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), seconds)
 

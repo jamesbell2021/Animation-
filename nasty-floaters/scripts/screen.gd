@@ -13,7 +13,7 @@ static func is_fullscreen() -> bool:
 
 
 static func set_fullscreen(on: bool, save := true) -> void:
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" or OS.has_feature("mobile"):     # phones are always fullscreen
 		return
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if on else DisplayServer.WINDOW_MODE_WINDOWED)
 	if save:

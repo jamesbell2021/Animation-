@@ -33,6 +33,9 @@ func _refresh() -> void:
 	_body.add_theme_constant_override("separation", 9)
 	add_child(_body)
 	_body.add_child(_ui.label("OPTIONS", 38, Color("ffd23f")))
+	if Touch.on:
+		_phone_options()
+		return
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	_body.add_child(row)
@@ -73,6 +76,44 @@ func _refresh() -> void:
 		Settings.reset_keys()
 		_waiting = ""
 		_refresh()))
+
+
+## No keys to change on a phone, but everything from the PC's menu needs a home.
+func _phone_options() -> void:
+	_body.offset_left = 120
+	_body.offset_right = -120
+	_body.offset_top = 20
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 12)
+	_body.add_child(grid)
+	var on_off := func(on: bool) -> String: return "on" if on else "off"
+	var rows := [
+		["Text in the game: " + Settings.TEXT_NAMES[Settings.text_size], Settings.cycle_text],
+		["Colour-blind colours: " + on_off.call(Settings.colorblind), Settings.toggle_colorblind],
+		["Auto-fire: " + on_off.call(Touch.auto_fire), Touch.toggle_auto_fire],
+		["Vibration: " + on_off.call(Haptics.is_enabled()), Haptics.toggle],
+		["Music: " + on_off.call(Music.enabled), Music.toggle],
+		[Festive.label(), func():
+			Festive.cycle()
+			StackArt.festive = Festive.is_on()
+			StackArt._ship_cache.clear()
+			Music.refresh_festive()],
+		["Show speed (fps): " + on_off.call(Touch.show_fps), Touch.toggle_fps],
+	]
+	for r in rows:
+		var act: Callable = r[1]
+		var b := _ui.button(r[0], func():
+			act.call()
+			_refresh())
+		b.custom_minimum_size = Vector2(0, 62)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(b)
+	_body.add_child(_ui.para("Auto-fire shoots by itself when an enemy is lined up with your guns. You still steer, and you can fire by hand too.", 17, Color(1, 1, 1, 0.8)))
+	var done := _ui.button("Done", func(): closed.emit())
+	done.custom_minimum_size = Vector2(0, 62)
+	_body.add_child(done)
 
 
 ## _input, not _unhandled_input: the new key has to be caught before a button uses it.

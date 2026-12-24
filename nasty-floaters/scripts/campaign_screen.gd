@@ -77,10 +77,17 @@ func _refresh() -> void:
 	_body.offset_top = 30
 	_body.offset_bottom = -30
 	_body.add_theme_constant_override("separation", 50)
+	if Touch.on:
+		var cut := Touch.insets(size)
+		_body.offset_left = 20 + cut.x
+		_body.offset_right = -20 - cut.y
+		_body.offset_top = 14
+		_body.offset_bottom = -12
+		_body.add_theme_constant_override("separation", 24)
 	add_child(_body)
 
 	# --- Left: the missions ---
-	var left := _column(620)
+	var left := _column(620 if not Touch.on else 390)
 	left.add_child(_ui.label("CUSTOM MISSIONS" if custom else "THE CAMPAIGN", 38, GOLD))
 	var total := 0
 	for f in _files:
@@ -101,11 +108,12 @@ func _refresh() -> void:
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 10)
 	left.add_child(foot)
-	foot.add_child(_ui.button("Back (ESC)", func(): closed.emit()))
-	foot.add_child(_ui.button("The campaign" if custom else "Custom missions", func():
-		custom = not custom
-		selected = 0
-		_refresh()))
+	foot.add_child(_ui.button("Back" if Touch.on else "Back (ESC)", func(): closed.emit()))
+	if not Touch.on:     # Android keeps an app's folders to itself, so there's nowhere to put them
+		foot.add_child(_ui.button("The campaign" if custom else "Custom missions", func():
+			custom = not custom
+			selected = 0
+			_refresh()))
 	if custom:
 		foot.add_child(_ui.button("Look again", _refresh))
 		foot.add_child(_ui.button("Open missions folder", _open_folder))
@@ -113,6 +121,13 @@ func _refresh() -> void:
 	# --- Right: the chosen mission, then the shipyard ---
 	var right := _column(0)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if Touch.on:
+		# Too tall for a phone: make it scroll, and give thumbs a gap to scroll with.
+		var roll := ScrollContainer.new()
+		roll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		right.reparent(roll)
+		_body.add_child(roll)
 	if not _files.is_empty():
 		_mission_details(right)
 	if not custom:
@@ -178,8 +193,9 @@ func _mission_details(col: VBoxContainer) -> void:
 		facts += "      Reward %d gold" % int(Mission._num(m, "reward", 0) * C.DIFF_REWARD[Profile.difficulty])
 	col.add_child(_ui.label(facts, 16))
 	col.add_child(_ui.label("Stars:  win   -   don't lose a ship   -   finish within %s" % _clock(probe.par_time()), 15, Color(1, 1, 1, 0.7)))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 10)
+	row.add_theme_constant_override("v_separation", 8)
 	col.add_child(row)
 	var has_story: bool = m.has("cutscene") and not m.cutscene.is_empty()
 	var go := _ui.button("SET SAIL", func(): sail.emit(_files[selected], true))
@@ -245,6 +261,7 @@ func _shop_button(title: String, what: String, price: String, can: bool, buy: Ca
 	b.custom_minimum_size = Vector2(0, 78)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.disabled = not can
+	b.mouse_filter = Control.MOUSE_FILTER_PASS     # so a thumb on a button can still scroll
 	b.pressed.connect(func():
 		if buy.call():
 			Sfx.play("upgrade")

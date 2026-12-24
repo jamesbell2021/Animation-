@@ -7,6 +7,7 @@ extends Node
 ##   --mission=N or --mission=FILE.json  [--story] [--autopilot]   --campaign[=custom]   --options
 ##   --text=0..2  --colorblind  --report (opens the scores, or the battle report at the end)
 ##   --weather=clear|fog|storm|random  --skill=0..2
+##   --touch  the phone version, on a PC (the mouse is a finger)
 ##   --name=NAME  --quit-after=SECONDS  --log  --shot=FILE.png --shot-at=S[,S...]
 ##   --fullscreen / --windowed  --festive / --nofestive  --nohud (clean screenshots)  --overview (projector host starts on the whole map)  --zoom=Z
 
@@ -23,10 +24,11 @@ var _shot_t := 0.0
 
 
 func _ready() -> void:
+	_args = _parse_args()
+	Touch.setup(_args)
 	_setup_input()
 	Settings.load_all()
 	Profile.load_all()
-	_args = _parse_args()
 	Screen.apply_saved(_args)
 	if _args.has("text"):
 		Settings.text_size = clampi(int(_args.text), 0, 2)
@@ -159,7 +161,8 @@ func _show_menu(message: String) -> void:
 	_close_screen()
 	Net.leave()
 	Music.set_mode(false)
-	menu = Menu.new()
+	_menu_size(true)
+	menu = PhoneMenu.new() if Touch.on else Menu.new()
 	add_child(menu)
 	menu.status(message)
 	menu.host_requested.connect(_on_host_requested)
@@ -168,6 +171,25 @@ func _show_menu(message: String) -> void:
 		_me = [player_name, team]
 		_show_campaign())
 	menu.options_requested.connect(_show_options)
+
+
+## Phones: menus are drawn bigger, but the game itself shows as much sea as it does on a PC.
+func _menu_size(on: bool) -> void:
+	if Touch.on:
+		get_window().content_scale_factor = Touch.MENU_SCALE if on else 1.0
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:      # Android's Back button or swipe
+		if game:
+			game.go_back()
+		elif screen:
+			if screen is PopupBook:
+				screen.finished.emit()
+			else:
+				screen.closed.emit()
+		elif menu and not menu.go_back():
+			get_tree().quit()
 
 
 # --- Single player -----------------------------------------------------------------------------
@@ -188,6 +210,7 @@ func _open(s: Control) -> void:
 		game.queue_free()
 		game = null
 	screen = s
+	_menu_size(s != null)
 	if s:
 		add_child(s)
 
@@ -286,6 +309,7 @@ func _start_host(player_name: String, team: int, spectate: bool, bots: int, minu
 	if menu:
 		menu.queue_free()
 		menu = null
+	_menu_size(false)
 	game = Game.new()
 	add_child(game)
 	game.quit_to_menu.connect(_show_menu)
@@ -318,6 +342,7 @@ func _on_welcomed(you_id: int, state: Dictionary) -> void:
 	if menu:
 		menu.queue_free()
 		menu = null
+	_menu_size(false)
 	game = Game.new()
 	add_child(game)
 	game.random_input = _args.has("randominput")
@@ -353,8 +378,9 @@ static func _setup_input() -> void:
 			var e := InputEventKey.new()
 			e.physical_keycode = k
 			InputMap.action_add_event(action, e)
-	_mouse("fire_port", MOUSE_BUTTON_LEFT)
-	_mouse("fire_starboard", MOUSE_BUTTON_RIGHT)
+	if not Touch.on:     # a tap also counts as a click, and tapping the map shouldn't fire the guns
+		_mouse("fire_port", MOUSE_BUTTON_LEFT)
+		_mouse("fire_starboard", MOUSE_BUTTON_RIGHT)
 	_mouse("zoom_in", MOUSE_BUTTON_WHEEL_UP)
 	_mouse("zoom_out", MOUSE_BUTTON_WHEEL_DOWN)
 	# Gamepad: left stick steers, A/B sails, bumpers or triggers fire, X drops a keg.

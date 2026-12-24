@@ -138,6 +138,18 @@ var _overlay: Node2D
 var _rng := RandomNumberGenerator.new()
 
 
+## Would my cannonballs hurt this ship? (Used by the phone's auto-fire.)
+func is_enemy(v: VShip) -> bool:
+	var mine := me()
+	if mine == null or v.id == mine.id or not v.has_data or not v.alive():
+		return false
+	if campaign:
+		return v.side() == 1
+	if C.is_boss_mode(mode):
+		return v.is_boss() != mine.is_boss()
+	return mode != C.Mode.TEAMS or v.side() != mine.side()
+
+
 func setup(seed_value: int, me: int, is_local: bool) -> void:
 	map.generate(seed_value)
 	my_id = me
@@ -147,17 +159,14 @@ func setup(seed_value: int, me: int, is_local: bool) -> void:
 	if StackArt.festive != festive:
 		StackArt.festive = festive
 		StackArt._ship_cache.clear()
-	for isl in map.islands:
-		var art := StackArt.bake_island(isl.r, isl.seed)
-		var tex: Texture2D = StackArt.snowify(art.tex) if festive else art.tex
-		_islands.append({"tex": tex, "pos": isl.pos + art.offset, "y": isl.pos.y})
+	var world := StackArt.bake_world(map.islands, festive)
+	for i in map.islands.size():
+		var isl = map.islands[i]
+		var art: Dictionary = world.islands[i]
+		_islands.append({"tex": art.tex, "pos": isl.pos + art.offset, "y": isl.pos.y})
 		if festive:
 			_trees.append({"pos": isl.pos + Vector2(0, 2), "base": 5.0, "size": clampf(isl.r / 60.0, 0.9, 1.5)})
-	for east in [false, true]:
-		var port: Dictionary = StackArt.bake_port(east)
-		if festive:
-			port.tex = StackArt.snowify(port.tex)
-		_ports.append(port)
+	_ports.append_array(world.ports)
 	if festive:
 		# A big tree in each port town, between the quay and the houses.
 		for i in map.docks.size():

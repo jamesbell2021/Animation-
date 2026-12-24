@@ -47,12 +47,44 @@ func radio(text: String) -> void:
 
 func fly_coins(from: Vector2, amount: int) -> void:
 	for i in clampi(amount / 10, 3, 14):
-		_coins.append([from / _scale() + Vector2(randf_range(-26, 26), randf_range(-26, 26)), i * 0.05, 0.0])
+		_coins.append([to_sheet(from) + Vector2(randf_range(-26, 26), randf_range(-26, 26)), i * 0.05, 0.0])
 
 
 ## Bigger text: the whole HUD is laid out on a smaller sheet, then drawn scaled up.
-func _scale() -> float:
-	return Settings.text_scale()
+## Phones use a much smaller sheet (600 high), so it can be read at arm's length.
+func scale_now() -> float:
+	if not Touch.on:
+		return Settings.text_scale()
+	var vp := get_viewport_rect().size
+	return minf(vp.y / 600.0, vp.x / 1060.0) * [1.0, 1.06, 1.12][Settings.text_size]
+
+
+## Where the sheet's top left corner is: clear of a phone's camera hole.
+func origin() -> Vector2:
+	return Vector2(Touch.insets(get_viewport_rect().size).x, 0.0) if Touch.on else Vector2.ZERO
+
+
+func sheet() -> Vector2:
+	var vp := get_viewport_rect().size
+	if Touch.on:
+		var cut := Touch.insets(vp)
+		vp.x -= cut.x + cut.y
+	return vp / scale_now()
+
+
+func to_sheet(p: Vector2) -> Vector2:
+	return (p - origin()) / scale_now()
+
+
+## The big end-of-round tables need more room than a phone's sheet has, so they're drawn on a
+## larger one. Returns its size.
+func _table_sheet() -> Vector2:
+	if not Touch.on:
+		return sheet()
+	var vp := sheet() * scale_now()
+	var k := minf(vp.y / 720.0, vp.x / 1030.0)
+	draw_set_transform(origin(), 0.0, Vector2(k, k))
+	return vp / k - Vector2(0, 40)     # the buttons go along the bottom
 
 
 func _process(delta: float) -> void:
@@ -114,17 +146,19 @@ func _bar(r: Rect2, frac: float, col: Color, segments := 0) -> void:
 func _draw() -> void:
 	if view == null:
 		return
-	var sz := size / _scale()
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(_scale(), _scale()))
+	var sz := sheet()
+	draw_set_transform(origin(), 0.0, Vector2.ONE * scale_now())
 	var me := view.me()
 	shop_rects.clear()
 	_draw_round_header(sz)
 	_draw_feed(sz)
-	if game.mission == null:
+	if game.mission == null and not Touch.on:
 		_draw_leaders(sz)
 	_draw_minimap(sz)
 	if me and me.has_data:
-		if me.is_boss():
+		if Touch.on:
+			_draw_touch_panel(me)
+		elif me.is_boss():
 			_draw_boss_panel(me)
 		else:
 			_draw_ship_panel(me)
@@ -139,39 +173,100 @@ func _draw() -> void:
 	elif game.spectator:
 		var follow: View.VShip = view.ships.get(game.follow_id)
 		_txt(Vector2(20, 40), "PROJECTOR VIEW" + (("  -  following %s" % follow.name) if follow and not game.overview else ""), 20, Color("e8d8b0"))
-		_txt(Vector2(20, 64), "[SPACE] next ship   [M] whole map   [TAB] scores   [N] music   [F11] fullscreen", 15, Color(1, 1, 1, 0.7))
+		if not Touch.on:
+			_txt(Vector2(20, 64), "[SPACE] next ship   [M] whole map   [TAB] scores   [N] music   [F11] fullscreen", 15, Color(1, 1, 1, 0.7))
 	if game.is_host and view.state == C.Round.WARMUP:
-		_draw_host_panel(sz)
+		if Touch.on:
+			_draw_touch_host(sz)
+		else:
+			_draw_host_panel(sz)
 	elif view.state == C.Round.WARMUP and not game.is_host:
-		_txt_c(sz.x * 0.5, 84, "Warm-up: practise sailing. No damage until the host starts the round.", 17, Color(0.85, 1.0, 0.9))
-	if me and view.state == C.Round.WARMUP:
+		_txt_c(sz.x * 0.5, 84, "Practise sailing until the host starts." if Touch.on else "Warm-up: practise sailing. No damage until the host starts the round.", 17, Color(0.85, 1.0, 0.9))
+	if me and view.state == C.Round.WARMUP and not Touch.on:
 		_draw_controls_help(sz)
 	_draw_wind(sz)
 	_draw_radio(sz)
 	_draw_coins()
 	_draw_banners(sz)
+	if Touch.show_fps:
+		_txt(Vector2(sz.x * 0.5 - 200, 26), "%d fps" % Engine.get_frames_per_second(), 14, Color("9fffb0"))
 	if game.paused:
-		_draw_pause(sz)
+		if not Touch.on:
+			_draw_pause(sz)
 	elif view.state == C.Round.ENDED and game.mission:
-		_draw_mission_results(sz)
+		_draw_mission_results(_table_sheet())
 	elif view.state == C.Round.ENDED:
 		if show_scores:
-			_draw_report(sz)
+			_draw_report(_table_sheet())
 		else:
-			_draw_results(sz)
+			_draw_results(_table_sheet())
 	elif show_scores:
-		_draw_scoreboard(sz)
+		_draw_scoreboard(_table_sheet())
+
+
+## The phone's ship panel. Sails, reloads and kegs are on the buttons, so this is just the rest.
+func _draw_touch_panel(me: View.VShip) -> void:
+	var f := me.f
+	var hp: float = f[View.S_HP]
+	var mhp: float = f[View.S_MAXHP]
+	var boss := me.is_boss()
+	var r := Rect2(12, 12, 250, 74)
+	_panel(r)
+	var col: Color = C.BOSS_COLORS[view.boss_kind()] if boss else view.ship_color(me)
+	draw_rect(Rect2(r.position + Vector2(10, 11), Vector2(12, 12)), col)
+	_txt(r.position + Vector2(28, 23), "YOU ARE THE BOSS" if boss else me.name.left(15), 16)
+	_bar(Rect2(r.position + Vector2(10, 32), Vector2(190, 13)), hp / maxf(mhp, 1.0), col if boss else (Color("5fd35f") if hp > mhp * 0.4 else Color("ff4b3b")), int(mhp / 25.0) if not boss else 10)
+	_txt(r.position + Vector2(207, 44), "%d" % ceili(hp), 15)
+	if not boss:
+		draw_circle(r.position + Vector2(17, 60), 6.5, GOLD)
+		_txt(r.position + Vector2(29, 66), str(f[View.S_GOLD]), 19 + int(_gold_pop * 5.0), GOLD)
+	for i in 3:
+		draw_rect(Rect2(r.position + Vector2(172 + i * 23, 52), Vector2(17, 15)), C.SAIL if i < game.sail else Color(1, 1, 1, 0.13))
+	_txt(r.position + Vector2(130, 65), "SAIL", 13, Color(1, 1, 1, 0.7))
+	var y := r.end.y + 22
+	var power: int = f[View.S_POWER]
+	if me.flag(Sim.FLAG_CARGO):
+		var from: int = f[View.S_CARGO_FROM]
+		_txt(Vector2(14, y), "Cargo for " + ("either port" if from == -2 else WorldMap.PORT_NAMES[1 - from]), 15, Color("e8c890"))
+		y += 21
+	if boss:
+		if me.special_on():
+			_txt(Vector2(14, y), ["UNDERWATER!", "PHANTOM!", "CHARGING!", "FRENZY!"][view.boss_kind()], 16, Color("9ad8ff"))
+	elif power >= 0:
+		_txt(Vector2(14, y), C.PICK_NAMES[power], 15, C.PICK_COLORS[power])
+		_bar(Rect2(Vector2(150, y - 10), Vector2(100, 7)), f[View.S_POWER_T] / C.POWER_TIME.get(power, 10.0), C.PICK_COLORS[power])
+		y += 21
+	elif game.mission and game.mission.ship_ammo >= 0:
+		_txt(Vector2(14, y), "Loaded: " + C.PICK_NAMES[game.mission.ship_ammo], 15, C.PICK_COLORS[game.mission.ship_ammo])
+		y += 21
+	if me.flag(Sim.FLAG_SLOWED):
+		_txt(Vector2(14, y), "Your sails are torn!", 15, C.PICK_COLORS[C.Pick.CHAIN])
+		y += 21
+	if me.flag(Sim.FLAG_HARBOR) and int(f[View.S_DOCKED]) < 0 and me.alive():
+		_txt(Vector2(14, y), "Harbour: slow down " + ("for repairs" if game.mission else "to dock"), 15, Color(0.7, 1.0, 0.85))
+
+
+func _draw_touch_host(sz: Vector2) -> void:
+	var cx := sz.x * 0.5
+	var line := "Playing on your own"
+	if not game.solo:
+		var ips: Array = game.ip_list
+		line = "Everyone else: join \"%s\"" % Net.host_name if not ips.is_empty() else "No Wi-Fi! Join a Wi-Fi network or turn on your hotspot."
+		if not ips.is_empty():
+			_txt_c(cx, 84, "or type  %s" % ips[0], 15, Color(1, 1, 1, 0.75))
+	_txt_c(cx, 62, line, 17, GOLD)
+	_txt_c(cx, 106, "%d of %d ships.  %s" % [view.ships.size(), C.MAX_SHIPS, C.MODE_SHORT[view.mode]], 15)
 
 
 func _draw_round_header(sz: Vector2) -> void:
 	var cx := sz.x * 0.5
-	if view.state != C.Round.WARMUP:
+	if view.state != C.Round.WARMUP and not (Touch.on and view.state == C.Round.ENDED):
 		_draw_mode_status(sz)
 	match view.state:
 		C.Round.WARMUP:
 			_txt_c(cx, 36, "WARM-UP", 26, Color(0.7, 1.0, 0.85))
 			if not game.is_host:
-				_txt_c(cx, 62, "Next round: " + C.MODE_SHORT[view.mode], 17, GOLD)
+				_txt_c(cx, 60, "Next round: " + C.MODE_SHORT[view.mode], 17, GOLD)
 		C.Round.COUNTDOWN:
 			var n := ceili(view.round_t)
 			_txt_c(cx, sz.y * 0.42, str(n) if n > 0 else "FIRE!", 110, Color("ffd23f"))
@@ -284,7 +379,7 @@ func _draw_boss_bar(sz: Vector2, y: float) -> void:
 	var bcol: Color = C.BOSS_COLORS[bk]
 	var bname: String = C.BOSS_NAMES[bk].to_upper()
 	var k := view.boss()
-	var w := minf(520.0, sz.x - 740.0)
+	var w := minf(520.0, sz.x - (740.0 if not Touch.on else 690.0))
 	var frac := 0.0
 	if k:
 		frac = k.f[View.S_HP] / maxf(1.0, k.f[View.S_MAXHP])
@@ -326,7 +421,7 @@ func _draw_mission_status(sz: Vector2) -> void:
 func _draw_wind(sz: Vector2) -> void:
 	if view.weather != C.Weather.STORM or view.state != C.Round.PLAYING:
 		return
-	var at := Vector2(sz.x - 340, sz.y - 84)
+	var at := Vector2(sz.x - 340, sz.y - 84) if not Touch.on else Vector2(sz.x - 278, 104)
 	var w := C.wind(view.render_t)
 	var dir := w.normalized()
 	var k := w.length() / C.STORM_WIND
@@ -342,11 +437,11 @@ func _draw_radio(sz: Vector2) -> void:
 	if _radio.is_empty() or view.state == C.Round.ENDED:
 		return
 	var text: String = _radio[0]
-	var w := minf(640.0, sz.x - 400.0)
+	var w := minf(640.0, sz.x - 400.0 if not Touch.on else sz.x - 570.0)
 	var lines := _wrapped(text, 17, w - 100.0)
 	var h := maxf(74.0, 34.0 + lines.size() * 22.0)
 	var slide := (1.0 - minf(1.0, _radio_t * 5.0)) * 40.0
-	var r := Rect2(24, sz.y - h - 24 + slide, w, h)
+	var r := Rect2(24 if not Touch.on else 222, sz.y - h - 24 + slide, w, h)
 	_panel(r)
 	# The first mate: a small face under a big bandana.
 	var f := r.position + Vector2(38, h * 0.5)
@@ -445,7 +540,7 @@ func _draw_mission_results(sz: Vector2) -> void:
 	if not game.payout.is_empty():
 		_txt(Vector2(c.x + 40, y + 130), "Gold:  %d" % (Profile.gold - total + int(total * shown)), 28, GOLD)
 	var keys := "[ENTER] continue      [R] play it again" if won else "[ENTER] try again      [ESC] back to port, to improve your ship"
-	if results_t > 1.0:
+	if results_t > 1.0 and not Touch.on:
 		_txt_c(c.x, r.end.y - 22, keys, 18, GOLD)
 
 
@@ -561,8 +656,10 @@ func _draw_pointer(me: View.VShip, sz: Vector2) -> void:
 		return
 	var xf := view.get_global_transform_with_canvas()
 	var centre := sz * 0.5
-	var dir := (xf * target / _scale() - centre).normalized()
+	var dir := (to_sheet(xf * target) - centre).normalized()
 	var edge := _edge_point(centre, dir, sz, 70.0)
+	if Touch.on and edge.x > sz.x - 330.0 and edge.y > sz.y - 235.0:
+		edge.y = sz.y - 240.0     # above the thumb buttons
 	var a := dir.angle()
 	var pts := PackedVector2Array([edge + Vector2.from_angle(a) * 16, edge + Vector2.from_angle(a + 2.5) * 12, edge + Vector2.from_angle(a - 2.5) * 12])
 	draw_colored_polygon(pts, col)
@@ -580,10 +677,10 @@ func _edge_point(c: Vector2, dir: Vector2, sz: Vector2, margin: float) -> Vector
 func _draw_shop(me: View.VShip, sz: Vector2) -> void:
 	var docked: int = me.f[View.S_DOCKED]
 	var w := 600.0
-	var cx := minf(sz.x * 0.5, sz.x - 310.0 - w * 0.5)     # make room for the minimap when the text is big
+	var cx := sz.x * 0.5 if Touch.on else minf(sz.x * 0.5, sz.x - 310.0 - w * 0.5)     # make room for the minimap when the text is big
 	var r := Rect2(cx - w * 0.5, sz.y - 190, w, 150)
 	_panel(r)
-	_txt_c(cx, r.position.y + 26, "%s SHIPWRIGHT  (press 1-4 or click)" % WorldMap.PORT_NAMES[docked].to_upper(), 17, Color("e8d8b0"))
+	_txt_c(cx, r.position.y + 26, "%s SHIPWRIGHT  (%s)" % [WorldMap.PORT_NAMES[docked].to_upper(), "tap to buy" if Touch.on else "press 1-4 or click"], 17, Color("e8d8b0"))
 	var gold: int = me.f[View.S_GOLD]
 	var levels := [0, 0, 0, 0]
 	if me.stats.size() > 9:
@@ -597,7 +694,7 @@ func _draw_shop(me: View.VShip, sz: Vector2) -> void:
 		var can := not maxed and gold >= cost and view.state == C.Round.PLAYING
 		draw_rect(cr, Color(1, 1, 1, 0.08) if can else Color(0, 0, 0, 0.3))
 		draw_rect(cr, GOLD if can else Color(1, 1, 1, 0.2), false, 2.0)
-		_txt(cr.position + Vector2(8, 22), "%d  %s" % [i + 1, C.UP_NAMES[i]], 17, Color.WHITE if can else Color(1, 1, 1, 0.5))
+		_txt(cr.position + Vector2(8, 22), C.UP_NAMES[i] if Touch.on else "%d  %s" % [i + 1, C.UP_NAMES[i]], 17, Color.WHITE if can else Color(1, 1, 1, 0.5))
 		for k in C.UPGRADE_MAX:
 			draw_rect(Rect2(cr.position + Vector2(10 + k * 18, 32), Vector2(14, 8)), Color("9fffb0") if k < lv else Color(1, 1, 1, 0.15))
 		_txt(cr.position + Vector2(8, 64), C.UP_DESC[i], 12, Color(1, 1, 1, 0.6))
@@ -608,14 +705,14 @@ func _draw_shop(me: View.VShip, sz: Vector2) -> void:
 
 func shop_hit(p: Vector2) -> int:
 	for i in shop_rects.size():
-		if shop_rects[i].has_point(p / _scale()):
+		if shop_rects[i].has_point(to_sheet(p)):
 			return i
 	return -1
 
 
 func _draw_feed(sz: Vector2) -> void:
-	var y := 30.0
-	for f in _feed:
+	var y := 30.0 if not Touch.on else 154.0     # on phones the minimap is up here
+	for f in _feed.slice(0, 3) if Touch.on else _feed:
 		var a := clampf((8.0 - f.t) / 1.0, 0.0, 1.0)
 		var w := FONT.get_string_size(f.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 		_txt(Vector2(sz.x - w - 20, y), f.text, 15, Color(f.color.lightened(0.2), a))
@@ -655,9 +752,9 @@ static func _dmg(v: View.VShip) -> int:
 
 
 func _draw_minimap(sz: Vector2) -> void:
-	var w := 280.0
+	var w := 280.0 if not Touch.on else 204.0
 	var h := w * C.MAP_H / C.MAP_W
-	var r := Rect2(sz.x - w - 16, sz.y - h - 16, w, h)
+	var r := Rect2(sz.x - w - 16, sz.y - h - 16, w, h) if not Touch.on else Rect2(sz.x - w - 12, 12, w, h)
 	minimap_rect = r
 	draw_rect(r, Color(0.03, 0.2, 0.24, 0.85))
 	draw_rect(r, EDGE, false, 2.0)
@@ -807,7 +904,10 @@ func _draw_results(sz: Vector2) -> void:
 		var yy := y + (i / 2) * 50
 		_txt(Vector2(x, yy), a[0], 18, Color("e8d8b0"))
 		_txt(Vector2(x, yy + 22), "%s  (%s: %d)" % [a[2], a[1], a[4]], 15, Color(1, 1, 1, 0.75))
-	if game.is_host:
+	if Touch.on:
+		if not game.is_host:
+			_txt_c(sz.x * 0.5, r.end.y - 14, "Waiting for the host...", 15, Color(1, 1, 1, 0.6))
+	elif game.is_host:
 		_txt_c(sz.x * 0.5, r.end.y - 14, "[ENTER] play again      hold [%s] for the battle report" % Settings.key_name("scores"), 16, GOLD)
 	else:
 		_txt_c(sz.x * 0.5, r.end.y - 14, "Waiting for the host...      hold [%s] for the battle report" % Settings.key_name("scores"), 15, Color(1, 1, 1, 0.6))

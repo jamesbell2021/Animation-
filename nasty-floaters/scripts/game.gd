@@ -12,6 +12,7 @@ var sim: Sim
 var view: View
 var hud: Hud
 var camera: Camera2D
+var pad: TouchPad           # on-screen controls, on phones only
 var my_id := -1
 var solo := false            # no network: the game can be paused
 var mission: Mission = null
@@ -57,6 +58,11 @@ func _build(seed_value: int, local: bool) -> void:
 	hud.view = view
 	hud.game = self
 	layer.add_child(hud)
+	if Touch.on:
+		pad = TouchPad.new()
+		pad.hud = hud
+		pad.game = self
+		layer.add_child(pad)
 	view.feed.connect(hud.add_feed)
 	view.banner.connect(hud.show_banner)
 	view.coins.connect(func(at, n): hud.fly_coins(view.get_global_transform_with_canvas() * at, n))
@@ -263,7 +269,74 @@ func _on_shake(amount: float) -> void:
 func _rudder() -> float:
 	if random_input:
 		return sin(Time.get_ticks_msec() / 1000.0 * 0.7 + my_id)
+	if pad and pad.steering() and view.me():
+		return pad.rudder(view.me().rot)
 	return Input.get_axis("steer_left", "steer_right")
+
+
+func change_sail(by: int) -> void:
+	sail = clampi(sail + by, 0, 3)
+	Sfx.play("blip", null, 0.35 + by * 0.05)
+
+
+func drop_keg() -> void:
+	_mine += 1
+
+
+## Phones: pushing the stick while stopped also hoists some sail, or nothing would happen.
+func set_off() -> void:
+	var me := view.me()
+	if me and me.has_data and sail == 0 and absf(me.f[View.S_SPEED]) < 8.0:
+		sail = 2
+
+
+func pause() -> void:
+	paused = true
+	Haptics.stop()
+
+
+func leave() -> void:
+	if solo:
+		_leave_solo()
+	else:
+		quit_to_menu.emit("")
+
+
+## Android's Back button and swipe.
+func go_back() -> void:
+	if mission and view.state == C.Round.ENDED:
+		_mission_key(KEY_ESCAPE)
+	elif hud.show_scores:
+		hud.show_scores = false
+	elif paused:
+		paused = false
+	elif solo:
+		pause()
+	elif pad:
+		pad.leaving = not pad.leaving
+
+
+## Auto-fire: is an enemy off this side, and close enough to hit?
+func _lined_up(side: int) -> bool:
+	var me := view.me()
+	if me == null or not me.has_data or me.is_boss() or float(me.f[View.S_RL if side == 0 else View.S_RR]) < 1.0:
+		return false
+	var out := me.rot + (-PI * 0.5 if side == 0 else PI * 0.5)
+	for v in view.ships.values():
+		if view.is_enemy(v) and view.in_sight_ship(v) and not (v.is_boss() and view.boss_hidden(v)):
+			var to: Vector2 = v.pos - me.pos
+			if to.length() < C.BALL_SPEED * C.BALL_FLIGHT * 0.85 and absf(angle_difference(out, to.angle())) < 0.22:
+				return true
+	return false
+
+
+func _notification(what: int) -> void:
+	# A call came in or the phone was locked. On a network the battle goes on without you.
+	if what == NOTIFICATION_APPLICATION_PAUSED or (what == NOTIFICATION_APPLICATION_FOCUS_OUT and Touch.on):
+		if pad:
+			pad.release_all()
+		if solo and view and view.state != C.Round.ENDED:
+			pause()
 
 
 func _read_local_input(delta: float) -> void:
@@ -272,11 +345,11 @@ func _read_local_input(delta: float) -> void:
 		if _rng.randf() < delta * 0.8:
 			_fire[_rng.randi() % 2] += 1
 		return
-	if not get_window().has_focus():
+	if pad == null and not get_window().has_focus():
 		return
 	for side in 2:
 		var action := "fire_port" if side == 0 else "fire_starboard"
-		if Input.is_action_pressed(action):
+		if Input.is_action_pressed(action) or (pad and (pad.holding(action) or (Touch.auto_fire and _lined_up(side)))):
 			_hold_t[side] -= delta
 			if _hold_t[side] <= 0.0:
 				_hold_t[side] = 0.25   # holding the button keeps firing whenever the guns are ready
@@ -287,16 +360,14 @@ func _read_local_input(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("sail_up"):
-		sail = mini(sail + 1, 3)
-		Sfx.play("blip", null, 0.4)
+		change_sail(1)
 	elif event.is_action_pressed("sail_down"):
-		sail = maxi(sail - 1, 0)
-		Sfx.play("blip", null, 0.3)
+		change_sail(-1)
 	elif event.is_action_pressed("drop_mine"):
 		if spectator:
 			_next_follow()
 		else:
-			_mine += 1
+			drop_keg()
 	elif event.is_action_pressed("scores"):
 		hud.show_scores = true
 	elif event.is_action_released("scores"):
@@ -305,7 +376,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_zoom = clampf(_zoom + 0.25, 1.0, 3.0)
 	elif event.is_action_pressed("zoom_out"):
 		_zoom = clampf(_zoom - 0.25, 1.0, 3.0)
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	elif pad == null and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var k := hud.shop_hit(event.position)
 		if k >= 0:
 			_buy(k)
@@ -322,8 +393,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					if mission:
 						mission_over.emit("retry")
 		elif solo and key == KEY_ESCAPE:
-			paused = true
-			Haptics.stop()
+			pause()
 		elif key >= KEY_1 and key <= KEY_4:
 			_buy(key - KEY_1)
 		elif key == KEY_ESCAPE:

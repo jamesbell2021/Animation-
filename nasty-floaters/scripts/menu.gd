@@ -34,20 +34,8 @@ func _ready() -> void:
 	cfg.load(SETTINGS)
 	_team = cfg.get_value("player", "team", randi() % C.TEAM_COLORS.size())
 
-	size = get_viewport_rect().size
-	var bg := ColorRect.new()
-	bg.color = C.WATER
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var water := ShaderMaterial.new()
-	water.shader = preload("res://shaders/water.gdshader")
-	bg.material = water
-	add_child(bg)
-	_preview = Control.new()
-	_preview.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_preview.draw.connect(_draw_preview)
-	add_child(_preview)
-
+	_backdrop()
+	_make_fields(cfg)
 	var root := HBoxContainer.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.offset_left = 80
@@ -63,83 +51,32 @@ func _ready() -> void:
 	left.add_theme_constant_override("separation", 10)
 	root.add_child(left)
 	left.add_child(_label("Your pirate name", 18))
-	_name = LineEdit.new()
-	_name.max_length = 16
-	_name.text = cfg.get_value("player", "name", C.BOT_NAMES[randi() % C.BOT_NAMES.size()])
-	_name.add_theme_font_size_override("font_size", 22)
 	left.add_child(_name)
 	left.add_child(_label("Sail colour", 18))
-	var grid := GridContainer.new()
-	grid.columns = 10
-	grid.add_theme_constant_override("h_separation", 6)
-	grid.add_theme_constant_override("v_separation", 6)
-	left.add_child(grid)
-	for i in C.TEAM_COLORS.size():
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(44, 34)
-		b.tooltip_text = C.TEAM_COLOR_NAMES[i]
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = C.TEAM_COLORS[i]
-		sb.set_border_width_all(3)
-		sb.border_color = Color(0, 0, 0, 0.4)
-		b.add_theme_stylebox_override("normal", sb)
-		b.add_theme_stylebox_override("hover", sb)
-		b.add_theme_stylebox_override("pressed", sb)
-		b.pressed.connect(_pick_team.bind(i))
-		grid.add_child(b)
-		_swatches.append(b)
-	_pick_team(_team)
-
+	left.add_child(_swatch_grid(Vector2(44, 34)))
 	left.add_child(_spacer(4))
 	left.add_child(_label("SET UP A BATTLE", 18, Color("ffd23f")))
 	var opts := HBoxContainer.new()
 	opts.add_theme_constant_override("separation", 12)
 	left.add_child(opts)
 	opts.add_child(_label("Bots", 16))
-	_bots = SpinBox.new()
-	_bots.min_value = 0
-	_bots.max_value = C.MAX_SHIPS - 1
-	_bots.value = cfg.get_value("host", "bots", 5)
 	opts.add_child(_bots)
 	opts.add_child(_label("   Round", 16))
-	_minutes = OptionButton.new()
-	for m in C.ROUND_LENGTHS:
-		_minutes.add_item("%d minutes" % m)
-	_minutes.select(cfg.get_value("host", "minutes_idx", 1))
 	opts.add_child(_minutes)
 	var mrow := HBoxContainer.new()
 	mrow.add_theme_constant_override("separation", 12)
 	left.add_child(mrow)
 	mrow.add_child(_label("Mode", 16))
-	_mode = OptionButton.new()
-	for m in C.MODE_NAMES:
-		_mode.add_item(m)
-	_mode.select(clampi(cfg.get_value("host", "mode", 0), 0, C.MODE_NAMES.size() - 1))
 	mrow.add_child(_mode)
-	_boss_pick = OptionButton.new()
-	_boss_pick.add_item("Boss: computer")
-	_boss_pick.add_item("Boss: random player")
-	_boss_pick.select(cfg.get_value("host", "kraken_idx", 0))
 	mrow.add_child(_boss_pick)
 	var wrow := HBoxContainer.new()
 	wrow.add_theme_constant_override("separation", 12)
 	left.add_child(wrow)
 	wrow.add_child(_label("Weather", 16))
-	_weather = OptionButton.new()
-	for w in C.WEATHER_NAMES:
-		_weather.add_item(w)
-	_weather.select(clampi(cfg.get_value("host", "weather", 0), 0, 3))
 	wrow.add_child(_weather)
 	wrow.add_child(_label("   Bot skill", 16))
-	_skill = OptionButton.new()
-	for k in C.SKILL_NAMES:
-		_skill.add_item(k)
-	_skill.select(clampi(cfg.get_value("host", "skill", C.Skill.NORMAL), 0, 2))
 	wrow.add_child(_skill)
-	_mode_help = _label("", 14, Color(1, 1, 1, 0.7))
 	left.add_child(_mode_help)
-	_mode.item_selected.connect(func(_i): _update_mode_help())
-	_update_mode_help()
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 12)
 	left.add_child(hb)
@@ -198,7 +135,6 @@ func _ready() -> void:
 	solo.add_child(alone)
 	right.add_child(_spacer(8))
 	right.add_child(_label("JOIN A GAME ON THIS NETWORK", 18, Color("ffd23f")))
-	_hosts = ItemList.new()
 	_hosts.custom_minimum_size = Vector2(0, 150)
 	_hosts.add_theme_font_size_override("font_size", 18)
 	_hosts.item_activated.connect(func(i): _join(_hosts.get_item_metadata(i)))
@@ -212,24 +148,105 @@ func _ready() -> void:
 	var jb := HBoxContainer.new()
 	jb.add_theme_constant_override("separation", 12)
 	right.add_child(jb)
-	_ip = LineEdit.new()
-	_ip.placeholder_text = "e.g. 192.168.1.20"
-	_ip.text = cfg.get_value("join", "ip", "")
 	_ip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ip.add_theme_font_size_override("font_size", 20)
-	_ip.text_submitted.connect(func(t): _join(t))
 	jb.add_child(_ip)
 	jb.add_child(_button("Join", func(): _join(_ip.text)))
 	right.add_child(_button("Options: keys, text size, colour-blind colours", func():
 		_save()
 		options_requested.emit()))
-	_status = _label("", 17, Color("ffb0a0"))
-	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right.add_child(_status)
 
 	Net.start_discovery()
 	Net.hosts_changed.connect(_refresh_hosts)
 	_refresh_hosts()
+
+
+## Android's Back button. Returns false if there's nothing to go back to.
+func go_back() -> bool:
+	return false
+
+
+func _backdrop() -> void:
+	size = get_viewport_rect().size
+	var bg := ColorRect.new()
+	bg.color = C.WATER
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var water := ShaderMaterial.new()
+	water.shader = preload("res://shaders/water.gdshader")
+	bg.material = water
+	add_child(bg)
+	_preview = Control.new()
+	_preview.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_preview.draw.connect(_draw_preview)
+	add_child(_preview)
+
+
+## Everything that can be filled in, set to what was chosen last time. PhoneMenu lays the same
+## fields out differently.
+func _make_fields(cfg: ConfigFile) -> void:
+	_name = LineEdit.new()
+	_name.max_length = 16
+	_name.text = cfg.get_value("player", "name", C.BOT_NAMES[randi() % C.BOT_NAMES.size()])
+	_name.add_theme_font_size_override("font_size", 22)
+	_bots = SpinBox.new()
+	_bots.min_value = 0
+	_bots.max_value = C.MAX_SHIPS - 1
+	_bots.value = cfg.get_value("host", "bots", 5)
+	_minutes = OptionButton.new()
+	for m in C.ROUND_LENGTHS:
+		_minutes.add_item("%d minutes" % m)
+	_minutes.select(cfg.get_value("host", "minutes_idx", 1))
+	_mode = OptionButton.new()
+	for m in C.MODE_NAMES:
+		_mode.add_item(m)
+	_mode.select(clampi(cfg.get_value("host", "mode", 0), 0, C.MODE_NAMES.size() - 1))
+	_boss_pick = OptionButton.new()
+	_boss_pick.add_item("Boss: computer")
+	_boss_pick.add_item("Boss: random player")
+	_boss_pick.select(cfg.get_value("host", "kraken_idx", 0))
+	_weather = OptionButton.new()
+	for w in C.WEATHER_NAMES:
+		_weather.add_item(w)
+	_weather.select(clampi(cfg.get_value("host", "weather", 0), 0, 3))
+	_skill = OptionButton.new()
+	for k in C.SKILL_NAMES:
+		_skill.add_item(k)
+	_skill.select(clampi(cfg.get_value("host", "skill", C.Skill.NORMAL), 0, 2))
+	_mode_help = _label("", 14, Color(1, 1, 1, 0.7))
+	_mode.item_selected.connect(func(_i): _update_mode_help())
+	_update_mode_help()
+	_hosts = ItemList.new()
+	_ip = LineEdit.new()
+	_ip.placeholder_text = "e.g. 192.168.1.20"
+	_ip.text = cfg.get_value("join", "ip", "")
+	_ip.text_submitted.connect(func(t): _join(t))
+	_status = _label("", 17, Color("ffb0a0"))
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+
+func _swatch_grid(cell: Vector2) -> GridContainer:
+	var grid := GridContainer.new()
+	grid.columns = 10
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	for i in C.TEAM_COLORS.size():
+		var b := Button.new()
+		b.custom_minimum_size = cell
+		b.tooltip_text = C.TEAM_COLOR_NAMES[i]
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = C.TEAM_COLORS[i]
+		sb.set_border_width_all(3)
+		sb.border_color = Color(0, 0, 0, 0.4)
+		b.add_theme_stylebox_override("normal", sb)
+		b.add_theme_stylebox_override("hover", sb)
+		b.add_theme_stylebox_override("pressed", sb)
+		b.pressed.connect(_pick_team.bind(i))
+		grid.add_child(b)
+		_swatches.append(b)
+	_pick_team(_team)
+	return grid
 
 
 func _exit_tree() -> void:
@@ -325,6 +342,8 @@ func _process(delta: float) -> void:
 	size = get_viewport_rect().size   # the menu's parent isn't a Control, so size it by hand
 	(get_child(0).material as ShaderMaterial).set_shader_parameter("time_s", _t)
 	_preview.queue_redraw()
+	if _screen_btn == null:
+		return
 	# Kept in step every frame, as F11 can change it too.
 	_screen_btn.text = "Screen: fullscreen  (F11)" if Screen.is_fullscreen() else "Screen: window  (F11)"
 
@@ -354,8 +373,8 @@ func _draw_preview() -> void:
 	# The ship, stacked at 5x.
 	StackArt.festive = fest
 	var atlas := StackArt.ship_atlas(_team, true)
-	var centre := Vector2(sz.x - 150, 178)
-	var scale := 4.0
+	var centre := Vector2(sz.x - 150, 178) if not Touch.on else Vector2(sz.x - 130, 128)
+	var scale := 4.0 if not Touch.on else 3.0
 	var rot := _t * 0.6
 	for i in StackArt.SHIP_LAYERS:
 		for half in [0.0, 0.5]:

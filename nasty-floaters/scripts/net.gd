@@ -57,9 +57,18 @@ func host(display_name: String) -> String:
 	mode = Mode.HOST
 	host_name = display_name
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+	multiplayer.peer_connected.connect(_be_patient)
 	_beacon = PacketPeerUDP.new()
 	_beacon.set_broadcast_enabled(true)
 	return ""
+
+
+## A cheap phone freezes for a few seconds while it draws the map, and phones on busy Wi-Fi go
+## quiet now and then. Don't drop anyone who's been silent for less than 15 seconds.
+func _be_patient(id: int) -> void:
+	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if enet and enet.get_peer(id):
+		enet.get_peer(id).set_timeout(0, 15000, 40000)
 
 
 func _on_peer_disconnected(id: int) -> void:
@@ -72,7 +81,13 @@ func local_ips() -> Array[String]:
 	for ip in IP.get_local_addresses():
 		if ip.count(".") == 3 and not ip.begins_with("127.") and not ip.begins_with("169.254."):
 			out.append(ip)
+	# Wi-Fi and hotspot addresses first: phones also have one for the mobile network.
+	out.sort_custom(func(a, b): return _lan_rank(a) < _lan_rank(b))
 	return out
+
+
+static func _lan_rank(ip: String) -> int:
+	return 0 if ip.begins_with("192.168.") else (1 if ip.begins_with("172.") else 2)
 
 
 func _send_beacon() -> void:
@@ -93,6 +108,8 @@ func _send_beacon() -> void:
 func start_discovery() -> void:
 	hosts.clear()
 	_listener = PacketPeerUDP.new()
+	# Android throws broadcasts away unless an app holds its "multicast lock"; this takes it.
+	_listener.set_broadcast_enabled(true)
 	if _listener.bind(C.DISCOVERY_PORT) != OK:
 		_listener = null   # another copy on this PC has the port; joining by IP still works
 
@@ -136,7 +153,7 @@ func leave() -> void:
 	if multiplayer.multiplayer_peer and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
-	for sig in [multiplayer.peer_disconnected, multiplayer.connected_to_server, multiplayer.connection_failed, multiplayer.server_disconnected]:
+	for sig in [multiplayer.peer_connected, multiplayer.peer_disconnected, multiplayer.connected_to_server, multiplayer.connection_failed, multiplayer.server_disconnected]:
 		for c in sig.get_connections():
 			sig.disconnect(c["callable"])
 	mode = Mode.OFFLINE

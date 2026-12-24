@@ -56,6 +56,11 @@ var _now := Transform2D.IDENTITY   # the transform of the cut-out being drawn
 func _ready() -> void:
 	size = get_viewport_rect().size
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	if Touch.on:
+		var skip := MenuKit.new().button("Skip", func(): finished.emit())
+		skip.position = Vector2(size.x - Touch.insets(size).y - 110, 14)
+		skip.size = Vector2(96, 48)
+		add_child(skip)
 
 
 func _process(delta: float) -> void:
@@ -289,6 +294,8 @@ func _draw_caption() -> void:
 	if _phase == "pop" and _letters >= text.length() and int(_t * 2.0) % 2 == 0:
 		draw_colored_polygon(PackedVector2Array([Vector2(1398, 848), Vector2(1398, 864), Vector2(1412, 856)]), Color("a53a32"))
 	var hint := "[SPACE] or click: next      [ESC] skip      page %d of %d" % [maxi(1, _page + 1), pages.size()]
+	if Touch.on:
+		hint = "Tap to turn the page      %d of %d" % [maxi(1, _page + 1), pages.size()]
 	_centre(hint, CX, 895, 15, Color(1, 0.95, 0.85, 0.6))
 
 

@@ -320,7 +320,25 @@ static func _px(img: Image, x: int, y: int, c: Color) -> void:
 		img.set_pixel(x, y, c)
 
 
-## Returns {"tex": ImageTexture, "offset": Vector2} where offset is where to draw the image
+## Draws every island and both ports at once, one per processor core. A cheap phone would
+## otherwise freeze for long enough at the start of a match to be dropped by the host.
+## Only Images are made on the threads: textures belong to the main one.
+static func bake_world(islands: Array, snowy: bool) -> Dictionary:
+	var out := []
+	out.resize(islands.size() + 2)
+	var job := WorkerThreadPool.add_group_task(func(i: int):
+		var art: Dictionary = bake_island(islands[i].r, islands[i].seed) if i < islands.size() else bake_port(i > islands.size())
+		if snowy:
+			snowify(art.img)
+		out[i] = art, out.size(), -1, true)
+	WorkerThreadPool.wait_for_group_task_completion(job)
+	for art in out:
+		art.tex = ImageTexture.create_from_image(art.img)
+		art.erase("img")
+	return {"islands": out.slice(0, islands.size()), "ports": out.slice(islands.size())}
+
+
+## Returns {"img": Image, "offset": Vector2} where offset is where to draw the image
 ## relative to the island's centre.
 static func bake_island(r: float, seed_value: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
@@ -385,7 +403,7 @@ static func bake_island(r: float, seed_value: int) -> Dictionary:
 	palms.sort_custom(func(a, b): return a.y < b.y)
 	for p in palms:
 		_palm(img, int(p.x), int(p.y), hm[int(p.y) * s + int(p.x)], ISLAND_ZMAX, rng)
-	return {"tex": ImageTexture.create_from_image(img), "offset": Vector2(-s * 0.5, -s * 0.5 - ISLAND_ZMAX)}
+	return {"img": img, "offset": Vector2(-s * 0.5, -s * 0.5 - ISLAND_ZMAX)}
 
 
 ## The town's ground: grass, cobbled streets between the houses, and a stone quay
@@ -421,7 +439,7 @@ static func h_limit() -> int:
 	return PORT_H - 100
 
 
-## A port town at the map edge. east = mirrored with blue roofs. Returns {"tex", "pos", "lamp"}
+## A port town at the map edge. east = mirrored with blue roofs. Returns {"img", "pos", "lamp"}
 ## with pos the world position of the image's top-left and lamp the lighthouse lamp position.
 static func bake_port(east: bool) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
@@ -514,7 +532,7 @@ static func bake_port(east: bool) -> Dictionary:
 		img.flip_x()
 		lamp.x = w - lamp.x
 	var top_left := Vector2(0.0 if not east else C.MAP_W - w, C.MAP_H * 0.5 - h * 0.5 - zmax)
-	return {"tex": ImageTexture.create_from_image(img), "pos": top_left, "lamp": top_left + Vector2(lamp.x, lamp.y + zmax)}
+	return {"img": img, "pos": top_left, "lamp": top_left + Vector2(lamp.x, lamp.y + zmax)}
 
 
 # =============================================================================================
@@ -813,8 +831,7 @@ static func _monster_voxel(ix: int, iy: int, iz: int, hot: bool) -> Color:
 
 ## Festive mode: snow on the grass of an island or port texture. Greens turn into snow with a
 ## faint blue shade that keeps the original light and dark, so the shapes still read.
-static func snowify(tex: Texture2D) -> ImageTexture:
-	var img := tex.get_image()
+static func snowify(img: Image) -> void:
 	for y in img.get_height():
 		for x in img.get_width():
 			var c := img.get_pixel(x, y)
@@ -825,7 +842,6 @@ static func snowify(tex: Texture2D) -> ImageTexture:
 				if posmod((x * 73856093) ^ (y * 19349663), 37) == 0:
 					snow = c.lerp(snow, 0.4)
 				img.set_pixel(x, y, Color(snow, c.a))
-	return ImageTexture.create_from_image(img)
 
 
 # =============================================================================================
