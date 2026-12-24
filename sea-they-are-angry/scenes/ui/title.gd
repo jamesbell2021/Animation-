@@ -31,6 +31,7 @@ var _main_box: VBoxContainer
 var _story_box: VBoxContainer
 var _story_first: Button
 var _fast_btn: Button
+var _logbook_btn: Button
 var _fast_note: Label
 var _fast_players := 1
 
@@ -71,6 +72,9 @@ func _ready() -> void:
 	_fast_btn.gui_input.connect(_on_fast_input)
 	_button(box, "Play on a network", _on_fast_lan).tooltip_text = "Up to four, each on a machine of their own."
 	_button(box, "The Story", func() -> void: _page(true))
+	_logbook_btn = _button(box, "", _on_logbook)
+	_logbook_btn.tooltip_text = "What you've found and done, kept across every game."
+	_update_logbook()
 	_button(box, Strings.t("title.how"), _on_how)
 	_button(box, Strings.t("title.settings"), _on_settings)
 	_button(box, Strings.t("title.credits"), _on_credits)
@@ -280,6 +284,17 @@ func _on_lan() -> void:
 	var lan := preload("res://scenes/ui/lan_lobby.gd").new()
 	add_child(lan)
 	lan.closed.connect(func() -> void: _story_first.grab_focus())
+
+func _on_logbook() -> void:
+	var book := preload("res://scenes/ui/logbook.gd").new()
+	add_child(book)
+	book.closed.connect(func() -> void:
+		_update_logbook()
+		_first.grab_focus())
+
+func _update_logbook() -> void:
+	var fresh := Finds.fresh_count()
+	_logbook_btn.text = Strings.t("title.logbook_new", [fresh]) if fresh > 0 else Strings.t("title.logbook")
 
 func _on_how() -> void:
 	var page := preload("res://scenes/ui/how_to_play.gd").new()

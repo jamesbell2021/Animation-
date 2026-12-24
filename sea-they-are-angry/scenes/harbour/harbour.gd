@@ -106,6 +106,7 @@ func _ready() -> void:
 	_build_kirk()
 	_build_dressing()
 	_build_stores()
+	FindPlaces.town(self)
 	_build_camera()
 	_enemies = Node3D.new()
 	_enemies.name = "Enemies"

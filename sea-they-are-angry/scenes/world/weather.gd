@@ -151,6 +151,7 @@ func _build_flash() -> void:
 
 func _build_lightning() -> void:
 	_lightning = DirectionalLight3D.new()
+	_lightning.light_cull_mask = 0xFFFFFFFF & ~HiddenRoom.LAYER
 	_lightning.light_color = Color(0.75, 0.82, 1.0)
 	_lightning.light_energy = 0.0
 	_lightning.rotation_degrees = Vector3(-35.0, -140.0, 0.0)
@@ -245,7 +246,7 @@ func _apply_storm() -> void:
 		_rain.emitting = rain > 0.01
 		_rain_pm.direction = Vector3(0.22 + _gust * 0.5, -1.0, 0.06).normalized()
 	if vignette:
-		vignette.set_shader_parameter("rain", rain)
+		vignette.set_shader_parameter("rain", 0.0 if Audio.underground else rain)
 	_audio_t -= get_process_delta_time()
 	if _audio_t <= 0.0:
 		_audio_t = 0.25

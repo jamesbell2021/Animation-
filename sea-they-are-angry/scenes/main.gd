@@ -151,6 +151,8 @@ func _ready() -> void:
 	_build_islet()
 	_build_fences()
 	_build_ladders()
+	FindPlaces.rock(self)
+	FindPlaces.camp(self, camp)
 	_build_scavenge()
 	_build_trap_slots()
 	_build_campfire()
@@ -722,6 +724,8 @@ func _build_environment() -> void:
 	_sun.rotation_degrees = Vector3(-42.0, 35.0, 0.0)
 	_sun.shadow_enabled = true
 	_sun.directional_shadow_max_distance = 80.0
+	# (Not down in the hidden rooms.)
+	_sun.light_cull_mask = 0xFFFFFFFF & ~HiddenRoom.LAYER
 	add_child(_sun)
 	Settings.use_world(_env, _sun)
 
@@ -1048,6 +1052,7 @@ func _build_islet() -> void:
 	iron.finish(_holder("SlipPost"))
 	_build_rowing_boat(foot)
 	# The gulls, and everywhere they stand.
+	FindPlaces.gull(self, nests)
 	gulls = GullFlocks.new()
 	add_child(gulls)
 	var into_wind := atan2(Weather.WIND_DIR.x, Weather.WIND_DIR.z)

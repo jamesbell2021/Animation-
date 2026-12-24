@@ -145,6 +145,14 @@ const SOUNDS := {
 	"plop": ["_s_plop", false],
 	"line_snap": ["_s_line_snap", false],
 	"fish_flap": ["_s_fish_flap", false],
+	# Finds (scenes/finds/): one taken, one close by, a set of six complete.
+	"find": ["_s_find", false],
+	"find_near": ["_s_find_near", false],
+	"find_set": ["_s_find_set", false],
+	# Under the ground (HiddenRoom): a hinge nobody's oiled, and water finding its way in.
+	"door_creak": ["_s_door_creak", false],
+	"drip": ["_s_drip", false],
+	"chant": ["_s_chant", true],
 }
 
 func _ready() -> void:
@@ -176,6 +184,8 @@ func _ensure_buses() -> void:
 			var i := AudioServer.bus_count - 1
 			AudioServer.set_bus_name(i, bus)
 			AudioServer.set_bus_send(i, "Master")
+			if bus == "Ambience":
+				_add_underground.call_deferred()
 	# The score and a loud night together must not clip: a limiter on everything.
 	var master := AudioServer.get_bus_index("Master")
 	for i in AudioServer.get_bus_effect_count(master):
@@ -186,6 +196,41 @@ func _ensure_buses() -> void:
 	AudioServer.add_bus_effect(master, lim)
 
 # ---- playback ----
+
+## Made on each machine and not sent, but near at hand: not the weather's.
+const CLOSE_BY := ["drip", "find", "find_near", "find_set"]
+
+## In a place under the ground (HiddenRoom): the sea and the wind come through the rock,
+## and what's done in there rings.
+var underground := false:
+	set(v):
+		if v == underground:
+			return
+		underground = v
+		for bus: String in ["Ambience", "SFX"]:
+			var b := AudioServer.get_bus_index(bus)
+			for i in AudioServer.get_bus_effect_count(b):
+				var e := AudioServer.get_bus_effect(b, i)
+				if e.resource_name == "underground":
+					AudioServer.set_bus_effect_enabled(b, i, v)
+
+func _add_underground() -> void:
+	var low := AudioEffectLowPassFilter.new()
+	low.cutoff_hz = 380.0
+	var down := AudioEffectAmplify.new()
+	down.volume_db = -8.0
+	var ring := AudioEffectReverb.new()
+	ring.room_size = 0.42
+	ring.damping = 0.55
+	ring.wet = 0.24
+	ring.dry = 0.95
+	ring.hipass = 0.1
+	for pair: Array in [["Ambience", low], ["Ambience", down], ["SFX", ring]]:
+		var b := AudioServer.get_bus_index(pair[0])
+		var e: AudioEffect = pair[1]
+		e.resource_name = "underground"
+		AudioServer.add_bus_effect(b, e)
+		AudioServer.set_bus_effect_enabled(b, AudioServer.get_bus_effect_count(b) - 1, false)
 
 ## The sea and the weather's own sounds: every machine makes its own, so they aren't
 ## sent over the network.
@@ -216,7 +261,7 @@ func sfx(key: String, at: Vector3 = Vector3.INF, volume_db: float = 0.0, pitch_j
 	if stream == null:
 		return
 	var pitch := (1.0 + _rng.randf_range(-pitch_jitter, pitch_jitter)) * _murmur_pitch
-	var bus := "Ambience" if (_ambient and not key.begins_with("murmur")) or OF_THE_PLACE.has(key) else "SFX"
+	var bus := "Ambience" if (_ambient and not key.begins_with("murmur") and not CLOSE_BY.has(key)) or OF_THE_PLACE.has(key) else "SFX"
 	if at == Vector3.INF or not is_inside_tree():
 		var p := _pool2d[_next2d]
 		_next2d = (_next2d + 1) % POOL_2D
@@ -246,7 +291,8 @@ func loop(key: String, on: bool, volume_db: float = -10.0, fade: float = 2.0) ->
 	var p: AudioStreamPlayer = _loops.get(key)
 	if p == null:
 		p = AudioStreamPlayer.new()
-		p.bus = "Music" if key == "drone" else "Ambience"
+		# (The chant is in the room with whoever hears it: it rings, it isn't muffled.)
+		p.bus = "Music" if key == "drone" else ("SFX" if key == "chant" else "Ambience")
 		p.stream = stream
 		p.volume_db = -60.0
 		add_child(p)
@@ -2080,6 +2126,112 @@ func _s_post_snap() -> PackedFloat32Array:
 	_mix(out, _env(_tone(_n(0.3), 105.0, 58.0), 0.002, 14.0), 0.7, _n(0.42))
 	_mix(out, _env(_lowpass(_noise(_n(0.2), 2120), 700.0), 0.002, 22.0), 0.4, _n(0.42))
 	return _gain(out, 1.0)
+
+# A little musical box, wound down long ago: three notes, each a hair flat, over a low
+# one that holds.
+func _chimes(notes: Array, every: float, ring: float, seed_value: int) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(_n(every * float(notes.size()) + ring))
+	for k in notes.size():
+		var f: float = notes[k]
+		var at := _n(every * float(k) + 0.012 * float((k * 7 + seed_value) % 3))
+		_mix(out, _env(_tone(_n(ring), f, f * 0.9985), 0.002, 3.2), 0.34, at)
+		_mix(out, _env(_tone(_n(ring), f * 2.004, f * 2.0), 0.001, 5.5), 0.13, at)
+		_mix(out, _env(_tone(_n(ring * 0.5), f * 5.43, f * 5.42), 0.0008, 13.0), 0.07, at)
+		_mix(out, _env(_highpass(_noise(_n(0.012), 2200 + seed_value + k), 3000.0), 0.0004, 240.0), 0.05, at)
+	return out
+
+func _s_find() -> PackedFloat32Array:
+	var b := _chimes([587.3, 698.5, 880.0], 0.17, 1.9, 1)
+	return _mix(b, _env(_tone(_n(2.2), 146.8, 146.4), 0.03, 1.7), 0.22)
+
+func _s_find_near() -> PackedFloat32Array:
+	# Hardly there: a wet finger on the rim of a glass.
+	var n := _n(1.6)
+	var b := PackedFloat32Array()
+	b.resize(n)
+	for p: Array in [[1174.7, 0.20, 4.6], [1760.0, 0.10, 5.3], [2349.3, 0.05, 6.1]]:
+		var t := _tone(n, p[0], float(p[0]) * 1.001)
+		for i in n:
+			var u := float(i) / float(n)
+			t[i] *= pow(sin(PI * u), 1.6) * (0.75 + 0.25 * sin(TAU * float(p[2]) * float(i) / RATE))
+		_mix(b, t, p[1])
+	return b
+
+func _s_find_set() -> PackedFloat32Array:
+	var b := _chimes([293.7, 440.0, 587.3, 698.5, 880.0, 1174.7], 0.15, 2.8, 2)
+	_mix(b, _env(_tone(_n(3.2), 73.4, 73.2), 0.04, 1.1), 0.30)
+	return _mix(b, _env(_tone(_n(3.0), 146.8, 146.4), 0.03, 1.3), 0.24, _n(0.45))
+
+# A hinge that's rusted: it sticks and lets go, sticks and lets go, faster as it gives,
+# and the door knocks home.
+func _s_door_creak() -> PackedFloat32Array:
+	var n := _n(1.25)
+	var b := PackedFloat32Array()
+	b.resize(_n(1.55))
+	var ph := 0.0
+	var r := RandomNumberGenerator.new()
+	r.seed = 2301
+	var wob := _lowpass(_noise(n, 2302), 9.0)
+	var y1 := 0.0
+	var y2 := 0.0
+	for i in n:
+		var t := float(i) / float(n)
+		var f := 38.0 + 74.0 * t + 420.0 * wob[i] * (0.3 + 0.7 * t)
+		ph += maxf(f, 14.0) / RATE
+		var kick := 0.0
+		if ph >= 1.0:
+			ph -= 1.0
+			kick = r.randf_range(0.6, 1.0)
+		# (Each let-go rings the hinge: a pole at the pitch it squeals at.)
+		var w := TAU * (760.0 + 520.0 * t + 1500.0 * wob[i]) / RATE
+		var y := kick + 2.0 * 0.985 * cos(w) * y1 - 0.985 * 0.985 * y2
+		y2 = y1
+		y1 = y
+		b[i] = y * 0.10 * sin(pow(t, 0.8) * PI)
+	_mix(b, _env(_lowpass(_noise(_n(0.25), 2303), 420.0), 0.002, 22.0), 0.9, _n(1.16))
+	return _mix(b, _env(_tone(_n(0.25), 92.0, 60.0), 0.002, 18.0), 0.7, _n(1.16))
+
+# Three men singing low in a stone room: a held note with a fifth over it, and one voice
+# going up two steps and down again, over and over. It joins its own end.
+func _s_chant() -> PackedFloat32Array:
+	var n := _n(12.0)
+	var b := PackedFloat32Array()
+	b.resize(n)
+	var steps := [98.0, 98.0, 110.0, 116.5, 110.0, 98.0]
+	var ph := [0.0, 0.0, 0.0, 0.0]
+	var f := 98.0
+	var dur := float(n) / float(RATE)
+	for i in n:
+		var t := float(i) / float(RATE)
+		var s := t / dur * float(steps.size())
+		f = lerpf(f, steps[int(s) % steps.size()], 0.00035)
+		var breath := 0.55 + 0.45 * sin(PI * fposmod(s, 1.0))
+		var wob := 1.0 + 0.004 * sin(TAU * 4.0 * t)
+		var y := 0.0
+		for v in 4:
+			var hz: float = [98.0, 98.5, 147.0, f][v] * wob
+			hz = roundf(hz * dur) / dur if v < 3 else hz
+			ph[v] = fposmod(ph[v] + hz / float(RATE), 1.0)
+			var a: float = ph[v] * TAU
+			# "O": strong low partials, a hump near 500 Hz.
+			y += (sin(a) + 0.62 * sin(2.0 * a) + 0.45 * sin(3.0 * a) + 0.42 * sin(4.0 * a) + 0.28 * sin(5.0 * a) + 0.10 * sin(6.0 * a)) * ([0.30, 0.24, 0.20, 0.34 * breath][v] as float)
+		b[i] = y * 0.16
+	# The ends run into each other.
+	var m := _n(0.6)
+	for i in m:
+		var u := float(i) / float(m)
+		b[i] = b[i] * u + b[n - m + i] * (1.0 - u)
+	b.resize(n - m)
+	return _lowpass(b, 1100.0)
+
+func _s_drip() -> PackedFloat32Array:
+	var b := PackedFloat32Array()
+	b.resize(_n(0.7))
+	_mix(b, _env(_tone(_n(0.07), 760.0, 1750.0), 0.001, 48.0), 0.5)
+	_mix(b, _env(_tone(_n(0.09), 1250.0, 2350.0), 0.001, 60.0), 0.22, _n(0.018))
+	_mix(b, _env(_tone(_n(0.06), 700.0, 1600.0), 0.001, 50.0), 0.12, _n(0.21))
+	return _mix(b, _env(_tone(_n(0.06), 690.0, 1500.0), 0.001, 55.0), 0.05, _n(0.43))
 
 func _s_line_snap() -> PackedFloat32Array:
 	var out := PackedFloat32Array()

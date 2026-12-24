@@ -31,6 +31,7 @@ func snapshot() -> Dictionary:
 		"difficulty": Run.difficulty,
 		"endless": Run.endless,
 		"jobs": Run.jobs,
+		"secrets": Run.secrets,
 		"anger": Anger.value,
 		"stock": Stock.all(),
 		"fuel": Run.lamp_fuel,

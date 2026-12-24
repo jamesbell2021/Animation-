@@ -185,6 +185,8 @@ func _event(kind: String, a: Array) -> void:
 			g.level_from_host(int(a[0]))
 		"bomb":
 			g.show_bomb(a[0], a[1], int(a[2]), false)
+		"find":
+			Finds.got(String(a[0]))
 		"finish":
 			g.phase = "won" if a[0] else "lost"
 			g.lost_to = String(a[1])

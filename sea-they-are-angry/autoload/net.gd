@@ -782,6 +782,16 @@ func relay_corpse(id: int, impulse: Vector3) -> void:
 	if playing() and is_host():
 		_event.rpc("corpse", [id, impulse])
 
+## Host: a hidden place opened, or what was put by in it taken (HiddenRoom).
+func relay_secret(key: String) -> void:
+	if playing() and is_host():
+		_event.rpc("secret", [key])
+
+## Host: one of the finds has been taken: everybody's logbook has it (Finds).
+func relay_find(id: String) -> void:
+	if playing() and is_host():
+		_event.rpc("find", [id])
+
 @rpc("authority", "reliable")
 func _event(kind: String, args: Array) -> void:
 	if not is_client() or _main == null or not is_instance_valid(_main):
@@ -810,6 +820,10 @@ func _event(kind: String, args: Array) -> void:
 			_restart_here()
 		"rescue":
 			_main.net_rescue(String(args[0]), args[1])
+		"find":
+			Finds.got(String(args[0]))
+		"secret":
+			HiddenRoom.heard_secret(String(args[0]))
 
 func _show_shot(kind: String, a: Array) -> void:
 	match kind:

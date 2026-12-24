@@ -280,17 +280,19 @@ func _heel(delta: float) -> float:
 			Events.message.emit("%s: \"%s\"" % [display_name(), TalkWords.NO_FURTHER])
 			return 0.0
 		return 0.0
-	var gap := Geo.flat_dist(global_position, leader.global_position)
+	# (Gone in at a hidden door, they're waited for outside it.)
+	var by := HiddenRoom.on_the_map(leader.global_position)
+	var gap := Geo.flat_dist(global_position, by)
 	state = "about" if gap < HEEL + 0.3 else "walking"
 	if gap < HEEL:
 		_way = []
-		var at := leader.global_position - global_position
+		var at := by - global_position
 		_yaw = lerp_angle(_yaw, atan2(-at.x, -at.z), 1.0 - exp(-delta * 3.0))
 		return 0.0
 	_follow_t -= delta
 	if _follow_t <= 0.0:
 		_follow_t = 0.4
-		_way = _route(leader.global_position)
+		_way = _route(by)
 	while _way.size() > 1 and Geo.flat_dist(global_position, _way[0]) < ARRIVE + 0.2:
 		_way.pop_front()
 	if _way.is_empty():

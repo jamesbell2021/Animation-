@@ -98,6 +98,13 @@ func _ready() -> void:
 		_dot.draw_circle(Vector2.ZERO, 1.5, Color(1.0, 0.95, 0.85, 0.9)))
 	_dot.visible = false
 	_layer.add_child(_dot)
+	_black = ColorRect.new()
+	_black.color = Color.BLACK
+	_black.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_black.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_black.modulate.a = 0.0
+	_black.visible = false
+	_layer.add_child(_black)
 	_mat.set_shader_parameter("view1", _subs[0].get_texture())
 	_mat.set_shader_parameter("view2", _subs[1].get_texture())
 
@@ -123,12 +130,18 @@ static func focus_for(p: Vector3) -> Vector3:
 ## A keeper's framing: their island's, or for one in the rowing boat, slid along from
 ## the main island's to Gull Rock's as it crosses.
 static func focus_for_keeper(k: Node3D) -> Vector3:
+	var room := HiddenRoom.holding(k.global_position)
+	if room != null:
+		return room.focus(k.global_position)
 	var boat = k.get("riding")
 	if boat != null and is_instance_valid(boat):
 		return MAIN_FOCUS.lerp(ISLET_FOCUS, smoothstep(0.1, 0.9, boat.progress()))
 	return focus_for(k.global_position)
 
 static func zoom_for_keeper(k: Node3D) -> float:
+	var room := HiddenRoom.holding(k.global_position)
+	if room != null:
+		return room.zoom
 	var boat = k.get("riding")
 	if boat != null and is_instance_valid(boat):
 		return lerpf(1.0, ISLET_ZOOM, smoothstep(0.35, 0.95, boat.progress()))
@@ -188,8 +201,10 @@ func let_go() -> void:
 	through = false
 	if eye != null:
 		eye.let_go()
+	Audio.underground = false
 	if main_camera != null and is_instance_valid(main_camera):
 		main_camera.cull_mask = 0xFFFFF
+		main_camera.environment = null
 
 ## A line out from the view: under the mouse, or from the middle of it when it's on the
 ## ground. [from, the way it goes]
@@ -351,6 +366,20 @@ func _process(delta: float) -> void:
 	if people.is_empty():
 		return
 	_free_camera(delta, people)
+	# In at a hidden door or out of it, the view goes with them at once (HiddenRoom): it
+	# would be half a mile's pan.
+	var cut := false
+	var all_under := true
+	for p in people:
+		var room := HiddenRoom.holding(p.global_position)
+		all_under = all_under and room != null
+		if _rooms.get(p) != room:
+			_rooms[p] = room
+			_foci.erase(p)
+			_zooms.erase(p)
+			_near_at = Vector3.INF
+			cut = true
+	Audio.underground = all_under
 	for p in people:
 		var want := focus_for_keeper(p)
 		var zoom := zoom_for_keeper(p)
@@ -368,10 +397,32 @@ func _process(delta: float) -> void:
 	var want_split := 1.0 if groups.size() > 1 else 0.0
 	if groups.size() > 1:
 		_groups = groups
-	_split = move_toward(_split, want_split, delta / SPLIT_TIME)
+	_split = want_split if cut else move_toward(_split, want_split, delta / SPLIT_TIME)
 	if _split <= 0.0:
 		_groups = [people]
+	if cut:
+		eye.cut()
+		_black.modulate.a = 1.0 if want_split == 0.0 else 0.0
+	elif _black.modulate.a > 0.0:
+		_black.modulate.a = move_toward(_black.modulate.a, 0.0, delta / FADE_IN)
+	_black.visible = _black.modulate.a > 0.0
 	_place(delta)
+	_surroundings()
+
+## How long the picture takes to come up after going in at a hidden door.
+const FADE_IN := 0.55
+var _rooms := {}
+var _black: ColorRect
+
+# What each camera sees by: the world's own light, or the room's it's looking into.
+func _surroundings() -> void:
+	var n := _groups.size() if _split > 0.0 else 1
+	for i in 1 + _sub_cams.size():
+		var cam: Camera3D = main_camera if i == 0 else _sub_cams[i - 1]
+		var room: HiddenRoom = null
+		if i < n and not _groups[i].is_empty() and is_instance_valid(_groups[i][0]):
+			room = HiddenRoom.holding((_groups[i][0] as Node3D).global_position)
+		cam.environment = room.environment(cam.get_world_3d().environment) if room != null else null
 
 # Keepers whose views are close share one; apart, they each get their own. Pairs that
 # were together stay together until further apart than they had to be to join.

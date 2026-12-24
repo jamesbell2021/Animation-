@@ -614,12 +614,14 @@ var _blocked := false
 ## Inside a building's room: weapons put by, no room to swing.
 var indoors := false
 var _indoors_t := 0.0
+## Under the ground (HiddenRoom): the lantern's lit whatever the hour.
+var _below := false
 
 func _process(delta: float) -> void:
 	# A person's keeper shows through whatever hides them. Alone, the room's roof lifts
 	# instead while they're inside it (Interior), so no outline there.
 	var want := Run.active and not ai and visible and not (Interior.cutaway_mode() and indoors) \
-		and not (CameraDirector.looking and CameraDirector.person == self)
+		and not (CameraDirector.looking and CameraDirector.person == self) and not _below
 	if want:
 		_outline_t -= delta
 		if _outline_t <= 0.0:
@@ -639,7 +641,11 @@ func _process(delta: float) -> void:
 	_indoors_t -= delta
 	if _indoors_t <= 0.0:
 		_indoors_t = 0.15
-		var now := Interior.anywhere(get_tree(), global_position)
+		var below := HiddenRoom.holding(global_position) != null
+		if below != _below:
+			_below = below
+			_set_lantern(below or Cycle.phase == Cycle.Phase.DUSK or Cycle.phase == Cycle.Phase.NIGHT)
+		var now := below or Interior.anywhere(get_tree(), global_position)
 		if now != indoors:
 			indoors = now
 			if arsenal != null:

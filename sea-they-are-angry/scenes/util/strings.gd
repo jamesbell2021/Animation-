@@ -23,6 +23,8 @@ const EN := {
 	"title.continue_escape": "Continue  (the Escape)",
 	"title.lan": "Play on the LAN",
 	"title.how": "How to Play",
+	"title.logbook": "The Logbook",
+	"title.logbook_new": "The Logbook  (%d new)",
 	"title.settings": "Settings",
 	"title.credits": "Credits",
 	"title.quit": "Quit",

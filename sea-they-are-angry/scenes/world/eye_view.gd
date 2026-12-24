@@ -70,6 +70,12 @@ func go(to: int, aim: Vector3) -> void:
 func next(aim: Vector3) -> void:
 	go((mode + 1) % 3, aim)
 
+## Somewhere else altogether, at once (in at a hidden door): nothing eases across from
+## where it was.
+func cut() -> void:
+	_hang = Vector3.INF
+	_dist = 1.0
+
 func _clamp() -> void:
 	var lim := FIRST_PITCH if mode == FIRST else THIRD_PITCH
 	pitch = clampf(pitch, lim.x, lim.y)

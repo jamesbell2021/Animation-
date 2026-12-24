@@ -13,3 +13,7 @@ signal run_ended(reason: String, night: int)
 signal did(what: String, keeper: Node)
 ## One of the seven has told the keepers the whole of their story (Talk), by id.
 signal villager_heard_out(id: String)
+## One of the twenty-four finds (Finds) taken, on the machine that decides, by whom.
+signal find_taken(id: String, by: Node)
+## The same, on every machine, for the person at it: `first` if they hadn't found it before.
+signal find_shown(id: String, first: bool)

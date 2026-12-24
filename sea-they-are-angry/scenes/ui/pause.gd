@@ -29,6 +29,7 @@ func _ready() -> void:
 	title.add_theme_color_override("font_color", Color(1.0, 0.78, 0.42))
 	box.add_child(title)
 	_resume = _button(box, Strings.t("pause.resume"), toggle)
+	_button(box, Strings.t("title.logbook"), _open_logbook)
 	_button(box, Strings.t("title.how"), _open_how)
 	_button(box, Strings.t("title.settings"), _open_settings)
 	_button(box, Strings.t("pause.quit"), _quit_to_title)
@@ -82,6 +83,14 @@ func _open_settings() -> void:
 	_panel.visible = false
 	add_child(menu)
 	menu.closed.connect(func() -> void:
+		_panel.visible = true
+		_resume.grab_focus())
+
+func _open_logbook() -> void:
+	var book := preload("res://scenes/ui/logbook.gd").new()
+	_panel.visible = false
+	add_child(book)
+	book.closed.connect(func() -> void:
 		_panel.visible = true
 		_resume.grab_focus())
 

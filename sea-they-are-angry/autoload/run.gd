@@ -6,6 +6,8 @@ var night := 1
 var endless := false
 ## The first days' jobs done (Jobs.LIST ids).
 var jobs: Array = []
+## Hidden places opened and what was put by in them taken (HiddenRoom, Cache): keys.
+var secrets: Array = []
 ## How hard the sea is (Difficulty.Level): kept with the run. A new run takes the one
 ## chosen on the title screen (`next_difficulty`).
 var difficulty := 1
@@ -109,6 +111,7 @@ func start_new() -> void:
 	bell_rung_night = 0
 	endless = false
 	jobs = []
+	secrets = []
 	difficulty = next_difficulty
 	lamp_fuel = 100.0
 	camp_fuel = 60.0
@@ -167,6 +170,9 @@ func start_loaded(d: Dictionary) -> void:
 	jobs = []
 	for j in d.get("jobs", []):
 		jobs.append(String(j))
+	secrets = []
+	for k in d.get("secrets", []):
+		secrets.append(String(k))
 	lamp_fuel = float(d.get("fuel", 100.0))
 	camp_fuel = float(d.get("camp_fuel", 60.0))
 	camp_crops = [0, 0, 0, 0]
