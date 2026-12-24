@@ -8,9 +8,18 @@ extends Node3D
 ## A head (the mantle) with two huge pale eyes on the side that faces its prey, and
 ## eight arms rooted round it under the water. Arms 0 and 1 are the pair nearest the
 ## eyes (0 on its own left, 1 on its own right), then 2 and 3, 4 and 5, and 6 and 7 at
-## the back: even arms on its left, odd on its right. Each arm is one tapered tube
-## rebuilt through a chain of control points, the way the Eel's body is, with a pale
-## belly and two rows of suckers on the side it curls toward.
+## the back: even arms on its left, odd on its right.
+##
+## The head, its lids, its beak and one arm are modelled in Blender
+## (art/source/characters/build_kraken.py). Each arm is that one mesh swept along a curve
+## in a shader (kraken_arm.gdshader), and the skin between the arms hangs from the same
+## curves (kraken_web.gdshader).
+##
+## Every arm has two curves. `pts` (and `centres` through them) are the fight's: where
+## its blows land and where it can be hit, with their timings; change those and the fight
+## changes. `shown` is what is seen: it follows the first as a heavy thing on a spring
+## would, the tip last, draws back before a blow, curls at its end and wraps the tower;
+## by the time a blow lands the two are one. Looks belong in the second.
 
 ## An arm's slam has landed: where its tip came down.
 signal slammed(arm: int, at: Vector3)
@@ -43,15 +52,37 @@ const OUT_PUSH := 3.5
 # What is left of a severed arm, as a share of its length.
 const STUMP := 0.4
 
-# ---- the arms' tubes ----
+# ---- the fight's curve through each arm ----
 const CTRL := 9
 const RINGS := 24
-const SIDES := 7
 const HIT_POINTS := 8
-const SUCKERS := 7
 # The ground under an arm's point is asked of the terrain again only when the point has
 # moved this far (metres): asking is the dearest thing an arm does.
 const GROUND_STEP := 0.35
+
+# ---- what is seen ----
+const ART := "res://art/characters/kraken/"
+## Points along the curve an arm is swept along (POINTS in kraken_arm.gdshader).
+const SPINE := 33
+const FINE := 44
+## The arm's length and which way its mouth lies, as modelled (build_kraken.py).
+const ARM_NATURAL := 20.0
+const BEAK_AT := Vector3(0.0, -0.95, -2.75)
+const BEAK_DIR := Vector3(0.0, -0.45, -0.89)
+## How quickly the seen arm follows the fight's, at its root and at its tip, and how much
+## it swings past (1 is not at all).
+const FOLLOW_ROOT := 12.0
+const FOLLOW_TIP := 4.6
+const FOLLOW_DAMP := 0.62
+## The seen arm is never further from the fight's than this.
+const FOLLOW_MOST := 3.0
+## From here to its tip an arm can curl.
+const CURL_FROM := 19
+## The skin between arms: how far out along them it runs, in points of the curve.
+const WEB_REACH := 15.5
+const WEB_POINTS := 18
+## The arms in order round it, for the skin between them.
+const ROUND := [6, 4, 2, 0, 1, 3, 5, 7]
 
 # ---- timings, in seconds ----
 const SLAM_TIME := 0.25
@@ -60,14 +91,11 @@ const SEVER_THRASH := 1.1
 const SEVER_WITHDRAW := 0.9
 const FLASH_TIME := 0.12
 const TURN_RATE := 1.3
-const EYE_GLOW := 0.25
-# The eyeball's own colour, as a share of `eye`: with the glow on top it is just bright
-# enough to bloom, and the pupil still shows.
-const EYE_PALE := 0.8
+const EYE_GLOW := 0.8
 const MILKY := Color(0.60, 0.64, 0.66)
 const ICHOR := Color(0.42, 0.58, 0.55)
 # Blinded, its hide blanches: every colour on it is multiplied toward this.
-const BLANCH := Color(2.0, 1.95, 1.8)
+const BLANCH := Color(1.55, 1.5, 1.4)
 
 # Degrees round from the way it faces, for each arm's root.
 const ARM_ANGLES := [-22.5, 22.5, -67.5, 67.5, -112.5, 112.5, -157.5, 157.5]
@@ -108,23 +136,29 @@ class Arm:
 	## Where its wound mark (the place it can be cut) shows, or INF for none.
 	var wound := Vector3.INF
 	var mark: MeshInstance3D
-	var mesh: ArrayMesh
 	var inst: MeshInstance3D
+	# What is seen: its points, how fast they move, where a blow began, the curve.
+	var shown := PackedVector3Array()
+	var speed := PackedVector3Array()
+	var whip := PackedVector3Array()
+	var spine := PackedVector3Array()
+	var back := PackedVector3Array()
+	var mat: ShaderMaterial
+	var curl := 0.0
+	var grip := 0.0
+	var wet := 1.0
+	var showing := false
+	var lay := 0.0
+	var bent := 0.0
 
 ## 0 under the water, 1 fully up.
 var risen := 0.0
-## Tunables: read once, when the body is built.
-var skin := Color(0.10, 0.14, 0.15)
-var belly := Color(0.52, 0.50, 0.42)
-var eye := Color(1.0, 0.86, 0.35)
+## Tunable: read once, when the body is built.
+var eye := Color(1.0, 0.80, 0.30)
 
 var _arms: Array[Arm] = []
 var _goal := PackedVector3Array()
 var _landed: Array = []
-var _indices := PackedInt32Array()
-var _ring_cos := PackedFloat32Array()
-var _ring_sin := PackedFloat32Array()
-var _ring_u := PackedFloat32Array()
 var _t := 0.0
 var _frame := 0
 var _rise_dir := 0.0
@@ -153,28 +187,30 @@ var _wound_mat: StandardMaterial3D
 
 var _pivot: Node3D
 var _head: Node3D
-var _mantle: MeshInstance3D
-var _head_mat: StandardMaterial3D
-var _lump_mat: StandardMaterial3D
-var _arm_mat: StandardMaterial3D
-var _eye_mat: StandardMaterial3D
-var _flash_mat: StandardMaterial3D
-var _flash_meshes: Array[MeshInstance3D] = []
+var _meshes := {}
+var _head_mat: ShaderMaterial
+var _lid_mat: ShaderMaterial
+var _eye_mat: ShaderMaterial
+var _web_mats: Array[ShaderMaterial] = []
+var _webs: Array[MeshInstance3D] = []
+var _web_reach := PackedFloat32Array()
 var _eyes: Array[Node3D] = []
 var _lids: Array = []
-var _pupils: Array[MeshInstance3D] = []
 var _glints: Array[MeshInstance3D] = []
+var _jaw: Array[Node3D] = []
+var _gape := 0.0
 var _runoff: GPUParticles3D
+var _drips: GPUParticles3D
+var _drip_t := 0.0
 var _drop_mesh: SphereMesh
-
+var _pieces: Array = []
+# The bag of the mantle, trailing after the rest: where it has got to and its speed.
+var _bag := Vector3.INF
+var _bag_v := Vector3.ZERO
 func _ready() -> void:
 	_goal.resize(CTRL)
 	_fall_at.resize(ARMS)
-	for k in SIDES + 1:
-		var a := TAU * float(k) / float(SIDES)
-		_ring_cos.append(cos(a))
-		_ring_sin.append(sin(a))
-		_ring_u.append(float(k) / float(SIDES))
+	_load_art()
 	_build_head()
 	_build_arms()
 	_step(0.0)
@@ -295,6 +331,7 @@ func sever(arm: int) -> void:
 	var a := _arms[arm]
 	if a.act == Act.THRASH or a.act == Act.WITHDRAW or a.act == Act.GONE:
 		return
+	_drop_piece(a)
 	a.act = Act.THRASH
 	a.act_t = 0.0
 	a.spray_t = 0.0
@@ -351,188 +388,55 @@ func die(time: float = 7.0) -> void:
 
 # ---- building it ----
 
+func _load_art() -> void:
+	var scene: Node = (load(ART + "kraken.glb") as PackedScene).instantiate()
+	for n in scene.find_children("*", "MeshInstance3D", true, false):
+		_meshes[String(n.name)] = (n as MeshInstance3D).mesh
+	scene.free()
+
+func _shader(file: String) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://scenes/enemies/" + file)
+	return m
+
 func _build_head() -> void:
 	_pivot = Node3D.new()
 	add_child(_pivot)
 	_head = Node3D.new()
 	_pivot.add_child(_head)
-	var mottle := _mottle_texture()
-	var hide := _hide_texture()
-	_head_mat = _wet(Look.flat_mat(Color.WHITE, 0.36))
-	_head_mat.vertex_color_use_as_albedo = true
-	_head_mat.vertex_color_is_srgb = true
-	_lump_mat = _wet(Look.flat_mat(skin * 1.7, 0.36))
-	for m in [_head_mat, _lump_mat]:
-		m.albedo_texture = mottle
-		m.normal_enabled = true
-		m.normal_texture = hide
-		m.normal_scale = 1.0
-		m.uv1_triplanar = true
-		m.uv1_scale = Vector3.ONE * 0.13
-	_mantle = MeshInstance3D.new()
-	_mantle.mesh = _mantle_mesh()
-	_mantle.material_override = _head_mat
-	_mantle.extra_cull_margin = 2.0
-	_head.add_child(_mantle)
-	_flash_meshes.append(_mantle)
-	_build_lumps()
-	_eye_mat = Look.eye_mat(eye, EYE_GLOW)
-	_eye_mat.albedo_color = eye * EYE_PALE
+	_head_mat = _shader("kraken_head.gdshader")
+	_head_mat.set_shader_parameter("albedo_tex", Look.mipped(ART + "kraken_head_albedo.png"))
+	_head_mat.set_shader_parameter("normal_tex", Look.mipped(ART + "kraken_head_normal.png"))
+	_lid_mat = _head_mat.duplicate()
+	_head_mat.set_shader_parameter("soft", 1.0)
+	var mantle := _part("head", _head_mat, _head)
+	mantle.extra_cull_margin = 2.0
+	# The beak, two halves on one hinge.
+	var mouth := Node3D.new()
+	mouth.position = BEAK_AT + BEAK_DIR.normalized() * 0.15
+	mouth.basis = Basis.looking_at(BEAK_DIR, Vector3.UP)
+	_head.add_child(mouth)
+	for which: String in ["beak_upper", "beak_lower"]:
+		var hinge := Node3D.new()
+		mouth.add_child(hinge)
+		_part(which, _lid_mat, hinge)
+		_jaw.append(hinge)
+	_eye_mat = _shader("kraken_eye.gdshader")
+	_eye_mat.set_shader_parameter("gold", eye)
+	_eye_mat.set_shader_parameter("milk", MILKY)
 	for side in [-1.0, 1.0]:
 		_build_eye(side)
-	_flash_mat = StandardMaterial3D.new()
-	_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_flash_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_flash_mat.albedo_color = Color(1.0, 0.95, 0.85, 0.55)
 	_build_runoff()
 
-# Wet hide: a hard highlight and a sheen at the edges, so it reads in the dark.
-func _wet(m: StandardMaterial3D) -> StandardMaterial3D:
-	m.metallic_specular = 0.42
-	m.rim_enabled = true
-	m.rim = 0.6
-	m.rim_tint = 0.45
-	return m
+func _part(which: String, mat: Material, parent: Node3D) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = _meshes.get(which)
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
 
-# Blotchy skin, as the Eel has: a noise texture laid over the painted colours.
-func _mottle_texture() -> NoiseTexture2D:
-	var noise := FastNoiseLite.new()
-	noise.seed = 1944
-	noise.frequency = 0.035
-	noise.fractal_octaves = 4
-	var tex := NoiseTexture2D.new()
-	tex.noise = noise
-	tex.seamless = true
-	tex.width = 256
-	tex.height = 256
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(0.5, 0.52, 0.52))
-	ramp.set_color(1, Color(1.25, 1.25, 1.2))
-	tex.color_ramp = ramp
-	return tex
-
-# The hide's grain: pebbled, like wet leather, as a normal map.
-func _hide_texture() -> NoiseTexture2D:
-	var noise := FastNoiseLite.new()
-	noise.seed = 44
-	noise.noise_type = FastNoiseLite.TYPE_CELLULAR
-	noise.frequency = 0.045
-	noise.fractal_octaves = 3
-	var tex := NoiseTexture2D.new()
-	tex.noise = noise
-	tex.seamless = true
-	tex.as_normal_map = true
-	tex.bump_strength = 5.0
-	tex.width = 256
-	tex.height = 256
-	return tex
-
-# The mantle's outline: [radius, height] from under the water up to the crown.
-const MANTLE := [[3.2, -2.6], [4.1, -1.1], [4.65, 0.2], [4.8, 1.4], [4.62, 2.6], [4.28, 3.6],
-	[3.8, 4.5], [3.1, 5.3], [2.2, 5.95], [1.2, 6.4], [0.35, 6.58]]
-const MANTLE_ROWS := 22
-const MANTLE_COLS := 30
-
-func _mantle_outline(f: float) -> Vector2:
-	var n := MANTLE.size() - 1
-	var x := clampf(f, 0.0, 1.0) * float(n)
-	var i := mini(int(x), n - 1)
-	var u := x - float(i)
-	var p0 := Vector2(MANTLE[maxi(i - 1, 0)][0], MANTLE[maxi(i - 1, 0)][1])
-	var p1 := Vector2(MANTLE[i][0], MANTLE[i][1])
-	var p2 := Vector2(MANTLE[i + 1][0], MANTLE[i + 1][1])
-	var p3 := Vector2(MANTLE[mini(i + 2, n)][0], MANTLE[mini(i + 2, n)][1])
-	return 0.5 * ((2.0 * p1) + (-p0 + p2) * u + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * u * u + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * u * u * u)
-
-# A point on the mantle's hide: `ang` round from the back (PI is the face), `f` up the
-# outline. Lumpy, flatter in the face, long behind, leaning back as it rises.
-func _mantle_point(ang: float, f: float, noise: FastNoiseLite) -> Vector3:
-	var o := _mantle_outline(f)
-	var x := sin(ang) * o.x
-	var z := cos(ang) * o.x
-	var n := noise.get_noise_3d(x * 0.3, o.y * 0.3, z * 0.3)
-	var fine := noise.get_noise_3d(x * 0.95 + 40.0, o.y * 0.95, z * 0.95)
-	var swell := 1.0 + 0.085 * n + 0.035 * fine
-	x *= swell
-	z *= swell * (HEAD_BACK if z > 0.0 else 0.93)
-	z += pow(maxf(o.y, 0.0) / HEAD_HEIGHT, 1.3) * HEAD_LEAN
-	return Vector3(x, o.y * (1.0 + 0.03 * n), z)
-
-func _mantle_mesh() -> ArrayMesh:
-	var noise := FastNoiseLite.new()
-	noise.seed = 87
-	noise.frequency = 1.0
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for j in MANTLE_ROWS + 1:
-		var f := float(j) / float(MANTLE_ROWS)
-		for i in MANTLE_COLS:
-			var p := _mantle_point(TAU * float(i) / float(MANTLE_COLS), f, noise)
-			var blotch := noise.get_noise_3d(p.x * 0.5 + 9.0, p.y * 0.5, p.z * 0.5)
-			var c := skin * (1.5 + 1.8 * blotch)
-			# Paler down toward the water, where the arms' pale undersides begin.
-			c = c.lerp(belly, smoothstep(1.8, -1.2, p.y) * 0.6)
-			# Old pale scars and patches.
-			c = c.lerp(belly, smoothstep(0.1, 0.4, blotch) * 0.5)
-			# The crown is darkest.
-			c = c.lerp(skin * 0.7, smoothstep(3.8, 6.4, p.y) * 0.45)
-			c.a = 1.0
-			st.set_color(c)
-			st.add_vertex(p)
-	# The crown's last point.
-	var top := _mantle_point(0.0, 1.0, noise)
-	top.x = 0.0
-	st.set_color(skin * 0.6)
-	st.add_vertex(top + Vector3(0.0, 0.08, 0.0))
-	var cap := (MANTLE_ROWS + 1) * MANTLE_COLS
-	for j in MANTLE_ROWS:
-		for i in MANTLE_COLS:
-			var i2 := (i + 1) % MANTLE_COLS
-			var a := j * MANTLE_COLS + i
-			var b := j * MANTLE_COLS + i2
-			var c2 := (j + 1) * MANTLE_COLS + i
-			var d := (j + 1) * MANTLE_COLS + i2
-			for v in [a, c2, d, a, d, b]:
-				st.add_index(v)
-	for i in MANTLE_COLS:
-		var i2 := (i + 1) % MANTLE_COLS
-		for v in [MANTLE_ROWS * MANTLE_COLS + i, cap, MANTLE_ROWS * MANTLE_COLS + i2]:
-			st.add_index(v)
-	st.generate_normals()
-	return st.commit()
-
-# Warts and knots on the hide: big ones down the back of the crown, small ones scattered.
-func _build_lumps() -> void:
-	var noise := FastNoiseLite.new()
-	noise.seed = 87
-	noise.frequency = 1.0
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1798
-	for i in 15:
-		var ang := rng.randf_range(-2.2, 2.2)
-		var f := rng.randf_range(0.4, 0.9)
-		var size := rng.randf_range(0.4, 0.85)
-		if i < 6:
-			# A ragged ridge down the back of the crown.
-			ang = rng.randf_range(-0.22, 0.22)
-			f = 0.94 - 0.085 * float(i)
-			size = 0.8 - 0.07 * float(i)
-		var at := _mantle_point(ang, f, noise)
-		var lump := MeshInstance3D.new()
-		var m := SphereMesh.new()
-		m.radius = size
-		m.height = size * 0.75
-		m.radial_segments = 7
-		m.rings = 4
-		lump.mesh = m
-		lump.material_override = _lump_mat
-		lump.position = at * 0.975
-		lump.rotation = Vector3(rng.randf_range(-0.5, 0.5), rng.randf() * TAU, rng.randf_range(-0.5, 0.5))
-		_head.add_child(lump)
-
-# One eye: a turret of hide standing off the mantle, the pale eyeball set in it with a
-# slot of a pupil, and two heavy lids that close over it.
+# One eye: the ball in its socket, looking along its rig's -Z, and two heavy lids that
+# close over it from their hinge at its middle.
 func _build_eye(side: float) -> void:
 	var rig := Node3D.new()
 	rig.position = Vector3(EYE_AT.x * side, EYE_AT.y, EYE_AT.z)
@@ -542,38 +446,16 @@ func _build_eye(side: float) -> void:
 	rig.rotate_object_local(Vector3.FORWARD, 0.2 * side)
 	_head.add_child(rig)
 	_eyes.append(rig)
-	var turret := _ball(rig, EYE_RADIUS * 1.5, _lump_mat, Vector3(0.0, -0.05, EYE_RADIUS * 0.72))
-	_flash_meshes.append(turret)
-	_ball(rig, EYE_RADIUS, _eye_mat, Vector3.ZERO)
-	# The pupil is a bar right round the eye, as an octopus's is: a slot from any side.
-	var pupil := MeshInstance3D.new()
-	var bar := CylinderMesh.new()
-	bar.top_radius = EYE_RADIUS * 1.012
-	bar.bottom_radius = EYE_RADIUS * 1.012
-	bar.height = EYE_RADIUS * 0.3
-	bar.radial_segments = 20
-	bar.rings = 1
-	pupil.mesh = bar
-	pupil.material_override = Geo.mat(Color(0.0, 0.0, 0.0), true)
-	rig.add_child(pupil)
-	_pupils.append(pupil)
-	_glints.append(Look.glint(rig, Vector3(0.0, 0.0, -EYE_RADIUS * 1.15), eye * 0.5, EYE_RADIUS * 2.2))
+	var ball := _ball(rig, EYE_RADIUS, _eye_mat, Vector3.ZERO)
+	(ball.mesh as SphereMesh).radial_segments = 20
+	(ball.mesh as SphereMesh).rings = 10
+	# A breath of light in the fog round it, faint enough that the pupil shows through.
+	_glints.append(Look.glint(rig, Vector3(0.0, 0.0, -EYE_RADIUS * 1.2), eye * 0.09, EYE_RADIUS * 3.6))
 	var pair: Array[Node3D] = []
-	for upper in [true, false]:
+	for which: String in ["lid_upper", "lid_lower"]:
 		var hinge := Node3D.new()
 		rig.add_child(hinge)
-		var lid := MeshInstance3D.new()
-		var m := SphereMesh.new()
-		m.radius = EYE_RADIUS * 1.09
-		m.height = EYE_RADIUS * 1.09
-		m.is_hemisphere = true
-		m.radial_segments = 14
-		m.rings = 6
-		lid.mesh = m
-		lid.material_override = _lump_mat
-		if not upper:
-			lid.rotation.x = PI
-		hinge.add_child(lid)
+		_part(which, _lid_mat, hinge)
 		pair.append(hinge)
 	_lids.append(pair)
 
@@ -590,97 +472,160 @@ func _ball(parent: Node3D, radius: float, mat: Material, at: Vector3) -> MeshIns
 	parent.add_child(mi)
 	return mi
 
-# Water pouring off the head while it comes up.
+# Water pouring off it: long falling strings, let go from wherever the head overhangs
+# (the brows, the lids of the turrets, the belly of the mantle) while it comes up, and
+# from the undersides of the arms as they lift.
 func _build_runoff() -> void:
 	_drop_mesh = SphereMesh.new()
 	_drop_mesh.radius = 0.09
 	_drop_mesh.height = 0.3
 	_drop_mesh.radial_segments = 5
 	_drop_mesh.rings = 3
-	_runoff = FX.emitter(_pivot, Vector3.ZERO, _drop_mesh, Color(0.8, 0.88, 0.92, 0.85), 90, 1.3, Vector3.DOWN, 30.0, 0.5, 2.5, 9.0,
-		0.8, 2.0, false, false, 0.0, Vector3(HEAD_RADIUS * 0.85, 1.6, HEAD_RADIUS * 0.95))
-	if _runoff != null:
-		_runoff.position = Vector3(0.0, HEAD_HEIGHT * 0.6, 0.8)
-		_runoff.visibility_aabb = AABB(Vector3(-8.0, -10.0, -8.0), Vector3(16.0, 16.0, 16.0))
-		_runoff.emitting = false
+	var head: Mesh = _meshes.get("head")
+	if head == null:
+		return
+	var from := PackedVector3Array()
+	var arrays := head.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var norms: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	for i in range(0, verts.size(), 3):
+		if norms[i].y < 0.12 and norms[i].y > -0.75 and verts[i].y > 0.8:
+			from.append(verts[i] + norms[i] * 0.08)
+	var pts := Image.create(from.size(), 1, false, Image.FORMAT_RGBF)
+	for i in from.size():
+		pts.set_pixel(i, 0, Color(from[i].x, from[i].y, from[i].z))
+	_runoff = _strings(420, 1.0)
+	var pm: ParticleProcessMaterial = _runoff.process_material
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_POINTS
+	pm.emission_point_texture = ImageTexture.create_from_image(pts)
+	pm.emission_point_count = from.size()
+	_head.add_child(_runoff)
+	_runoff.emitting = false
+	_drips = _strings(260, 1.3)
+	_drips.top_level = true
+	add_child(_drips)
+	_drips.emitting = false
+
+func _strings(amount: int, life: float) -> GPUParticles3D:
+	var g := GPUParticles3D.new()
+	g.amount = amount
+	g.lifetime = life
+	g.local_coords = false
+	g.visibility_aabb = AABB(Vector3(-30.0, -14.0, -30.0), Vector3(60.0, 34.0, 60.0))
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3.DOWN
+	pm.spread = 12.0
+	pm.initial_velocity_min = 0.2
+	pm.initial_velocity_max = 1.4
+	pm.gravity = Vector3(0.0, -9.0, 0.0)
+	pm.scale_min = 0.5
+	pm.scale_max = 1.5
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1.0, 1.0, 1.0, 0.0))
+	fade.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+	fade.add_point(0.12, Color(1.0, 1.0, 1.0, 1.0))
+	fade.add_point(0.6, Color(1.0, 1.0, 1.0, 0.8))
+	var ramp := GradientTexture1D.new()
+	ramp.gradient = fade
+	pm.color_ramp = ramp
+	g.process_material = pm
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.15, 1.15)
+	var streak := Gradient.new()
+	streak.set_color(0, Color(1.0, 1.0, 1.0, 1.0))
+	streak.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+	var soft := GradientTexture2D.new()
+	soft.gradient = streak
+	soft.fill = GradientTexture2D.FILL_RADIAL
+	soft.fill_from = Vector2(0.5, 0.5)
+	soft.fill_to = Vector2(1.0, 0.5)
+	soft.width = 16
+	soft.height = 32
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_texture = soft
+	m.albedo_color = Color(0.72, 0.82, 0.88, 0.5)
+	m.vertex_color_use_as_albedo = true
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	m.billboard_keep_scale = true
+	m.roughness = 0.3
+	quad.material = m
+	g.draw_pass_1 = quad
+	return g
+
+func _arm_material() -> ShaderMaterial:
+	var m := _shader("kraken_arm.gdshader")
+	m.set_shader_parameter("albedo_tex", Look.mipped(ART + "kraken_arm_albedo.png"))
+	m.set_shader_parameter("normal_tex", Look.mipped(ART + "kraken_arm_normal.png"))
+	m.set_shader_parameter("natural", ARM_NATURAL)
+	return m
+
+# A mesh drawn where its shader puts it, in the world's own space.
+func _swept(mesh: Mesh, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.top_level = true
+	mi.visible = false
+	add_child(mi)
+	mi.global_transform = Transform3D.IDENTITY
+	return mi
 
 func _build_arms() -> void:
-	_arm_mat = _wet(Look.flat_mat(Color.WHITE, 0.4))
-	_arm_mat.albedo_texture = _arm_texture()
-	_arm_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	# The wound mark: a pale weal that glows, so the place to cut reads at night.
 	_wound_mat = Look.glow_mat(WOUND, 1.5)
 	_wound_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_wound_mat.albedo_color = Color(WOUND.r, WOUND.g, WOUND.b, 0.85)
-	for r in RINGS - 1:
-		var a := r * (SIDES + 1)
-		var b := (r + 1) * (SIDES + 1)
-		for k in SIDES:
-			# Wound clockwise seen from outside, as the Eel's tube is.
-			for v in [a + k, b + k + 1, b + k, a + k, a + k + 1, b + k + 1]:
-				_indices.append(v)
-	var last := (RINGS - 1) * (SIDES + 1)
-	for k in SIDES:
-		for v in [last + k, last + k + 1, RINGS * (SIDES + 1)]:
-			_indices.append(v)
 	for i in ARMS:
 		var a := Arm.new()
 		a.pts.resize(CTRL)
 		a.from.resize(CTRL)
 		a.to.resize(CTRL)
 		a.centres.resize(RINGS)
+		a.shown.resize(CTRL)
+		a.speed.resize(CTRL)
+		a.whip.resize(CTRL)
+		a.spine.resize(SPINE)
+		a.back.resize(SPINE)
 		a.ground.resize(CTRL)
 		a.ground.fill(-10.0)
 		a.ground_at.resize(CTRL)
 		a.ground_at.fill(Vector2(INF, INF))
 		a.phase = float(i) * 2.399
-		a.mesh = ArrayMesh.new()
-		a.inst = MeshInstance3D.new()
-		a.inst.mesh = a.mesh
-		a.inst.material_override = _arm_mat
-		a.inst.top_level = true
-		a.inst.visible = false
-		add_child(a.inst)
-		a.inst.global_transform = Transform3D.IDENTITY
+		a.mat = _arm_material()
+		a.inst = _swept(_meshes.get("arm"), a.mat)
 		a.mark = _ball(self, 0.5, _wound_mat, Vector3.ZERO)
 		a.mark.top_level = true
 		a.mark.visible = false
 		a.mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_arms.append(a)
+	var sheet := _web_mesh()
+	for i in ARMS:
+		var m := _shader("kraken_web.gdshader")
+		m.set_shader_parameter("albedo_tex", Look.mipped(ART + "kraken_arm_albedo.png"))
+		_web_mats.append(m)
+		_webs.append(_swept(sheet, m))
+		_web_reach.append(0.0)
 
-# The arms' hide, wrapped once round the tube: dark and blotched on the back, a pale
-# belly down the side it curls toward, and two rows of suckers on that. It repeats
-# along the arm, so the pattern is made to join up at every edge.
-func _arm_texture() -> ImageTexture:
-	var size := 128
-	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
-	var noise := FastNoiseLite.new()
-	noise.seed = 1987
-	noise.frequency = 1.0
-	for y in size:
-		var v := (float(y) + 0.5) / float(size)
-		var cv := cos(TAU * v)
-		var sv := sin(TAU * v)
-		for x in size:
-			var u := (float(x) + 0.5) / float(size)
-			var n := noise.get_noise_3d(cv * 1.2 + 7.0, sv * 1.2, cos(TAU * u) * 1.1) * 0.6 \
-				+ noise.get_noise_3d(cv * 2.7, sv * 2.7 + 3.0, sin(TAU * u) * 2.2) * 0.4
-			var c := skin * (1.5 + 1.8 * n)
-			c = c.lerp(belly, smoothstep(0.08, 0.36, n) * 0.5)
-			# The belly: centred on u = 0.75 and a little more than half way round, so
-			# its pale edge shows down both flanks from above. A ragged edge.
-			var w := fposmod(u + n * 0.05 - 0.25, 1.0)
-			var under := smoothstep(0.2, 0.3, w) * (1.0 - smoothstep(0.7, 0.8, w))
-			c = c.lerp(belly * (0.82 + 0.3 * n), under)
-			for row in 2:
-				var du := u - (0.665 if row == 0 else 0.835)
-				var dv := (fposmod(v * float(SUCKERS) + 0.5 * float(row), 1.0) - 0.5) / float(SUCKERS)
-				var d := Vector2(du, dv).length()
-				c = c.lerp(belly * 1.45, smoothstep(0.062, 0.05, d))
-				c = c.lerp(belly * 0.4, smoothstep(0.032, 0.02, d))
-			img.set_pixel(x, y, Color(clampf(c.r, 0.0, 1.0), clampf(c.g, 0.0, 1.0), clampf(c.b, 0.0, 1.0)))
-	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)
+# The flat sheet the skin between two arms is hung from.
+func _web_mesh() -> ArrayMesh:
+	var nu := 12
+	var nv := 7
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for j in nv + 1:
+		for i in nu + 1:
+			var uv := Vector2(float(i) / float(nu), float(j) / float(nv))
+			st.set_uv(uv)
+			st.set_normal(Vector3.UP)
+			st.add_vertex(Vector3(uv.x, 0.0, uv.y))
+	for j in nv:
+		for i in nu:
+			var a := j * (nu + 1) + i
+			for v in [a, a + 1, a + nu + 2, a, a + nu + 2, a + nu + 1]:
+				st.add_index(v)
+	return st.commit()
 
 # ---- every frame ----
 
@@ -695,6 +640,7 @@ func _step(delta: float) -> void:
 	for i in ARMS:
 		_step_arm(i, delta)
 		_step_mark(_arms[i])
+	_show(delta)
 	if not _landed.is_empty():
 		var landed := _landed
 		_landed = []
@@ -708,7 +654,7 @@ func _step_rise(delta: float) -> void:
 		var was := risen
 		risen = clampf(risen + _rise_dir * delta, 0.0, 1.0)
 		if _rise_dir > 0.0:
-			_runoff_t = 2.5
+			_runoff_t = 4.0
 			_splash_t -= delta
 			if _splash_t <= 0.0 and risen > 0.04 and risen < 0.97:
 				_splash_t = 0.16
@@ -724,7 +670,8 @@ func _step_rise(delta: float) -> void:
 			if risen <= 0.0:
 				_rise_dir = 0.0
 	if _runoff != null:
-		_runoff.emitting = _runoff_t > 0.0 and risen > 0.15
+		_runoff.emitting = (_runoff_t > 0.0 or _rear > 0.1) and risen > 0.15 and not _dead
+		_runoff.amount_ratio = clampf(0.15 + maxf(_runoff_t / 4.0, _rear), 0.0, 1.0)
 
 func _step_die(delta: float) -> void:
 	if _die_t < 0.0:
@@ -765,8 +712,8 @@ func _step_head(delta: float) -> void:
 	_head.rotation.x = 0.3 * _blind + 0.26 * _roar + 0.3 * _rear + 0.45 * roll + sin(_t * 0.6) * 0.02 + shudder
 	_head.rotation.z = sin(_t * 0.43) * 0.025 + 0.9 * roll * _aside + shudder
 	# Breathing: the mantle fills and empties.
-	var breath := sin(_t * 1.1)
-	_mantle.scale = Vector3(1.0 + 0.02 * breath, 1.0 - 0.018 * breath, 1.0 + 0.03 * breath)
+	_head_mat.set_shader_parameter("breath", sin(_t * 1.1) + 0.8 * _roar - 0.6 * _blind)
+	_step_bag(delta)
 	_pivot.visible = risen > 0.002 and not _dead
 	# The eyes.
 	_blink_t -= delta
@@ -777,24 +724,46 @@ func _step_head(delta: float) -> void:
 	var shut := clampf(maxf(dull * 0.86, blink) - 0.25 * _roar, -0.25, 1.0)
 	for pair in _lids:
 		# Each lid's edge, as an angle above the line of its gaze.
-		pair[0].rotation.x = lerpf(0.32, -0.17, shut)
-		pair[1].rotation.x = lerpf(-0.55, -0.1, shut)
-	_eye_mat.albedo_color = (eye * EYE_PALE).lerp(MILKY, dull)
-	_eye_mat.emission = eye.lerp(MILKY, dull)
-	_eye_mat.emission_energy_multiplier = lerpf(EYE_GLOW, 0.0, dull)
+		pair[0].rotation.x = lerpf(0.47, -0.10, shut)
+		pair[1].rotation.x = lerpf(-0.60, -0.16, shut)
+	_eye_mat.set_shader_parameter("dull", dull)
+	_eye_mat.set_shader_parameter("glow", EYE_GLOW * (1.0 + 0.5 * _roar))
+	_eye_mat.set_shader_parameter("open", clampf(0.55 + 0.12 * sin(_t * 0.37) + 0.5 * _roar, 0.0, 1.0))
 	var pale := Color.WHITE.lerp(BLANCH, _blind)
-	_head_mat.albedo_color = pale
-	_arm_mat.albedo_color = pale
-	_lump_mat.albedo_color = skin * 1.7 * pale
-	for p in _pupils:
-		p.visible = dull < 0.5
+	var streaming := clampf(_runoff_t / 2.5, 0.0, 1.0)
+	_flash_t = maxf(0.0, _flash_t - delta)
+	for m: ShaderMaterial in [_head_mat, _lid_mat]:
+		m.set_shader_parameter("pale", pale)
+		m.set_shader_parameter("wet", maxf(streaming, _rear))
+		m.set_shader_parameter("clock", _t)
+		m.set_shader_parameter("flash", 1.0 if _flash_t > 0.0 else 0.0)
+	for a in _arms:
+		a.mat.set_shader_parameter("pale", pale)
+	for m in _web_mats:
+		m.set_shader_parameter("pale", pale)
 	for g in _glints:
 		g.visible = dull < 0.4
-	# A blow landing.
-	if _flash_t > 0.0 or _flash_meshes[0].material_overlay != null:
-		_flash_t -= delta
-		for m in _flash_meshes:
-			m.material_overlay = _flash_mat if _flash_t > 0.0 else null
+	# The beak: it works slowly to itself, and gapes for a roar.
+	var want := 0.10 + 0.07 * sin(_t * 0.8) + 0.75 * maxf(_roar, _rear * (0.7 + 0.3 * sin(_t * 2.1))) + 0.3 * roll
+	_gape = lerpf(_gape, want, 1.0 - exp(-7.0 * delta))
+	_jaw[0].rotation.x = 0.45 * _gape
+	_jaw[1].rotation.x = -0.75 * _gape
+
+# The bag of the mantle is all water and slack: it trails after the head on a spring, and
+# swings past when the head stops.
+func _step_bag(delta: float) -> void:
+	var at := _head.to_global(Vector3(0.0, 4.0, 4.0))
+	if _bag == Vector3.INF or delta <= 0.0 or _bag.distance_squared_to(at) > 36.0:
+		_bag = at
+		_bag_v = Vector3.ZERO
+	var left := minf(delta, 0.2)
+	while left > 0.0:
+		var h := minf(left, 0.02)
+		left -= h
+		_bag_v += ((at - _bag) * 30.0 - _bag_v * 4.2) * h
+		_bag += _bag_v * h
+	var off := (_head.global_basis.inverse() * (_bag - at)).limit_length(1.1)
+	_head_mat.set_shader_parameter("drag", off)
 
 # ---- the arms ----
 
@@ -935,7 +904,7 @@ func _step_arm(i: int, delta: float) -> void:
 	# Lying still (slack in the water or on the ground): the tube stands as it is.
 	if moved < 0.00001 and a.drawn:
 		return
-	_draw_arm(a, share)
+	_trace(a, share)
 
 # The wound mark sits on the arm where the fight says, pulsing.
 func _step_mark(a: Arm) -> void:
@@ -1093,10 +1062,8 @@ func _pose_thrash(a: Arm, root: Vector3, out: Vector3, share: float) -> void:
 		p.y = root.y + 1.5 * s + length * 0.55 * s * absf(sin(_t * 6.3 + a.phase + s * 2.0))
 		_goal[k] = p
 
-# One smooth tapering tube through the arm's points: Catmull-Rom for the centre line,
-# and a frame carried along it from the root so the belly stays on the inside of every
-# curl, wherever the arm goes.
-func _draw_arm(a: Arm, share: float) -> void:
+# The curve the fight goes by, through the arm's points (Catmull-Rom).
+func _trace(a: Arm, share: float) -> void:
 	var n := CTRL - 1
 	for r in RINGS:
 		var f := float(r) / float(RINGS - 1) * float(n)
@@ -1114,57 +1081,428 @@ func _draw_arm(a: Arm, share: float) -> void:
 			if ground > Terrain.SEA_LEVEL - 1.4:
 				c.y = maxf(c.y, ground + 0.5 * _radius(a, float(r) / float(RINGS - 1), share))
 		a.centres[r] = c
-	var count := RINGS * (SIDES + 1) + 1
-	var verts := PackedVector3Array()
-	var norms := PackedVector3Array()
-	var uvs := PackedVector2Array()
-	verts.resize(count)
-	norms.resize(count)
-	uvs.resize(count)
-	var tan_was := a.out
-	var up := Vector3.UP
-	var tan := a.out
-	var along := 0.0
-	var rad := ARM_THICK
-	var at := 0
-	for r in RINGS:
-		var c := a.centres[r]
-		var d := a.centres[mini(r + 1, RINGS - 1)] - a.centres[maxi(r - 1, 0)]
-		if d.length_squared() > 0.000001:
-			tan = d.normalized()
-		up = Quaternion(tan_was, tan) * up
-		tan_was = tan
-		var side := tan.cross(up)
-		side = side.normalized() if side.length_squared() > 0.0001 else Vector3.RIGHT
-		up = side.cross(tan)
-		rad = _radius(a, float(r) / float(RINGS - 1), share)
-		if r > 0:
-			# So the suckers stay round and shrink with the arm toward its tip.
-			along += c.distance_to(a.centres[r - 1]) / (TAU * rad)
-		for k in SIDES:
-			var normal := side * _ring_cos[k] + up * _ring_sin[k]
-			verts[at] = c + normal * rad
-			norms[at] = normal
-			uvs[at] = Vector2(_ring_u[k], along)
-			at += 1
-		# The seam: the first point again, at the texture's other edge.
-		verts[at] = verts[at - SIDES]
-		norms[at] = side
-		uvs[at] = Vector2(1.0, along)
-		at += 1
-	# The tip's cap (a stump's is the pale flesh of the cut).
-	verts[at] = a.centres[RINGS - 1] + tan * rad * 0.7
-	norms[at] = tan
-	uvs[at] = Vector2(0.75, along)
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = norms
-	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	arrays[Mesh.ARRAY_INDEX] = _indices
-	a.mesh.clear_surfaces()
-	a.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	a.drawn = true
+
+# ---- what is seen of the arms ----
+
+func _show(delta: float) -> void:
+	var inside := _head.global_transform
+	var streaming := clampf(_runoff_t / 2.5, 0.0, 1.0)
+	for i in ARMS:
+		var a := _arms[i]
+		if not a.inst.visible:
+			a.showing = false
+			continue
+		_step_shown(a, i, delta)
+		_sweep(a, i, inside)
+		a.mat.set_shader_parameter("clock", _t + a.phase)
+		a.mat.set_shader_parameter("wet", maxf(a.wet, streaming))
+	_show_webs(delta)
+	_show_drips(delta)
+	_show_pieces(delta)
+
+# The heavy arm after the light one: every point on its own spring, slacker toward the
+# tip, so whatever the root does runs out along it late and swings past at the end.
+func _step_shown(a: Arm, i: int, delta: float) -> void:
+	var slack := _blind_on or (_die_t >= 0.0 and _die_t >= _fall_at[i])
+	if not a.showing:
+		a.showing = true
+		a.wet = 1.0
+		for k in CTRL:
+			a.shown[k] = a.pts[k]
+			a.speed[k] = Vector3.ZERO
+	var curl := 1.9 * sin(_t * 0.27 + a.phase) - 0.9
+	if a.act == Act.STRIKE:
+		# Down with the fight's own arm: from wherever it had been drawn back to, onto
+		# the very same place at the very same moment.
+		var k_t := clampf(a.act_t / SLAM_TIME, 0.0, 1.0)
+		if a.lay > 0.0:
+			a.lay = 0.0
+			for k in CTRL:
+				a.whip[k] = a.shown[k]
+		for k in CTRL:
+			var s := float(k) / float(CTRL - 1)
+			var u := pow(k_t, lerpf(1.5, 3.2, s))
+			a.shown[k] = a.whip[k].lerp(a.pts[k], u)
+			a.speed[k] = Vector3.ZERO
+		a.curl = lerpf(a.curl, 0.0, 1.0 - exp(-14.0 * delta))
+		a.shown[0] = a.pts[0]
+		return
+	if a.act != Act.LIE:
+		a.lay = 1.0
+	var aim := PackedVector3Array(a.pts)
+	var stiff := 1.0
+	match a.act:
+		Act.WINDUP:
+			# It gathers itself first, sinking; heaves up; and hangs drawn back a beat
+			# before it comes.
+			var u := clampf(a.act_t / a.act_len, 0.0, 1.0)
+			var to := a.slam_at - a.pts[0]
+			to.y = 0.0
+			to = to.normalized() if to.length_squared() > 0.01 else a.out
+			var gather := sin(PI * clampf(u / 0.3, 0.0, 1.0))
+			var cock := smoothstep(0.55, 0.95, u)
+			for k in range(1, CTRL):
+				var s := float(k) / float(CTRL - 1)
+				aim[k] += Vector3(0.0, -1.1 * gather * (1.0 - s * 0.4) + 0.7 * cock * s, 0.0) - to * (2.2 * cock * s * s)
+			curl = lerpf(0.4, 1.4, smoothstep(0.1, 0.9, u))
+			# A short warning has no time to be slow in.
+			stiff = clampf(1.5 / a.act_len, 1.0, 3.0)
+		Act.LIE:
+			# The blow runs along it: one heave and a shiver, and it lies still.
+			stiff = 2.2
+			a.lay += delta
+			var heave := exp(-a.lay * 5.5) * absf(sin(a.lay * 11.0))
+			for k in range(1, CTRL):
+				var s := float(k) / float(CTRL - 1)
+				aim[k].y += 0.8 * heave * sin(PI * s)
+			curl = 0.25
+		Act.THRASH, Act.RECOIL:
+			stiff = 1.6
+			curl = 2.2 * sin(_t * 7.0 + a.phase)
+		_:
+			if slack:
+				stiff = 1.4
+				curl = 0.5
+			elif a.order == Order.REACH:
+				curl = 1.3 + 0.5 * sin(_t * 0.9 + a.phase)
+			elif _die_t >= 0.0 or _roar > 0.02:
+				curl = -1.2 + 1.2 * sin(_t * 3.0 + a.phase)
+			elif i < 2:
+				# The pair before its eyes lie low, so as not to hide them.
+				for k in [1, 2]:
+					aim[k].y = minf(aim[k].y, maxf(Terrain.SEA_LEVEL - 0.55 * float(3 - k), a.ground[k] + 0.4))
+	if _rear > 0.01 and i < 2:
+		# Reared, the pair before its face part, and the beak is there between them.
+		var lat := Vector3(-a.out.z, 0.0, a.out.x) * (-1.0 if i == 0 else 1.0)
+		for k in range(1, 5):
+			aim[k] += lat * (1.7 * _rear * sin(PI * float(k) / 5.0))
+	var calm := FOLLOW_MOST if a.act != Act.LIE else 1.0
+	var left := minf(delta, 0.2)
+	while left > 0.0:
+		var h := minf(left, 0.02)
+		left -= h
+		for k in range(1, CTRL):
+			var w := lerpf(FOLLOW_ROOT, FOLLOW_TIP, float(k) / float(CTRL - 1)) * stiff
+			var v := a.speed[k] + ((aim[k] - a.shown[k]) * (w * w) - a.speed[k] * (2.0 * FOLLOW_DAMP * w)) * h
+			a.speed[k] = v
+			a.shown[k] += v * h
+	a.shown[0] = a.pts[0]
+	for k in range(1, CTRL):
+		var off := a.shown[k] - a.pts[k]
+		if off.length_squared() > calm * calm:
+			a.shown[k] = a.pts[k] + off.limit_length(calm)
+	a.curl = lerpf(a.curl, curl, 1.0 - exp(-2.6 * stiff * delta))
+	a.grip = move_toward(a.grip, 1.0 if _on_tower(a) and a.act == Act.NONE and not slack else 0.0, delta * (0.42 if a.act == Act.NONE else 2.5))
+	# Wet while any of it is in the sea, and for a while after.
+	var low := minf(a.shown[4].y, a.shown[CTRL - 1].y)
+	a.wet = 1.0 if low < Terrain.SEA_LEVEL + 0.4 else maxf(0.0, a.wet - delta * 0.28)
+
+# Whether what it reaches for is up the lighthouse.
+func _on_tower(a: Arm) -> bool:
+	if a.order != Order.REACH:
+		return false
+	var lh = get_parent().get("lighthouse") if get_parent() != null else null
+	if not (lh is Node3D) or not is_instance_valid(lh):
+		return false
+	var d: Vector3 = a.order_at - (lh as Node3D).global_position
+	return d.y > 5.0 and Vector2(d.x, d.z).length() < 2.5
+
+# A point on the smooth curve (a uniform B-spline, its ends drawn out so it reaches them).
+func _spline(p: PackedVector3Array, f: float) -> Vector3:
+	var n := p.size()
+	var i := mini(int(f), n - 2)
+	var u := f - float(i)
+	var b := p[i]
+	var c := p[i + 1]
+	var a := p[i - 1] if i > 0 else b * 2.0 - c
+	var d := p[i + 2] if i + 2 < n else c * 2.0 - b
+	var v := 1.0 - u
+	return (a * (v * v * v) + b * (3.0 * u * u * u - 6.0 * u * u + 4.0) + c * (-3.0 * u * u * u + 3.0 * u * u + 3.0 * u + 1.0) + d * (u * u * u)) / 6.0
+
+# Evenly spaced points along the smooth curve through `p`, and where each lies on it.
+func _even(p: PackedVector3Array, out: PackedVector3Array, where: PackedFloat32Array) -> float:
+	var span := float(p.size() - 1)
+	var fine := PackedVector3Array()
+	var run := PackedFloat32Array()
+	fine.resize(FINE + 1)
+	run.resize(FINE + 1)
+	var length := 0.0
+	for q in FINE + 1:
+		fine[q] = _spline(p, span * float(q) / float(FINE))
+		if q > 0:
+			length += fine[q].distance_to(fine[q - 1])
+		run[q] = length
+	var q := 0
+	for r in SPINE:
+		var want := length * float(r) / float(SPINE - 1)
+		while q < FINE - 1 and run[q + 1] < want:
+			q += 1
+		var u := clampf((want - run[q]) / maxf(run[q + 1] - run[q], 0.0001), 0.0, 1.0)
+		out[r] = fine[q].lerp(fine[q + 1], u)
+		where[r] = span * (float(q) + u) / float(FINE)
+	return length
+
+# Lays the curve the arm is seen along, from deep inside the head to the tip, and gives
+# it to the shader.
+func _sweep(a: Arm, i: int, inside: Transform3D) -> void:
+	var ang := deg_to_rad(float(ARM_ANGLES[i]))
+	var dir := Vector3(sin(ang), 0.0, -cos(ang))
+	var line := PackedVector3Array([inside * (dir * 0.9 + Vector3(0.0, 0.35, 0.0)), inside * (dir * 2.3 + Vector3(0.0, -0.45, 0.0))])
+	line.append_array(a.shown)
+	if a.act != Act.LIE and a.act != Act.STRIKE:
+		# Round off whatever corner its points make.
+		for k in range(3, line.size() - 1):
+			line[k] = (a.shown[k - 3] + a.shown[k - 1]) * 0.25 + a.shown[k - 2] * 0.5
+	var where := PackedFloat32Array()
+	where.resize(SPINE)
+	var spine := a.spine
+	var length := _even(line, spine, where)
+	if a.grip > 0.0:
+		length = lerpf(length, _wrap(a, line, spine), smoothstep(0.0, 0.45, a.grip))
+	# The way its back faces, carried along from the root so its belly stays on the
+	# inside of whatever it goes round.
+	var back := a.back
+	var was := (spine[1] - spine[0]).normalized()
+	var up := (Vector3.UP - was * was.y)
+	up = up.normalized() if up.length_squared() > 0.01 else a.out
+	var held := smoothstep(0.0, 0.6, a.grip)
+	for r in SPINE:
+		var tan := spine[mini(r + 1, SPINE - 1)] - spine[maxi(r - 1, 0)]
+		tan = tan.normalized() if tan.length_squared() > 0.000001 else was
+		if was.dot(tan) > -0.999:
+			up = Quaternion(was, tan) * up
+		up = (up - tan * tan.dot(up)).normalized()
+		was = tan
+		back[r] = up
+	# The tip's curl: each step along it turned a little more than the last.
+	var curl := a.curl * (1.0 - held) * (0.35 if a.stump else 1.0)
+	if absf(curl) > 0.02:
+		var at := spine[CURL_FROM]
+		var from := spine[CURL_FROM]
+		var steps := float(SPINE - 1 - CURL_FROM)
+		var turn := Quaternion.IDENTITY
+		for r in range(CURL_FROM, SPINE - 1):
+			var seg := spine[r + 1] - from
+			from = spine[r + 1]
+			var side := seg.cross(back[r])
+			if side.length_squared() > 0.000001:
+				var u := float(r - CURL_FROM + 1) / steps
+				turn = Quaternion((turn * side).normalized(), -curl * 2.0 * u / steps) * turn
+			at += turn * seg
+			spine[r + 1] = at
+			back[r + 1] = turn * back[r + 1]
+	if a.near_land and a.grip < 0.5:
+		_lift(a, spine, where)
+	var ends := maxf(a.grown, STUMP) if a.stump else 1.0
+	# Drawn out it thins, drawn in it thickens: there is only so much of it.
+	var girth := clampf(pow(maxf(length, 0.5) / (ARM_NATURAL * ends), -0.45), 0.78, 1.16)
+	girth *= 1.0 if a.stump else lerpf(0.5, 1.0, a.grown * _emerge)
+	_unkink(spine, ends, girth)
+	# The tower turns its belly to the stone.
+	if held > 0.0:
+		var axis: Vector3 = (get_parent().get("lighthouse") as Node3D).global_position
+		for r in SPINE:
+			var off := spine[r] - axis
+			off.y = 0.0
+			var near := held * smoothstep(5.0, 2.4, off.length())
+			if near > 0.0:
+				back[r] = back[r].slerp(off.normalized(), near).normalized() if back[r].dot(off) > -0.99 * off.length() else off.normalized()
+	a.mat.set_shader_parameter("spine", spine)
+	a.mat.set_shader_parameter("back", back)
+	a.mat.set_shader_parameter("ends", ends)
+	a.mat.set_shader_parameter("girth", girth)
+	a.bent = girth
+	var box := AABB(spine[0], Vector3.ZERO)
+	for r in range(2, SPINE, 2):
+		box = box.expand(spine[r])
+	a.inst.custom_aabb = box.grow(2.0)
+
+# No arm bends tighter than its own thickness allows: where the curve would, it is eased.
+func _unkink(spine: PackedVector3Array, ends: float, girth: float) -> void:
+	for pass_ in 3:
+		for r in range(1, SPINE - 1):
+			var mean := (spine[r - 1] + spine[r + 1]) * 0.5
+			var off := mean - spine[r]
+			var gap := spine[r + 1].distance_squared_to(spine[r - 1]) * 0.25
+			var thick := lerpf(ARM_THICK, ARM_TIP, float(r) / float(SPINE - 1) * ends) * girth
+			var tight := 2.0 * off.length() / maxf(gap, 0.0001) * thick
+			if tight > 0.55:
+				spine[r] += off * minf((tight - 0.55) * 0.9, 0.7)
+
+# The arm round the lighthouse: up out of the sea to the tower's shoulder, then round it
+# under the gallery, winding on as the grip closes.
+func _wrap(a: Arm, line: PackedVector3Array, spine: PackedVector3Array) -> float:
+	var axis: Vector3 = (get_parent().get("lighthouse") as Node3D).global_position
+	var way := a.pts[0] - axis
+	var bearing := atan2(way.z, way.x)
+	var hand := 1.0 if a.phase - floorf(a.phase) > 0.5 else -1.0
+	var ring := 1.85
+	var on := bearing - hand * 1.35
+	var foot := axis + Vector3(cos(on) * ring, 4.6, sin(on) * ring)
+	var path := PackedVector3Array()
+	for k in 7:
+		path.append(line[k])
+	# Up and over to it.
+	var from := path[6]
+	var top := maxf(foot.y, from.y) + 1.6
+	path.append(Vector3(lerpf(from.x, foot.x, 0.5), lerpf(from.y, top, 0.75), lerpf(from.z, foot.z, 0.5)))
+	var wound := 6.6 * smoothstep(0.15, 1.0, a.grip)
+	var gone := 0.0
+	var at := foot
+	var step := 0.66
+	for k in 11:
+		path.append(at)
+		var turn := minf(gone + step, wound) - gone
+		if turn > 0.001:
+			gone += turn
+			var g := on + hand * gone
+			# The coil draws in as the arm thins, so it lies on the stone.
+			at = axis + Vector3(cos(g) * (ring - 0.055 * float(k)), 4.6 + 0.30 * float(k + 1), sin(g) * (ring - 0.055 * float(k)))
+		else:
+			# What has not gone round yet feels about in the air beyond.
+			var g := on + hand * gone
+			at += Vector3(-sin(g) * hand, 0.25 + 0.2 * sin(_t * 2.0 + float(k)), cos(g) * hand) * (step * ring * 0.8)
+	var out := PackedVector3Array()
+	out.resize(SPINE)
+	var where := PackedFloat32Array()
+	where.resize(SPINE)
+	var length := _even(path, out, where)
+	var close := smoothstep(0.0, 0.45, a.grip)
+	for r in SPINE:
+		spine[r] = spine[r].lerp(out[r], close)
+	return length
+
+# Clear of the ground: what the land pushes up it pushes up gently, over its neighbours
+# too, so an arm goes over an edge in a curve.
+func _lift(a: Arm, spine: PackedVector3Array, where: PackedFloat32Array) -> void:
+	var up := PackedFloat32Array()
+	up.resize(SPINE)
+	var any := false
+	for r in SPINE:
+		var f := where[r] - 2.0
+		if f <= 0.0:
+			continue
+		var i := mini(int(f), CTRL - 2)
+		var ground := maxf(a.ground[i], a.ground[i + 1]) if f - float(i) > 0.15 and f - float(i) < 0.85 else a.ground[i + roundi(f - float(i))]
+		if ground < Terrain.SEA_LEVEL - 1.4:
+			continue
+		var need := ground + 0.62 * lerpf(ARM_THICK, ARM_TIP, float(r) / float(SPINE - 1)) - spine[r].y
+		if need > 0.0:
+			up[r] = need
+			any = true
+	if not any:
+		return
+	for pass_ in 3:
+		var was := PackedFloat32Array(up)
+		for r in range(1, SPINE - 1):
+			up[r] = maxf(was[r], 0.27 * was[r - 1] + 0.46 * was[r] + 0.27 * was[r + 1]) if pass_ < 2 else 0.27 * was[r - 1] + 0.46 * was[r] + 0.27 * was[r + 1]
+	for r in SPINE:
+		spine[r].y += up[r]
+
+func _show_webs(delta: float) -> void:
+	var middle := _head.global_transform * Vector3(0.0, 0.3, 0.0)
+	for w in ARMS:
+		var a := _arms[ROUND[w]]
+		var b := _arms[ROUND[(w + 1) % ARMS]]
+		var on := a.inst.visible and b.inst.visible
+		var want := 0.0
+		if on:
+			# Where the arms part far, or either is not all there, the skin draws back.
+			var apart := maxf(a.spine[7].distance_to(b.spine[7]), a.spine[11].distance_to(b.spine[11]) * 0.62)
+			want = lerpf(1.0, 0.45, smoothstep(6.5, 15.0, apart)) * minf(minf(a.grown, b.grown) * _emerge * 1.5, 1.0)
+		_web_reach[w] = lerpf(_web_reach[w], want, 1.0 - exp(-5.0 * delta)) if on else 0.0
+		_webs[w].visible = on and _web_reach[w] > 0.05
+		if not _webs[w].visible:
+			continue
+		var m := _web_mats[w]
+		# Before the face it is cut high, for the beak.
+		var front := w == 3
+		m.set_shader_parameter("one", a.spine.slice(0, WEB_POINTS))
+		m.set_shader_parameter("two", b.spine.slice(0, WEB_POINTS))
+		m.set_shader_parameter("reach", WEB_REACH * _web_reach[w])
+		m.set_shader_parameter("hem", (6.0 if front else 9.6) * _web_reach[w])
+		m.set_shader_parameter("middle", middle)
+		m.set_shader_parameter("clock", _t + float(w))
+		m.set_shader_parameter("sea", Terrain.SEA_LEVEL)
+		m.set_shader_parameter("awash", _emerge * (1.0 - _rear))
+		_webs[w].custom_aabb = a.inst.custom_aabb.merge(b.inst.custom_aabb)
+
+# Water let go from the undersides of arms that have come up out of the sea.
+func _show_drips(delta: float) -> void:
+	if _drips == null or not is_inside_tree():
+		return
+	_drip_t += minf(delta, 0.1)
+	while _drip_t > 0.03:
+		_drip_t -= 0.03
+		var a := _arms[randi() % ARMS]
+		if not a.inst.visible or a.wet < 0.05 or randf() > a.wet:
+			continue
+		for n in 3:
+			var r := randi_range(5, SPINE - 3)
+			var p := a.spine[r]
+			if p.y > Terrain.SEA_LEVEL + 1.0:
+				p -= a.back[r] * a.bent * lerpf(ARM_THICK, ARM_TIP, float(r) / float(SPINE - 1)) * 0.7
+				_drips.emit_particle(Transform3D(Basis.IDENTITY, p), Vector3(0.0, -0.6, 0.0), Color.WHITE, Color.WHITE,
+					GPUParticles3D.EMIT_FLAG_POSITION | GPUParticles3D.EMIT_FLAG_VELOCITY)
+
+# The end of a severed arm, falling: it drops where it was, writhes, and is still.
+func _drop_piece(a: Arm) -> void:
+	if not a.showing or not a.inst.visible or a.grown < 0.8:
+		return
+	var from := int(STUMP * float(SPINE - 1))
+	var m: ShaderMaterial = a.mat.duplicate()
+	var pts := PackedVector3Array()
+	var back := PackedVector3Array()
+	var speed := PackedVector3Array()
+	# How low each bit of it will come to lie.
+	var rest := PackedFloat32Array()
+	for r in SPINE:
+		var f := lerpf(float(from), float(SPINE - 1), float(r) / float(SPINE - 1))
+		var k := mini(int(f), SPINE - 2)
+		pts.append(a.spine[k].lerp(a.spine[k + 1], f - float(k)))
+		back.append(a.back[k])
+		rest.append(maxf(Terrain.height_at(pts[r].x, pts[r].z), Terrain.SEA_LEVEL - 0.3) + 0.4 * lerpf(0.9, 0.12, float(r) / float(SPINE - 1)))
+		var s := float(r) / float(SPINE - 1)
+		speed.append(a.out * lerpf(0.6, 2.6, s) + Vector3(0.0, 1.2 * sin(PI * s), 0.0))
+	m.set_shader_parameter("begins", STUMP)
+	m.set_shader_parameter("ends", 1.0)
+	m.set_shader_parameter("back", back)
+	var inst := _swept(a.inst.mesh, m)
+	inst.visible = true
+	_pieces.append({"inst": inst, "mat": m, "pts": pts, "speed": speed, "rest": rest, "t": 0.0, "phase": a.phase})
+
+func _show_pieces(delta: float) -> void:
+	for i in range(_pieces.size() - 1, -1, -1):
+		var d: Dictionary = _pieces[i]
+		var pts: PackedVector3Array = d["pts"]
+		var speed: PackedVector3Array = d["speed"]
+		var rest: PackedFloat32Array = d["rest"]
+		d["t"] = float(d["t"]) + delta
+		var t: float = d["t"]
+		if t > 7.0:
+			(d["inst"] as Node).queue_free()
+			_pieces.remove_at(i)
+			continue
+		var sunk := 2.6 * smoothstep(4.0, 7.0, t)
+		var alive := exp(-t * 0.7)
+		var out := PackedVector3Array()
+		var box := AABB(pts[0], Vector3.ZERO)
+		for r in SPINE:
+			var s := float(r) / float(SPINE - 1)
+			speed[r].y -= 11.0 * delta
+			var p := pts[r] + speed[r] * delta
+			if p.y < rest[r]:
+				p.y = rest[r]
+				speed[r] = Vector3.ZERO
+			pts[r] = p
+			var writhe := Vector3(sin(t * 6.0 + s * 7.0 + float(d["phase"])), 0.6 * absf(sin(t * 7.3 + s * 5.0)), cos(t * 5.1 + s * 6.0)) * (0.75 * alive * s)
+			out.append(p + writhe - Vector3(0.0, sunk, 0.0))
+			box = box.expand(out[r])
+		d["pts"] = pts
+		d["speed"] = speed
+		(d["mat"] as ShaderMaterial).set_shader_parameter("spine", out)
+		(d["inst"] as MeshInstance3D).custom_aabb = box.grow(1.5)
 
 # ---- water and spray ----
 # Every machine makes its own (the body is only looks), so none of it goes over the network.

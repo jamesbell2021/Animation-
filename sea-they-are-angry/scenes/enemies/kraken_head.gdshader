@@ -1,0 +1,62 @@
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+// The kraken's head, lids and beak (KrakenBody). The normal map is in the model's own
+// space, not tangent space (art/source/characters/build_kraken.py).
+
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D normal_tex : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform vec3 pale : source_color = vec3(1.0);
+/// 0 to 1: the pale flash of a blow landing.
+uniform float flash = 0.0;
+/// The mantle fills and empties: -1 to 1.
+uniform float breath = 0.0;
+/// How far the bag of the mantle hangs behind the rest of it as it moves (metres).
+uniform vec3 drag = vec3(0.0);
+/// Water streaming off it, 0 to 1.
+uniform float wet = 0.0;
+uniform float clock = 0.0;
+/// Only the head itself breathes and hangs, not its lids and beak.
+uniform float soft = 0.0;
+
+varying vec3 at;
+
+void vertex() {
+	vec3 v = VERTEX;
+	float bag = smoothstep(-1.2, 5.0, v.z) * smoothstep(-0.2, 3.2, v.y) * soft;
+	VERTEX += NORMAL * (0.16 * breath * bag);
+	VERTEX += drag * bag * bag;
+	// Weed hangs and swings.
+	float hang = UV2.x * soft;
+	VERTEX += (vec3(sin(clock * 1.3 + v.x * 2.0), 0.0, cos(clock * 1.1 + v.z * 2.0)) * 0.14 + drag * 0.8) * hang;
+	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float grain(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+
+void fragment() {
+	vec4 t = texture(albedo_tex, UV);
+	vec4 m = texture(normal_tex, UV);
+	// (The barnacles and the weed go by the mesh's own.)
+	vec3 own = normalize((VIEW_MATRIX * (MODEL_MATRIX * vec4(m.xyz * 2.0 - 1.0, 0.0))).xyz);
+	NORMAL = normalize(mix(NORMAL, own, step(0.5, m.a)));
+	vec3 up = normalize((vec4(NORMAL, 0.0) * VIEW_MATRIX).xyz);
+	// Water runs down it in sheets and strings.
+	float across = (at.x - at.z) * 7.0;
+	float run = grain(vec2(across, at.y * 0.4 + clock * 2.6)) * 0.65 + grain(vec2(across * 2.7, at.y * 0.9 + clock * 4.1)) * 0.35;
+	run = smoothstep(0.52, 0.8, run) * wet * smoothstep(0.95, 0.5, abs(up.y));
+	ALBEDO = mix(t.rgb * pale, vec3(0.55, 0.64, 0.68), run * 0.22);
+	ROUGHNESS = mix(t.a, 0.14, max(run, wet * 0.3));
+	SPECULAR = 0.45;
+	RIM = 0.35;
+	RIM_TINT = 0.5;
+	EMISSION = vec3(1.0, 0.95, 0.85) * flash * 0.5;
+}
