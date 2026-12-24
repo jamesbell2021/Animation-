@@ -66,9 +66,9 @@ The creatures and the hammer:
 |---|---|
 | ![drowned](screenshots/characters_drowned.png) | ![crab and squid](screenshots/characters_crab_squid.png) |
 
-The creatures were remodelled in December 2026 to match the concept sheet: faceted flat-shaded planes instead of smooth clay, colour painted from a detailed sculpt (dark creases, worn light edges), believable anatomy, and silhouettes that read from the game's high camera at night (the Bloated's hanging belly, the Smotherer's long black hands and mane of wrack, the Crab's one great claw, the sou'wester and coat tails of the Drowned). The Drowned, the horde's rank and file, are new, in three looks. How they are built is in `art/README.md`. The older pictures further down this page (`creature_*.png`, `characters_creatures_night.png`, `anim_creatures.png`) still show the earlier models.
+The creatures were remodelled in December 2026 to match the concept sheet: faceted flat-shaded planes instead of smooth clay, colour painted from a detailed sculpt (dark creases, worn light edges), believable anatomy, and silhouettes that read from the game's high camera at night (the Bloated's hanging belly, the Smotherer's long black hands and mane of wrack, the Crab's one great claw, the sou'wester and coat tails of the Drowned). The Drowned, the horde's rank and file, are new, in three looks. How they are built is in `art/README.md`. The other creature pictures on this page (`creature_*.png`, `anim_creatures.png`, the story and weather shots) still show the earlier models.
 
-| The keepers in the game | The creatures at the homestead on a clear night | The Eel coiled on the tower |
+| The keepers in the game | The remodelled creatures in the game, on the east beach at night | The Eel coiled on the tower |
 |---|---|---|
 | ![in game](screenshots/characters_keepers_ingame.png) | ![creatures](screenshots/characters_creatures_night.png) | ![eel](screenshots/characters_eel_coil.png) |
 

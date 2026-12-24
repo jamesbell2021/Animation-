@@ -1619,7 +1619,7 @@ def drowned_mats():
         "gansey": cmat("gansey", (0.08, 0.11, 0.17), (0.15, 0.19, 0.27), scale=4, pattern='X', pscale=75, pstrength=0.3, edge=1.3, grade=0.2,
                        mottle=(0.16, 0.2, 0.2), mamount=0.5),
         "trousers": cmat("trousers", (0.10, 0.09, 0.085), (0.21, 0.18, 0.15), scale=5, edge=1.1, grade=0.25, mottle=(0.2, 0.24, 0.16)),
-        "oilskin": cmat("oilskin", (0.40, 0.31, 0.09), (0.60, 0.48, 0.16), scale=4, edge=1.3, grade=0.35, mottle=(0.15, 0.15, 0.08), mscale=6, mamount=0.85),
+        "oilskin": cmat("oilskin", (0.36, 0.29, 0.10), (0.56, 0.46, 0.17), scale=4, edge=1.3, grade=0.35, mottle=(0.15, 0.15, 0.08), mscale=6, mamount=0.85),
         "boot": cmat("boot", (0.035, 0.04, 0.045), (0.11, 0.12, 0.12), scale=6, edge=1.4),
         "weed": cmat("weed", (0.07, 0.12, 0.05), (0.17, 0.22, 0.08), scale=9, edge=0.6, mottle=(0.2, 0.13, 0.06), mamount=0.6, top=0.1),
         "hair": cmat("hair", (0.05, 0.05, 0.05), (0.14, 0.13, 0.11), scale=10, edge=1.0),
@@ -1747,16 +1747,18 @@ def build_drowned(variant="a"):
     mark("mouth", mouth + Vector((0, -0.01, 0)))
     direct = []
     if variant == "b":
-        # A sou'wester: crown, a brim dipping long over the neck, one side torn.
-        crown = dome("crown", C + Vector((0, 0.01, c * 0.28)), (a * 1.2, b * 1.18, c * 0.95), cut=0.0, mat=M["oilskin"], segs=20, rings=12)
+        # A sou'wester: a round crown and a wide brim, longest over the neck.
+        crown = dome("crown", C + Vector((0, 0.008, c * 0.34)), (a * 1.14, b * 1.12, c * 0.86), cut=0.0, mat=M["oilskin"], segs=20, rings=12)
         hclay.append(crown)
-        brim = lp_loft("brim", [(C + Vector((0, 0.05, c * 0.26)), a * 2.3, b * 2.6), (C + Vector((0, 0.03, c * 0.4)), a * 1.2, b * 1.2)], 18, M["oilskin"])
-        brim = subdivide(brim, 1)
+        bz = C.z + c * 0.34
+        brim = lp_loft("brim", [(Vector((C.x, C.y + 0.035, bz - 0.012)), a * 2.5, b * 2.75), (Vector((C.x, C.y + 0.035, bz + 0.006)), a * 2.5, b * 2.75)], 20, M["oilskin"])
+        brim = subdivide(brim, 2)
 
         def droop(co, n):
             r = co - C
-            k = max(0.0, r.y / (b * 2.2))
-            co.z -= 0.05 * k * k + 0.012 * max(0.0, -r.y / (b * 2.2)) + 0.015 * math.sin(r.x * 30.0) * abs(r.x) / (a * 2)
+            back = max(0.0, r.y / (b * 2.7))
+            rim = min(1.0, math.hypot(r.x / (a * 2.5), (r.y - 0.035) / (b * 2.75)))
+            co.z -= 0.07 * back * back + 0.028 * rim * rim + 0.012 * math.sin(math.atan2(r.x, r.y) * 5.0) * rim
             return co
         hclay.append(lp_shape(brim, droop))
     else:
@@ -1771,7 +1773,7 @@ def build_drowned(variant="a"):
             L = rnd.uniform(0.1, 0.17)
             pts = [root, root + out * 0.03 + Vector((0, 0, -L * 0.35)), root + out * 0.036 + Vector((0, 0, -L * 0.7)), root + out * 0.03 + Vector((0, 0, -L))]
             direct.append(lp_ribbon("lock", pts, [0.035, 0.04, 0.03, 0.006], out, M["hair"]))
-    head = lp_fuse("head", hclay, 520 if variant != "b" else 600, voxel=0.004)
+    head = lp_fuse("head", hclay, 520 if variant != "b" else 640, voxel=0.004 if variant != "b" else 0.0035)
     bind_rigid(head, "head")
     for o in direct:
         bind_rigid(o, "head")
@@ -2114,19 +2116,21 @@ def build_smotherer():
             continue
         out = Vector((math.sin(ang), -math.cos(ang), 0))
         root = C + Vector((out.x * a * 0.8, out.y * b * 0.8 + 0.01, c * (0.7 if not front else 0.55)))
-        L = rnd.uniform(0.2, 0.3) if front else rnd.uniform(0.5, 0.85)
+        side = not front and abs(ang) < 2.2
+        L = rnd.uniform(0.2, 0.3) if front else rnd.uniform(0.3, 0.42) if side else rnd.uniform(0.55, 0.85)
         drop = [0.0, 0.2, 0.45, 0.72, 1.0]
-        push = a * (0.5 if front else 0.75)
+        push = a * (0.5 if front else 0.7)
         pts = [root + out * (push * math.sin(math.pi * min(1.0, u * 1.6) * 0.5)) + Vector((0.012 * math.sin(k * 2.1 + u * 5.0), 0, -L * u)) for u in drop]
-        if not front:
+        if not front and not side:
             for q in pts[2:]:
-                # Lie it on the back and shoulders: nothing hangs through the body.
-                lim = (0.16 if abs(out.x) > 0.5 else 0.115) + 0.01
-                r = math.hypot(q.x / lim, (q.y - 0.01) / 0.1)
-                if r < 1.0:
-                    q.x, q.y = q.x / r, 0.01 + (q.y - 0.01) / r
+                # Lie it down the back: nothing hangs through the body.
+                q.y = max(q.y, 0.105 + 0.03 * abs(q.x) / 0.1)
         fr = lp_ribbon("mane", pts, [0.05, 0.062, 0.058, 0.045, 0.012], out, M["weed"], fork=0.05)
-        direct.append(lp_bind(fr, rig, ["head", "neck", "chest", "spine"], power=3.0))
+        if front or side:
+            bind_rigid(fr, "head")
+            direct.append(fr)
+        else:
+            direct.append(lp_bind(fr, rig, ["head", "neck", "chest", "spine"], power=3.0))
     # The shroud's hem in strips.
     for k in range(7):
         ang = -math.pi + 2 * math.pi * (k + 0.5) / 7
@@ -2442,7 +2446,7 @@ def build_eel_head():
     clay = [skull, jaw, blob("maw", (0, 0.1, -0.17), (0.3, 0.42, 0.14), 16, 10, M["maw"]),
             blob("tongue", (0, -0.2, -0.38), (0.12, 0.3, 0.05), 12, 8, M["maw"])]
     # The start of the back fin, torn; a ridge down the snout.
-    crest = lp_loft("crest", [(Vector((0, -0.3, 0.3)), 0.02, 0.02), (Vector((0, 0.25, 0.5)), 0.03, 0.08), (Vector((0, 0.72, 0.56)), 0.035, 0.13)], 8, M["skin"], u=(1, 0, 0))
+    crest = lp_loft("crest", [(Vector((0, -0.3, 0.3)), 0.02, 0.02), (Vector((0, 0.25, 0.47)), 0.03, 0.06), (Vector((0, 0.72, 0.5)), 0.035, 0.09)], 8, M["skin"], u=(1, 0, 0))
     clay.append(subdivide(crest, 1))
     for s in (1, -1):
         e = Vector((s * 0.29, -0.32, 0.24))
@@ -2455,7 +2459,7 @@ def build_eel_head():
         clay.append(blob("cheek", (s * 0.36, 0.28, -0.04), (0.2, 0.3, 0.24), 14, 10, M["skin"]))
         clay.append(tube("nostril", (s * 0.07, -0.93, 0.1), (s * 0.1, -1.04, 0.17), 0.035, 0.028, 8, M["skin"]))
         for g in range(3):
-            clay.append(box("gill", (s * (0.455 + 0.02 * g), 0.36 + 0.11 * g, 0.03), (0.05, 0.035, 0.28), M["gill"], 0.008, rot=(0, 0, s * 0.25)))
+            clay.append(box("gill", (s * (0.4 + 0.035 * g), 0.3 + 0.1 * g, 0.03), (0.04, 0.03, 0.26), M["gill"], 0.008, rot=(0, 0, s * 0.25)))
         clay.append(box("scar", (s * 0.3, -0.05 + 0.2 * s, 0.33), (0.02, 0.3, 0.03), M["scar"], 0.006, rot=(0, s * 0.5, 0.5 * s)))
     head = lp_fuse(name, clay, 2300, voxel=0.016)
     parts = [head]

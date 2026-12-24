@@ -1500,7 +1500,7 @@ def squid_clips(sk):
         return pose, speed
 
     crawl, crawl_speed = haul(15.0, 0.55, 24.0, 0.02, 0.015, -3.0)
-    dash, dash_speed = haul(34.0, 0.45, 32.0, 0.06, 0.05, -9.0, rise=0.06)
+    dash, dash_speed = haul(26.0, 0.45, 32.0, 0.06, 0.05, -9.0, rise=0.06)
 
     def idle(t):
         w = math.sin(2 * math.pi * t)
@@ -1789,8 +1789,8 @@ def drowned_idle(b):
         b.hips((0.025 * w, 0.01 * w2, -0.05 - 0.01 * jerk), pitch=8.0 + 2.0 * w2, roll=-3.0 * w, yaw=4.0 * w)
         over = b.stand_feet(0.03, 12.0)
         b.trunk(spine=(12.0 + 2.0 * w2, 3.0 * w, 0.0), chest=(12.0 + 8.0 * jerk, 3.0 * w, 6.0 * jerk), neck=(16.0, 0.0, 0.0))
-        b.arm_swing("L", 6.0 + 4.0 * w2, 6.0, 12.0 + 10.0 * jerk)
-        b.arm_swing("R", 14.0 - 5.0 * w, 9.0, 34.0 + 6.0 * w2 + 14.0 * jerk)
+        b.arm_swing("L", 6.0 + 4.0 * w2, -13.0, 12.0 + 10.0 * jerk, twist=10.0)
+        b.arm_swing("R", 14.0 - 5.0 * w, -11.0, 34.0 + 6.0 * w2 + 14.0 * jerk, twist=14.0)
         b.look(24.0 - 10.0 * jerk, 24.0 + 5.0 * w + 12.0 * jerk, 8.0 * w, amount=0.75)
         return over
     return pose
