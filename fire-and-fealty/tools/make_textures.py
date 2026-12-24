@@ -7,7 +7,7 @@ board.png  256x256, 4x4 tiles of 64: ground, walls, roofs, table
 paint.png  256x256, 8x8 cells of 32: figure paint (top two rows) and heraldry (the rest)
 sprites.png 128x128, 4x4 cells of 32: flames, smoke, stars, sparks
 props.png  128x128, 2x2 cells of 64: rulebook pages, box lid, tin label
-dice.png   128x128, 4x4 cells of 32: the ten numbers of the die
+dice.png   256x256, 4x4 cells of 64: the ten numbers of the die
 panel.png  window frame for the interface, a 9-slice
 Paint over any of them by hand and keep your version: nothing regenerates them for you.
 """
@@ -106,8 +106,8 @@ def planks(n, count, seed, colours, gap, vertical=False, joints=True):
 def board():
     n = 64
     t = {}
-    g = ramp(fractal(n, 6, 1), ["3c5426", "4a662c", "587634", "68863c", "7a9646"])
-    t[0] = speck(speck(g, 90, ["8aa64e", "92ae58"]), 60, ["36501f", "40582a"])          # static grass
+    g = ramp(fractal(n, 6, 1), ["40542c", "4a6030", "546c36", "5e783c", "6a8444"])
+    t[0] = speck(speck(g, 60, ["768c48", "7a904c"]), 60, ["3c5226", "44582c"])          # static grass
     t[1] = speck(ramp(fractal(n, 7, 11), ["5a4a28", "6e5a30", "80693a", "8c7a42", "748040"]), 130, ["a08a4c", "4c4022", "6c7a38"])  # dry scrub
     t[2] = speck(ramp(fractal(n, 6, 21), ["2e3a1e", "3a4624", "4a4a28", "5a4c2c"]), 110, ["6e5630", "80602c", "28301a"])  # forest floor
     t[3] = bricks(n, 16, 16, 31, ["6e6a66", "7e7a74", "908a82", "a29c90"], "4e4a48")     # flagstones
@@ -365,13 +365,13 @@ def props():
 
 
 def dice():
-    sheet = Image.fromarray(np.dstack([ramp(fractal(128, 12, 601), ["ddd0b0", "e8dcc0", "f0e6cc"])]))
+    sheet = Image.fromarray(ramp(fractal(256, 16, 601), ["e2d6b8", "ece2c6", "f4ecd4"]))
     for i in range(10):
-        cell = Image.new("1", (32, 32))
-        ImageDraw.Draw(cell).text((16, 16), str(i + 1), font=lettering(20 if i < 9 else 17, False), fill=1, anchor="mm")
+        cell = Image.new("1", (64, 64))
+        ImageDraw.Draw(cell).text((32, 32), str(i + 1), font=lettering(27 if i < 9 else 23, False), fill=1, anchor="mm")
         if i + 1 in (6, 9):
-            ImageDraw.Draw(cell).line((10, 27, 21, 27), fill=1, width=2)
-        sheet.paste((122, 22, 20), (i % 4 * 32, i // 4 * 32), cell)
+            ImageDraw.Draw(cell).rectangle((25, 45, 39, 47), fill=1)
+        sheet.paste((122, 22, 20), (i % 4 * 64, i // 4 * 64), cell)
     sheet.save(os.path.join(OUT, "dice.png"))
 
 

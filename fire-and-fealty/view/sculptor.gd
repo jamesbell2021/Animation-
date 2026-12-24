@@ -7,8 +7,8 @@ extends RefCounted
 
 enum { ENAMEL, MAIL, PLATE, CLOTH, LEATHER, WOOD, FACE, BEARD, FLOCK, HIDE, HAIR, QUILT, DARK, LEAD }
 
-const RED := {"main": Color(0.78, 0.15, 0.13), "dark": Color(0.5, 0.08, 0.09), "trim": Color(0.95, 0.76, 0.34), "hose": [Color(0.86, 0.78, 0.6), Color(0.45, 0.3, 0.2), Color(0.62, 0.16, 0.14)]}
-const BLUE := {"main": Color(0.2, 0.33, 0.7), "dark": Color(0.12, 0.18, 0.45), "trim": Color(0.92, 0.92, 0.88), "hose": [Color(0.75, 0.76, 0.78), Color(0.3, 0.3, 0.36), Color(0.2, 0.3, 0.58)]}
+const RED := {"rim": Color(1.5, 0.3, 0.24), "main": Color(0.78, 0.15, 0.13), "dark": Color(0.5, 0.08, 0.09), "trim": Color(0.95, 0.76, 0.34), "hose": [Color(0.86, 0.78, 0.6), Color(0.45, 0.3, 0.2), Color(0.62, 0.16, 0.14)]}
+const BLUE := {"rim": Color(0.35, 0.62, 1.6), "main": Color(0.2, 0.33, 0.7), "dark": Color(0.12, 0.18, 0.45), "trim": Color(0.92, 0.92, 0.88), "hose": [Color(0.75, 0.76, 0.78), Color(0.3, 0.3, 0.36), Color(0.2, 0.3, 0.58)]}
 const STEEL := Color(0.8, 0.84, 0.92)
 const IRON := Color(0.42, 0.42, 0.47)
 const SKIN := Color(0.9, 0.68, 0.53)
@@ -35,6 +35,7 @@ static func material() -> ShaderMaterial:
 		_material.shader = load("res://shaders/ps1.gdshader")
 		_material.set_shader_parameter("tex", load("res://textures/paint.png"))
 		_material.set_shader_parameter("warp", 0.0)
+		_material.set_shader_parameter("tint", Color(1.12, 1.12, 1.12))
 	return _material
 
 
@@ -89,7 +90,7 @@ func _sculpt(what: String, name: String, side: String, mounted: bool, ladder: bo
 
 ## A slotted base, its rim painted in the side's colour and its top flocked.
 func _base(r: float) -> void:
-	k.tube(Vector3(0, -0.04, 0), Vector3(0, 0.1, 0), r * 1.04, r * 0.96, 8, pal.main.lightened(0.12), ENAMEL, 0.8, false)
+	k.tube(Vector3(0, -0.04, 0), Vector3(0, 0.11, 0), r * 1.12, r * 1.0, 8, pal.rim, ENAMEL, 0.9, false)
 	k.tube(Vector3(0, 0.08, 0), Vector3(0, 0.12, 0), r * 0.97, r * 0.84, 8, Color(0.62, 0.52, 0.32), FLOCK, 0.8)
 
 

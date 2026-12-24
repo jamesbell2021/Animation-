@@ -9,7 +9,7 @@ const RAMPART := 1.3      # how high the wall-walks stand
 const ROOM_WALL := 1.15   # building walls, low enough to see over with the roof off
 const BASE := 0.5         # thickness of the terrain tiles
 const TILE := {Board.F: GRASS, Board.C: SCRUB, Board.T: FOREST, Board.I: BOARDS, Board.A: ASH, Board.R: ASH, Board.P: FLAGS, Board.U: EARTH, Board.M: EARTH, Board.W: WATER}
-const TINT := {Board.F: Color(0.95, 0.98, 0.85), Board.C: Color(0.98, 0.95, 0.85), Board.T: Color(0.95, 1, 0.9), Board.I: Color(0.9, 0.88, 0.85), Board.A: Color.WHITE,
+const TINT := {Board.F: Color(0.9, 0.92, 0.84), Board.C: Color(0.98, 0.95, 0.85), Board.T: Color(0.95, 1, 0.9), Board.I: Color(0.9, 0.88, 0.85), Board.A: Color.WHITE,
 	Board.R: Color(1.1, 0.95, 0.9), Board.P: Color(1, 1, 0.98), Board.U: Color(1.1, 1.05, 1), Board.M: Color(1.05, 0.98, 0.8), Board.W: Color.WHITE}
 
 static var _mat: ShaderMaterial

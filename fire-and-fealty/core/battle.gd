@@ -1000,7 +1000,7 @@ func raise_ladder(u: Unit) -> void:
 	u.ladder = false
 	u.mp = 0
 	note("%s raises a scaling ladder against the wall at %s." % [u.name, board.hex_name(top)], u.side)
-	_event("ladder", {"hex": u.hex, "k": k, "id": u.id})
+	_event("ladder", {"hex": u.hex, "edge": k, "id": u.id})
 	acted.emit()
 
 
@@ -1028,7 +1028,7 @@ func push_ladder(u: Unit) -> void:
 	if falls:
 		ladders.erase(l)
 		note("%s pushes the ladder away from the wall (needs %d, rolls [b]%d[/b])%s." % [u.name, need, roll, ": %s comes down with it" % climber.name if climber else ""], u.side)
-		_event("ladderfall", {"hex": l.hex, "k": l.k})
+		_event("ladderfall", {"hex": l.hex, "edge": l.k})
 		if climber:
 			stun(climber)
 	else:

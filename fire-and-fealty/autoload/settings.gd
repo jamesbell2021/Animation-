@@ -1,1 +1,40 @@
 extends Node
+## The player's preferences, kept in user://settings.cfg. Anything that cares listens to `changed`.
+
+signal changed
+
+const PATH := "user://settings.cfg"
+const HEIGHTS := [180, 240, 270, 360, 0]   # lines of picture; 0 is the window's own
+const DEFAULTS := {
+	"lines": 270, "dither": true, "scanlines": false, "warp": true,
+	"music": 0.6, "sfx": 0.8,
+	"pace": 1.0,            # how fast figures are moved and dice are rolled
+	"follow": true,         # the camera goes to where things are happening
+	"auto_end": true,       # skip steps in which nobody can do anything
+}
+
+var values := DEFAULTS.duplicate()
+
+
+func _ready() -> void:
+	var f := ConfigFile.new()
+	if f.load(PATH) == OK:
+		for k: String in DEFAULTS:
+			var v: Variant = f.get_value("settings", k, DEFAULTS[k])
+			if typeof(v) == typeof(DEFAULTS[k]):
+				values[k] = v
+
+
+func read(key: String) -> Variant:
+	return values[key]
+
+
+func write(key: String, value: Variant) -> void:
+	if values[key] == value:
+		return
+	values[key] = value
+	changed.emit()
+	var f := ConfigFile.new()
+	for k: String in values:
+		f.set_value("settings", k, values[k])
+	f.save(PATH)
