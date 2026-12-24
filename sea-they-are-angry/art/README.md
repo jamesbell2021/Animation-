@@ -57,13 +57,15 @@ How the script works (the keepers; the creatures are made differently, see below
 - **Size.** Built at 1.76 m and scaled per keeper; about seven and a half heads tall; about 4,500 triangles each.
 ### The creatures: faceted, painted from clay
 
-The creatures follow the concept sheet (`docs/concept/keepers_reference_sheet.png`): flat-shaded planes, colour painted by hand with dark creases and worn light edges. They are built the way a low-poly sculptor works (the `lp_` helpers in `build_characters.py`):
+The creatures follow the concept sheet (`docs/concept/keepers_reference_sheet.png`): angular planes, colour painted by hand with dark creases and worn light edges. They are built the way a low-poly sculptor works (the `lp_` helpers in `build_characters.py`):
 
 - **Clay.** A detailed model of overlapping solid parts: a skin-modifier figure with real anatomy (`lp_figure`: collar bones, forearms and calves that swell, a heel and a ball to the foot), plus lumps, bellies, ribs cut in (`lp_shape`), hems and folds where cloth is lifted off the skin (`lp_dress`), teeth, barnacles. Each part has a painted material (`cmat`: two tones in broad blotches, mottling, flecks, worn edges, a little painted top light).
-- **Low-poly.** `lp_fuse` voxel-remeshes the clay into one skin and collapses it to the triangle budget, which gives the planar, faceted look and keeps the silhouette. `lp_cut` puts edge loops through elbows and knees so they bend. Thin things a remesh would lose are modelled directly: fingers (`lp_hand`), rag strips and wrack (`lp_tatter`, `lp_weed`, `lp_ribbon`), legs and tentacles (`lp_loft`).
+- **Low-poly.** `lp_fuse` voxel-remeshes the clay into one skin and collapses it to the triangle budget, which gives the planar, faceted look and keeps the silhouette. `lp_cut` puts edge loops through elbows and knees so they bend. Thin things a remesh would lose are modelled directly: fingers (`lp_hand`), legs and tentacles (`lp_loft`), and cloth (`lp_cloth`: a sheet with thickness that hangs free from a line on the body, rucked into folds, ending in a torn edge; `lp_frond` for wrack).
+- **Shading.** `lp_soft` smooth-shades the broad surfaces (flesh, shell, cloth) and keeps a hard edge wherever faces meet at more than about 40 degrees: creases, the rims of cloth, plates, claws, teeth.
+- **Sway bones.** Cloth, wrack and hair hang from bones named `sway.*` (`lp_sway`, `lp_hang`): each is parented to the body bone it hangs from (or to the sway bone above it, a chain of up to three), lies along the thing it carries with its tail at the free end, and takes the free part's weight with a smooth falloff. The game swings them as damped pendulums; no clip keys them (the build strips their channels from the GLB), so at rest they hang as modelled. The three Drowned carry the same eleven, so they are still one skeleton.
 - **Paint.** `lp_bake` ray-casts the clay's colour and ambient occlusion onto the low-poly's one texture, so detail the triangles cannot hold (ribs, wrinkles, knit, grooves in a shell) is painted in. Each facet's value is then nudged a little, like brushwork.
 - **Weights.** The fused skin gets automatic weights (with a by-distance fallback); direct parts follow named bones (`lp_bind`, `bind_rigid`). Skeletons, bone names and marker names are unchanged from the earlier models, so the game needs no change to load them.
-- **Budgets** (the build prints `TRIS name n`): Bloated, Smotherer, Squid at or under 6,000 triangles; Crab 5,000; each Drowned 3,500. Textures are 1024² (512² for the Drowned).
+- **Budgets** (the build prints `TRIS name n`): Bloated, Smotherer, Squid at or under 8,000 triangles; Crab 6,600; each Drowned 4,000. Textures are 1024² (512² for the Drowned).
 
 ## Animation
 

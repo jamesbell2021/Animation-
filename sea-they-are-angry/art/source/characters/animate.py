@@ -221,6 +221,9 @@ class Clip:
             fc.update()
 
         for b in self.sk.order:
+            if b.startswith("sway."):
+                # Cloth, wrack and hair: the game swings these; no clip keys them.
+                continue
             path = f'pose.bones["{b}"].rotation_quaternion'
             for i in range(4):
                 curve(path, i, b, [q[i] for q in self.rot[b]])
