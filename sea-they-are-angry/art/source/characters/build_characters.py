@@ -509,7 +509,8 @@ def export(name, rig, body):
                               export_anim_single_armature=True, export_reset_pose_bones=True,
                               export_skins=True, export_yup=True,
                               export_image_format='AUTO', export_texcoords=True, export_normals=True)
-    print("EXPORTED", path, len(body.data.polygons), "faces")
+    cut = lp_strip_sway(path) if meta else 0
+    print("EXPORTED", path, len(body.data.polygons), "faces", ("(%d sway channels left out)" % cut) if cut else "")
     return path
 
 
@@ -1017,11 +1018,12 @@ def build_ewan():
 #    art, with the silhouette kept. lp_cut() puts a clean loop of edges through elbows,
 #    knees and the like so they bend well.
 # 3. Thin things a remesh would lose (rag strips, weed, fingers, tentacles) are modelled
-#    straight in low-poly: lp_loft(), lp_ribbon(), lp_hand().
+#    straight in low-poly: lp_loft(), lp_cloth(), lp_hand(). Cloth, wrack and hair hang
+#    from sway bones (lp_sway, lp_hang), which the game swings.
 # 4. lp_bake() paints the low-poly from the clay (colour and occlusion, ray-cast from
 #    the detailed surface), so creases the triangles can't hold are painted in dark and
 #    raised edges come out worn and light; every facet then gets a slightly different
-#    value, as if brushed in by hand. Everything is flat shaded.
+#    value, as if brushed in by hand. Broad surfaces are smooth shaded and real creases kept hard (lp_soft).
 
 def cmat(name, c1, c2, scale=6.0, edge=1.0, top=0.22, grade=0.0, height=1.8, mottle=None, mscale=9.0, mamount=0.5,
          pattern=None, pscale=60.0, pstrength=0.3, speck=None, sscale=70.0, samount=0.5):
@@ -1160,43 +1162,6 @@ def lp_loft(name, rings, n=6, mat=None, u=(1, 0, 0), caps=(True, True), phase=0.
     return ob
 
 
-def lp_ribbon(name, pts, widths, face=(0, -1, 0), mat=None, fork=0.0):
-    """A flat strip along pts (a rag, a frond, a lock of hair), `widths` across it, its
-    flat side turned toward `face`; both sides are drawn. `fork` splits the end in two."""
-    face = Vector(face)
-    pts = [Vector(p) for p in pts]
-    bm = bmesh.new()
-    rows = []
-    for i, p in enumerate(pts):
-        t = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
-        side = t.cross(face)
-        if side.length < 1e-4:
-            side = t.cross(Vector((1, 0, 0)))
-        side.normalize()
-        rows.append((p - side * widths[i] * 0.5, p + side * widths[i] * 0.5, side))
-    for sgn in (1, -1):
-        vr = [(bm.verts.new(a), bm.verts.new(b)) for a, b, _ in rows]
-        for (a0, b0), (a1, b1) in zip(vr, vr[1:]):
-            f = [a0, b0, b1, a1] if sgn > 0 else [a1, b1, b0, a0]
-            if (a1.co - b1.co).length < 1e-5:
-                f = [a0, b0, b1] if sgn > 0 else [b1, b0, a0]
-            bm.faces.new(f)
-        if fork > 0:
-            a, b, side = rows[-1]
-            mid = (a + b) / 2
-            d = (pts[-1] - pts[-2]).normalized() * fork
-            va, vb = vr[-1]
-            t1 = bm.verts.new(a + d + side * widths[-1] * 0.1)
-            t2 = bm.verts.new(b + d * 0.6 - side * widths[-1] * 0.1)
-            vm = bm.verts.new(mid - d * 0.15)
-            for f in ([va, vm, t1], [vm, vb, t2]):
-                bm.faces.new(f if sgn > 0 else list(reversed(f)))
-    ob = mesh_from_bmesh(name, bm)
-    if mat:
-        add_mat(ob, mat)
-    return ob
-
-
 def lp_tris(ob):
     return sum(len(p.vertices) - 2 for p in ob.data.polygons)
 
@@ -1269,8 +1234,16 @@ def lp_bind(ob, rig, bones, power=6.0):
 
 
 def lp_auto(body, rig, fallback):
-    """Automatic weights; if the solver gives up on a vertex, lp_bind does it instead."""
+    """Automatic weights; if the solver gives up on a vertex, lp_bind does it instead.
+    Sway bones take no part: only what hangs from them is weighted to them."""
+    swaying = [bn for bn in rig.data.bones if bn.name.startswith("sway.")]
+    for bn in swaying:
+        bn.use_deform = False
     bind_auto(body, rig)
+    for bn in swaying:
+        bn.use_deform = True
+    for g in [g for g in body.vertex_groups if g.name.startswith("sway.")]:
+        body.vertex_groups.remove(g)
     names = {g.index: g.name for g in body.vertex_groups}
     bare = [v for v in body.data.vertices if not any(g.weight > 1e-4 and g.group in names for g in v.groups)]
     if bare:
@@ -1284,15 +1257,218 @@ def lp_auto(body, rig, fallback):
     return body
 
 
-def lp_flat(ob):
-    for p in ob.data.polygons:
-        p.use_smooth = False
+def lp_hard(ob):
+    """Mark a part as hard-edged (claws, teeth, plates): it stays faceted when the rest
+    of the mesh is smooth shaded."""
+    a = ob.data.attributes.get("hard") or ob.data.attributes.new("hard", 'INT', 'FACE')
+    a.data.foreach_set("value", [1] * len(ob.data.polygons))
+    return ob
 
 
-def lp_bake(ob, clay, size=1024, extrude=0.03, facet=0.24, ao_floor=0.3):
+def lp_soft(ob, angle=40.0):
+    """Smooth shade the broad surfaces and keep a hard edge wherever two faces meet at
+    more than `angle` degrees (creases, rims, the edges of cloth), or on parts marked
+    lp_hard. The planes still read; the silhouette's corners stop catching the light."""
+    hard = ob.data.attributes.get("hard")
+    flags = [0] * len(ob.data.polygons)
+    if hard is not None:
+        hard.data.foreach_get("value", flags)
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bm.faces.ensure_lookup_table()
+    lim = math.radians(angle)
+    for f in bm.faces:
+        f.smooth = not flags[f.index]
+    for e in bm.edges:
+        fs = e.link_faces
+        e.smooth = len(fs) == 2 and not flags[fs[0].index] and not flags[fs[1].index] and e.calc_face_angle(3.2) < lim
+    bm.to_mesh(ob.data)
+    bm.free()
+    if hard is not None:
+        ob.data.attributes.remove(ob.data.attributes["hard"])
+    return ob
+
+
+def lp_sway(bones, name, parent, pts):
+    """Add a chain of sway bones through pts to a bone list, and return their names. The
+    game swings every bone called sway.* as a damped pendulum (cloth, wrack, hair): each
+    lies along the thing it carries, head where it hangs from, tail at the free end, and
+    no clip ever keys it. One bone is sway.<name>; a chain is sway.<name>.1, .2, .3."""
+    names = []
+    for k in range(len(pts) - 1):
+        n = "sway.%s" % name if len(pts) == 2 else "sway.%s.%d" % (name, k + 1)
+        bones.append((n, Vector(pts[k]), Vector(pts[k + 1]), names[-1] if names else parent))
+        names.append(n)
+    return names
+
+
+def lp_hang(ob, rig, body_bones, chain, lead=0.35, power=3.0):
+    """Weight a hanging part: where it is fixed it follows the nearest of body_bones;
+    from there the sway chain takes it over smoothly (wholly by `lead` of the way down
+    the first sway bone), each sway bone handing on to the next."""
+    segs = [(rig.data.bones[b].head_local.copy(), rig.data.bones[b].tail_local.copy()) for b in chain]
+    body = [(b, rig.data.bones[b].head_local.copy(), rig.data.bones[b].tail_local.copy()) for b in body_bones]
+    groups = {b: (ob.vertex_groups.get(b) or ob.vertex_groups.new(name=b)) for b in list(body_bones) + list(chain)}
+    for v in ob.data.vertices:
+        # How far down the chain this vertex is, in bones.
+        best = None
+        for k, (h, t) in enumerate(segs):
+            ab = t - h
+            u = (v.co - h).dot(ab) / max(ab.length_squared, 1e-9)
+            if k > 0:
+                u = max(0.0, u)
+            if k < len(segs) - 1:
+                u = min(1.0, u)
+            d = (v.co - (h + ab * max(0.0, min(1.0, u)))).length
+            if best is None or d < best[0]:
+                best = (d, k + u)
+        t = best[1]
+        s = ease_f(t / lead)
+        w = {}
+        if s < 1.0:
+            ws = sorted(((1.0 / (seg_dist(v.co, h, tl)[0] + 0.01) ** power, b) for b, h, tl in body), reverse=True)[:2]
+            tot = sum(x for x, _ in ws)
+            for x, b in ws:
+                w[b] = (1.0 - s) * x / tot
+        if s > 0.0:
+            sw = [max(0.0, 1.0 - abs(t - (k + 0.5))) if 0.5 <= t <= len(chain) - 0.5 else (1.0 if (k == 0 and t < 0.5) or (k == len(chain) - 1 and t > len(chain) - 0.5) else 0.0)
+                  for k in range(len(chain))]
+            tot = sum(sw) or 1.0
+            for k, x in enumerate(sw):
+                if x > 0:
+                    w[chain[k]] = s * x / tot
+        for b, x in w.items():
+            if x > 0.01:
+                groups[b].add([v.index], x, 'REPLACE')
+    return ob
+
+
+def ease_f(t):
+    t = min(1.0, max(0.0, t))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def lp_cloth(name, top, length, mat, out=(0, -1, 0), rows=4, cols=3, thick=0.012, seed=0, tear=0.4, flare=0.03, fold=0.014, taper=0.2,
+             lean=(0, 0, 0), notch=True):
+    """A piece of cloth hanging free: a sheet with thickness, hung from the line `top`
+    (two or more points) and falling `length`, its outer face toward `out`. It billows
+    out a little (`flare`), is rucked into folds across its width (`fold`), narrows as it
+    falls (`taper`: 1 comes to a point, as a frond does) and ends in a torn edge: every
+    column a different length (`tear`), with notches ripped up into it."""
+    import random
+    rnd = random.Random(seed * 7 + 3)
+    top = [Vector(p) for p in top]
+    out = Vector(out).normalized()
+    lean = Vector(lean)
+    # The top edge at cols + 1 points along the given line.
+    run = [0.0]
+    for a, b in zip(top, top[1:]):
+        run.append(run[-1] + (b - a).length)
+
+    def along(u):
+        d = u * run[-1]
+        for i in range(len(top) - 1):
+            if d <= run[i + 1] or i == len(top) - 2:
+                return top[i].lerp(top[i + 1], (d - run[i]) / max(run[i + 1] - run[i], 1e-6))
+    mid = along(0.5)
+    grid = []
+    for j in range(cols + 1):
+        u = j / cols
+        p0 = along(u)
+        Lj = length * (1.0 - tear * rnd.random())
+        if notch and 0 < j < cols and rnd.random() < 0.45:
+            Lj *= 0.62
+        ph = seed * 1.7 + j * 2.4
+        col = []
+        for i in range(rows + 1):
+            v = i / rows
+            p = p0 + (mid - p0) * (taper * v) + Vector((0, 0, -Lj * v)) + lean * (v * v * length)
+            p += out * (flare * math.sin(math.pi * 0.5 * v) + fold * math.sin(ph) * v + 0.4 * fold * math.sin(ph * 1.9 + v * 4.0) * v)
+            col.append(p)
+        grid.append(col)
+    bm = bmesh.new()
+    h = out * (thick * 0.5)
+    front = [[bm.verts.new(p + h * (1.0 - 0.6 * i / rows)) for i, p in enumerate(col)] for col in grid]
+    back = [[bm.verts.new(p - h * (1.0 - 0.6 * i / rows)) for i, p in enumerate(col)] for col in grid]
+    for j in range(cols):
+        for i in range(rows):
+            bm.faces.new([front[j][i], front[j][i + 1], front[j + 1][i + 1], front[j + 1][i]])
+            bm.faces.new([back[j][i], back[j + 1][i], back[j + 1][i + 1], back[j][i + 1]])
+        bm.faces.new([front[j][0], front[j + 1][0], back[j + 1][0], back[j][0]])
+        bm.faces.new([front[j][rows], back[j][rows], back[j + 1][rows], front[j + 1][rows]])
+    for i in range(rows):
+        bm.faces.new([front[0][i], back[0][i], back[0][i + 1], front[0][i + 1]])
+        bm.faces.new([front[cols][i], front[cols][i + 1], back[cols][i + 1], back[cols][i]])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    ob = mesh_from_bmesh(name, bm)
+    if mat:
+        add_mat(ob, mat)
+    return ob
+
+
+def lp_ring_line(at, centre, ang, half, steps=2, lift=0.007, rmax=None):
+    """A line of points on the clay's surface round a body: at the height of `centre`,
+    from ang - half to ang + half round it (0 is the front), lifted just clear. Surfaces
+    further than rmax from the centre (an arm hanging beside the hips) are passed through."""
+    centre = Vector(centre)
+    pts = []
+    for j in range(steps + 1):
+        a_ = ang - half + 2 * half * j / max(steps, 1)
+        o = Vector((math.sin(a_), -math.cos(a_), 0))
+        p, n = at(centre + o * 1.5, centre)
+        for _ in range(6):
+            if rmax is None or (p - centre).length <= rmax:
+                break
+            p, n = at(p - o * 0.004, centre)
+        pts.append(p + o * lift)
+    return pts
+
+
+def lp_frond(top, length, mat, out, seed=0, width=0.06, lean=(0, 0, 0), rows=5):
+    """A frond of wrack hanging from `top`: cloth that comes to a point, rucked."""
+    o = Vector(out).normalized()
+    side = o.cross(Vector((0, 0, 1))).normalized()
+    top = Vector(top)
+    return lp_cloth("wrack", [top - side * width * 0.5, top + o * 0.004, top + side * width * 0.5], length, mat, out=o, rows=rows, cols=2,
+                    thick=0.008, seed=seed, tear=0.15, flare=0.004, fold=0.012, taper=0.8, lean=lean, notch=False)
+
+
+def lp_strip_sway(path):
+    """Take every animation channel that drives a sway.* bone out of an exported GLB (the
+    exporter samples all bones): the game owns those bones, no clip may key them."""
+    import struct
+    with open(path, "rb") as f:
+        magic, version, total = struct.unpack("<III", f.read(12))
+        jlen, jtype = struct.unpack("<II", f.read(8))
+        doc = json.loads(f.read(jlen))
+        rest = f.read()
+    sway = {i for i, n in enumerate(doc.get("nodes", [])) if n.get("name", "").startswith("sway.")}
+    cut = 0
+    for an in doc.get("animations", []):
+        keep = [c for c in an["channels"] if c["target"].get("node") not in sway]
+        cut += len(an["channels"]) - len(keep)
+        used = sorted({c["sampler"] for c in keep})
+        remap = {s: i for i, s in enumerate(used)}
+        an["samplers"] = [an["samplers"][s] for s in used]
+        for c in keep:
+            c["sampler"] = remap[c["sampler"]]
+        an["channels"] = keep
+    if not cut:
+        return 0
+    js = json.dumps(doc, separators=(",", ":")).encode()
+    js += b" " * ((4 - len(js) % 4) % 4)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<III", magic, version, 12 + 8 + len(js) + len(rest)))
+        f.write(struct.pack("<II", len(js), jtype))
+        f.write(js)
+        f.write(rest)
+    return cut
+
+
+def lp_bake(ob, clay, size=1024, extrude=0.03, facet=0.1, ao_floor=0.3, soft=40.0):
     """Paint the low-poly `ob` from the clay parts: their colours and their ambient
     occlusion, ray-cast onto one texture; then every facet's value is nudged a little,
-    like brushwork. Leaves `ob` flat shaded with the one textured material."""
+    like brushwork. Leaves `ob` shaded by lp_soft with the one textured material."""
     import random
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'
@@ -1355,7 +1531,7 @@ def lp_bake(ob, clay, size=1024, extrude=0.03, facet=0.24, ao_floor=0.3):
     ob.data.attributes.remove(ob.data.attributes["fj"])
     for kind in imgs:
         bpy.data.images.remove(imgs[kind])
-    lp_flat(ob)
+    lp_soft(ob, soft)
     return final
 
 # ---------------------------------------------------------------- drowned men (clay)
@@ -1478,16 +1654,23 @@ def lerp_f(a, b, t):
 
 def lp_face(name, C, dims, mats, look=None):
     """The clay of a dead man's head: sculpt_head's skull pushed further (sockets sunk
-    deep under the brow, cheeks fallen in, the jaw hanging open on a dark mouth), a
-    broken wedge of nose and ears. Sockets and mouth are painted black: the game sets its
-    glowing eyes in them. Returns (parts, eye points, mouth point)."""
+    deep under the brow, cheeks fallen in, the jaw hanging open on a dark mouth with
+    the upper teeth showing), a broken wedge of nose and ears. The sockets are black at
+    the bottom and bruised round the rim, so they read as sunken eyes, not holes; the
+    game sets its glowing eyes in them. Returns (parts, eye points, mouth point)."""
     look = dict({"jaw": 0.85, "chin": 1.2, "brow": 1.7, "cheeks": 1.7, "gaunt": 2.2, "gape": 1.0, "long": 1.0}, **(look or {}))
     a, b, c = dims
     C = Vector(C)
-    skull = sculpt_head(name, C, dims, mats["skin"], look)
+    skull = subdivide(sculpt_head(name, C, dims, mats["skin"], look), 1)
     eyes = {s: C + Vector((s * a * 0.42, -b * 0.8, c * 0.1)) for s in (1, -1)}
     mouth = C + Vector((0, -b * 0.84, -c * 0.6 * look["long"]))
     gape = look["gape"]
+
+    def socket(p):
+        return max(gauss(math.hypot((p.x - eyes[s].x) / 1.35, (p.z - eyes[s].z) + 0.25 * abs(p.x - eyes[s].x)), 0.0165) for s in (1, -1))
+
+    def maw(p):
+        return gauss(math.hypot((p.x - mouth.x) / 1.35, (p.z - mouth.z) / (0.7 + 0.5 * gape)), 0.0165)
 
     def push(co, n):
         r = co - C
@@ -1496,64 +1679,62 @@ def lp_face(name, C, dims, mats, look=None):
             r.z -= 0.03 * look["long"] * min(1.0, (-r.z - c * 0.2) / (c * 0.6)) * max(0.0, -r.y / b + 0.3)
         co = C + r
         if r.y < 0:
-            for s in (1, -1):
-                d = math.hypot((co.x - eyes[s].x) / 1.25, co.z - eyes[s].z)
-                co.y += 0.02 * gauss(d, 0.017)
-            d = math.hypot((co.x - mouth.x) / 1.3, (co.z - mouth.z) / (0.7 + 0.5 * gape))
-            co.y += 0.02 * gape * gauss(d, 0.016)
-            # Temples and the hollow under the cheekbone.
+            co.y += 0.03 * socket(co) + 0.026 * gape * maw(co)
+            # Temples, the hollow under the cheekbone, the furrow from nose to mouth.
             for s in (1, -1):
                 d = (co - (C + Vector((s * a * 0.85, -b * 0.35, -c * 0.3)))).length
-                co.x -= s * 0.008 * gauss(d, 0.035)
+                co.x -= s * 0.009 * gauss(d, 0.035)
+                co.y += 0.004 * gauss(abs(co.x - C.x) - a * 0.3 - 0.4 * (C.z - c * 0.2 - co.z), 0.006) * (1.0 if -c * 0.75 < r.z < -c * 0.2 else 0.0)
         return co
     lp_shape(skull, push)
-    for k in ("socket",):
+    for k in ("socket", "bruise"):
         add_mat(skull, mats[k])
     slots = list(skull.data.materials)
     for p in skull.data.polygons:
         pc = Vector(p.center)
         if pc.y < C.y:
-            dark = any(math.hypot((pc.x - eyes[s].x) / 1.3, pc.z - eyes[s].z) < 0.0135 for s in (1, -1))
-            dark = dark or math.hypot((pc.x - mouth.x) / 1.3, (pc.z - mouth.z) / (0.7 + 0.5 * gape)) < 0.0135
-            if dark:
+            deep = max(socket(pc), maw(pc) * (1.0 if gape > 0.3 else 0.0))
+            if deep > 0.5:
                 p.material_index = slots.index(mats["socket"])
+            elif deep > 0.13:
+                p.material_index = slots.index(mats["bruise"])
     parts = [skull]
     nose = lp_loft("nose", [(C + Vector((0, -b * 0.9, c * 0.16)), 0.009, 0.008), (C + Vector((0, -b * 1.1, -c * 0.14)), 0.016, 0.014),
                             (C + Vector((0, -b * 0.93, -c * 0.24)), 0.014, 0.008)], 5, mats["skin"])
-    parts.append(nose)
+    parts.append(subdivide(nose, 1))
+    for k in range(5):
+        x = (k - 2) * 0.0075
+        parts.append(blob("tooth", mouth + Vector((x, 0.004 + 0.3 * abs(x), 0.0125 * (0.7 + 0.5 * gape) - 0.002 * (k % 2))), (0.0038, 0.004, 0.0065), 6, 4, mats["barnacle"]))
     for s in (1, -1):
         parts.append(blob("ear", C + Vector((s * a * 0.99, b * 0.08, -c * 0.02)), (0.011, 0.026, 0.036), 10, 6, mats["skin"]))
-        parts.append(blob("brow", eyes[s] + Vector((s * 0.004, -0.004, 0.027)), (0.03, 0.014, 0.011), 10, 6, mats["skin"]))
+        parts.append(blob("brow", eyes[s] + Vector((s * 0.004, -0.003, 0.026)), (a * 0.36, 0.013, 0.01), 10, 6, mats["skin"]))
+        parts.append(blob("cheekbone", eyes[s] + Vector((s * a * 0.14, 0.006, -0.032)), (a * 0.24, 0.011, 0.01), 10, 6, mats["skin"]))
     return parts, eyes, mouth
 
 
-def lp_weed(root, length, mat, seed=0, width=0.035, lean=(0, 0, 0), face=(0, -1, 0), segs=4, fork=0.03):
-    """A hanging frond of wrack: a ribbon that wavers and tapers."""
-    import random
-    rnd = random.Random(seed)
-    root = Vector(root)
-    lean = Vector(lean)
-    ph = rnd.random() * 6.0
-    pts, ws = [], []
-    for k in range(segs + 1):
-        u = k / segs
-        pts.append(root + lean * u * u * length + Vector((0.018 * math.sin(ph + u * 4.0), 0.012 * math.cos(ph * 1.3 + u * 3.0), -length * u)))
-        ws.append(width * (0.55 + 0.9 * math.sin(math.pi * min(1.0, u * 0.9 + 0.12))))
-    return lp_ribbon("weed", pts, ws, face, mat, fork=fork)
+def lp_toes(P, side, mat, k=1.0):
+    """Clay for a bare foot: a broad ball, five toes in a row (the big one biggest), and
+    a heel, so the foot reads as a foot from above."""
+    sx = 1.0 if side == "L" else -1.0
+    an, toe = P["ankle." + side], P["toe." + side]
+    out = [blob("heel", an + Vector((0, 0.024 * k, -an.z + 0.03 * k)), (0.034 * k, 0.042 * k, 0.032 * k), 10, 6, mat),
+           blob("ball", Vector((toe.x + sx * 0.004, toe.y + 0.045 * k, 0.022 * k)), (0.05 * k, 0.05 * k, 0.022 * k), 12, 6, mat)]
+    for j in range(5):
+        u = j / 4.0
+        # From the big toe (inside) to the little one.
+        x = toe.x - sx * 0.034 * k + sx * 0.068 * k * u
+        r = lerp_f(0.0165, 0.0095, u) * k
+        y = toe.y - 0.012 * k + 0.03 * k * u * u
+        out.append(blob("toe", (x, y, r * 0.9), (r, r * 1.9, r * 0.9), 8, 5, mat))
+    return out
 
 
-def lp_tatter(top, length, width, mat, seed=0, out=(0, -1, 0), segs=3, flare=0.02):
-    """A torn strip of cloth hanging from `top`, its flat side facing `out`."""
-    import random
-    rnd = random.Random(seed)
-    top, out = Vector(top), Vector(out).normalized()
-    pts, ws = [], []
-    for k in range(segs + 1):
-        u = k / segs
-        side = out.cross(Vector((0, 0, 1)))
-        pts.append(top + out * (flare * u + 0.012 * math.sin(seed + u * 5.0)) + side * (0.25 * width * u * u * math.sin(seed * 1.7)) + Vector((0, 0, -length * u)))
-        ws.append(width * (1.0 - 0.75 * u ** 1.5) * rnd.uniform(0.85, 1.1))
-    return lp_ribbon("tatter", pts, ws, out, mat, fork=length * 0.12)
+def lp_floor(ob, z=0.0):
+    """Nothing below the ground: soles are flat where they stand."""
+    for v in ob.data.vertices:
+        if v.co.z < z:
+            v.co.z = z
+    return ob
 
 
 DROWNED_P = {"height": 1.0, "width": 0.98, "head": 1.0, "arms": 1.08, "hunch": 0.03, "feet": 1.05}
@@ -1568,6 +1749,8 @@ def drowned_mats():
     return {
         "skin": cmat("skin", (0.40, 0.48, 0.47), (0.60, 0.67, 0.61), scale=5, mottle=(0.33, 0.33, 0.43), mamount=0.55, edge=1.0, grade=0.12),
         "socket": cmat("socket", (0.015, 0.02, 0.025), (0.03, 0.035, 0.04), edge=0.0, top=0.0),
+        "bruise": cmat("bruise", (0.2, 0.21, 0.27), (0.3, 0.32, 0.36), scale=14, edge=0.4, top=0.1),
+        "netting": cmat("netting", (0.1, 0.085, 0.06), (0.36, 0.3, 0.2), scale=3, edge=0.9, pattern='DIAGONAL', pscale=70, pstrength=0.75),
         "gansey": cmat("gansey", (0.08, 0.11, 0.17), (0.15, 0.19, 0.27), scale=4, pattern='X', pscale=75, pstrength=0.3, edge=1.3, grade=0.2,
                        mottle=(0.16, 0.2, 0.2), mamount=0.5),
         "trousers": cmat("trousers", (0.10, 0.09, 0.085), (0.21, 0.18, 0.15), scale=5, edge=1.1, grade=0.25, mottle=(0.2, 0.24, 0.16)),
@@ -1605,9 +1788,22 @@ def build_drowned(variant="a"):
     name = {"a": "drowned", "b": "drowned_b", "c": "drowned_c"}[variant]
     hs = DROWNED_P["head"]
     _, _, P = humanoid_joints(DROWNED_P, skip=("head_low", "head_mid", "head_top"))
-    rig = make_armature(name, P, HUMANOID_BONES)
-    M = drowned_mats()
     hz, kz = P["hips"].z, P["knee.L"].z
+    C, dims = head_frame(P, hs)
+    C = C + Vector((0, -0.012, -0.004))
+    a, b, c = dims
+    # Sway bones, the same on all three looks (so they stay one skeleton): four tails
+    # from the hips (coat tails, hem rags, the net), one on the nape (the sou'wester's
+    # neck flap, a hank of hair) and wrack on the chest and the back.
+    sway, S = [], {}
+    for key, ang in (("fl", 0.7), ("fr", -0.7), ("bl", 2.45), ("br", -2.45)):
+        x, y = math.sin(ang) * 0.17, -math.cos(ang) * 0.125 + 0.01
+        S["tail_" + key] = lp_sway(sway, "tail_" + key, "hips", [(x, y, hz - 0.1), (x * 1.1, y * 1.1, kz + 0.13), (x * 1.15, y * 1.15, kz - 0.1)])
+    S["nape"] = lp_sway(sway, "nape", "head", [C + Vector((0, b * 1.05, c * 0.26)), C + Vector((0, b * 1.5, -c * 0.9))])
+    S["wrack_l"] = lp_sway(sway, "wrack_l", "chest", [P["upper"] + Vector((0.11, -0.125, -0.03)), P["upper"] + Vector((0.11, -0.14, -0.36))])
+    S["wrack_r"] = lp_sway(sway, "wrack_r", "chest", [P["upper"] + Vector((-0.09, 0.125, -0.03)), P["upper"] + Vector((-0.09, 0.14, -0.4))])
+    rig = make_armature(name, P, HUMANOID_BONES + sway)
+    M = drowned_mats()
     fig = lp_figure(name + "_clay", P, DROWNED_R)
 
     def arm_t(c, side):
@@ -1670,7 +1866,10 @@ def build_drowned(variant="a"):
                              M["oilskin" if variant == "b" else "gansey"]))
         side = "L" if s > 0 else "R"
         booted = variant == "b" or (variant == "a" and side == "L")
-        clay.append(blob("heel", P["ankle." + side] + Vector((0, 0.022, -0.062)), (0.036, 0.04, 0.038), 10, 6, M["boot" if booted else "skin"]))
+        if not booted:
+            clay += lp_toes(P, side, M["skin"])
+        else:
+            clay.append(blob("heel", P["ankle." + side] + Vector((0, 0.022, -0.062)), (0.036, 0.04, 0.038), 10, 6, M["boot"]))
         if booted:
             clay.append(ring("boot_top", P["ankle." + side] + Vector((0, 0.008, 0.2)), 0.058, 0.016, mat=M["boot"]))
             clay.append(blob("toecap", (P["toe." + side].x, P["toe." + side].y + 0.03, 0.045), (0.052, 0.085, 0.045), 12, 8, M["boot"]))
@@ -1680,123 +1879,142 @@ def build_drowned(variant="a"):
     if variant == "b":
         # The coat: a stiff skirt over the hips, a collar turned up.
         coat = lp_loft("coat", [(P["hips"] + Vector((0, 0, 0.14)), 0.14, 0.1), (P["hips"] + Vector((0, 0.008, -0.1)), 0.175, 0.125),
-                                (Vector((0, 0.012, kz + 0.06)), 0.205, 0.15)], 14, M["oilskin"])
-        clay.append(roughen(subdivide(coat, 3), 0.035, 0.07))
+                                (P["hips"] + Vector((0, 0.01, -0.17)), 0.182, 0.132)], 14, M["oilskin"])
+        clay.append(roughen(subdivide(coat, 3), 0.025, 0.07))
         clay.append(ring("collar", P["neck"] + Vector((0, 0.01, 0.015)), 0.062, 0.022, scale=(1.1, 1.0, 1.6), mat=M["oilskin"]))
     if variant == "c":
         clay.append(ring("waist", P["hips"] + Vector((0, 0.0, 0.05)), 0.118, 0.014, scale=(1.2, 0.86, 1.0), mat=M["net"]))
-    body = lp_fuse(name, clay, {"a": 1750, "b": 1800, "c": 1480}[variant], voxel=0.009)
+    body = lp_fuse(name, clay, {"a": 1850, "b": 1750, "c": 1560}[variant], voxel=0.009)
+    lp_floor(body)
     lp_cut(body, lp_joint_cuts(P))
     lp_auto(body, rig, HUMANOID_SKIN_BONES)
+    at = lp_surface(clay)
+
+    def ring_line(z, ang, half, steps=2, lift=0.007):
+        return lp_ring_line(at, Vector((0, 0.008, z)), ang, half, steps, lift, rmax=0.24)
 
     # The head.
-    C, dims = head_frame(P, hs)
-    C = C + Vector((0, -0.012, -0.004))
-    a, b, c = dims
     hclay, eyes, mouth = lp_face("skull", C, dims, M, {"gape": 1.2 if variant != "b" else 0.8})
     for s in (1, -1):
         mark("eye." + ("L" if s > 0 else "R"), eyes[s] + Vector((0, -0.004, 0)))
     mark("mouth", mouth + Vector((0, -0.01, 0)))
     direct = []
+    import random
     if variant == "b":
-        # A sou'wester: a round crown and a wide brim, longest over the neck.
+        # A sou'wester: a round crown, a brim wide at the front and sides (the long flap
+        # over the neck is cloth, below).
         crown = dome("crown", C + Vector((0, 0.008, c * 0.34)), (a * 1.14, b * 1.12, c * 0.86), cut=0.0, mat=M["oilskin"], segs=20, rings=12)
         hclay.append(crown)
         bz = C.z + c * 0.34
-        brim = lp_loft("brim", [(Vector((C.x, C.y + 0.035, bz - 0.012)), a * 2.5, b * 2.75), (Vector((C.x, C.y + 0.035, bz + 0.006)), a * 2.5, b * 2.75)], 20, M["oilskin"])
+        brim = lp_loft("brim", [(Vector((C.x, C.y - 0.01, bz - 0.012)), a * 2.3, b * 2.05), (Vector((C.x, C.y - 0.01, bz + 0.006)), a * 2.3, b * 2.05)], 20, M["oilskin"])
         brim = subdivide(brim, 2)
 
         def droop(co, n):
             r = co - C
-            back = max(0.0, r.y / (b * 2.7))
-            rim = min(1.0, math.hypot(r.x / (a * 2.5), (r.y - 0.035) / (b * 2.75)))
-            co.z -= 0.07 * back * back + 0.028 * rim * rim + 0.012 * math.sin(math.atan2(r.x, r.y) * 5.0) * rim
+            rim = min(1.0, math.hypot(r.x / (a * 2.3), (r.y + 0.01) / (b * 2.05)))
+            co.z -= 0.034 * rim * rim + 0.012 * math.sin(math.atan2(r.x, r.y) * 5.0) * rim
             return co
         hclay.append(lp_shape(brim, droop))
+        hclay.append(ring("band", C + Vector((0, 0.008, c * 0.36)), a * 1.12, 0.008, scale=(1.0, b / a, 1.0), mat=M["boot"]))
+        flap = lp_cloth("flap", [C + Vector((-a * 1.5, b * 1.0, c * 0.3)), C + Vector((0, b * 1.45, c * 0.28)), C + Vector((a * 1.5, b * 1.0, c * 0.3))], 0.12,
+                        M["oilskin"], out=(0, 1, 0.25), rows=3, cols=4, thick=0.012, seed=5, tear=0.3, flare=0.1, fold=0.01, taper=0.1)
+        direct.append(lp_hang(flap, rig, ["head"], S["nape"], lead=0.4))
     else:
         scalp = dome("scalp", C + Vector((0, 0.012, c * 0.06)), (a * 1.04, b * 1.03, c * 1.02), cut=0.25, mat=M["hair"], segs=18, rings=12)
         hclay.append(roughen(scalp, 0.004, 0.02))
-        # Lank hair plastered down the face and neck.
-        import random
+        # Lank hair: locks plastered to the skull at the sides, a longer hank on the neck.
         rnd = random.Random(7 if variant == "a" else 11)
-        for ang in ((-2.6, -2.0, -1.35, 0.45, 1.3, 1.9, 2.5) if variant == "a" else (-2.4, -1.6, -0.5, 1.4, 2.1, 2.8)):
-            root = C + Vector((math.sin(ang) * a * 0.85, -math.cos(ang) * b * 0.85, c * 0.62))
-            out = Vector((math.sin(ang), -math.cos(ang), 0))
-            L = rnd.uniform(0.1, 0.17)
-            pts = [root, root + out * 0.03 + Vector((0, 0, -L * 0.35)), root + out * 0.036 + Vector((0, 0, -L * 0.7)), root + out * 0.03 + Vector((0, 0, -L))]
-            direct.append(lp_ribbon("lock", pts, [0.035, 0.04, 0.03, 0.006], out, M["hair"]))
-    head = lp_fuse("head", hclay, 520 if variant != "b" else 640, voxel=0.004 if variant != "b" else 0.0035)
+        for k, ang in enumerate((-2.3, -1.6, -1.2, 0.5, 1.3, 1.9, 2.4) if variant == "a" else (-2.2, -1.5, 1.2, 1.8, 2.4)):
+            o = Vector((math.sin(ang), -math.cos(ang), 0))
+            side = o.cross(Vector((0, 0, 1)))
+            root = C + Vector((o.x * a * 0.97, o.y * b * 0.97 + 0.01, c * 0.45))
+            lock = lp_cloth("lock", [root - side * 0.02, root + side * 0.02], rnd.uniform(0.09, 0.16), M["hair"], out=o, rows=3, cols=1, thick=0.009,
+                            seed=k, tear=0.0, flare=0.012, fold=0.004, taper=0.75, notch=False)
+            direct.append(bind_rigid(lock, "head") or lock)
+        root = C + Vector((0, b * 1.0, c * 0.3))
+        hank = lp_cloth("hank", [root + Vector((-0.045, -0.01, 0)), root + Vector((0, 0.006, 0)), root + Vector((0.045, -0.01, 0))], 0.2 if variant == "a" else 0.26,
+                        M["hair"], out=(0, 1, 0), rows=4, cols=2, thick=0.012, seed=2, tear=0.25, flare=0.03, fold=0.008, taper=0.45)
+        direct.append(lp_hang(hank, rig, ["head"], S["nape"], lead=0.4))
+    head = lp_fuse("head", hclay, 640 if variant != "b" else 720, voxel=0.0035)
     bind_rigid(head, "head")
-    for o in direct:
-        bind_rigid(o, "head")
 
     for side in ("L", "R"):
         direct += lp_hand(P, side, M["skin"], length=0.105, curl=0.3)
-    import random
     rnd = random.Random(3)
-    if variant == "a":
-        # The gansey's hem in rags, wrack caught on a shoulder, the torn trouser leg.
-        for k, ang in enumerate((-2.5, -1.2, 0.3, 1.5, 2.6)):
-            o = Vector((math.sin(ang), -math.cos(ang), 0))
-            t = lp_tatter(P["hips"] + Vector((o.x * 0.15, o.y * 0.105, -0.04)), rnd.uniform(0.09, 0.19), 0.07, M["gansey"], k, o)
-            direct.append(lp_bind(t, rig, ["hips", "thigh.L", "thigh.R"]))
-        for k, x in enumerate((-0.03, 0.03)):
-            t = lp_tatter(P["knee.R"] + Vector((x, -0.05 if k else 0.05, 0.0)), 0.13, 0.06, M["trousers"], k + 5, (0, -1 if k else 1, 0))
+    tails = (("fl", 0.7), ("fr", -0.7), ("bl", 2.45), ("br", -2.45))
+
+    def frond(top, length, chain, body_bones, out, seed, width=0.06):
+        # Hung on the body's own surface, wherever that is under the clothes.
+        o = Vector(out).normalized()
+        p, n = at(Vector(top) + o * 0.6, Vector(top) - o * 0.2)
+        return lp_hang(lp_frond(p + o * 0.01, length, M["weed"], o, seed, width, lean=o * -0.1), rig, body_bones, chain, lead=0.3)
+
+    def knee_flaps(z):
+        for k, yy in enumerate((-1, 1)):
+            p, n = at(Vector((P["knee.R"].x, yy * 0.6, z)), Vector((P["knee.R"].x, 0, z)))
+            t = lp_cloth("flap", [p + Vector((-0.035, yy * 0.008, 0)), p + Vector((0.035, yy * 0.008, 0))], 0.12, M["trousers"], out=(0, yy, 0), rows=2, cols=2,
+                         thick=0.01, seed=k + 5, tear=0.5, flare=0.015, taper=0.3)
             direct.append(lp_bind(t, rig, ["thigh.R", "shin.R"]))
-        for k, (x, y, L) in enumerate(((0.12, -0.115, 0.34), (0.2, 0.0, 0.26), (0.1, 0.125, 0.42))):
-            w = lp_weed(P["upper"] + Vector((x, y, 0.02)), L, M["weed"], k, face=(0, -1 if y < 0 else 1, 0))
-            direct.append(lp_bind(w, rig, ["chest", "spine"]))
+
+    if variant == "a":
+        # The gansey's hem hanging in rags, wrack caught over a shoulder, the torn
+        # trouser leg.
+        for k, (key, ang) in enumerate(tails):
+            L = (0.2, 0.12, 0.16, 0.26)[k]
+            rag = lp_cloth("rag", ring_line(hz - 0.03, ang, 0.42, lift=0.004), L, M["gansey"], out=(math.sin(ang), -math.cos(ang), 0), rows=3, cols=3,
+                           thick=0.012, seed=k, tear=0.5, flare=-0.012, fold=0.008, taper=0.15)
+            direct.append(lp_hang(rag, rig, ["hips"], S["tail_" + key], lead=0.5))
+        knee_flaps(P["knee.R"].z)
+        direct.append(frond(P["upper"] + Vector((0.11, -0.118, -0.015)), 0.36, S["wrack_l"], ["chest"], (0, -1, 0), 1))
+        direct.append(frond(P["upper"] + Vector((0.15, -0.105, -0.03)), 0.22, S["wrack_l"], ["chest"], (0.4, -1, 0), 2, width=0.045))
+        direct.append(frond(P["upper"] + Vector((-0.09, 0.118, -0.01)), 0.42, S["wrack_r"], ["chest"], (0, 1, 0), 3))
     if variant == "b":
-        # The coat's skirt in long strips to the calf, and its torn cuffs.
-        for k in range(9):
-            ang = -math.pi + 2 * math.pi * (k + 0.5) / 9
-            o = Vector((math.sin(ang), -math.cos(ang), 0))
-            top = Vector((o.x * 0.19, o.y * 0.14 + 0.012, kz + 0.1))
-            t = lp_tatter(top, rnd.uniform(0.16, 0.36), 0.125, M["oilskin"], k, o, segs=3, flare=0.03)
-            direct.append(lp_bind(t, rig, ["hips", "thigh.L", "thigh.R"], power=3.0))
+        # The coat's skirt: four tails of oilskin from the hips to the calf, split and
+        # torn; the cuffs hanging; wrack on its back.
+        for k, (key, ang) in enumerate(tails):
+            half = 0.72 if abs(ang) < 1.5 else 0.66
+            L = (0.46, 0.36, 0.5, 0.4)[k]
+            tail = lp_cloth("tail", ring_line(hz - 0.13, ang, half, steps=3, lift=0.004), L, M["oilskin"], out=(math.sin(ang), -math.cos(ang), 0), rows=5, cols=4,
+                            thick=0.016, seed=k + 1, tear=0.35, flare=0.035, fold=0.02, taper=0.08)
+            direct.append(lp_hang(tail, rig, ["hips"], S["tail_" + key], lead=0.45))
         for side, sx in (("L", 1), ("R", -1)):
-            t = lp_tatter(P["wrist." + side] + Vector((sx * 0.02, 0.02, 0.04)), 0.12, 0.06, M["oilskin"], 20 + sx, (sx, 0.3, 0))
-            direct.append(bind_rigid(t, "forearm." + side) or t)
-        w = lp_weed(C + Vector((-a * 1.7, 0.05, c * 0.2)), 0.3, M["weed"], 4, face=(-1, 0, 0))
-        bind_rigid(w, "head")
-        direct.append(w)
+            w0 = P["wrist." + side] + Vector((sx * 0.03, 0.0, 0.05))
+            cuff = lp_cloth("cuff", [w0 + Vector((0, -0.035, 0)), w0 + Vector((0, 0.035, 0))], 0.11, M["oilskin"], out=(sx, 0, 0), rows=2, cols=2, thick=0.012,
+                            seed=20 + sx, tear=0.5, flare=0.01, taper=0.3)
+            direct.append(bind_rigid(cuff, "forearm." + side) or cuff)
+        direct.append(frond(P["upper"] + Vector((-0.08, 0.13, -0.02)), 0.4, S["wrack_r"], ["chest"], (0, 1, 0), 4))
+        direct.append(frond(P["upper"] + Vector((0.12, -0.135, -0.03)), 0.26, S["wrack_l"], ["chest"], (0, -1, 0), 6, width=0.05))
     if variant == "c":
-        # A trawl net over one shoulder and across the chest, with its cork floats, and
-        # wrack hanging off it.
+        # A trawl net: a few meshes of it still drawn tight round the chest, the rest
+        # hanging from the waist in two torn aprons with its cork floats; wrack hung on
+        # the rest of him.
         def on_body(ang, z, extra=0.006):
-            # A point just off the trunk at height z, ang round it (0 is the front).
-            t = (z - P["hips"].z) / (P["upper"].z - P["hips"].z)
-            rx = lerp_f(0.135, 0.16, t) + extra
-            ry = lerp_f(0.095, 0.105, t) + extra
-            return Vector((math.sin(ang) * rx, -math.cos(ang) * ry + 0.008, z))
-        z0, z1 = P["hips"].z + 0.08, P["upper"].z + 0.035
-        strands = []
-        for k in range(7):
+            return lp_ring_line(at, Vector((0, 0.008, z)), ang, 0.0, steps=0, lift=extra, rmax=0.22)[0]
+        z0, z1 = hz + 0.1, P["upper"].z + 0.03
+        for k in range(4):
             for lean in (1, -1):
                 pts = []
                 for j in range(5):
                     u = j / 4
-                    ang = -2.6 + 5.2 * (k / 6) + lean * (u - 0.5) * 1.2
-                    z = lerp_f(z0, z1, u) - 0.1 * abs(math.sin(ang * 0.5)) * (1 - u) - 0.16 * max(0.0, math.sin(ang)) * u
-                    pts.append(on_body(ang, z))
-                strands.append(pts)
-        for pts in strands:
-            direct.append(lp_bind(lp_loft("net", [(p, 0.0045, 0.0045) for p in pts], 3, M["net"]), rig, ["spine", "chest", "hips"]))
-        for k, ang in enumerate((-2.2, -1.0, 0.2, 1.3, 2.4)):
-            p0 = on_body(ang, z0 - 0.04 - 0.1 * abs(math.sin(ang * 0.5)), 0.02)
-            fl = lp_loft("cork", [(p0 + Vector((0, 0, 0.03)), 0, 0), (p0 + Vector((0, 0, 0.018)), 0.022, 0.022), (p0 - Vector((0, 0, 0.018)), 0.022, 0.022),
-                                  (p0 - Vector((0, 0, 0.03)), 0, 0)], 5, M["cork"], caps=(False, False))
-            direct.append(lp_bind(fl, rig, ["hips", "spine"]))
-        for k, (ang, L) in enumerate(((-1.6, 0.4), (-0.5, 0.3), (0.7, 0.46), (1.9, 0.34), (2.9, 0.5))):
+                    ang = -2.4 + 4.8 * (k / 3) + lean * (u - 0.5) * 1.3
+                    pts.append(on_body(ang, lerp_f(z0, z1, u) - 0.14 * max(0.0, math.sin(ang)) * u))
+                direct.append(lp_bind(lp_loft("net", [(p, 0.0045, 0.0045) for p in pts], 3, M["net"]), rig, ["spine", "chest"]))
+        for k, (key, ang) in enumerate(tails):
             o = Vector((math.sin(ang), -math.cos(ang), 0))
-            w = lp_weed(on_body(ang, z0 + 0.02, 0.02), L, M["weed"], k + 10, face=o, width=0.045)
-            direct.append(lp_bind(w, rig, ["hips", "thigh.L", "thigh.R"], power=3.0))
-        for k, (x, y, L) in enumerate(((-0.14, -0.03, 0.3), (-0.16, 0.05, 0.4))):
-            w = lp_weed(P["upper"] + Vector((x, y, 0.03)), L, M["weed"], k + 20, face=(0, -1 if y < 0 else 1, 0))
-            direct.append(lp_bind(w, rig, ["chest", "spine"]))
-        for k, x in enumerate((-0.04, 0.03)):
-            t = lp_tatter(P["knee.R"] + Vector((x, -0.05 if k else 0.05, 0.14)), 0.12, 0.06, M["trousers"], k + 5, (0, -1 if k else 1, 0))
-            direct.append(lp_bind(t, rig, ["thigh.R"]))
+            if key in ("fl", "br"):
+                apron = lp_cloth("apron", ring_line(hz + 0.04, ang, 0.6, steps=3, lift=0.012), 0.4 if key == "fl" else 0.52, M["netting"], out=o, rows=4, cols=4,
+                                 thick=0.012, seed=k + 3, tear=0.45, flare=0.03, fold=0.022, taper=0.25)
+                direct.append(lp_hang(apron, rig, ["hips"], S["tail_" + key], lead=0.5))
+                for j in (-1, 1):
+                    p0 = on_body(ang + 0.4 * j, hz + 0.0, 0.03)
+                    fl = lp_loft("cork", [(p0 + Vector((0, 0, 0.03)), 0, 0), (p0 + Vector((0, 0, 0.018)), 0.022, 0.022), (p0 - Vector((0, 0, 0.018)), 0.022, 0.022),
+                                          (p0 - Vector((0, 0, 0.03)), 0, 0)], 5, M["cork"], caps=(False, False))
+                    direct.append(bind_rigid(fl, "hips") or fl)
+            else:
+                direct.append(frond(on_body(ang, hz + 0.03, 0.012), 0.44 if key == "fr" else 0.34, S["tail_" + key], ["hips"], o, k + 10, width=0.07))
+        direct.append(frond(P["upper"] + Vector((-0.13, -0.1, -0.01)), 0.32, S["wrack_l"], ["chest"], (0, -1, 0), 21))
+        direct.append(frond(P["upper"] + Vector((-0.1, 0.105, -0.01)), 0.44, S["wrack_r"], ["chest"], (0, 1, 0), 22))
+        knee_flaps(P["knee.R"].z + 0.14)
     sources = clay + hclay + [lp_copy(o) for o in direct]
     body = join_into(body, [head] + direct)
     lp_bake(body, sources, 512)
@@ -1861,10 +2079,9 @@ def build_bloated():
     name = "bloated"
     hs = BLOATED_P["head"]
     _, _, P = humanoid_joints(BLOATED_P, skip=("head_low", "head_mid", "head_top"))
-    rig = make_armature(name, P, HUMANOID_BONES)
     M = drowned_mats()
-    M["skin"] = cmat("skin", (0.38, 0.46, 0.38), (0.63, 0.68, 0.54), scale=3.5, mottle=(0.36, 0.27, 0.40), mscale=5.0, mamount=0.8,
-                     edge=1.1, grade=0.3, height=1.5, speck=(0.26, 0.33, 0.27), sscale=30, samount=0.35)
+    M["skin"] = cmat("skin", (0.27, 0.34, 0.29), (0.47, 0.53, 0.42), scale=3.5, mottle=(0.29, 0.21, 0.33), mscale=5.0, mamount=0.85,
+                     edge=1.0, grade=0.3, height=1.5, speck=(0.2, 0.26, 0.22), sscale=30, samount=0.35, top=0.15)
     hz, kz = P["hips"].z, P["knee.L"].z
     fig = lp_figure(name + "_clay", P, BLOATED_R)
 
@@ -1913,7 +2130,7 @@ def build_bloated():
         clay.append(lp_shape(br, lambda co, n, bz=bz: co + Vector((0, 0, -0.05 * max(0.0, (P["chest"].y - 0.15 - co.y) / 0.09 + 0.6) - 0.3 * max(0.0, bz - co.z)))))
         clay.append(blob("flank", P["spine"] + Vector((s * 0.25, 0.04, -0.02)), (0.1, 0.17, 0.12), 14, 10, M["skin"]))
         clay.append(blob("roll", P["chest"] + Vector((s * 0.13, 0.16, 0.0)), (0.15, 0.09, 0.1), 14, 10, M["oilskin"]))
-        clay.append(blob("heel", P["ankle." + ("L" if s > 0 else "R")] + Vector((0, 0.04, -0.045)), (0.07, 0.075, 0.055), 10, 6, M["skin"]))
+        clay += lp_toes(P, "L" if s > 0 else "R", M["skin"], k=1.75)
     clay.append(blob("hump", P["upper"] + Vector((0, 0.1, -0.02)), (0.2, 0.11, 0.1), 16, 10, M["oilskin"]))
     clay.append(blob("goitre", P["neck"] + Vector((0, -0.08, -0.02)), (0.12, 0.085, 0.075), 14, 10, M["skin"]))
     # The left forearm blown up like a glove.
@@ -1924,9 +2141,33 @@ def build_bloated():
                               (mid + Vector((0.6, 0.2, -0.1)), P["elbow.L"] + Vector((0, 0, 0.08))), (mid + Vector((0.2, -0.7, 0.0)), P["chest"] + Vector((0.14, 0, 0.02))),
                               (mid + Vector((-0.2, 0.7, -0.2)), P["spine"] + Vector((-0.1, 0, 0.0))), (mid + Vector((0.4, -0.5, -0.4)), P["hips"] + Vector((0.14, 0, 0.1)))],
                          M["barnacle"], seed=5, size=0.028)
-    body = lp_fuse(name, clay, 3500, voxel=0.011)
+    body = lp_fuse(name, clay, 4500, voxel=0.011)
+    lp_floor(body)
     cuts = lp_joint_cuts(P)
     lp_cut(body, [(p, n, r * 1.6) for p, n, r in cuts])
+    # Sway bones: the oilskin's torn skirt down the back and under the right arm, the
+    # rag of its sleeve, and three hanks of wrack.
+    sway, S = [], {}
+    axis = Vector((0, 0.02, P["chest"].z - 0.03))
+    for key, ang in (("coat_b", 2.95), ("coat_r", -2.25)):
+        o = Vector((math.sin(ang), -math.cos(ang), 0))
+        p, n = at(axis + o * 1.5, axis)
+        S[key] = lp_sway(sway, key, "spine", [p + o * 0.02 + Vector((0, 0, -0.06)), p + o * 0.05 + Vector((0, 0, -0.3)), p + o * 0.06 + Vector((0, 0, -0.54))])
+    el = P["elbow.R"] + Vector((-0.09, 0.02, 0.0))
+    S["sleeve"] = lp_sway(sway, "sleeve", "upper_arm.R", [el + Vector((0, 0, -0.03)), el + Vector((-0.01, 0, -0.27))])
+    # Wrack hangs where it can hang free: off the point of the left shoulder, down the
+    # back from the hump, and from under the overhang of the belly.
+    wr = {}
+    for key, bone, frm, to, L in (("wrack_1", "upper_arm.L", P["shoulder.L"] + Vector((0.8, -0.1, 0.02)), P["shoulder.L"] + Vector((0, 0, -0.02)), 0.5),
+                                  ("wrack_2", "chest", P["upper"] + Vector((0.16, 1.0, -0.04)), P["upper"] + Vector((0.16, 0, -0.04)), 0.62),
+                                  ("wrack_3", "spine", P["spine"] + Vector((-0.1, -1.0, -0.17)), P["spine"] + Vector((-0.1, 0, -0.17)), 0.4)):
+        p, n = at(frm, to)
+        o = Vector((frm.x - to.x, frm.y - to.y, 0)).normalized()
+        p = p + o * 0.016
+        wr[key] = (p, o, L, bone)
+        S[key] = lp_sway(sway, key, bone, [p + Vector((0, 0, -0.04)), p + o * 0.02 + Vector((0, 0, -L * 0.52)), p + o * 0.02 + Vector((0, 0, -L))] if L > 0.45
+                         else [p + Vector((0, 0, -0.04)), p + o * 0.02 + Vector((0, 0, -L))])
+    rig = make_armature(name, P, HUMANOID_BONES + sway)
     lp_auto(body, rig, HUMANOID_SKIN_BONES)
 
     C, dims = head_frame(P, hs)
@@ -1939,39 +2180,44 @@ def build_bloated():
     mark("mouth", mouth + Vector((0, -0.01, 0)))
     scalp = dome("scalp", C + Vector((0, 0.02, c * 0.1)), (a * 1.03, b * 1.0, c * 1.0), cut=0.45, mat=M["hair"], segs=16, rings=10)
     hclay.append(scalp)
-    head = lp_fuse("head", hclay, 560, voxel=0.0045)
+    head = lp_fuse("head", hclay, 700, voxel=0.004)
     bind_rigid(head, "head")
     direct = [head]
     for side in ("L", "R"):
         direct += lp_hand(P, side, M["skin"], length=0.1, width=0.056, thick=0.028, curl=0.2, sides=4)
-    # Lank hair, the oilskin's torn skirt and sleeve, the trouser legs, and wrack.
     import random
     rnd = random.Random(2)
-    for ang in (-2.5, -1.7, 1.5, 2.2, 3.0):
-        root = C + Vector((math.sin(ang) * a * 0.85, -math.cos(ang) * b * 0.8, c * 0.6))
-        out = Vector((math.sin(ang), -math.cos(ang), 0))
-        L = rnd.uniform(0.1, 0.17)
-        lock = lp_ribbon("lock", [root, root + out * 0.03 + Vector((0, 0, -L * 0.5)), root + out * 0.03 + Vector((0, 0, -L))], [0.035, 0.035, 0.006], out, M["hair"])
-        bind_rigid(lock, "head")
-        direct.append(lock)
-    for k, (ang, L) in enumerate(((1.9, 0.3), (2.6, 0.42), (-2.9, 0.34), (-2.2, 0.26), (-1.5, 0.36))):
+    # Lank hair.
+    for k, ang in enumerate((-2.5, -1.7, 1.5, 2.2, 3.0)):
         o = Vector((math.sin(ang), -math.cos(ang), 0))
-        p, n = at(P["chest"] + Vector((0, 0, -0.02)) + o * 1.0, P["chest"] + Vector((0, 0, -0.02)))
-        t = lp_tatter(p + n * 0.012, L, 0.17, M["oilskin"], k, o, segs=3, flare=0.02)
-        direct.append(lp_bind(t, rig, ["chest", "spine", "hips"], power=3.0))
-    for k in range(3):
-        p0 = P["elbow.R"] + Vector((-0.07 + 0.05 * k, 0.07 - 0.07 * k, -0.02))
-        t = lp_tatter(p0, rnd.uniform(0.14, 0.24), 0.09, M["oilskin"], k + 9, (-1, 0.5 - 0.5 * k, 0))
-        direct.append(lp_bind(t, rig, ["upper_arm.R", "forearm.R"], power=3.0))
+        side = o.cross(Vector((0, 0, 1)))
+        root = C + Vector((o.x * a * 0.95, o.y * b * 0.92 + 0.02, c * 0.5))
+        lock = lp_cloth("lock", [root - side * 0.02, root + side * 0.02], rnd.uniform(0.1, 0.17), M["hair"], out=o, rows=3, cols=1, thick=0.009, seed=k,
+                        tear=0.0, flare=0.012, fold=0.004, taper=0.75, notch=False)
+        direct.append(bind_rigid(lock, "head") or lock)
+    # The oilskin's skirt: two heavy torn panels hanging free from where the coat ends.
+    for k, (key, ang, half, L) in enumerate((("coat_b", 2.95, 0.55, 0.56), ("coat_r", -2.25, 0.36, 0.44))):
+        o = Vector((math.sin(ang), -math.cos(ang), 0))
+        panel = lp_cloth("skirt", lp_ring_line(at, axis, ang, half, steps=4, lift=0.006), L, M["oilskin"], out=o, rows=5, cols=5, thick=0.02, seed=k + 2,
+                         tear=0.4, flare=0.05, fold=0.03, taper=0.1)
+        direct.append(lp_hang(panel, rig, ["spine", "chest"], S[key], lead=0.5))
+    cuff = lp_cloth("sleeve", [el + Vector((0.03, -0.07, 0.02)), el + Vector((-0.03, 0.0, 0.02)), el + Vector((0.03, 0.07, 0.02))], 0.3, M["oilskin"], out=(-1, 0, 0),
+                    rows=4, cols=3, thick=0.016, seed=9, tear=0.5, flare=0.03, fold=0.02, taper=0.25)
+    direct.append(lp_hang(cuff, rig, ["upper_arm.R"], S["sleeve"], lead=0.45))
+    # What is left of the trouser legs.
     for side, sx, z in (("L", 1, kz - 0.07), ("R", -1, 0.3)):
         for k, yy in enumerate((-1, 1)):
             p, n = at(Vector((P["knee." + side].x, yy * 0.6, z + 0.03)), Vector((P["knee." + side].x, 0, z + 0.03)))
-            t = lp_tatter(p + n * 0.01, rnd.uniform(0.1, 0.17), 0.11, M["trousers"], k, (0, yy, 0))
+            t = lp_cloth("flap", [p + Vector((-0.06, yy * 0.01, 0)), p + Vector((0.06, yy * 0.01, 0))], rnd.uniform(0.1, 0.17), M["trousers"], out=(0, yy, 0),
+                         rows=2, cols=3, thick=0.014, seed=k + 5, tear=0.5, flare=0.02, taper=0.2)
             direct.append(lp_bind(t, rig, ["thigh." + side, "shin." + side]))
-    for k, (x, y, L, bone) in enumerate(((0.2, -0.6, 0.5, "chest"), (0.3, 0.6, 0.62, "chest"), (-0.12, -0.6, 0.34, "chest"), (0.05, 0.6, 0.45, "chest"))):
-        p, n = at(P["upper"] + Vector((x, y, 0.3)), P["upper"] + Vector((x, 0, -0.04)))
-        w = lp_weed(p + n * 0.012 + Vector((0, 0, 0.01)), L, M["weed"], k + 30, width=0.06, face=(0, -1 if y < 0 else 1, 0), lean=(0, -0.25 if y < 0 else 0.12, 0))
-        direct.append(lp_bind(w, rig, ["chest", "spine"], power=3.0))
+    # Wrack hung over the shoulders.
+    for k, key in enumerate(("wrack_1", "wrack_2", "wrack_3")):
+        p, o, L, bone = wr[key]
+        sd = o.cross(Vector((0, 0, 1)))
+        for j, (dx, dl, w) in enumerate(((0.0, 1.0, 0.09), (0.075, 0.7, 0.065))):
+            f = lp_frond(p + sd * dx - o * 0.004 * j, L * dl, M["weed"], o, k * 3 + j, width=w)
+            direct.append(lp_hang(f, rig, [bone], S[key], lead=0.3))
     sources = clay + hclay + [lp_copy(o) for o in direct[1:]]
     body = join_into(body, direct)
     lp_bake(body, sources, 1024)
@@ -1994,7 +2240,6 @@ def build_smotherer():
     name = "smotherer"
     hs = SMOTHERER_P["head"]
     _, _, P = humanoid_joints(SMOTHERER_P, skip=("head_low", "head_mid", "head_top"))
-    rig = make_armature(name, P, HUMANOID_BONES)
     M = drowned_mats()
     M["skin"] = cmat("skin", (0.54, 0.60, 0.60), (0.74, 0.78, 0.74), scale=4, mottle=(0.42, 0.46, 0.55), mamount=0.55, edge=0.9, grade=0.1)
     M["stain"] = cmat("stain", (0.10, 0.13, 0.17), (0.22, 0.27, 0.31), scale=6, edge=1.4)
@@ -2032,63 +2277,80 @@ def build_smotherer():
     for s in (1, -1):
         clay.append(blob("blade", P["upper"] + Vector((s * 0.075, 0.06, -0.075)), (0.05, 0.022, 0.085), 12, 8, M["skin"]))
         clay.append(tube("collar", P["upper"] + Vector((s * 0.02, -0.06, 0.028)), P["shoulder." + ("L" if s > 0 else "R")] + Vector((0, -0.015, 0.03)), 0.014, 0.017, 8, M["skin"]))
-        clay.append(blob("heel", P["ankle." + ("L" if s > 0 else "R")] + Vector((0, 0.022, -0.06)), (0.03, 0.036, 0.034), 10, 6, M["stain"]))
+        clay += lp_toes(P, "L" if s > 0 else "R", M["stain"], k=0.95)
         for j in ("elbow", "knee"):
             clay.append(blob("joint", P[j + "." + ("L" if s > 0 else "R")] + Vector((0, 0.012 if j == "elbow" else -0.014, 0)), (0.031, 0.034, 0.04) if j == "elbow" else (0.042, 0.045, 0.052),
                              10, 6, M["skin"]))
     shroud = lp_loft("shroud", [(P["hips"] + Vector((0, 0, 0.06)), 0.118, 0.082), (P["hips"] + Vector((0, 0.005, -0.06)), 0.132, 0.096),
                                 (P["hips"] + Vector((0.02, 0.008, -0.16)), 0.125, 0.1)], 12, M["shroud"])
     clay.append(roughen(subdivide(shroud, 3), 0.03, 0.06))
-    body = lp_fuse(name, clay, 3300, voxel=0.007)
+    body = lp_fuse(name, clay, 4200, voxel=0.007)
+    lp_floor(body)
     lp_cut(body, lp_joint_cuts(P))
-    lp_auto(body, rig, HUMANOID_SKIN_BONES)
+    at = lp_surface(clay)
 
     C, dims = head_frame(P, hs)
     dims = (dims[0] * 0.85, dims[1], dims[2] * 1.25)
     C = C + Vector((0, -0.03, 0.02))
     a, b, c = dims
+    # Sway bones: the mane down the back (a chain of three) and over each shoulder, and
+    # the shroud's rags before, behind and at each hip.
+    sway, S = [], {}
+    S["hair_back"] = lp_sway(sway, "hair_back", "head", [C + Vector((0, b * 1.1, c * 0.2)), Vector((0, 0.145, P["upper"].z - 0.02)), Vector((0, 0.15, P["chest"].z - 0.05)),
+                                                          Vector((0, 0.145, P["spine"].z - 0.08))])
+    for side, sx in (("l", 1), ("r", -1)):
+        S["hair_" + side] = lp_sway(sway, "hair_" + side, "head", [C + Vector((sx * a * 1.0, 0.0, c * 0.1)), Vector((sx * 0.105, -0.075, P["upper"].z - 0.04)),
+                                                                   Vector((sx * 0.11, -0.1, P["chest"].z - 0.08))])
+    rags = (("rag_f", 0.15, 0.56), ("rag_b", 3.0, 0.66), ("rag_l", 1.6, 0.36), ("rag_r", -1.7, 0.44))
+    for key, ang, L in rags:
+        o = Vector((math.sin(ang), -math.cos(ang), 0))
+        p = P["hips"] + Vector((o.x * 0.135, o.y * 0.105 + 0.008, -0.13))
+        S[key] = lp_sway(sway, key, "hips", [p, p + o * 0.02 + Vector((0, 0, -L * 0.5)), p + o * 0.03 + Vector((0, 0, -L))] if L > 0.5 else [p, p + o * 0.02 + Vector((0, 0, -L))])
+    rig = make_armature(name, P, HUMANOID_BONES + sway)
+    lp_auto(body, rig, HUMANOID_SKIN_BONES)
+
     hclay, eyes, mouth = lp_face("skull", C, dims, M, {"jaw": 0.75, "chin": 1.3, "brow": 1.9, "cheeks": 1.5, "gaunt": 2.8, "gape": 2.0, "long": 1.7})
     for s in (1, -1):
         mark("eye." + ("L" if s > 0 else "R"), eyes[s] + Vector((0, -0.004, 0)))
     mark("mouth", mouth + Vector((0, -0.01, 0)))
     hclay.append(roughen(dome("scalp", C + Vector((0, 0.012, c * 0.05)), (a * 1.07, b * 1.05, c * 1.04), cut=0.42, mat=M["weed"], segs=18, rings=12), 0.006, 0.02))
-    head = lp_fuse("head", hclay, 520, voxel=0.0045)
+    head = lp_fuse("head", hclay, 680, voxel=0.004)
     bind_rigid(head, "head")
     direct = [head]
     for side in ("L", "R"):
         direct += lp_hand(P, side, M["stain"], length=0.2, width=0.034, thick=0.014, curl=0.45, sides=3)
-    # The mane: long fronds from the crown, parted over the face, to the waist behind.
     import random
     rnd = random.Random(4)
-    n = 13
-    for k in range(n):
-        ang = -math.pi + 2 * math.pi * (k + 0.5) / n
-        front = abs(ang) < 1.0
-        if abs(ang) < 0.55:
-            continue
-        out = Vector((math.sin(ang), -math.cos(ang), 0))
-        root = C + Vector((out.x * a * 0.8, out.y * b * 0.8 + 0.01, c * (0.7 if not front else 0.55)))
-        side = not front and abs(ang) < 2.2
-        L = rnd.uniform(0.2, 0.3) if front else rnd.uniform(0.3, 0.42) if side else rnd.uniform(0.55, 0.85)
-        drop = [0.0, 0.2, 0.45, 0.72, 1.0]
-        push = a * (0.5 if front else 0.7)
-        pts = [root + out * (push * math.sin(math.pi * min(1.0, u * 1.6) * 0.5)) + Vector((0.012 * math.sin(k * 2.1 + u * 5.0), 0, -L * u)) for u in drop]
-        if not front and not side:
-            for q in pts[2:]:
-                # Lie it down the back: nothing hangs through the body.
-                q.y = max(q.y, 0.105 + 0.03 * abs(q.x) / 0.1)
-        fr = lp_ribbon("mane", pts, [0.05, 0.062, 0.058, 0.045, 0.012], out, M["weed"], fork=0.05)
-        if front or side:
-            bind_rigid(fr, "head")
-            direct.append(fr)
-        else:
-            direct.append(lp_bind(fr, rig, ["head", "neck", "chest", "spine"], power=3.0))
-    # The shroud's hem in strips.
-    for k in range(7):
-        ang = -math.pi + 2 * math.pi * (k + 0.5) / 7
+    # The mane. Behind: three long torn fronds down the back, overlapping.
+    for k, (x, L, w) in enumerate(((0.0, 0.86, 0.12), (-0.07, 0.62, 0.07), (0.075, 0.7, 0.08), (-0.03, 0.5, 0.06))):
+        root = C + Vector((x, b * 1.02 + 0.022 - abs(x) * 0.5, c * 0.5))
+        fr = lp_cloth("mane", [root + Vector((-w / 2, -0.012, 0)), root + Vector((0, 0.008, 0)), root + Vector((w / 2, -0.012, 0))], L, M["weed"], out=(0, 1, 0),
+                      rows=6, cols=3 if k == 0 else 2, thick=0.011, seed=k + 1, tear=0.3, flare=0.085 + 0.012 * k, fold=0.024, taper=0.7, lean=(x * 0.9, 0, 0))
+        direct.append(lp_hang(fr, rig, ["head"], S["hair_back"], lead=0.4))
+    # Over each shoulder: two fronds that fall in front of the collar bone.
+    for side, sx in (("l", 1), ("r", -1)):
+        for j, (ang, L) in enumerate(((1.3, 0.4), (1.7, 0.52), (2.1, 0.46))):
+            o = Vector((sx * math.sin(ang), -math.cos(ang), 0))
+            sd = o.cross(Vector((0, 0, 1)))
+            root = C + Vector((o.x * a * 1.0, o.y * b * 1.0 + 0.01, c * (0.2 + 0.12 * j)))
+            fr = lp_cloth("mane", [root - sd * 0.024, root + o * 0.005, root + sd * 0.024], L, M["weed"], out=o, rows=5, cols=2, thick=0.009, seed=10 + j + (sx > 0),
+                          tear=0.2, flare=0.045, fold=0.02, taper=0.85, lean=(sx * 0.05, -0.1 if j == 0 else 0.03, 0), notch=False)
+            direct.append(lp_hang(fr, rig, ["head"], S["hair_" + side], lead=0.4))
+    # Short ends over the brow, leaving the face bare.
+    for k, ang in enumerate((-0.95,)):
         o = Vector((math.sin(ang), -math.cos(ang), 0))
-        t = lp_tatter(P["hips"] + Vector((o.x * 0.125, o.y * 0.1 + 0.008, -0.13)), rnd.uniform(0.2, 0.62), 0.11, M["shroud"], k, o, segs=4, flare=0.02)
-        direct.append(lp_bind(t, rig, ["hips", "thigh.L", "thigh.R"], power=3.0))
+        sd = o.cross(Vector((0, 0, 1)))
+        root = C + Vector((o.x * a * 0.98, o.y * b * 0.98 + 0.01, c * 0.5))
+        fr = lp_cloth("fringe", [root - sd * 0.025, root + sd * 0.025], rnd.uniform(0.16, 0.24), M["weed"], out=o, rows=3, cols=1, thick=0.01, seed=k, tear=0.0,
+                      flare=0.02, fold=0.006, taper=0.8, notch=False)
+        direct.append(bind_rigid(fr, "head") or fr)
+    # The shroud's rags.
+    axis = P["hips"] + Vector((0, 0.008, -0.11))
+    for k, (key, ang, L) in enumerate(rags):
+        o = Vector((math.sin(ang), -math.cos(ang), 0))
+        rag = lp_cloth("rag", lp_ring_line(at, axis, ang, 0.6 if L > 0.5 else 0.34, steps=3, lift=0.005, rmax=0.2), L, M["shroud"], out=o, rows=5 if L > 0.5 else 3, cols=3,
+                       thick=0.012, seed=k + 4, tear=0.4, flare=0.006, fold=0.018, taper=0.45 if L > 0.5 else 0.65)
+        direct.append(lp_hang(rag, rig, ["hips"], S[key], lead=0.45))
     sources = clay + hclay + [lp_copy(o) for o in direct[1:]]
     body = join_into(body, direct)
     lp_bake(body, sources, 1024, extrude=0.02)
@@ -2111,7 +2373,7 @@ def lp_rigid(name, clay, tris, bone, voxel=0.012):
     return ob
 
 
-def lp_finish(name, rig, parts, sources, size=1024, extrude=0.03):
+def lp_finish(name, rig, parts, sources, size=1024, extrude=0.03, soft=40.0):
     """Join low-poly parts that already carry their weights, paint them from the clay
     and export with the rig."""
     body = join_into(parts[0], parts[1:]) if len(parts) > 1 else parts[0]
@@ -2119,7 +2381,7 @@ def lp_finish(name, rig, parts, sources, size=1024, extrude=0.03):
     mod = body.modifiers.new("rig", 'ARMATURE')
     mod.object = rig
     body.parent = rig
-    lp_bake(body, sources, size, extrude=extrude)
+    lp_bake(body, sources, size, extrude=extrude, soft=soft)
     print("TRIS", name, lp_tris(body))
     export(name, rig, body)
     return body
@@ -2158,7 +2420,6 @@ def build_crab():
     P["arm0L"], P["arm1L"], P["clawL"] = Vector((0.5, -0.45, 0.55)), Vector((0.66, -0.82, 0.55)), Vector((0.62, -1.08, 0.5))
     for side in ("L", "R"):
         bones += [(f"claw_arm.{side}", f"arm0{side}", f"arm1{side}", "body"), (f"claw.{side}", f"arm1{side}", f"claw{side}", f"claw_arm.{side}")]
-    rig = make_armature(name, P, bones)
 
     # The carapace.
     cc = Vector((0, 0.02, 0.62))
@@ -2209,17 +2470,25 @@ def build_crab():
     top = cc + Vector((0, 0, 1.5))
     body_clay += lp_barnacles(at, [(top + Vector((x, y, 0)), cc + Vector((x, y, 0))) for x, y in ((0.42, 0.22), (-0.5, 0.05), (0.1, 0.42), (-0.2, -0.3), (0.6, -0.12), (-0.05, 0.1))],
                               M["barnacle"], seed=3, size=0.05)
-    body = lp_rigid("crab", body_clay, 1900, "body", voxel=0.014)
+    body = lp_rigid("crab", body_clay, 2500, "body", voxel=0.014)
     parts, clay = [body], list(body_clay)
     # A harpoon head rusted into the shell, and wrack trailing off the back.
     hp, hn = at(top + Vector((0.3, -0.08, 0)), cc + Vector((0.3, -0.08, 0)))
     hd = (Vector((0.35, 0.3, 1.0))).normalized()
     shaft = lp_loft("harpoon", [(hp - hd * 0.05, 0.022, 0.022), (hp + hd * 0.42, 0.018, 0.018), (hp + hd * 0.44, 0.03, 0.03), (hp + hd * 0.5, 0.012, 0.012)], 5, M["rust"])
     parts.append(bind_rigid(shaft, "body") or shaft)
-    for k, (x, y, L) in enumerate(((-0.35, 0.5, 0.42), (0.1, 0.62, 0.5), (0.5, 0.44, 0.36))):
-        p, n = at(top + Vector((x, y, 0)), cc + Vector((x, y * 0.9, 0)))
-        w = lp_weed(p + Vector((0, 0.02, 0.02)), L, M["weed"], k, width=0.11, lean=(0.2 * x, 0.55, 0), face=(0, 1, 0.3))
-        parts.append(bind_rigid(w, "body") or w)
+    # Sway bones: three hanks of wrack hanging off the back rim of the shell.
+    wrack = []
+    for k, (ang, L) in enumerate(((2.45, 0.42), (3.3, 0.5), (-2.3, 0.36))):
+        o = Vector((math.sin(ang), -math.cos(ang), 0))
+        line = lp_ring_line(at, cc + Vector((0, 0, 0.03)), ang, 0.11, steps=2, lift=0.012)
+        chain = lp_sway(bones, "wrack_%d" % (k + 1), "body", [line[1] + Vector((0, 0, -0.03)), line[1] + o * 0.04 + Vector((0, 0, -L * 0.5)), line[1] + o * 0.05 + Vector((0, 0, -L))])
+        wrack.append((line, L, o, chain))
+    rig = make_armature(name, P, bones)
+    for k, (line, L, o, chain) in enumerate(wrack):
+        w = lp_cloth("wrack", [p + Vector((0, 0, 0.03)) for p in line], L, M["weed"], out=o, rows=5, cols=2, thick=0.016, seed=k, tear=0.2, flare=0.05,
+                     fold=0.035, taper=0.7, notch=False)
+        parts.append(lp_hang(w, rig, ["body"], chain, lead=0.3))
 
     # Legs: flat plated segments, a knuckle at each joint, a black point.
     for s, side in ((1, "L"), (-1, "R")):
@@ -2276,7 +2545,7 @@ def build_crab():
             hand.append(tube("spine", q, q + Vector((sx * 0.05 * k, -0.03, 0.08 * k)), 0.045 * k, 0.004, 6, M["claw"]))
         parts.append(lp_rigid("claw", hand, budget[1], f"claw.{side}", voxel=0.012 if k > 0.9 else 0.008))
         clay += arm + hand
-    clay += [lp_copy(o) for o in parts if o.name.split(".")[0] in ("harpoon", "weed", "leg", "shin", "point")]
+    clay += [lp_copy(o) for o in parts if o.name.split(".")[0] in ("harpoon", "wrack", "leg", "shin", "point")]
     lp_finish(name, rig, parts, clay, 1024)
 
 
@@ -2287,11 +2556,13 @@ def build_squid():
     the glowing spots along its arms.)"""
     name = "squid"
     M = {
-        "skin": cmat("skin", (0.30, 0.12, 0.15), (0.52, 0.25, 0.25), scale=3.5, mottle=(0.2, 0.1, 0.16), mamount=0.7, edge=1.3,
-                     speck=(0.14, 0.05, 0.08), sscale=30, samount=0.6, top=0.3),
-        "belly": cmat("belly", (0.56, 0.46, 0.44), (0.78, 0.68, 0.62), scale=5, edge=1.2, speck=(0.86, 0.8, 0.74), sscale=26, samount=0.6),
-        "eye": cmat("eye", (0.015, 0.02, 0.03), (0.05, 0.06, 0.08), edge=0.5, top=0.0),
-        "rim": cmat("rim", (0.5, 0.42, 0.3), (0.7, 0.6, 0.42), scale=10, edge=1.0),
+        "skin": cmat("skin", (0.19, 0.07, 0.09), (0.4, 0.15, 0.15), scale=3.0, mottle=(0.52, 0.34, 0.3), mscale=7.0, mamount=0.55, edge=1.2,
+                     speck=(0.08, 0.03, 0.05), sscale=34, samount=0.7, top=0.3),
+        "belly": cmat("belly", (0.46, 0.38, 0.38), (0.68, 0.58, 0.54), scale=5, edge=1.2, mottle=(0.4, 0.22, 0.24), mamount=0.5, speck=(0.82, 0.76, 0.7), sscale=30,
+                      samount=0.6),
+        "eye": cmat("eye", (0.01, 0.012, 0.02), (0.03, 0.035, 0.05), edge=0.3, top=0.0),
+        "iris": cmat("iris", (0.3, 0.3, 0.2), (0.5, 0.48, 0.3), scale=30, edge=0.6, top=0.0),
+        "rim": cmat("rim", (0.12, 0.04, 0.06), (0.24, 0.09, 0.1), scale=10, edge=1.0),
     }
     P = {"m_h": Vector((0, 0.75, 0.55)), "m_t": Vector((0, -0.12, 0.34))}
     bones = [("mantle", "m_h", "m_t", None)]
@@ -2307,31 +2578,45 @@ def build_squid():
         arms.append(pts)
         bones += [(f"arm{i}.a", f"t{i}_0", f"t{i}_1", "mantle"), (f"arm{i}.b", f"t{i}_1", f"t{i}_2", f"arm{i}.a"),
                   (f"arm{i}.c", f"t{i}_2", f"t{i}_3", f"arm{i}.b")]
+    # Sway bones: the two long feeding tentacles, trailed out ahead of it on the ground.
+    S, tent = {}, {}
+    for side, sx in (("l", 1), ("r", -1)):
+        tent[side] = [Vector((sx * 0.07, -0.3, 0.22)), Vector((sx * 0.2, -0.7, 0.09)), Vector((sx * 0.25, -1.1, 0.06)), Vector((sx * 0.17, -1.5, 0.055))]
+        S[side] = lp_sway(bones, "tentacle_" + side, "mantle", tent[side])
     rig = make_armature(name, P, bones)
-    mj = [(Vector((0, -0.06, 0.33)), (0.2, 0.17)), (Vector((0, 0.14, 0.41)), (0.26, 0.22)), (Vector((0, 0.42, 0.5)), (0.22, 0.19)),
-          (Vector((0, 0.68, 0.57)), (0.12, 0.105)), (Vector((0, 0.86, 0.61)), (0.03, 0.03))]
+    mj = [(Vector((0, -0.06, 0.33)), (0.19, 0.165)), (Vector((0, 0.14, 0.41)), (0.25, 0.21)), (Vector((0, 0.42, 0.5)), (0.215, 0.185)),
+          (Vector((0, 0.7, 0.575)), (0.125, 0.11)), (Vector((0, 0.95, 0.63)), (0.025, 0.025))]
     mantle = skin_body("mantle", mj, [(0, 1), (1, 2), (2, 3), (3, 4)], levels=3)
     for m in ("skin", "belly"):
         add_mat(mantle, M[m])
     paint_regions(mantle, lambda c, n: "belly" if n.z < -0.45 else "skin", M)
-    mantle = roughen(mantle, 0.012, 0.1)
+    mantle = roughen(mantle, 0.014, 0.1)
+
+    def keel(co, n):
+        # A ridge down the back, and the mantle's open lip standing proud of the head.
+        if n.z > 0.5:
+            co.z += 0.022 * gauss(co.x, 0.035) * min(1.0, max(0.0, (co.y + 0.02) / 0.2))
+        return co
+    lp_shape(mantle, keel)
     clay = [mantle]
     clay.append(ring("collar", (0, -0.07, 0.325), 0.185, 0.035, scale=(1.0, 1.0, 0.86), mat=M["skin"], rot=(math.radians(90 - 22), 0, 0)))
     for s in (1, -1):
         # Fins: broad kites off the tail.
-        fin = lp_loft("fin", [(Vector((s * 0.06, 0.6, 0.555)), 0.14, 0.03), (Vector((s * 0.26, 0.62, 0.56)), 0.19, 0.022), (Vector((s * 0.42, 0.7, 0.55)), 0.02, 0.01)],
-                      10, M["skin"], u=(0, 1, 0))
+        fin = lp_loft("fin", [(Vector((s * 0.05, 0.64, 0.565)), 0.2, 0.03), (Vector((s * 0.27, 0.6, 0.56)), 0.25, 0.02), (Vector((s * 0.45, 0.56, 0.535)), 0.16, 0.012),
+                              (Vector((s * 0.56, 0.6, 0.52)), 0.02, 0.008)], 10, M["skin"], u=(0, 1, 0))
         clay.append(subdivide(fin, 1))
-        clay.append(blob("eye", (s * 0.19, -0.17, 0.37), (0.085, 0.095, 0.092), 14, 10, M["eye"]))
-        clay.append(ring("lid", (s * 0.165, -0.17, 0.37), 0.088, 0.022, mat=M["rim"], rot=(0, math.radians(90 - s * 0), 0)))
+        # A great flat eye: a pale disc with a black bar of a pupil, lidless, rimmed dark.
+        clay.append(blob("eye", (s * 0.185, -0.17, 0.365), (0.075, 0.095, 0.092), 14, 10, M["iris"]))
+        clay.append(blob("pupil", (s * 0.232, -0.175, 0.365), (0.04, 0.075, 0.05), 10, 6, M["eye"]))
+        clay.append(ring("lid", (s * 0.165, -0.17, 0.365), 0.092, 0.02, mat=M["rim"], rot=(0, math.radians(90), 0)))
         mark("eye." + ("L" if s > 0 else "R"), Vector((s * 0.25, -0.2, 0.4)))
-    head = blob("head", (0, -0.17, 0.3), (0.2, 0.2, 0.16), 18, 12, M["skin"])
+    head = blob("head", (0, -0.18, 0.3), (0.185, 0.22, 0.155), 18, 12, M["skin"])
     for m in ("belly",):
         add_mat(head, M[m])
     paint_regions(head, lambda c, n: "belly" if n.z < -0.3 else "skin", M)
     clay.append(head)
     clay.append(tube("siphon", (0, -0.2, 0.2), (0, -0.4, 0.14), 0.07, 0.05, 10, M["belly"]))
-    body = lp_rigid("squid", clay, 1900, "mantle", voxel=0.011)
+    body = lp_rigid("squid", clay, 2500, "mantle", voxel=0.01)
     parts = [body]
     for i, pts in enumerate(arms):
         d = (pts[3] - pts[0]).normalized()
@@ -2342,17 +2627,37 @@ def build_squid():
         rings = []
         for j, q in enumerate(line):
             u = j / (len(line) - 1)
-            r = lerp_f(0.085, 0.012, u ** 0.8)
+            r = lerp_f(0.092, 0.012, u ** 0.75)
             rings.append((q + Vector((0, 0, r * 0.25)), r, r * 0.8))
         rings.append((pts[3] + d * 0.05 + Vector((0, 0, 0.03)), 0, 0))
-        arm = lp_loft("arm", rings, 7, M["skin"], u=d.cross(Vector((0, 0, 1))), caps=(True, False))
+        arm = lp_loft("arm", rings, 8, M["skin"], u=d.cross(Vector((0, 0, 1))), caps=(True, False))
         add_mat(arm, M["belly"])
         for p in arm.data.polygons:
             if p.normal.z < -0.35:
                 p.material_index = 1
         parts.append(lp_bind(arm, rig, [f"arm{i}.a", f"arm{i}.b", f"arm{i}.c"], power=4.0))
+    for side in ("l", "r"):
+        # A thin stalk that swells into a flat club.
+        line = []
+        t = tent[side]
+        for k in range(3):
+            for j in range(3):
+                line.append(t[k].lerp(t[k + 1], j / 3))
+        line.append(t[3])
+        rings = []
+        for j, q0 in enumerate(line):
+            u = j / (len(line) - 1)
+            club = gauss(u - 0.86, 0.1)
+            rings.append((q0, 0.03 - 0.012 * u + 0.045 * club, 0.026 - 0.012 * u + 0.006 * club))
+        rings.append((t[3] + (t[3] - t[2]).normalized() * 0.09, 0, 0))
+        tn = lp_loft("tentacle", rings, 8, M["skin"], u=(t[3] - t[0]).cross(Vector((0, 0, 1))), caps=(True, False))
+        add_mat(tn, M["belly"])
+        for p in tn.data.polygons:
+            if p.normal.z < -0.35:
+                p.material_index = 1
+        parts.append(lp_hang(tn, rig, ["mantle"], S[side], lead=0.3))
     clay += [lp_copy(o) for o in parts[1:]]
-    lp_finish(name, rig, parts, clay, 1024, extrude=0.025)
+    lp_finish(name, rig, parts, clay, 1024, extrude=0.025, soft=50.0)
 
 
 def export_static(name, ob):
@@ -2413,7 +2718,7 @@ def build_eel_head():
         for g in range(3):
             clay.append(box("gill", (s * (0.4 + 0.035 * g), 0.3 + 0.1 * g, 0.03), (0.04, 0.03, 0.26), M["gill"], 0.008, rot=(0, 0, s * 0.25)))
         clay.append(box("scar", (s * 0.3, -0.05 + 0.2 * s, 0.33), (0.02, 0.3, 0.03), M["scar"], 0.006, rot=(0, s * 0.5, 0.5 * s)))
-    head = lp_fuse(name, clay, 2300, voxel=0.016)
+    head = lp_fuse(name, clay, 2900, voxel=0.016)
     parts = [head]
     # Needle teeth along both jaws, raked back, uneven; two long fangs at the front.
     import random
