@@ -108,6 +108,13 @@ const SOUNDS := {
 	"pencil": ["_s_pencil", false],
 	"boat_horn": ["_s_boat_horn", false],
 	"scream": ["_s_scream", false],
+	# The cut scenes (scenes/ui/story_pages.gd, horde_intro.gd, horde_end.gd).
+	"clock_tick": ["_s_clock_tick", true],
+	"type_key": ["_s_type_key", false],
+	"sting_deep": ["_s_sting_deep", false],
+	"sting_rise": ["_s_sting_rise", false],
+	"door_slam": ["_s_door_slam", false],
+	"tally": ["_s_tally", false],
 }
 
 func _ready() -> void:
@@ -1556,6 +1563,104 @@ func _s_scream() -> PackedFloat32Array:
 	return _mix(out, cry, 0.04, _n(0.27))
 
 # ---- music ----
+
+# ---- the cut scenes ----
+
+# A mantel clock on the keepers' room wall: tick, tock, two seconds of it, the tock a
+# shade lower, each a small wooden click with the case ringing after it.
+func _s_clock_tick() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(_n(2.0))
+	for k in 2:
+		var f := 2100.0 if k == 0 else 1700.0
+		var click := _env(_highpass(_noise(_n(0.03), 2101 + k), 1800.0), 0.0003, 190.0)
+		_mix(click, _env(_tone(_n(0.12), f, f * 0.97), 0.0005, 60.0), 0.5)
+		_mix(click, _env(_tone(_n(0.2), 310.0 if k == 0 else 262.0, 300.0 if k == 0 else 255.0), 0.001, 30.0), 0.35)
+		_mix(out, click, 0.45, _n(0.02 + 1.0 * float(k)))
+	return out
+
+# One key of the keeper's typewriter: the slug on the platen and the lever falling back.
+func _s_type_key() -> PackedFloat32Array:
+	var n := _n(0.11)
+	var b := _env(_highpass(_lowpass(_noise(n, 2111), 5200.0), 900.0), 0.0004, 85.0)
+	_mix(b, _env(_tone(_n(0.05), 240.0, 150.0), 0.0005, 80.0), 0.7)
+	_mix(b, _env(_highpass(_noise(_n(0.03), 2112), 2600.0), 0.0005, 140.0), 0.35, _n(0.045))
+	return _gain(b, 0.6)
+
+# What a page says when the worst of it is told: a struck low string, a sub under it,
+# and a cold breath of air over the top that takes four seconds to go.
+func _s_sting_deep() -> PackedFloat32Array:
+	var n := _n(4.6)
+	var out := _tone(n, 41.2, 38.9, 1)
+	_mix(out, _tone(n, 61.7, 58.3, 1), 0.6)
+	_mix(out, _tone(n, 43.6, 43.0), 0.5)
+	var air := _highpass(_lowpass(_noise(n, 2121), 900.0), 300.0)
+	for i in n:
+		var t := float(i) / RATE
+		var e := minf(1.0, t / 0.012) * exp(-t * 0.75)
+		out[i] = out[i] * e * 0.55 + air[i] * smoothstep(0.0, 0.9, t) * exp(-t * 0.9) * 0.5
+	_mix(out, _env(_tone(_n(0.5), 70.0, 30.0), 0.002, 9.0), 0.9)
+	_mix(out, _env(_lowpass(_noise(_n(0.2), 2122), 500.0), 0.001, 30.0), 0.6)
+	return _gain(out, 0.75)
+
+# And when it turns: three notes of an open fifth and the octave coming up out of
+# nothing, soft as a harmonium, with a little air in them.
+func _s_sting_rise() -> PackedFloat32Array:
+	var n := _n(5.0)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var notes := [146.8, 220.0, 293.7, 440.0]
+	for k in notes.size():
+		var f: float = notes[k]
+		var v := _tone(n, f, f, 1)
+		_mix(v, _tone(n, f * 1.003, f * 1.003), 0.5)
+		var from := 0.35 * float(k)
+		for i in n:
+			var t := float(i) / RATE
+			v[i] *= smoothstep(from, from + 1.2, t) * (1.0 - smoothstep(3.2, 5.0, t))
+		_mix(out, v, 0.22 - 0.03 * float(k))
+	var air := _highpass(_lowpass(_noise(n, 2131), 2400.0), 1200.0)
+	for i in n:
+		var t := float(i) / RATE
+		out[i] += air[i] * smoothstep(0.0, 2.0, t) * (1.0 - smoothstep(2.5, 5.0, t)) * 0.05
+	return out
+
+# The kirk doors shut and the bar dropped into its irons: a heavy oak boom that rings
+# in the nave, then the iron.
+func _s_door_slam() -> PackedFloat32Array:
+	var n := _n(2.4)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	_mix(out, _env(_tone(_n(1.2), 78.0, 46.0), 0.002, 5.0), 1.0)
+	_mix(out, _env(_tone(_n(0.7), 131.0, 117.0), 0.001, 9.0), 0.5)
+	_mix(out, _env(_lowpass(_noise(_n(0.25), 2141), 1100.0), 0.0005, 26.0), 0.9)
+	# The nave answering.
+	var room := _lowpass(_noise(_n(2.0), 2142), 420.0)
+	for i in room.size():
+		var t := float(i) / RATE
+		room[i] *= smoothstep(0.0, 0.08, t) * exp(-t * 2.6)
+	_mix(out, room, 0.5, _n(0.03))
+	# The bar.
+	var at := _n(0.62)
+	_mix(out, _env(_tone(_n(0.5), 96.0, 80.0), 0.001, 12.0), 0.7, at)
+	_mix(out, _env(_tone(_n(0.4), 1180.0, 1160.0), 0.0005, 22.0), 0.12, at)
+	_mix(out, _env(_tone(_n(0.3), 1730.0, 1710.0), 0.0005, 30.0), 0.07, at)
+	_mix(out, _env(_highpass(_noise(_n(0.05), 2143), 1500.0), 0.0005, 110.0), 0.4, at)
+	return _gain(out, 0.6)
+
+# A stroke of the pencil on the tally: one short dry scratch.
+func _s_tally() -> PackedFloat32Array:
+	var n := _n(0.16)
+	var s := _noise(n, 2151)
+	var grain := _lowpass(_noise(n, 2152), 240.0)
+	var y := 0.0
+	for i in n:
+		var t := float(i) / float(n)
+		var a := 1.0 - exp(-TAU * (2000.0 + 3000.0 * sin(t * PI)) / RATE)
+		y += a * (s[i] - y)
+		s[i] = y * sin(t * PI) * (0.45 + absf(grain[i]) * 5.0)
+	_highpass(s, 1400.0)
+	return _gain(_mix(s, _env(_tone(_n(0.02), 900.0, 500.0), 0.0005, 150.0), 0.2), 0.6)
 
 ## The score (audio/music_*.ogg, made by art/source/music/build_music.py): the piece's
 ## level, and whether it loops.
