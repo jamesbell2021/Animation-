@@ -27,7 +27,7 @@ on:
         default: false
 
 env:
-  ITCH_PROJECT: gamesdevnisite/car-carnage-belfast
+  ITCH_PROJECT: gamesdevnisite/eight-drivers-one-second-at-a-time-everybody-moves-at-once
 
 jobs:
   test-and-package:
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Engine test (bots on every arena)
+      - name: Engine and film tests (bots on every arena)
         run: npm test
       - name: Package for itch.io
         run: tools/pack.sh

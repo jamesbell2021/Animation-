@@ -11,7 +11,7 @@ try { ({ chromium } = await import('playwright')); } catch { try { ({ chromium }
 
 const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js'), String(PORT)], { stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 800));
-const browser = await chromium.launch();
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const errors = [];
 const newPage = async (w = 1280, h = 800) => { const ctx = await browser.newContext({ viewport: { width: w, height: h } }); const page = await ctx.newPage(); page.on('pageerror', (e) => errors.push('pageerror: ' + e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); }); await page.goto(`http://localhost:${PORT}/`); return page; };
 let failures = 0;
@@ -53,6 +53,9 @@ try {
   await p.click('#btn-watch-local'); await p.waitForTimeout(2500);
   check(await p.isVisible('#cinematic'), 'cinematic replay runs');
   await p.screenshot({ path: shots + '/replay.png' });
+  // the film must keep moving: watch the clock across several turn lines
+  const run = await p.evaluate(async () => { const r = window.ccb.renderer, out = []; const t0 = performance.now(); while (performance.now() - t0 < 5000 && r.playback) { out.push(r.playback.pos); await new Promise((f) => requestAnimationFrame(f)); } let still = 0; for (let i = 1; i < out.length; i++) if (out[i] <= out[i - 1]) still++; return { frames: out.length, still, turns: Math.floor((out[out.length - 1] - out[0]) / 50), shot: window.ccb.cinematic.shot, is3D: !!r.is3D }; });
+  check(run.is3D, '3D view is running'); check(run.still === 0 && run.turns >= 1, `film never stops: ${run.frames} frames, ${run.still} still, ${run.turns} turns crossed, on shot ${run.shot}`);
   await p.click('#btn-cine-skip'); await p.waitForTimeout(500);
   check(await p.isVisible('#results'), 'skip returns to results');
   await p.click('#btn-results-menu'); await p.waitForTimeout(300);

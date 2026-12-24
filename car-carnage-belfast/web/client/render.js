@@ -3,11 +3,14 @@
 
 import { drawCar, renderGround, drawTerrainLive, drawWalls, drawOverhead, drawCounter, OUTLINE } from './art.js';
 import { WEAPONS } from '../shared/data.js';
+import { gunPart } from './fx.js';
 import { TICKS_PER_PHASE, PHASES, normAngle, obbCorners, arcOf } from '../shared/engine.js';
 
 const TAU = Math.PI * 2;
 const GROUND_PX = 40;
 const lerp = (a, b, t) => a + (b - a) * t;
+// a private copy of a vehicle, so damage can be applied as it happens
+const own = (v) => ({ ...v, armor: { ...v.armor }, tires: (v.tires || []).map((t) => ({ ...t })) });
 const lerpAngle = (a, b, t) => a + normAngle(b - a) * t;
 
 export class Renderer {
@@ -20,7 +23,7 @@ export class Renderer {
     this.playback = null; this.ghost = null; this.ghostOwner = null; this.targetId = null; this.myId = null; this.myVehicleId = null;
     this.time = 0; this.dpr = Math.min(2, window.devicePixelRatio || 1); this.heavy = true;
     this.ash = []; this.onClick = null; this.onCar = null; this.hover = null; this.rangeRing = 0; this.showLabels = true;
-    this.lastEngineUpdate = 0; this.cinematic = false; this.tint = true;
+    this.lastEngineUpdate = 0; this.cinematic = false; this.tint = true; this.blown = new Set(); this.pace = 1; this.insets = { l: 0, t: 0, r: 0, b: 0 };
     this.resize(); window.addEventListener('resize', () => this.resize());
     this.bindInput();
   }
@@ -87,10 +90,16 @@ export class Renderer {
   // tl: {frames, events, ticks}; opts: {duration, onDone, onPhase, director, cinematic}
   play(tl, baseVehicles, opts = {}) {
     const events = tl.events.slice().sort((a, b) => a.t - b.t);
-    this.playback = { tl, events, ei: 0, pos: 0, speed: (tl.ticks || tl.frames.length - 1) / (opts.duration || 4), base: baseVehicles.map((v) => ({ ...v })), opts, phase: 0, done: false, fast: 1 };
-    this.liveCounters = this.counters.slice();
+    this.playback = { tl, events, ei: 0, pos: 0, speed: (tl.ticks || tl.frames.length - 1) / (opts.duration || 4), base: baseVehicles.map(own), opts, phase: 0, done: false, fast: 1 };
+    this.liveCounters = this.counters.slice(); this.blown = new Set();
     this.fx.slow = 0;
-    this.audio.setMode(opts.cinematic ? 'replay' : 'action');
+    this.audio.setMode('action');
+  }
+  // the finished match as one film: a single clock from the first tick to the last, never stopping between turns
+  playFilm(film, startVehicles, history, opts = {}) {
+    this.playback = { film, history, tl: { frames: film.frames, events: film.events, ticks: film.total }, events: film.events, ei: 0, pos: 0, time: 0, turn: 0, base: startVehicles.map(own), opts, phase: 0, done: false, fast: 1 };
+    this.liveCounters = (history[0].countersBefore || []).slice(); this.blown = new Set();
+    this.fx.slow = 0; this.audio.setMode('replay');
   }
   stopPlayback() { this.playback = null; this.audio.enginesOff(); }
   fastForward() { if (this.playback) this.playback.fast = 4; }
@@ -102,24 +111,29 @@ export class Renderer {
       const a = frames[i][k], b = frames[j][k];
       if (!a) return v;
       const flags = (t < 0.5 ? a : b)[6];
-      return { ...v, x: lerp(a[0], b[0], t), y: lerp(a[1], b[1], t), heading: lerpAngle(a[2], b[2], t), speed: a[3], z: lerp(a[4], b[4], t), rollAngle: lerp(a[5], b[5], t), turretAngle: lerpAngle(a[7] || 0, b[7] || 0, t), flags, status: (flags & 64) ? 'gone' : (flags & 2) ? 'wreck' : 'alive', fire: { burning: !!(flags & 1) }, air: (flags & 8) ? {} : null };
+      return { ...v, x: lerp(a[0], b[0], t), y: lerp(a[1], b[1], t), heading: lerpAngle(a[2], b[2], t), speed: a[3], z: lerp(a[4], b[4], t), rollAngle: lerp(a[5], b[5], t), turretAngle: lerpAngle(a[7] || 0, b[7] || 0, t), flags, status: (flags & 64) || (this.blown && this.blown.has(v.id)) ? 'gone' : (flags & 2) ? 'wreck' : 'alive', fire: { burning: !!(flags & 1) }, air: (flags & 8) ? {} : null };
     });
   }
   update(dt) {
     this.time += dt;
     const p = this.playback;
+    let pace = 1;
     if (p && !p.done) {
-      const factor = (this.fx.slow || 1) * p.fast;
       const prev = p.pos;
-      p.pos = Math.min(p.tl.frames.length - 1, p.pos + p.speed * dt * factor);
-      while (p.ei < p.events.length && p.events[p.ei].t <= p.pos) { this.handleEvent(p.events[p.ei], p); p.ei++; }
+      if (p.film) {
+        p.time += dt * p.fast; p.pos = p.film.tickAt(p.time); pace = Math.max(0.2, Math.min(1.25, p.film.rateAt(p.pos) / p.film.base));
+        // carry damage, dropped weapons and broken walls over each turn line without stopping
+        while (p.turn < p.history.length && p.pos >= (p.turn + 1) * p.film.turnTicks) { const h = p.history[p.turn++]; this.flushEvents(p, p.turn * p.film.turnTicks); p.base = h.vehicles.map(own); this.liveCounters = (h.counters || []).slice(); this.setWalls(h.walls); }
+      } else { pace = this.fx.slow || 1; p.pos = Math.min(p.tl.frames.length - 1, p.pos + p.speed * dt * pace * p.fast); }
+      this.flushEvents(p, p.pos);
       const phase = Math.min(PHASES, Math.floor((p.pos - 0.001) / TICKS_PER_PHASE) + 1);
       if (phase !== p.phase && p.pos > 0) { p.phase = phase; if (p.opts.onPhase) p.opts.onPhase(phase); }
       this.layMarks(prev, p.pos);
-      if (this.time - this.lastEngineUpdate > 0.1) { this.lastEngineUpdate = this.time; for (const v of this.currentVehicles()) this.audio.engine(v.id, v.speed, (v.x - this.cam.x) / 20, v.status === 'alive'); }
-      if (p.pos >= p.tl.frames.length - 1) { p.done = true; this.audio.enginesOff(); if (p.opts.onDone) p.opts.onDone(); }
+      if (this.time - this.lastEngineUpdate > 0.1) { this.lastEngineUpdate = this.time; for (const v of this.currentVehicles()) this.audio.engine(v.id, v.speed, this.panOf(v.x, v.y), v.status === 'alive'); }
+      if (p.film ? p.time >= p.film.duration : p.pos >= p.tl.frames.length - 1) { p.done = true; this.audio.enginesOff(); if (p.opts.onDone) p.opts.onDone(); }
     }
-    this.fx.update(dt);
+    this.pace = pace;
+    this.fx.update(dt, pace);
     // the camera
     const z = this.cam.zoom;
     if (this.camMode !== 'free' || (this.time - this.userMoved > 6 && !this.cinematic)) {
@@ -133,9 +147,13 @@ export class Renderer {
     if (this.heavy && this.ash.length < 90) this.ash.push({ x: Math.random() * this.W, y: -10, vy: 12 + Math.random() * 20, vx: 5 + Math.random() * 8, s: 1 + Math.random() * 2, a: 0.2 + Math.random() * 0.3 });
     for (let i = this.ash.length - 1; i >= 0; i--) { const a = this.ash[i]; a.y += a.vy * dt; a.x += (a.vx + Math.sin(this.time + a.y * 0.02) * 10) * dt; if (a.y > this.H + 10) this.ash.splice(i, 1); }
   }
+  flushEvents(p, to) { while (p.ei < p.events.length && p.events[p.ei].t <= to) { const e = p.events[p.ei++]; this.handleEvent(e, p); } }
+  panOf(x) { return (x - this.cam.x) / 20; }
+  kick() {} // the 3D view can bounce a car into the air
   focusOn(x, y, zoom, seconds) { if (this.cinematic) return; this.focus = { x, y, zoom: Math.max(this.minZoom(), zoom), until: this.time + seconds }; }
   layMarks(from, to) {
     const p = this.playback; if (!p || !this.mctx) return;
+    this.marksDirty = true;
     const i = Math.floor(from), j = Math.min(p.tl.frames.length - 1, Math.floor(to));
     if (j <= i) return;
     for (let k = i; k < j; k++) {
@@ -144,8 +162,8 @@ export class Renderer {
         const a = fa[n], b = fb[n], v = p.base[n];
         if (!a || !b || (b[6] & 64)) continue;
         const skidding = (b[6] & (4 | 16 | 32)) !== 0;
-        const braking = Math.abs(a[3] - b[3]) >= 15;
-        const turning = Math.abs(normAngle(b[2] - a[2])) > 0.05 && Math.abs(b[3]) >= 40;
+        const braking = Math.abs(a[3] - b[3]) >= (p.film ? 2.5 : 15);
+        const turning = Math.abs(normAngle(b[2] - a[2])) > (p.film ? 0.03 : 0.05) && Math.abs(b[3]) >= 40;
         if (!skidding && !braking && !turning) continue;
         const ctx = this.mctx; ctx.strokeStyle = 'rgba(15,12,10,0.55)'; ctx.lineWidth = v.wid * 0.14; ctx.lineCap = 'round';
         for (const s of [-1, 1]) {
@@ -156,7 +174,7 @@ export class Renderer {
       }
     }
   }
-  scorch(x, y, r) { if (!this.mctx) return; const g = this.mctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(10,8,6,0.85)'); g.addColorStop(1, 'rgba(10,8,6,0)'); this.mctx.fillStyle = g; this.mctx.beginPath(); this.mctx.arc(x, y, r, 0, TAU); this.mctx.fill(); }
+  scorch(x, y, r) { if (!this.mctx) return; this.marksDirty = true; const g = this.mctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(10,8,6,0.85)'); g.addColorStop(1, 'rgba(10,8,6,0)'); this.mctx.fillStyle = g; this.mctx.beginPath(); this.mctx.arc(x, y, r, 0, TAU); this.mctx.fill(); }
 
   vehicleAt(id) { return this.currentVehicles().find((v) => v.id === id); }
   nameOf(id) { const v = this.playback ? this.playback.base.find((x) => x.id === id) : this.vehicles.find((x) => x.id === id); return v ? v.owner.name : '?'; }
@@ -164,84 +182,99 @@ export class Renderer {
   handleEvent(e, p) {
     const fx = this.fx, au = this.audio, heavy = this.heavy;
     const log = (text, cls) => { if (p.opts.onLog) p.opts.onLog(text, cls, e); };
-    const panOf = (x) => (x - this.cam.x) / 20;
+    const pan = (x, y) => this.panOf(x, y);
     const big = (x, y, zoom = 2.2, secs = 1.3) => { if (this.camMode !== 'free' && p.opts.director !== false) this.focusOn(x, y, Math.min(this.W, this.H) / zoom / 6, secs); };
+    const live = (id) => p.base.find((v) => v.id === id), mine = this.myVehicleId;
     switch (e.type) {
       case 'shot': {
-        const w = WEAPONS[e.w]; const from = this.vehicleAt(e.from), to = this.vehicleAt(e.to);
-        const x1 = e.x1, y1 = e.y1, x2 = to && e.hit ? to.x : e.x2, y2 = to && e.hit ? to.y : e.y2;
-        const ang = Math.atan2(y2 - y1, x2 - x1);
+        const w = WEAPONS[e.w], to = this.vehicleAt(e.to), from = this.vehicleAt(e.from);
+        // guns fire from the muzzle, not the middle of the car
+        const aim = Math.atan2((e.hit && to ? to.y : e.y2) - e.y1, (e.hit && to ? to.x : e.x2) - e.x1), out = from ? from.len * 0.42 : 0.4;
+        const x1 = e.x1 + Math.cos(aim) * out, y1 = e.y1 + Math.sin(aim) * out, x2 = to && e.hit ? to.x : e.x2, y2 = to && e.hit ? to.y : e.y2, ang = Math.atan2(y2 - y1, x2 - x1), shell = ['AC', 'ATG', 'RR'].includes(e.w);
         const onHit = () => {
-          if (!e.hit) { if (e.salvo === 0) fx.text(x2, y2, 'MISS', '#aaa', 0.35, 0.7); return; }
-          const t = this.vehicleAt(e.to) || { x: x2, y: y2 };
-          fx.impact(t.x, t.y, e.dmg || 1, w.type === 'laser' ? '#9ff' : '#ffd27a');
-          if (w.type === 'rocket' || w.w === 'AC' || w.w === 'ATG') { fx.explosion(t.x, t.y, 0.45, false); au.explosion(au.now(), 0.4, panOf(t.x)); }
-          fx.text(t.x, t.y - 0.4, '-' + e.dmg, e.penetrated ? '#ff5c5c' : '#ffe08a', e.penetrated ? 0.6 : 0.45, 1.1);
+          if (!e.hit) { if (e.salvo === 0) fx.text(x2, y2, 'MISS', '#aaa', 0.35, 0.7); if (w.type === 'rocket' || shell) { fx.explosion(x2, y2, 0.45, false, 0.05); au.explosion(au.now(), 0.45, pan(x2, y2)); fx.debris(x2, y2, 10, '#5a5248', 4); this.scorch(x2, y2, 0.6); } return; }
+          const t = this.vehicleAt(e.to) || { x: x2, y: y2, heading: 0, len: 1, wid: 0.5, color: '#888', z: 0 }, dmg = e.dmg || 1;
+          fx.impact(t.x - Math.cos(ang) * 0.3, t.y - Math.sin(ang) * 0.3, dmg, w.type === 'laser' ? '#9ff' : '#ffd27a'); if (dmg >= 4) au.clank(pan(t.x, t.y), 0.8);
+          if (w.type === 'rocket' || shell) { fx.explosion(t.x, t.y, 0.5 + Math.min(0.35, dmg * 0.03), false, 0.2); au.explosion(au.now(), 0.5, pan(t.x, t.y)); }
+          // bodywork flies off the side that was hit
+          const side = arcOf(t, x1, y1); if (dmg >= 3) fx.shed(t, side, Math.min(4, 1 + Math.floor(dmg / 4)), 0.8 + dmg * 0.05);
+          fx.text(t.x, t.y - 0.1, '-' + dmg, e.penetrated ? '#ff5c5c' : '#ffe08a', e.penetrated ? 0.6 : 0.45, 1.1);
           if (e.tire) fx.text(t.x, t.y + 0.3, 'TYRE', '#ffb347', 0.35, 0.9);
-          for (const d of e.destroyed || []) { fx.text(t.x, t.y + 0.5, d.toUpperCase() + ' GONE', '#ff7a1f', 0.4, 1.4); log(`${this.nameOf(e.to)}'s ${d} destroyed`, 'bad'); }
-          if (e.dmg >= 6) fx.shakeBy(0.25);
+          for (const d of e.destroyed || []) { fx.text(t.x, t.y + 0.5, d.toUpperCase() + ' GONE', '#ff7a1f', 0.4, 1.4); if (d === 'Power plant') { fx.fling('engine', t, 0.25, 0.05, 1.1, { burn: 4, vz: 7 }); fx.fling('bonnet', t, 0.35, 0, 1.2, { vz: 8 }); fx.pop(t.x, t.y, 0.7); } else { const g = (live(e.to)?.weapons || []).find((q) => q.name === d); fx.fling(g ? gunPart(g) : 'gun', t, 0.2, 0.1, 1.2, { vz: 6.5 }); fx.pop(t.x, t.y, 0.4); } log(`${this.nameOf(e.to)}'s ${d} destroyed`, 'bad'); }
+          if (dmg >= 6) { fx.shakeBy(0.3); this.kick(e.to, Math.min(2.6, 0.9 + dmg * 0.09)); }
         };
-        if (w.type === 'laser') { fx.beam(x1, y1, x2, y2, w.w === 'HL' ? '#ff4d4d' : '#2fe6e6', 0.07, 0.3); au.laser(panOf(x1)); onHit(); }
-        else if (w.type === 'rocket') { fx.muzzle(x1, y1, ang, true); au.rocket(panOf(x1)); fx.rocket(x1, y1, x2, y2, 30, onHit); }
-        else if (w.type === 'flame') { au.flame(panOf(x1)); const d = Math.hypot(x2 - x1, y2 - y1); for (let i = 0; i < 26; i++) { const f = Math.random(); fx.add({ t: 'fire', x: x1 + Math.cos(ang) * d * f + (Math.random() - 0.5) * 0.3 * f, y: y1 + Math.sin(ang) * d * f + (Math.random() - 0.5) * 0.3 * f, vx: Math.cos(ang) * 2, vy: Math.sin(ang) * 2, life: 0.3 + Math.random() * 0.5, max: 0.8, size: 0.2 + f * 0.35, drag: 1.5, shrink: true }); } fx.smoke(x2, y2, 8, 'rgba(60,60,60,0.5)', 0.4); onHit(); }
-        else { fx.muzzle(x1, y1, ang, ['AC', 'ATG', 'RR'].includes(e.w)); au.gun(e.w, panOf(x1)); fx.tracer(x1, y1, x2, y2, '#ffe08a', 0.13); if (['AC', 'ATG', 'RR'].includes(e.w)) fx.shakeBy(0.12); setTimeout(() => onHit(), 60); }
-        if (e.hit && e.salvo === 0) log(`${this.nameOf(e.from)} hits ${this.nameOf(e.to)} with ${w.name} for ${e.dmg}` + (e.tire ? ' (tyre)' : ''), e.to === this.myVehicleId ? 'bad' : e.from === this.myVehicleId ? 'good' : '');
+        if (w.type === 'laser') { fx.beam(x1, y1, x2, y2, w.w === 'HL' ? '#ff4d4d' : '#2fe6e6', 0.07, 0.42); fx.glow(x1, y1, 0.5, 'rgba(160,255,255,1)', 0.25, 0.27); au.laser(pan(x1, y1)); onHit(); for (let i = 1; i < 4; i++) fx.after(i * 0.09, () => { fx.sparks(x2, y2, 6, '#c8ffff', 4); fx.glow(x2, y2, 0.5, 'rgba(120,240,255,0.9)', 0.1); }); }
+        else if (w.type === 'rocket') { fx.muzzle(x1, y1, ang, true); au.rocket(pan(x1, y1)); fx.smoke(x1 - Math.cos(ang) * 0.6, y1 - Math.sin(ang) * 0.6, 8, 'rgba(210,200,190,0.6)', 0.2, -Math.cos(ang) * 1.5, -Math.sin(ang) * 1.5); fx.rocket(x1, y1, x2, y2, 30, onHit); }
+        else if (w.type === 'flame') { au.flame(pan(x1, y1)); const d = Math.hypot(x2 - x1, y2 - y1); for (let i = 0; i < 16; i++) fx.after(i * 0.03, () => { for (let j = 0; j < 3; j++) { const a = ang + (Math.random() - 0.5) * 0.16, v = d * (1.7 + Math.random() * 0.9); fx.add({ t: 'fire', x: x1, y: y1, z: 0.26, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: (Math.random() - 0.3) * 0.7, life: 0.45 + Math.random() * 0.3, max: 0.75, size: 0.12, drag: 1.3, grow: 1, spin: Math.random() * 6 }); } fx.light(x1 + Math.cos(ang) * d * 0.5, y1 + Math.sin(ang) * d * 0.5, 0.4, 4, [2.6, 1.2, 0.3], 0.1); }); fx.after(0.2, onHit); fx.after(0.4, () => fx.smoke(x2, y2, 10, 'rgba(50,46,46,0.6)', 0.4)); }
+        else { au.gun(e.w, pan(x1, y1)); fx.burst(x1, y1, x2, y2, shell ? 1 : e.w === 'VMG' ? 10 : 6, onHit, { big: shell, hit: e.hit }); if (shell) fx.shakeBy(0.2); }
+        if (e.hit && e.salvo === 0) log(`${this.nameOf(e.from)} hits ${this.nameOf(e.to)} with ${w.name} for ${e.dmg}` + (e.tire ? ' (tyre)' : ''), e.to === mine ? 'bad' : e.from === mine ? 'good' : '');
         break;
       }
+      case 'armor': { const v = live(e.id); if (v && v.armor) { const was = v.armor[e.side]; v.armor[e.side] = e.left; if (e.left <= 0 && was > 0) { const c = this.vehicleAt(e.id); if (c) fx.shed(c, e.side, 3, 1.3); } } break; }
       case 'collision': {
-        fx.sparks(e.x, e.y, 20 + e.speed, '#ffd27a', 5); fx.debris(e.x, e.y, 10 + e.speed / 4, '#333', 4); fx.glow(e.x, e.y, 0.6, 'rgba(255,220,150,0.8)', 0.15);
-        au.crashHit(e.speed, panOf(e.x)); fx.shakeBy(0.2 + e.speed / 60);
-        if (e.speed >= 40) { fx.ring(e.x, e.y, 2, 'rgba(255,255,255,0.7)', 0.1, 0.4); if (heavy) fx.slowmo(0.35, 0.7); fx.chroma = Math.max(fx.chroma, 0.6); big(e.x, e.y, 2.4, 1.2); }
-        fx.text(e.x, e.y - 0.6, e.kind.toUpperCase().replace('-OPPOSITE', ''), '#fff', 0.45, 1);
-        log(`${this.nameOf(e.a)} and ${this.nameOf(e.b)}: ${e.kind} at ${e.speed} mph (${e.dmgA}/${e.dmgB})`, e.a === this.myVehicleId || e.b === this.myVehicleId ? 'bad' : '');
+        const f = Math.min(2.2, 0.5 + e.speed / 45), a = this.vehicleAt(e.a), b = this.vehicleAt(e.b);
+        fx.sparks(e.x, e.y, 24 + e.speed, '#ffd27a', 4 + f * 1.6); fx.debris(e.x, e.y, 10 + e.speed / 3, '#333', 4 + f); fx.glow(e.x, e.y, 0.7 * f, 'rgba(255,225,160,1)', 0.15, 0.25); fx.light(e.x, e.y, 0.5, 4 * f, [2.4, 1.7, 0.8], 0.2); fx.smoke(e.x, e.y, 5, 'rgba(150,140,130,0.5)', 0.25);
+        if (e.speed >= 15) { if (a) fx.shed(a, e.sideA, Math.round(f * 1.6), f); if (b) fx.shed(b, e.sideB, Math.round(f * 1.6), f); }
+        if (e.speed >= 35) { this.kick(e.a, 0.9 + f * 0.6); this.kick(e.b, 0.9 + f * 0.6); }
+        if (e.speed >= 55 && a) fx.fling('wheel', a, 0.31, 0.3, 1.7, { vz: 6 });
+        au.crashHit(e.speed, pan(e.x, e.y)); fx.shakeBy(0.3 + e.speed / 45);
+        if (e.speed >= 40) { fx.ring(e.x, e.y, 2.6, 'rgba(255,235,200,0.8)', 0.1, 0.4); fx.pop(e.x, e.y, 0.4 * f); if (heavy) fx.slowmo(0.35, 0.7); fx.chroma = Math.max(fx.chroma, 0.7); big(e.x, e.y, 2.4, 1.2); }
+        fx.text(e.x, e.y - 0.3, e.kind.toUpperCase().replace('-OPPOSITE', ''), '#fff', 0.45, 1);
+        log(`${this.nameOf(e.a)} and ${this.nameOf(e.b)}: ${e.kind} at ${e.speed} mph (${e.dmgA}/${e.dmgB})`, e.a === mine || e.b === mine ? 'bad' : '');
         break;
       }
       case 'wall': {
-        fx.sparks(e.x, e.y, 8 + e.dmg * 2, '#ffd27a', 3.5); fx.debris(e.x, e.y, 4 + e.dmg, '#5a5a5a', 3);
-        if (e.kind !== 'scrape') { au.crashHit(e.speed || 20, panOf(e.x)); fx.shakeBy(0.15 + (e.dmg || 0) * 0.02); }
-        else au.skid(panOf(e.x), 0.3);
-        if (e.kind === 'breach') { fx.explosion(e.x, e.y, 0.8, false); fx.text(e.x, e.y - 0.5, 'BREACH!', '#ffd02f', 0.6, 1.2); big(e.x, e.y, 2.2, 1.2); }
-        if (e.dmg > 0) fx.text(e.x, e.y - 0.3, '-' + e.dmg, '#ffe08a', 0.4, 0.9);
+        const v = this.vehicleAt(e.id); fx.sparks(e.x, e.y, 10 + e.dmg * 3, '#ffd27a', 4.5); fx.debris(e.x, e.y, 5 + e.dmg, '#5a5a5a', 3.5);
+        if (e.kind !== 'scrape') { au.crashHit(e.speed || 20, pan(e.x, e.y)); fx.shakeBy(0.25 + (e.dmg || 0) * 0.03); if (v && e.dmg >= 3) fx.shed(v, e.side, Math.min(4, 1 + Math.floor(e.dmg / 5)), 1.1); for (let i = 0; i < 4; i++) fx.part('rockbit', e.x, e.y, 0.3, { vx: (Math.random() - 0.5) * 4, vy: (Math.random() - 0.5) * 4, vz: 2 + Math.random() * 3, ttl: 9 }); } else au.skid(pan(e.x, e.y), 0.3);
+        if (e.kind === 'breach') { fx.explosion(e.x, e.y, 0.9, false); fx.text(e.x, e.y - 0.3, 'BREACH!', '#ffd02f', 0.6, 1.2); big(e.x, e.y, 2.2, 1.2); }
+        if (e.dmg > 0) fx.text(e.x, e.y - 0.1, '-' + e.dmg, '#ffe08a', 0.4, 0.9);
         break;
       }
-      case 'breach': { this.breached.add(e.wallId); fx.debris(e.x, e.y, 20, '#6a645c', 4); fx.smoke(e.x, e.y, 10, 'rgba(120,110,100,0.6)', 0.5); log(`${this.nameOf(e.id ?? -1) === '?' ? 'Someone' : this.nameOf(e.id)} smashed through the ${e.name}`); break; }
+      case 'breach': { // the wall comes down as bricks, slabs or timber, in the direction the car was going
+        this.breached.add(e.wallId); this.wallsDirty = true; const w = this.walls[e.wallId] || {}, by = e.id != null ? this.vehicleAt(e.id) : this.currentVehicles().reduce((m, v) => (Math.hypot(v.x - e.x, v.y - e.y) < Math.hypot(m.x - e.x, m.y - e.y) ? v : m)), h = by ? by.heading : 0, bw = w.w || (w.r || 0.3) * 2, bh = w.h || (w.r || 0.3) * 2;
+        const bits = { shop: ['brick', 'brick', 'slab', 'plank'], ruin: ['brick', 'slab', 'brick'], peacewall: ['panel', 'slab', 'panel'], bonfire: ['plank'], tree: ['plank'], wreck: ['panel', 'shard', 'axle'], bigfish: ['panel'], barrier: ['rockbit', 'panel'] }[w.style] || ['rockbit', 'brick'];
+        const n = Math.min(heavy ? 46 : 16, 6 + bw * bh * 9); for (let i = 0; i < n; i++) { const f = 1 + Math.random() * 5; fx.part(bits[i % bits.length], e.x + (Math.random() - 0.5) * Math.min(bw, 2.4), e.y + (Math.random() - 0.5) * Math.min(bh, 2.4), 0.2 + Math.random() * 0.9, { vx: Math.cos(h) * f + (Math.random() - 0.5) * 3, vy: Math.sin(h) * f + (Math.random() - 0.5) * 3, vz: 1.5 + Math.random() * 5.5, color: '#8a8f96', size: 0.8 + Math.random() * 0.8, ttl: 14 + Math.random() * 6 }); }
+        fx.smoke(e.x, e.y, 26, 'rgba(165,145,120,0.65)', 0.6); au.explosion(au.now(), 0.7, pan(e.x, e.y)); fx.shakeBy(0.6); log(`${this.nameOf(e.id ?? -1) === '?' ? 'Someone' : this.nameOf(e.id)} smashed through the ${e.name}`); break; }
       case 'explode': {
-        fx.explosion(e.x, e.y, 1.7, heavy); au.explosion(au.now(), 1.4, panOf(e.x)); this.scorch(e.x, e.y, 2);
-        fx.text(e.x, e.y - 1, 'BOOM', '#ff7a1f', 1.0, 1.5); big(e.x, e.y, 2.8, 1.8); if (p.opts.onBig) p.opts.onBig('explode', e);
+        const v = this.vehicleAt(e.id); fx.explosion(e.x, e.y, 1.7, heavy); au.explosion(au.now(), 1.6, pan(e.x, e.y)); this.scorch(e.x, e.y, 2.4);
+        if (v && !this.blown.has(e.id)) { this.blown.add(e.id); fx.blowApart(v, { ...v, status: 'wreck', weapons: [], tires: [], turret: null }); }
+        fx.text(e.x, e.y - 0.5, 'BOOM', '#ff7a1f', 1.0, 1.5); big(e.x, e.y, 2.8, 1.8); if (p.opts.onBig) p.opts.onBig('explode', e);
         log(`${this.nameOf(e.id)} EXPLODES`, 'bad');
         break;
       }
-      case 'mine': { fx.explosion(e.x, e.y, 0.9, heavy); au.mine(panOf(e.x)); this.scorch(e.x, e.y, 0.8); fx.text(e.x, e.y - 0.6, 'MINE!', '#ff7a1f', 0.6, 1.2); big(e.x, e.y, 2.4, 1); break; }
+      case 'mine': { const v = this.vehicleAt(e.id); fx.explosion(e.x, e.y, 0.95, heavy, 0.02); au.mine(pan(e.x, e.y)); this.scorch(e.x, e.y, 0.9); if (v) { fx.shed(v, 'U', 3, 1.4); this.kick(e.id, 3.2); } fx.text(e.x, e.y - 0.4, 'MINE!', '#ff7a1f', 0.6, 1.2); big(e.x, e.y, 2.4, 1); break; }
       case 'death': {
-        const v = this.vehicleAt(e.id); if (v) { fx.smoke(v.x, v.y, 20, 'rgba(30,30,30,0.7)', 0.5); fx.text(v.x, v.y - 0.8, this.nameOf(e.id).toUpperCase() + ' IS OUT', '#ff3b3b', 0.6, 2); big(v.x, v.y, 2.6, 1.6); }
+        const v = this.vehicleAt(e.id); if (v) { if (e.reason !== 'exploded') { fx.explosion(v.x, v.y, 1.05, false, 0.2); au.explosion(au.now(), 1.05, pan(v.x, v.y)); this.kick(e.id, 4.6 + Math.random() * 1.2, Math.random() < 0.5 ? 1 : -1); fx.rip(v); } fx.smoke(v.x, v.y, 20, 'rgba(30,30,30,0.7)', 0.5); fx.text(v.x, v.y - 0.8, this.nameOf(e.id).toUpperCase() + ' IS OUT', '#ff3b3b', 0.6, 2); big(v.x, v.y, 2.6, 1.6); }
         au.sting('death'); if (p.opts.onBig) p.opts.onBig('death', e);
         log(`${this.nameOf(e.id)} is out: ${e.reason}` + (e.by != null && e.by !== e.id ? ` (${this.nameOf(e.by)})` : ''), 'bad');
         break;
       }
-      case 'fire': { const v = this.vehicleAt(e.id); if (v) { fx.fire(v.x, v.y, 12, 0.3); fx.text(v.x, v.y - 0.6, 'ON FIRE', '#ff7a1f', 0.5, 1.3); } au.fireCrackle(); log(`${this.nameOf(e.id)} is on fire`, e.id === this.myVehicleId ? 'bad' : ''); break; }
-      case 'fireout': { const v = this.vehicleAt(e.id); if (v) { fx.smoke(v.x, v.y, 10, 'rgba(200,200,200,0.6)', 0.3); fx.text(v.x, v.y - 0.6, 'FIRE OUT', '#9f9', 0.4, 1); } break; }
+      case 'fire': { const v = this.vehicleAt(e.id); if (v) { fx.fire(v.x, v.y, 26, 0.34); fx.pop(v.x, v.y, 0.35); fx.text(v.x, v.y - 0.4, 'ON FIRE', '#ff7a1f', 0.5, 1.3); } au.fireCrackle(); log(`${this.nameOf(e.id)} is on fire`, e.id === mine ? 'bad' : ''); break; }
+      case 'fireout': { const v = this.vehicleAt(e.id); if (v) { fx.smoke(v.x, v.y, 14, 'rgba(200,200,200,0.6)', 0.3); fx.text(v.x, v.y - 0.4, 'FIRE OUT', '#9f9', 0.4, 1); } break; }
       case 'skid': case 'spin': case 'roll': case 'vault': case 'fishtail': {
         const v = this.vehicleAt(e.id); if (!v) break;
         const colors = { skid: '#fff', spin: '#ffd02f', roll: '#ff7a1f', vault: '#ff3b3b', fishtail: '#ddd' };
-        fx.text(v.x, v.y - 0.6, (e.text || e.type).toUpperCase(), colors[e.type], e.type === 'vault' || e.type === 'roll' ? 0.7 : 0.4, 1.3);
-        fx.smoke(v.x, v.y, 6, 'rgba(200,200,200,0.5)', 0.3); au.skid(panOf(v.x), e.type === 'skid' ? 0.4 : 0.8);
-        if (e.type === 'roll' || e.type === 'vault') { if (heavy) fx.slowmo(0.4, 1.4); fx.chroma = Math.max(fx.chroma, 0.8); big(v.x, v.y, 2.4, 1.6); fx.shakeBy(0.4); if (p.opts.onBig) p.opts.onBig(e.type, e); }
+        fx.text(v.x, v.y - 0.4, (e.text || e.type).toUpperCase(), colors[e.type], e.type === 'vault' || e.type === 'roll' ? 0.7 : 0.4, 1.3);
+        fx.smoke(v.x, v.y, 9, 'rgba(210,205,200,0.5)', 0.3); au.skid(pan(v.x, v.y), e.type === 'skid' ? 0.4 : 0.8);
+        if (e.type === 'roll' || e.type === 'vault') { fx.shed(v, 'F', 2, 1.4); fx.shed(v, Math.random() < 0.5 ? 'L' : 'R', 2, 1.3); fx.sparks(v.x, v.y, 26, '#ffd27a', 5); if (heavy) fx.slowmo(0.4, 1.4); fx.chroma = Math.max(fx.chroma, 0.8); big(v.x, v.y, 2.4, 1.6); fx.shakeBy(0.5); if (p.opts.onBig) p.opts.onBig(e.type, e); }
         if (e.type === 'spin') big(v.x, v.y, 2.6, 1.2);
-        log(`${this.nameOf(e.id)}: ${e.text}`, e.id === this.myVehicleId ? 'bad' : '');
+        log(`${this.nameOf(e.id)}: ${e.text}`, e.id === mine ? 'bad' : '');
         break;
       }
-      case 'rollhit': { const v = this.vehicleAt(e.id); if (v) { fx.sparks(v.x, v.y, 12, '#ffd27a', 4); fx.debris(v.x, v.y, 6, '#333', 3); au.crashHit(25, panOf(v.x)); fx.shakeBy(0.2); } break; }
-      case 'jump': { const v = this.vehicleAt(e.id); if (v) { fx.text(v.x, v.y - 0.6, 'JUMP!', '#2fe6e6', 0.6, 1.2); fx.smoke(v.x, v.y, 8, 'rgba(160,150,130,0.6)', 0.3); } au.whoosh(panOf(v ? v.x : 0)); if (heavy) fx.slowmo(0.5, 0.9); big(v ? v.x : 0, v ? v.y : 0, 2.4, 1.2); break; }
-      case 'land': { const v = this.vehicleAt(e.id); if (v) { fx.smoke(v.x, v.y, 10, 'rgba(160,150,130,0.6)', 0.35); fx.sparks(v.x, v.y, 8, '#ffd27a', 3); fx.text(v.x, v.y - 0.5, e.text.toUpperCase(), '#ddd', 0.4, 1); } au.thud(panOf(v ? v.x : 0)); fx.shakeBy(0.3); break; }
-      case 'drop': { this.liveCounters.push({ id: 'live' + Math.random(), type: e.type, x: e.x, y: e.y, w: e.w, h: e.h, angle: e.angle, ttl: -1 }); au.drop(panOf(e.x)); if (e.type === 'smoke') fx.smoke(e.x, e.y, 12, 'rgba(170,170,175,0.7)', 0.35); else if (e.type === 'paint') fx.smoke(e.x, e.y, 10, 'rgba(255,0,180,0.5)', 0.3); else if (e.type === 'flamingoil') fx.fire(e.x, e.y, 10, 0.3); else fx.sparks(e.x, e.y, 4, '#ccc', 1.5); log(`${this.nameOf(e.id)} drops ${e.type}`); break; }
-      case 'hazard': { const v = this.vehicleAt(e.id); if (v && e.kind !== 'offroad') fx.text(v.x, v.y - 0.5, (e.text || e.kind).toUpperCase(), '#ddd', 0.35, 0.9); if (e.kind === 'rad') au.geiger(panOf(v ? v.x : 0)); if (e.kind === 'flamingoil' && v) fx.fire(v.x, v.y, 8, 0.25); break; }
-      case 'control': { if (!e.keep) { const v = this.vehicleAt(e.id); if (v) fx.text(v.x, v.y - 0.7, 'LOSES CONTROL', '#ff3b3b', 0.45, 1.2); log(`${this.nameOf(e.id)} loses control (needed ${e.need}, rolled ${e.roll})`, e.id === this.myVehicleId ? 'bad' : ''); } break; }
-      case 'driver': { const v = this.vehicleAt(e.id); if (v && e.text) fx.text(v.x, v.y + 0.5, e.text.toUpperCase(), e.dp <= 1 ? '#ff3b3b' : '#ff9f5c', 0.4, 1.4); log(`${this.nameOf(e.id)}: ${e.text}`, e.id === this.myVehicleId ? 'bad' : ''); break; }
-      case 'tire': { const v = this.vehicleAt(e.id); if (v) { fx.sparks(v.x, v.y, 10, '#ccc', 3); fx.debris(v.x, v.y, 5, '#111', 3); fx.text(v.x, v.y + 0.4, 'TYRE BLOWN', '#ffb347', 0.4, 1.2); } au.gun('MG', 0); break; }
-      case 'tiredmg': { const v = this.vehicleAt(e.id); if (v) fx.sparks(v.x, v.y, 3, '#ccc', 2); break; }
-      case 'text': { const v = this.vehicleAt(e.id); if (v) fx.text(v.x, v.y - 0.6, e.text.toUpperCase(), '#fff', 0.4, 1.2); log(`${this.nameOf(e.id)}: ${e.text}`); break; }
-      case 'burn': { const v = this.vehicleAt(e.id); if (v) fx.fire(v.x, v.y, 10, 0.3); break; }
-      case 'armor': case 'destroyed': case 'firecheck': case 'speed': case 'maneuver': case 'crash': case 'gameover': default: break;
+      case 'rollhit': { const v = this.vehicleAt(e.id); if (v) { fx.sparks(v.x, v.y, 26, '#ffd27a', 5); fx.debris(v.x, v.y, 9, '#333', 4); fx.smoke(v.x, v.y, 4, 'rgba(150,130,105,0.5)', 0.25); fx.shed(v, e.side, 2, 1.3); au.crashHit(25, pan(v.x, v.y)); fx.shakeBy(0.35); } break; }
+      case 'jump': { const v = this.vehicleAt(e.id); if (v) { fx.text(v.x, v.y - 0.4, 'JUMP!', '#2fe6e6', 0.6, 1.2); fx.smoke(v.x, v.y, 12, 'rgba(160,150,130,0.6)', 0.3); } au.whoosh(pan(v ? v.x : 0, v ? v.y : 0)); if (heavy) fx.slowmo(0.5, 0.9); big(v ? v.x : 0, v ? v.y : 0, 2.4, 1.2); break; }
+      case 'land': { const v = this.vehicleAt(e.id); if (v) { fx.smoke(v.x, v.y, 16, 'rgba(160,150,130,0.6)', 0.35); fx.sparks(v.x, v.y, 22, '#ffd27a', 4.5, 0.05); fx.shed(v, 'U', 1, 1); if (/CRASH/.test(e.text)) fx.shed(v, 'F', 2, 1.3); fx.text(v.x, v.y - 0.3, e.text.toUpperCase(), '#ddd', 0.4, 1); } au.thud(pan(v ? v.x : 0, v ? v.y : 0)); fx.shakeBy(0.5); break; }
+      case 'drop': { this.liveCounters.push({ id: 'live' + Math.random(), type: e.type, x: e.x, y: e.y, w: e.w, h: e.h, angle: e.angle, ttl: -1 }); au.drop(pan(e.x, e.y)); if (e.type === 'smoke') fx.smoke(e.x, e.y, 12, 'rgba(170,170,175,0.7)', 0.35); else if (e.type === 'paint') fx.smoke(e.x, e.y, 10, 'rgba(255,0,180,0.5)', 0.3); else if (e.type === 'flamingoil') fx.fire(e.x, e.y, 10, 0.3); else fx.sparks(e.x, e.y, 4, '#ccc', 1.5); log(`${this.nameOf(e.id)} drops ${e.type}`); break; }
+      case 'hazard': { const v = this.vehicleAt(e.id); if (v && e.kind !== 'offroad') fx.text(v.x, v.y - 0.4, (e.text || e.kind).toUpperCase(), '#ddd', 0.35, 0.9); if (e.kind === 'rad') au.geiger(pan(v ? v.x : 0, v ? v.y : 0)); if (e.kind === 'flamingoil' && v) fx.fire(v.x, v.y, 14, 0.3); break; }
+      case 'control': { if (!e.keep) { const v = this.vehicleAt(e.id); if (v) fx.text(v.x, v.y - 0.5, 'LOSES CONTROL', '#ff3b3b', 0.45, 1.2); log(`${this.nameOf(e.id)} loses control (needed ${e.need}, rolled ${e.roll})`, e.id === mine ? 'bad' : ''); } break; }
+      case 'driver': { const v = this.vehicleAt(e.id); if (v && e.text) fx.text(v.x, v.y + 0.5, e.text.toUpperCase(), e.dp <= 1 ? '#ff3b3b' : '#ff9f5c', 0.4, 1.4); log(`${this.nameOf(e.id)}: ${e.text}`, e.id === mine ? 'bad' : ''); break; }
+      case 'tire': { // the wheel leaves without the car
+        const v = this.vehicleAt(e.id), b = live(e.id); if (v) { fx.sparks(v.x, v.y, 16, '#ccc', 4); const f = e.tire[0] === 'F' ? 0.31 : e.tire[0] === 'B' ? -0.31 : 0, sd = e.tire.includes('L') ? -0.55 : e.tire.includes('R') ? 0.55 : 0.02; fx.fling(v.kind === 'cycle' ? 'bikewheel' : ['van', 'pickup'].includes(v.style) ? 'bigwheel' : 'wheel', v, f * v.len, sd * v.wid, 1.5, { vz: 5.5 }); fx.text(v.x, v.y + 0.4, 'TYRE BLOWN', '#ffb347', 0.4, 1.2); au.explosion(au.now(), 0.25, pan(v.x, v.y)); }
+        if (b) for (const t of b.tires || []) if (t.pos === e.tire) t.dp = 0; break; }
+      case 'tiredmg': { const v = this.vehicleAt(e.id); if (v) fx.sparks(v.x, v.y, 4, '#ccc', 2.4, 0.05); break; }
+      case 'text': { const v = this.vehicleAt(e.id); if (v) fx.text(v.x, v.y - 0.4, e.text.toUpperCase(), '#fff', 0.4, 1.2); log(`${this.nameOf(e.id)}: ${e.text}`); break; }
+      case 'burn': { const v = this.vehicleAt(e.id); if (v) fx.fire(v.x, v.y, 16, 0.36); break; }
+      case 'destroyed': case 'firecheck': case 'speed': case 'maneuver': case 'crash': case 'gameover': default: break;
     }
   }
 
@@ -265,8 +298,6 @@ export class Renderer {
     for (const c of counters) if (c.ttl !== 0) drawCounter(ctx, c, this.time);
     // walls
     drawWalls(ctx, this.walls, this.time, this.breached);
-    // bonfires burn
-    if (this.heavy) for (const w of this.walls) if (w.style === 'bonfire' && !this.breached.has(w.id) && Math.random() < 0.5) this.fx.fire(w.x + (Math.random() - 0.5) * 0.6, w.y + (Math.random() - 0.5) * 0.6, 1, 0.25);
     // planning overlays
     if (!this.playback) this.drawPlanning(ctx);
     // cars: wrecks, then alive, then airborne
@@ -278,16 +309,29 @@ export class Renderer {
       if (v.id === this.targetId && !this.cinematic) { ctx.strokeStyle = '#ff3b3b'; ctx.lineWidth = 0.06; ctx.beginPath(); ctx.arc(0, 0, v.len * 0.75, 0, TAU); ctx.stroke(); ctx.beginPath(); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + this.time * 2; ctx.moveTo(Math.cos(a) * v.len * 0.6, Math.sin(a) * v.len * 0.6); ctx.lineTo(Math.cos(a) * v.len * 0.95, Math.sin(a) * v.len * 0.95); } ctx.stroke(); }
       drawCar(ctx, v, {});
       ctx.restore();
-      if (v.fire && v.fire.burning && this.playback) { if (Math.random() < (this.heavy ? 0.9 : 0.4)) this.fx.fire(v.x + (Math.random() - 0.5) * v.len * 0.6, v.y + (Math.random() - 0.5) * v.wid, 2, 0.22); if (Math.random() < 0.3) this.fx.smoke(v.x, v.y, 1, 'rgba(40,40,40,0.6)', 0.3); }
-      else if (v.fire && v.fire.burning) { if (Math.random() < 0.5) this.fx.fire(v.x + (Math.random() - 0.5) * v.len * 0.6, v.y + (Math.random() - 0.5) * v.wid, 1, 0.2); }
-      if (v.plant && v.plant.dp <= v.plant.max / 2 && v.status === 'alive' && Math.random() < 0.25) this.fx.smoke(v.x - Math.cos(v.heading) * v.len * 0.4, v.y - Math.sin(v.heading) * v.len * 0.4, 1, 'rgba(50,50,55,0.5)', 0.15);
-      if (this.playback && Math.abs(v.speed) >= 60 && v.status === 'alive' && this.heavy && Math.random() < 0.5) this.fx.smoke(v.x - Math.cos(v.heading) * v.len * 0.5, v.y - Math.sin(v.heading) * v.len * 0.5, 1, 'rgba(120,110,100,0.25)', 0.12);
     }
-    this.fx.draw(ctx, px, this.time);
+    this.idleEffects(vehicles);
+    this.fx.draw(ctx);
     drawOverhead(ctx, this.map, this.time);
     if (this.showLabels) this.drawLabels(ctx, vehicles);
     ctx.restore();
     this.present();
+  }
+  // things that burn, smoke and smoulder all the time
+  idleEffects(vehicles) {
+    const fx = this.fx, k = Math.min(1, this.pace ?? 1), R = Math.random;
+    if (this.heavy) for (const w of this.walls) if (w.style === 'bonfire' && !this.breached.has(w.id)) { if (R() < 0.7 * k) fx.fire(w.x + (R() - 0.5) * 0.7, w.y + (R() - 0.5) * 0.7, 1, 0.42, 0.6 + R() * 1.1); if (R() < 0.12 * k) fx.smoke(w.x, w.y, 1, 'rgba(40,34,34,0.6)', 0.5, 0.2, 0, 2); }
+    for (const v of vehicles) {
+      if (v.status === 'gone' || (this.blown && this.blown.has(v.id))) continue;
+      const c = Math.cos(v.heading), s = Math.sin(v.heading), z = (v.z || 0) + 0.25;
+      if (v.fire && v.fire.burning) { if (R() < (this.playback ? 0.95 : 0.5) * k) fx.fire(v.x + (R() - 0.5) * v.len * 0.6, v.y + (R() - 0.5) * v.wid, this.playback ? 2 : 1, 0.26, z); if (R() < 0.35 * k) fx.smoke(v.x, v.y, 1, 'rgba(36,32,34,0.7)', 0.36, 0, 0, z + 0.2); }
+      else if (v.status === 'wreck' && R() < 0.16 * k) fx.smoke(v.x + c * 0.25, v.y + s * 0.25, 1, 'rgba(44,40,42,0.6)', 0.28, 0, 0, z);
+      if (v.plant && v.plant.dp <= v.plant.max / 2 && v.status === 'alive' && R() < 0.3 * k) fx.smoke(v.x + c * v.len * 0.35, v.y + s * v.len * 0.35, 1, 'rgba(60,58,62,0.6)', 0.16, 0, 0, z);
+      if (!this.playback || v.status !== 'alive') continue;
+      if (Math.abs(v.speed) >= 60 && this.heavy && R() < 0.5 * k) fx.smoke(v.x - c * v.len * 0.5, v.y - s * v.len * 0.5, 1, 'rgba(150,130,105,0.35)', 0.13, 0, 0, 0.05);
+      if ((v.flags & 20) && !(v.flags & 8)) for (const q of [-1, 1]) if (R() < 0.8 * k) fx.smoke(v.x - c * v.len * 0.32 - s * q * v.wid * 0.45, v.y - s * v.len * 0.32 + c * q * v.wid * 0.45, 1, 'rgba(225,220,214,0.6)', 0.15, 0, 0, 0.04);
+      if ((v.tires || []).some((t) => t.dp <= 0) && Math.abs(v.speed) > 10 && R() < 0.5 * k) fx.sparks(v.x - c * v.len * 0.25, v.y - s * v.len * 0.25, 2, '#ffd27a', 2.4, 0.03);
+    }
   }
   drawPlanning(ctx) {
     const g = this.ghost;

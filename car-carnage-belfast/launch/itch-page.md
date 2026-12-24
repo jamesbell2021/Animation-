@@ -16,8 +16,13 @@ bombs. Set your speed, a steering move for each of the five phases of the second
 shoot. Hit **ACTION**. When every driver has, all the cars move at once and the second plays out
 in real time: tracers, lasers, rockets, flamethrowers, oil slicks, mines, head-on crashes, rolls,
 jumps, fires and explosions, in slow motion where it counts, to a pumping synthesised
-soundtrack. When the dust settles, the host decides whether everyone watches the whole match
-back as a film, with a camera that hunts for the action, or skips to the standings.
+soundtrack. When the dust settles, watch the whole match back as one continuous film with proper
+cinematic camera work, or skip to the standings.
+
+**New in 2.0: it looks like 1997.** The whole game is now low-poly 3D in the style of the first
+PlayStation: wobbling polygons, swimming textures, dithered colour and a filthy orange sky. Combat
+has gone over the top with it. Cars blow apart, and the wheels, doors, bonnets and engines bounce
+off the road, the walls and each other, on fire.
 
 **The rules are the classic ones.** Adapted from the *Car Wars* classic rules: the movement
 chart, bends and drifts with their difficulties, the bootlegger reverse, the control table and
@@ -43,8 +48,10 @@ Vulcan, six solid tyres), and a garage that builds your own to the design rules.
   and the four-letter room code. Bots fill empty seats, there is a turn timer and chat.
 * **Against the bots:** they plan with the same rules you do, and they will ram you.
 
-All the art is vector drawing done in code and all the sound is synthesised, so the whole game
-is a few plain JavaScript files.
+Every model and texture is built in code and all the sound is synthesised, so the whole game is a
+few plain JavaScript files.
+
+*Contains flashing lights. Untick* **Heavy effects** *on the title screen to tone them down.*
 
 Adapted from *Car Wars* by Steve Jackson Games. A fan project, not affiliated. Made by 3BL.
 
@@ -55,14 +62,14 @@ Adapted from *Car Wars* by Steve Jackson Games. A fan project, not affiliated. M
 | Field | Value |
 |---|---|
 | Title | Car Carnage: Belfast Edition |
-| Project URL | `gamesdevnisite.itch.io/car-carnage-belfast` (the workflow pushes to this name; change `ITCH_PROJECT` in `.github/workflows/car-carnage-belfast.yml` if you pick another) |
+| Project URL | `gamesdevnisite.itch.io/eight-drivers-one-second-at-a-time-everybody-moves-at-once` (the workflow pushes to this name; change `ITCH_PROJECT` in `.github/workflows/car-carnage-belfast.yml` if you pick another) |
 | Short description / tagline | Eight-player turn-based car combat in post-nuclear Belfast. Set your moves, hit ACTION, everybody moves at once. Watch the carnage back as a film. |
 | Classification | Game |
 | Kind of project | **HTML** (the html5 zip plays in the browser; the server zip is an extra download) |
 | Pricing | No payments, or **$2.99 or more** if you want to charge (the browser game is still playable for free on itch unless you tick "Only paid users can play") |
 | Embed options | Viewport **1280 × 720**, **Fullscreen button** on, **Mobile friendly** on, **Automatically start on page load** off |
 | Genre | Strategy |
-| Tags (up to 10) | turn-based, multiplayer, cars, vehicular-combat, car-wars, belfast, post-apocalyptic, html5, local-multiplayer, strategy |
+| Tags (up to 10) | turn-based, multiplayer, cars, vehicular-combat, car-wars, belfast, post-apocalyptic, html5, low-poly, retro |
 | Made with | None of the above (hand-written JavaScript and the Web Audio API) |
 | Average session | About half an hour |
 | Languages | English |

@@ -1,12 +1,12 @@
 {
   "name": "car-carnage-belfast",
-  "version": "1.0.0",
-  "description": "Car Carnage: Belfast Edition. Eight-player simultaneous-turn car combat in post-nuclear Belfast, adapted from the Car Wars classic rules.",
+  "version": "2.0.0",
+  "description": "Car Carnage: Belfast Edition. Eight-player simultaneous-turn car combat in post-nuclear Belfast, in PS1-style 3D, adapted from the Car Wars classic rules.",
   "type": "module",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node tests/engine.test.js",
+    "test": "node tests/engine.test.js && node tests/film.test.js",
     "test:e2e": "node tests/e2e.test.js"
   },
   "engines": { "node": ">=18" },

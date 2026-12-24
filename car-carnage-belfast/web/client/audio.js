@@ -202,6 +202,7 @@ export class AudioEngine {
     if (!this.ok()) return; const t = at || this.now(), p = this.pan(x), ctx = this.ctx;
     const n = this.noiseBurst(t, 0.9 * size + 0.3, 1.0, 'lowpass', 3000, p); n.f.frequency.exponentialRampToValueAtTime(120, t + 0.8 * size + 0.2);
     const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(22, t + 0.9); g.gain.setValueAtTime(1.0, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.1 * size); o.connect(g); g.connect(p); o.start(t); o.stop(t + 1.2 * size);
+    if (size >= 0.8) { this.noiseBurst(t, 0.06, 1.0, 'highpass', 2500, p); const tail = this.noiseBurst(t + 0.15, 2.2 * size, 0.5, 'lowpass', 260, p); tail.f.frequency.exponentialRampToValueAtTime(50, t + 2 * size); const s2 = ctx.createOscillator(), g2 = ctx.createGain(); s2.type = 'triangle'; s2.frequency.setValueAtTime(110, t); s2.frequency.exponentialRampToValueAtTime(28, t + 0.5); g2.gain.setValueAtTime(0.9, t); g2.gain.exponentialRampToValueAtTime(0.001, t + 0.7); s2.connect(g2); g2.connect(p); s2.start(t); s2.stop(t + 0.75); }
     for (let i = 0; i < 6 * size; i++) this.noiseBurst(t + 0.1 + Math.random() * 0.6 * size, 0.03, 0.2, 'bandpass', 1500 + Math.random() * 3000, p, 3);
   }
   crashHit(speed = 30, x = 0) {
@@ -217,6 +218,12 @@ export class AudioEngine {
   }
   whoosh(x = 0) { if (!this.ok()) return; const t = this.now(), p = this.pan(x); const n = this.noiseBurst(t, 0.5, 0.4, 'bandpass', 300, p, 2); n.f.frequency.exponentialRampToValueAtTime(3000, t + 0.45); }
   thud(x = 0) { if (!this.ok()) return; const t = this.now(), p = this.pan(x); this.noiseBurst(t, 0.2, 0.6, 'lowpass', 400, p); const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.frequency.setValueAtTime(100, t); o.frequency.exponentialRampToValueAtTime(30, t + 0.2); g.gain.setValueAtTime(0.7, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.25); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.3); }
+  // loose metal hitting tarmac
+  clank(x = 0, v = 0.5) {
+    if (!this.ok()) return; const t = this.now(); if (t - (this.lastClank || 0) < 0.045) return; this.lastClank = t; const p = this.pan(x), ctx = this.ctx, k = 0.7 + Math.random() * 0.9;
+    this.noiseBurst(t, 0.05, 0.35 * v, 'bandpass', 3600 * k, p, 1.5);
+    for (const f of [523, 811, 1307, 2093]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'square'; o.frequency.value = f * k; g.gain.setValueAtTime(0.045 * v, t); g.gain.exponentialRampToValueAtTime(0.0006, t + 0.12 + Math.random() * 0.22); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.4); }
+  }
   drop(x = 0) { if (!this.ok()) return; const t = this.now(), p = this.pan(x); const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.frequency.setValueAtTime(320, t); o.frequency.exponentialRampToValueAtTime(70, t + 0.12); g.gain.setValueAtTime(0.3, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.15); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.16); this.noiseBurst(t, 0.3, 0.15, 'highpass', 4000, p); }
   geiger(x = 0) { if (!this.ok()) return; const t = this.now(), p = this.pan(x); for (let i = 0; i < 12; i++) this.noiseBurst(t + Math.random() * 0.8, 0.006, 0.4, 'highpass', 5000, p); }
   fireCrackle(x = 0) { if (!this.ok()) return; const t = this.now(), p = this.pan(x); for (let i = 0; i < 5; i++) this.noiseBurst(t + Math.random() * 0.4, 0.02, 0.18, 'bandpass', 2500 + Math.random() * 3000, p, 2); }

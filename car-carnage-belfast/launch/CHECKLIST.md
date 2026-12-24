@@ -41,9 +41,9 @@ Then set it to **Public**.
 
 Add the repository secret `BUTLER_API_KEY` (itch.io → **Settings → API keys**) on GitHub
 (**Settings → Secrets and variables → Actions**). After that, pushing a tag such as
-`git tag ccb-v1.0.0 && git push origin ccb-v1.0.0`, or running the workflow by hand with
+`git tag ccb-v2.0.0 && git push origin ccb-v2.0.0`, or running the workflow by hand with
 **Push the builds to itch.io** ticked, uploads the html5 zip to the `html5` channel and the
-server zip to the `server` channel of `gamesdevnisite/car-carnage-belfast`. The first push
+server zip to the `server` channel of `gamesdevnisite/eight-drivers-one-second-at-a-time-everybody-moves-at-once`. The first push
 creates the channels; on the page, tick "played in the browser" on the html5 one once.
 
 ## 5. Online games for players - how it works

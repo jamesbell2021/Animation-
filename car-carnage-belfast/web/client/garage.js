@@ -2,7 +2,7 @@
 // body, chassis, suspension, power plant, tyres, armour per side, weapons by side, accessories.
 import { BODIES, CHASSIS, SUSPENSIONS, PLANTS, TIRES, TIRE_MODS, WEAPONS, ACCESSORIES, SIDES, SIDE_NAMES } from '../shared/data.js';
 import { computeStats } from '../shared/engine.js';
-import { drawCarPreview } from './art.js';
+import { drawCarPreview } from './ps1/preview.js';
 
 const KEY = 'ccb-garage';
 export function loadBuilds() { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } }

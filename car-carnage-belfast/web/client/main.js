@@ -4,11 +4,12 @@ import { MAPS, getMap } from '../shared/maps.js';
 import { predictPath, controlTable, decelDifficulty, phaseMoves, canFire, toHitModifiers, defaultOrders, arcOf, dist } from '../shared/engine.js';
 import { NetLink, LocalLink } from './net.js';
 import { Renderer } from './render.js';
+import { Renderer3D } from './ps1/view.js';
 import { FX } from './fx.js';
 import { audio } from './audio.js';
 import { Cinematic } from './replay.js';
 import { mountGarage, loadBuilds } from './garage.js';
-import { drawCarPreview, drawMapPreview } from './art.js';
+import { drawCarPreview, drawMapPreview } from './ps1/preview.js';
 
 const $ = (id) => document.getElementById(id);
 const h = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'html') e.innerHTML = v; else if (k === 'style') e.style.cssText = v; else if (typeof v === 'boolean') { if (v) e.setAttribute(k, ''); } else e.setAttribute(k, v); } for (const k of kids) if (k != null) e.append(k); return e; };
@@ -16,8 +17,15 @@ const show = (el, on = true) => el.classList.toggle('hidden', !on);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const fx = new FX();
-const renderer = new Renderer($('game'), fx, audio);
-const cinematic = new Cinematic(renderer, fx, audio, { show: (on) => show($('cinematic'), on), title: (t) => { $('cine-title').textContent = t; $('cine-title').classList.toggle('show', !!t); }, caption: (t) => { $('cine-caption').textContent = t; } });
+// the 3D view needs WebGL 2; anything too old for it still gets the flat map
+let renderer;
+try { renderer = new Renderer3D($('game'), fx, audio); } catch (e) { console.warn('No 3D here, using the flat view:', e.message); const c = $('game'), n = c.cloneNode(); c.replaceWith(n); renderer = new Renderer(n, fx, audio); }
+const cinematic = new Cinematic(renderer, fx, audio, {
+  show: (on) => show($('cinematic'), on),
+  title: (t) => { if (t) $('cine-title').textContent = t; $('cine-title').classList.toggle('show', !!t); },
+  caption: (t, final) => { const c = $('cine-caption'); c.textContent = t; c.classList.toggle('final', !!final); c.classList.remove('pop'); if (t) { void c.offsetWidth; c.classList.add('pop'); } },
+  tag: (name, color) => { $('cine-tag').textContent = name; $('cine-tag').style.color = color; },
+});
 
 const app = {
   screen: 'title', link: null, mode: null, myId: null, seats: [], lobby: null, game: null, attract: null,
@@ -57,15 +65,15 @@ function startAttract() {
   app.attract = link;
   link.onMessage((m) => {
     if (app.attract !== link) return;
-    if (m.t === 'start') { const map = getMap(m.mapId); renderer.setMap(map); renderer.myId = null; renderer.setState(m.vehicles, m.counters, m.walls); app.attractGame = { vehicles: m.vehicles }; renderer.camMode = 'overview'; renderer.showLabels = false; }
-    else if (m.t === 'turn') { if (!app.attractGame) return; const before = app.attractGame.vehicles; app.attractGame.vehicles = m.vehicles; renderer.play(m.timeline, before, { duration: 5, director: true, onDone: () => { renderer.setState(m.vehicles, m.counters, m.walls); if (m.over) setTimeout(() => { if (app.attract === link) { stopAttract(); startAttract(); } }, 1500); } }); audio.setMode('menu'); }
+    if (m.t === 'start') { const map = getMap(m.mapId); renderer.setMap(map); renderer.myId = null; renderer.setState(m.vehicles, m.counters, m.walls); app.attractGame = { vehicles: m.vehicles }; renderer.camMode = 'overview'; renderer.showLabels = false; renderer.attract = true; }
+    else if (m.t === 'turn') { if (!app.attractGame) return; const before = app.attractGame.vehicles; app.attractGame.vehicles = m.vehicles; renderer.play(m.timeline, before, { duration: 5, director: false, onDone: () => { renderer.setState(m.vehicles, m.counters, m.walls); if (m.over) setTimeout(() => { if (app.attract === link) { stopAttract(); startAttract(); } }, 1500); } }); audio.setMode('menu'); }
   });
   const map = MAPS[Math.floor(Math.random() * MAPS.length)];
   link.room.mapId = map.id; link.room.options.playbackSeconds = 5;
   for (let i = 0; i < 6; i++) link.room.addBot();
   link.room.start();
 }
-function stopAttract() { if (app.attract) { app.attract.close(); app.attract = null; app.attractGame = null; renderer.stopPlayback(); renderer.showLabels = true; } }
+function stopAttract() { if (app.attract) { app.attract.close(); app.attract = null; app.attractGame = null; renderer.stopPlayback(); renderer.showLabels = true; renderer.attract = false; } }
 
 // ------------------------------------------------------------ online
 $('btn-create').addEventListener('click', () => connectOnline('create'));
@@ -531,13 +539,22 @@ function startCinematic() {
 }
 
 // ------------------------------------------------------------ main loop
+// keep the arena in the part of the screen the orders panel is not covering
+let insetTimer = 0;
+function syncInsets() {
+  const i = renderer.insets, W = window.innerWidth, H = window.innerHeight; i.l = i.t = i.r = i.b = 0;
+  if (app.screen !== 'game' || cinematic.active) return;
+  const side = $('side').getBoundingClientRect(); i.t = 40;
+  if (side.width > W * 0.9) i.b = H - side.top; else if (side.width) { i.r = side.width; if (app.playing) i.b = 70; } else { const bar = $('actionbar').getBoundingClientRect(); if (bar.width > W * 0.9) i.b = H - bar.top; }
+}
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  requestAnimationFrame(frame); // first, so one bad frame can never freeze the game
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;
+  if ((insetTimer -= dt) <= 0) { insetTimer = 0.15; syncInsets(); }
   renderer.update(dt);
   cinematic.update(dt);
   renderer.draw();
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 

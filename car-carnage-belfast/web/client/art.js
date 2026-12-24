@@ -150,7 +150,7 @@ const THEMES = {
   avenue: { base: '#3c3e41', speck: '#47494c', crack: '#27292c', road: '#313336', line: '#b0ac90' },
   gaol: { base: '#45474a', speck: '#505255', crack: '#2d2f31', road: '#3a3c3e', line: '#9c9a7a' },
 };
-export function renderGround(map, px) {
+export function renderGround(map, px, shadows = true) {
   const c = document.createElement('canvas');
   c.width = Math.ceil(map.width * px); c.height = Math.ceil(map.height * px);
   const ctx = c.getContext('2d');
@@ -173,7 +173,7 @@ export function renderGround(map, px) {
   for (const d of map.deco || []) if (d.type === 'text') drawRoadText(ctx, d);
   for (const t of map.terrain || []) drawTerrainStatic(ctx, t, rng);
   // wall shadows live on the ground so they sit under everything
-  for (const w of map.walls) drawWallShadow(ctx, w);
+  if (shadows) for (const w of map.walls) drawWallShadow(ctx, w);
   // scorched edges: a vignette of fallout grime
   const g = ctx.createRadialGradient(map.width / 2, map.height / 2, Math.min(map.width, map.height) * 0.35, map.width / 2, map.height / 2, Math.max(map.width, map.height) * 0.75);
   g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(10,6,2,0.55)'); ctx.fillStyle = g; ctx.fillRect(0, 0, map.width, map.height);

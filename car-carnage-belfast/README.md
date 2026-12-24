@@ -5,12 +5,14 @@
 Eight-player car combat in post-nuclear Belfast, adapted from the *Car Wars* classic rules
 (Steve Jackson Games). It is turn-based: every driver sets their speed, steering and fire orders in
 secret, hits **ACTION**, and when everyone has, all cars move at once and the second plays out in
-real time with the works: tracers, lasers, rockets, fire, explosions, rolls, jumps, slow motion and a
-pumping synthesised soundtrack. When the match is over you can watch the whole thing back as a
-film, together, or skip it.
+real time with the works: tracers, lasers, rockets, fireballs, doors and wheels bouncing down the road,
+rolls, jumps, slow motion and a pumping synthesised soundtrack. When the match is over you can watch
+the whole fight back as one continuous film, together, or skip it.
 
-Everything is vector art drawn in code and all the sound is synthesised, so the game is a handful of
-plain JavaScript files with no build step and no dependencies.
+It looks like a lost PlayStation 1 game: low-poly models, wobbling vertices, swimming textures,
+15-bit dithered colour, about 320 by 240. Every model and texture is built in code and all the sound
+is synthesised, so the game is a handful of plain JavaScript files with no build step and no
+dependencies.
 
 ## Play
 
@@ -36,7 +38,7 @@ straight from a `file://` path, so it does need some web server, however small.
 **itch.io.** `tools/pack.sh` writes `dist/car-carnage-belfast-html5.zip`, the browser game with
 `index.html` at its root, and `dist/car-carnage-belfast-server.zip`, the online server with start
 scripts. The page copy, settings and a launch checklist are in `launch/`, with the cover and arena
-screenshots in `launch/out/` rendered by `node launch/make_art.mjs`. Online play from the itch.io
+screenshots in `launch/out/` rendered by `node launch/make_art.mjs` (add `clip` for a video of a film). Online play from the itch.io
 page needs an https game server address, entered under **Game server** on the PLAY ONLINE screen
 (the checklist explains the tunnel).
 
@@ -66,9 +68,12 @@ A turn is one second of the fight in five phases, as in *Car Wars*.
 
 Last car that can move or shoot wins; at the turn limit, most kills then most damage dealt.
 
-When the match ends the host chooses whether everyone watches it back. The film plays every turn in
-order with a camera that follows whoever is in the thick of it, slow motion on the big hits, turn
-cards and captions for the kills. Anyone can skip to the standings.
+When the match ends the host chooses whether everyone watches it back. The film joins every turn end
+to end on one clock, so there are no gaps, no turn cards and no stop-start between phases. It eases
+into slow motion for the big hits and never stands still. A director that knows what is coming picks
+the shots (chase, wheel, trackside, over-the-shoulder duel, orbit, helicopter, crane), tries each one
+for a clear view of the car, and cuts just before the hit. The winner signs off with donuts. Anyone
+can skip to the standings.
 
 ![The replay](docs/replay.jpg)
 
@@ -112,15 +117,23 @@ web/shared/engine.js   the rules: movement chart, control and crash tables, comb
 web/shared/maps.js     the seven arenas
 web/shared/ai.js       bot drivers
 web/shared/room.js     a game room (lobby, orders, turn resolution); used by the server and offline
-web/client/            renderer, vector art, effects, audio, replay director, garage, app
+web/client/            playback, effects and wreckage (fx.js), audio, garage, app
+web/client/film.js     builds the end-of-match film: one clock, smoothed paths, pace, camera shots
+web/client/replay.js   plays it
+web/client/ps1/        the 3D view: gl.js (rasteriser), textures.js, models.js, view.js, previews
+web/client/art.js      the flat vector view, used for ground painting and where there is no WebGL 2
+web/fonts/             Jersey 10 and Jersey 15 (SIL Open Font License, see OFL.txt)
 tests/engine.test.js   bots fight on every arena headlessly (`npm test`)
+tests/film.test.js     proves the film never stops, never skips and never films a wall (`npm test`)
 tests/e2e.test.js      Playwright run through the real client and server (`npm run test:e2e`)
 ```
 
 The engine is deterministic from a seed and produces a frame-by-frame timeline for each turn; the
 server resolves the turn and sends the timeline, so every client plays back exactly the same
-second, and the end-of-match film is the timelines strung together with a camera that hunts for the
-action.
+second, and the end-of-match film is cut from the same timelines on each player's machine.
+
+**Heavy effects** in the options turns down the particles, shake and flashes for slower phones and
+for anyone sensitive to flashing.
 
 ## Credits
 

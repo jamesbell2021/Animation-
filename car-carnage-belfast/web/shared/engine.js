@@ -104,7 +104,8 @@ export function circleOverlapPoly(cx, cy, r, poly) {
   }
   if (inside) return { depth: r + bestD, nx: (bx - cx) / (bestD || 1), ny: (by - cy) / (bestD || 1) };
   if (bestD >= r) return null;
-  return { depth: r - bestD, nx: (bx - cx) / (bestD || 1), ny: (by - cy) / (bestD || 1) };
+  // like polyOverlap, the normal points from the car towards the obstacle, so callers back away along it
+  return { depth: r - bestD, nx: (cx - bx) / (bestD || 1), ny: (cy - by) / (bestD || 1) };
 }
 export function pointInRect(x, y, r) { return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h; }
 export function pointInShape(x, y, s) {

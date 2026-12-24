@@ -7,6 +7,7 @@
 <meta name="description" content="Eight-player simultaneous-turn car combat in post-nuclear Belfast. Set your moves, hit ACTION, watch the carnage.">
 <meta name="theme-color" content="#0b0d10">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/jersey-10-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -142,7 +143,7 @@
   <section id="screen-help" class="screen hidden">
     <div class="help">
       <h2>HOW TO PLAY</h2>
-      <p><strong>Every turn is one second of the fight, in five phases.</strong> You set your speed change, a steering move for each phase, and what to shoot. Then you hit <strong>ACTION</strong>. When everyone has, all cars move at once and the second plays out in real time. At the end of the match you can watch the whole thing back as a film, or skip it.</p>
+      <p><strong>Every turn is one second of the fight, in five phases.</strong> You set your speed change, a steering move for each phase, and what to shoot. Then you hit <strong>ACTION</strong>. When everyone has, all cars move at once and the second plays out in real time. At the end of the match you can watch the whole fight back as one continuous film, or skip it.</p>
       <h3>Speed</h3>
       <p>You can accelerate once per turn, up to your car's acceleration (5, 10 or 15 mph). You can brake 10 mph for free. Braking harder is a manoeuvre with a difficulty: 15 mph is D1, 20 mph is D2, 30 mph is D5, 40 mph is D9 and your tyres take damage. Your speed decides how many inches you move in each phase (the movement chart): at 30 mph you move 1" in phases 1, 3 and 5; at 80 mph you move 2, 1, 2, 1, 2.</p>
       <h3>Steering</h3>
@@ -229,6 +230,7 @@
   <div id="cinematic" class="hidden">
     <div class="bar top"></div>
     <div class="bar bottom"></div>
+    <div id="cine-replay"><i></i>REPLAY <span id="cine-tag"></span></div>
     <div id="cine-title"></div>
     <div id="cine-caption"></div>
     <button id="btn-cine-skip">SKIP ▶▶</button>
