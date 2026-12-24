@@ -649,6 +649,12 @@ func _fly(m: Mob, delta: float) -> void:
 	m.fly_t += delta
 	var sea := Terrain.SEA_LEVEL
 	if m.rag != null and is_instance_valid(m.rag):
+		# The boot carries it for the first instant, so every part of it leaves together
+		# and it flies an arc (left to itself a limp body folds and drags its feet).
+		if m.fly_t < 0.22:
+			var v := m.fly + Vector3(0.0, m.fly_y - 12.0 * m.fly_t, 0.0)
+			for b in m.rag._bodies.values():
+				(b as PhysicalBone3D).linear_velocity = v
 		var c := m.rag.ragdoll_centre()
 		m.pos = Vector3(c.x, m.pos.y, c.z)
 		if field.is_open(c.x, c.z):
