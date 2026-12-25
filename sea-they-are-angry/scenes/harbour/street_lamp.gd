@@ -16,7 +16,7 @@ const WHITE := Color(1.0, 0.95, 0.85)
 ## ground wants this much. A long range and a soft falloff: the pool fades into the
 ## dark, it does not stop at an edge, and the stone under the lamp is not burnt white.
 const ENERGY := 6.4
-const SHEEN_ABOVE := 0.02
+const SHEEN_ABOVE := 0.01
 const SHEEN_ALONG := 0.45
 const RANGE := 14.0
 const FALLOFF := 1.2
@@ -75,7 +75,7 @@ func _build() -> void:
 	# From overhead its image in the wet stones is a white glare at the post's foot; seen
 	# along the street it's what makes them wet. HordeCam turns it up in third person.
 	_light.light_specular = SHEEN_ABOVE
-	_light.light_size = 0.12
+	_light.light_size = 0.03
 	_light.position = to_local(bulb.global_position) + Vector3(0.0, -0.25, 0.0) if bulb != null else Vector3(0.0, HEIGHT - 0.4, 0.4)
 	_light.add_to_group("flicker_lights")
 	add_child(_light)

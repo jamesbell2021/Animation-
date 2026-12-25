@@ -362,15 +362,15 @@ func _model(kind: String, turned: bool) -> Node3D:
 		"tar":
 			var pool := MeshInstance3D.new()
 			var q := QuadMesh.new()
-			q.size = Vector2(3.3, 3.3)
+			q.size = Vector2(5.0, 5.0)
 			q.orientation = PlaneMesh.FACE_Y
 			pool.mesh = q
-			var mat := StandardMaterial3D.new()
-			mat.albedo_color = Color(0.03, 0.03, 0.035, 0.93)
-			mat.albedo_texture = Swarm._blot()
-			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			mat.roughness = 0.12
-			mat.metallic = 0.3
+			# The same stuff as the slime (shaders/slime.gdshader), and black.
+			var mat := ShaderMaterial.new()
+			mat.shader = load("res://shaders/slime.gdshader")
+			mat.set_shader_parameter("shapes", Look.mipped("res://art/textures/slime.png"))
+			mat.set_shader_parameter("always", 6.0)
+			mat.set_shader_parameter("tint", Color(0.17, 0.16, 0.17, 0.98))
 			pool.material_override = mat
 			pool.position.y = 0.05
 			pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

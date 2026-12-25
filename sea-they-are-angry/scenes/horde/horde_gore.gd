@@ -23,6 +23,9 @@ var _mists: Array[GPUParticles3D] = []
 var _next := 0
 var _stains: MultiMesh
 var _stain_n := 0
+var _slime: ShaderMaterial
+## The slime's clock: a pool spreads, and dries, from when it was laid.
+var _now := 0.0
 var _litter: MultiMesh
 var _litter_n := 0
 var _fireballs: Array = []
@@ -38,22 +41,27 @@ var _light_t := PackedFloat32Array()
 var lens: Array = []
 ## The most of it at once.
 const LENS := 10
-## How dark it dries on the stones (the lamps' shine on it does the rest).
-const STAIN_DARK := 0.5
+## How dark it lies on the stones (the lamps' shine on it does the rest).
+const STAIN_DARK := 0.30
 
 func _ready() -> void:
 	name = "HordeGore"
 	# Slime flies in drops, drawn out along the way they're thrown; meat as torn lumps.
 	var drop := SphereMesh.new()
-	drop.radius = 0.019
-	drop.height = 0.11
+	drop.radius = 0.014
+	drop.height = 0.075
 	drop.radial_segments = 6
 	drop.rings = 4
 	var chunk := _lump(0.62)
 	var puff := FX.soft_puff()
 	for i in SPRAYS:
-		var spray := _emitter(drop, 96, 0.8, 15.0, 0.3, 1.5, false)
+		var spray := _emitter(drop, 120, 0.8, 15.0, 0.4, 1.6, false)
 		(spray.process_material as ParticleProcessMaterial).particle_flag_align_y = true
+		# (Not across the camera's own nose, where a drop is as big as a bean.)
+		var wet := spray.material_override as StandardMaterial3D
+		wet.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+		wet.distance_fade_min_distance = 0.7
+		wet.distance_fade_max_distance = 2.4
 		_sprays.append(spray)
 		_chunks.append(_emitter(chunk, 12, 1.2, 14.0, 0.4, 1.25, false))
 		_mists.append(_emitter(puff, 7, 0.8, -0.4, 0.7, 1.6, true))
@@ -186,8 +194,8 @@ func death(at: Vector3, dir: Vector3, size: float, colour: Color, blown: bool) -
 	var d := (dir.normalized() * 1.2 + up).normalized() if dir.length_squared() > 0.001 else Vector3.UP
 	var chest := at + Vector3(0.0, 1.0 * size / 0.42 * 0.6 + 0.4, 0.0)
 	var k := 1.7 if blown else 1.0
-	_fire(_sprays[i], chest, d, colour.lightened(0.15), 7.5 * k, 42.0 if not blown else 80.0)
-	_fire(_mists[i], chest, d, Color(colour.r * 0.45, colour.g * 0.45, colour.b * 0.45, 0.5), 2.4 * k, 70.0)
+	_fire(_sprays[i], chest, d, colour.darkened(0.22), 7.5 * k, 42.0 if not blown else 80.0)
+	_fire(_mists[i], chest, d, Color(colour.r * 0.3, colour.g * 0.3, colour.b * 0.3, 0.45), 2.4 * k, 70.0)
 	if blown or size > 0.6:
 		_fire(_chunks[i], chest, d, colour.darkened(0.35), 8.5 * k, 60.0 if not blown else 85.0)
 	# What's left on the stones: a pool where it fell, a streak thrown on from it, spots.
@@ -195,7 +203,8 @@ func death(at: Vector3, dir: Vector3, size: float, colour: Color, blown: bool) -
 	if dir.length_squared() > 0.001:
 		var n := dir.normalized()
 		streak(at + n * size * 1.6, n, colour, size * (4.5 if blown else 2.6))
-	for s in (6 if blown else 2):
+	spatter(at + dir.normalized() * size, colour, size * (9.0 if blown else 5.5))
+	for s in (4 if blown else 1):
 		var a := randf() * TAU
 		var r := randf_range(0.6, 2.4 if blown else 1.4) * maxf(size / 0.42, 1.0)
 		stain(at + Vector3(cos(a) * r, 0.0, sin(a) * r), colour, randf_range(0.5, 1.2))
@@ -206,16 +215,18 @@ func slime_burst(at: Vector3, radius: float, colour: Color) -> void:
 	for n in 3:
 		var i := _next
 		_next = (_next + 1) % SPRAYS
-		_fire(_sprays[i], at + Vector3(0.0, 0.9, 0.0), Vector3.UP, colour.lightened(0.2), 11.0, 85.0)
+		_fire(_sprays[i], at + Vector3(0.0, 0.9, 0.0), Vector3.UP, colour.darkened(0.18), 11.0, 85.0)
 		_fire(_chunks[i], at + Vector3(0.0, 0.9, 0.0), Vector3.UP, colour.darkened(0.3), 10.0, 85.0)
-		_fire(_mists[i], at + Vector3(0.0, 1.2, 0.0), Vector3.UP, Color(colour.r * 0.5, colour.g * 0.5, colour.b * 0.5, 0.55), 4.0, 90.0)
+		_fire(_mists[i], at + Vector3(0.0, 1.2, 0.0), Vector3.UP, Color(colour.r * 0.33, colour.g * 0.33, colour.b * 0.33, 0.5), 4.0, 90.0)
 	stain(at, colour, radius * 1.9)
 	for s in 14:
 		var a := TAU * float(s) / 14.0 + randf_range(-0.2, 0.2)
 		var r := radius * randf_range(0.5, 1.25)
 		var p := at + Vector3(cos(a) * r, 0.0, sin(a) * r)
-		stain(p, colour, randf_range(0.6, 1.5))
+		if s % 2 == 0:
+			stain(p, colour, randf_range(0.6, 1.5))
 		streak(p, Vector3(cos(a), 0.0, sin(a)), colour, randf_range(1.2, 2.6))
+	spatter(at, colour, radius * 3.2)
 	litter(at, Vector3.ZERO, colour, 22, radius)
 
 # ---- a blast ----
@@ -259,18 +270,15 @@ func _build_stains() -> void:
 	_stains = MultiMesh.new()
 	_stains.transform_format = MultiMesh.TRANSFORM_3D
 	_stains.use_colors = true
+	_stains.use_custom_data = true
 	var q := QuadMesh.new()
 	q.size = Vector2.ONE
 	q.orientation = PlaneMesh.FACE_Y
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_texture = Swarm._blot()
-	# Wet slime: glossy, so the lamps slide over it.
-	mat.roughness = 0.3
-	mat.metallic = 0.0
-	mat.render_priority = -1
-	q.material = mat
+	_slime = ShaderMaterial.new()
+	_slime.shader = load("res://shaders/slime.gdshader")
+	_slime.set_shader_parameter("shapes", Look.mipped("res://art/textures/slime.png"))
+	_slime.render_priority = -1
+	q.material = _slime
 	_stains.mesh = q
 	_stains.instance_count = STAINS
 	for i in STAINS:
@@ -284,20 +292,27 @@ func _build_stains() -> void:
 func _ground(x: float, z: float) -> float:
 	return field.height(x, z) if field != null else 0.0
 
-func stain(at: Vector3, colour: Color, size: float, alpha: float = 0.88) -> void:
-	var b := Basis(Vector3.UP, randf() * TAU).scaled(Vector3(size, 1.0, size * randf_range(0.75, 1.25)))
-	_stains.set_instance_transform(_stain_n, Transform3D(b, Vector3(at.x, _ground(at.x, at.z) + 0.035 + 0.0002 * float(_stain_n), at.z)))
+# One of the sheet's shapes (0-3 a pool, 4-5 a smear, 6-7 spatter) laid on the ground.
+func _lay(shape: int, b: Basis, at: Vector3, colour: Color, alpha: float) -> void:
+	_stains.set_instance_transform(_stain_n, Transform3D(b, Vector3(at.x, _ground(at.x, at.z) + 0.035 + 0.00002 * float(_stain_n), at.z)))
 	_stains.set_instance_color(_stain_n, Color(colour.r * STAIN_DARK, colour.g * STAIN_DARK, colour.b * STAIN_DARK, alpha))
+	_stains.set_instance_custom_data(_stain_n, Color(float(shape), _now, randf(), 0.0))
 	_stain_n = (_stain_n + 1) % STAINS
+
+func stain(at: Vector3, colour: Color, size: float, alpha: float = 0.95) -> void:
+	# (The shape's own middle is two thirds of its card: the drops round it need the rest.)
+	var s := size * 1.45
+	_lay(randi() % 4, Basis(Vector3.UP, randf() * TAU).scaled(Vector3(s, 1.0, s * randf_range(0.8, 1.2))), at, colour, alpha)
+
+## Drops of it, flung about.
+func spatter(at: Vector3, colour: Color, size: float) -> void:
+	_lay(6 + randi() % 2, Basis(Vector3.UP, randf() * TAU).scaled(Vector3(size, 1.0, size)), at, colour, 0.95)
 
 ## A long smear thrown along `dir`.
 func streak(at: Vector3, dir: Vector3, colour: Color, length: float) -> void:
 	var z := dir.normalized()
 	var x := Vector3.UP.cross(z).normalized()
-	var b := Basis(x * length * 0.28, Vector3.UP, z * length)
-	_stains.set_instance_transform(_stain_n, Transform3D(b, Vector3(at.x, _ground(at.x, at.z) + 0.04 + 0.0002 * float(_stain_n), at.z)))
-	_stains.set_instance_color(_stain_n, Color(colour.r * STAIN_DARK, colour.g * STAIN_DARK, colour.b * STAIN_DARK, 0.85))
-	_stain_n = (_stain_n + 1) % STAINS
+	_lay(4 + randi() % 2, Basis(x * length * 0.42 * (1.0 if randf() < 0.5 else -1.0), Vector3.UP, z * length), at, colour, 0.95)
 
 # A torn lump of something: a squashed ball pushed in and out, smooth and wet.
 static func _lump(size: float) -> ArrayMesh:
@@ -332,7 +347,7 @@ func _build_litter() -> void:
 	var mesh := _lump(0.75)
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.25
+	mat.roughness = 0.18
 	mesh.surface_set_material(0, mat)
 	_litter.mesh = mesh
 	_litter.instance_count = LITTER
@@ -356,7 +371,7 @@ func litter(at: Vector3, dir: Vector3, colour: Color, count: int, spread: float)
 		var s := randf_range(0.6, 1.7)
 		var b := Basis.from_euler(Vector3(randf_range(-0.4, 0.4), randf() * TAU, randf_range(-0.4, 0.4))).scaled(Vector3(s, s * randf_range(0.6, 1.2), s))
 		_litter.set_instance_transform(_litter_n, Transform3D(b, Vector3(p.x, _ground(p.x, p.z) + 0.04, p.z)))
-		var c := colour.darkened(randf_range(0.15, 0.55)) if randf() < 0.75 else Color(0.55, 0.16, 0.14)
+		var c := colour.darkened(randf_range(0.62, 0.84)) if randf() < 0.75 else Color(0.27, 0.055, 0.05)
 		_litter.set_instance_color(_litter_n, c)
 		_litter_n = (_litter_n + 1) % LITTER
 
@@ -379,6 +394,8 @@ func clear() -> void:
 	lens.clear()
 
 func _process(delta: float) -> void:
+	_now += delta
+	_slime.set_shader_parameter("now", _now)
 	for fb: Array in _fireballs:
 		if float(fb[1]) <= 0.0:
 			continue

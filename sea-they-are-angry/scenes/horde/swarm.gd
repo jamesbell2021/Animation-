@@ -86,14 +86,11 @@ var _tick := 0
 var _hash := {}
 var _models := {}
 var _fx_budget := 0.0
-var _splats: MultiMesh
-var _splat_n := 0
 var _field_t := 0.0
 var _field_turn := 0
 
 func _ready() -> void:
 	name = "Swarm"
-	_build_splats()
 
 # ---- bodies ----
 
@@ -1069,54 +1066,8 @@ func _fx_hit(m: Mob, dir: Vector3, cfg: Dictionary) -> void:
 
 func _fx_splash(at: Vector3) -> void:
 	if _fx_ok(2.0):
-		FX.splash(get_parent(), at + Vector3(0.0, 0.1, 0.0), 0.7)
+		FX.splash(get_parent(), at + Vector3(0.0, 0.1, 0.0), 0.55)
 		Audio.sfx("splash", at, -12.0, 0.3)
-
-# Stains where they fall: one multimesh of flat blots, the oldest painted over.
-func _build_splats() -> void:
-	_splats = MultiMesh.new()
-	_splats.transform_format = MultiMesh.TRANSFORM_3D
-	_splats.use_colors = true
-	var q := QuadMesh.new()
-	q.size = Vector2.ONE
-	q.orientation = PlaneMesh.FACE_Y
-	_splats.mesh = q
-	_splats.instance_count = 220
-	for i in 220:
-		_splats.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO))
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_texture = _blot()
-	mat.roughness = 0.35
-	mat.render_priority = -1
-	q.material = mat
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = _splats
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.custom_aabb = AABB(Vector3(-60, -5, -60), Vector3(120, 20, 120))
-	add_child(mmi)
-
-static func _blot() -> ImageTexture:
-	var n := 64
-	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	var noise := FastNoiseLite.new()
-	noise.seed = 7
-	noise.frequency = 0.09
-	for y in n:
-		for x in n:
-			var p := Vector2(x, y) / float(n) - Vector2(0.5, 0.5)
-			var r := p.length() * 2.0 + noise.get_noise_2d(x, y) * 0.45
-			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, clampf((0.8 - r) * 5.0, 0.0, 0.85)))
-	return ImageTexture.create_from_image(img)
-
-func _splat(at: Vector3, color: Color, size: float) -> void:
-	if field == null:
-		return
-	var b := Basis(Vector3.UP, randf() * TAU).scaled(Vector3(size, 1.0, size * randf_range(0.7, 1.2)))
-	_splats.set_instance_transform(_splat_n, Transform3D(b, Vector3(at.x, field.height(at.x, at.z) + 0.03 + 0.0004 * float(_splat_n), at.z)))
-	_splats.set_instance_color(_splat_n, Color(color.r * 0.55, color.g * 0.55, color.b * 0.55, 0.9))
-	_splat_n = (_splat_n + 1) % 220
 
 # ---- the LAN: the host's creatures, sent and shown ----
 

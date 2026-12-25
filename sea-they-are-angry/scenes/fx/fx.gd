@@ -42,27 +42,30 @@ static var _soft_tex: ImageTexture
 static func soft_puff() -> QuadMesh:
 	if _soft_mesh != null:
 		return _soft_mesh
-	var n := 64
+	var n := 96
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
 	var noise := FastNoiseLite.new()
 	noise.seed = 11
-	noise.frequency = 0.07
+	noise.frequency = 0.026
 	noise.fractal_octaves = 4
 	var warp := FastNoiseLite.new()
 	warp.seed = 5
-	warp.frequency = 0.05
+	warp.frequency = 0.022
 	for y in n:
 		for x in n:
-			# Wisps, not a disc: the edge is pushed about by a second noise, the
-			# middle is thin, and only the ragged patches in between are dense.
-			var px := float(x) + warp.get_noise_2d(x, y) * 9.0
-			var py := float(y) + warp.get_noise_2d(y + 31.0, x) * 9.0
+			# Wisps, not a disc and not cotton wool: the edge is pushed about by a second
+			# noise and fades a long way out, and it's thicker and thinner in broad folds.
+			var px := float(x) + warp.get_noise_2d(x, y) * 26.0
+			var py := float(y) + warp.get_noise_2d(y + 71.0, x) * 26.0
 			var d := Vector2(px - n * 0.5 + 0.5, py - n * 0.5 + 0.5).length() / (n * 0.5)
+			var out := Vector2(x - n * 0.5 + 0.5, y - n * 0.5 + 0.5).length() / (n * 0.5)
 			var a := clampf(1.0 - d, 0.0, 1.0)
 			a = a * a * (3.0 - 2.0 * a)
-			var w := clampf(0.5 + 0.9 * noise.get_noise_2d(px, py), 0.0, 1.0)
-			a *= w * w
-			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, clampf(a * 1.1, 0.0, 1.0)))
+			a *= clampf(0.5 + 0.95 * noise.get_noise_2d(px, py), 0.06, 1.0)
+			# (Nothing at the card's own edge, wherever the noise has pushed it.)
+			a *= clampf((1.0 - out) * 5.0, 0.0, 1.0)
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, clampf(a * 1.25, 0.0, 1.0)))
+	img.generate_mipmaps()
 	_soft_tex = ImageTexture.create_from_image(img)
 	var m := StandardMaterial3D.new()
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -72,6 +75,9 @@ static func soft_puff() -> QuadMesh:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	m.roughness = 1.0
 	m.disable_receive_shadows = true
+	# It thins out where it meets the ground, not cut by it.
+	m.proximity_fade_enabled = true
+	m.proximity_fade_distance = 0.5
 	_soft_mesh = QuadMesh.new()
 	_soft_mesh.size = Vector2(0.9, 0.9)
 	_soft_mesh.material = m
@@ -226,8 +232,8 @@ static func splash(parent: Node, at: Vector3, size: float = 1.0) -> void:
 	if not ambient and not Net.fx_gate("splash", [at, size]):
 		return
 	_meshes()
-	_threads(parent, at, Color(0.62, 0.72, 0.78, 0.7), maxi(4, int(60 * size)), 0.9, Vector3.UP, 30.0, 2.2 * size, 5.2 * size, 9.0, 0.6, 1.5)
-	_mist(parent, at, Color(0.8, 0.88, 0.92, 0.5), 7, 1.0, 70.0, 0.5 * size, 1.6 * size, 0.6, 0.9 * size, 1.7 * size)
+	_threads(parent, at, Color(0.52, 0.62, 0.67, 0.6), maxi(4, int(60 * size)), 0.9, Vector3.UP, 30.0, 2.2 * size, 5.2 * size, 9.0, 0.6, 1.5)
+	_mist(parent, at, Color(0.55, 0.63, 0.67, 0.26), 7, 1.0, 70.0, 0.5 * size, 1.6 * size, 0.6, 0.9 * size, 1.7 * size)
 
 ## A ring spreading on the water where something touched it. (Each machine makes its own.)
 static func ripple(parent: Node, at: Vector3, size: float = 1.0) -> void:

@@ -21,6 +21,8 @@ uniform float sea_y = -0.35;
 #include "res://shaders/waves.gdshaderinc"
 
 varying vec3 wp;
+// 1 where the ground is level. Water runs off a slope: the slips, the brae.
+varying float level_here;
 
 float hash(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -36,6 +38,7 @@ float noise(vec2 p) {
 
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	level_here = smoothstep(0.978, 0.995, normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz).y);
 }
 
 void fragment() {
@@ -49,10 +52,11 @@ void fragment() {
 	float lum = dot(t.rgb, vec3(0.33));
 	float n = noise(wp.xz * 0.42) * 0.6 + noise(wp.xz * 1.15 + 7.0) * 0.28 + noise(wp.xz * 3.7) * 0.12;
 	float level = n + (0.2 - lum) * 0.55;
-	float pool = smoothstep(0.62, 0.70, level + (wet - 1.0) * 0.35) * hold;
+	float pool = smoothstep(0.62, 0.70, level + (wet - 1.0) * 0.35) * hold * level_here;
 	float damp = wet * mix(0.75, 1.0, n);
 	ALBEDO = base * mix(1.0, 0.5, damp) * mix(1.0, 0.42, pool);
-	ROUGHNESS = mix(mix(dry_rough, 0.34, damp), 0.045, pool);
+	// (Not a mirror: any smoother and a lamp's image in it is a white hole in the street.)
+	ROUGHNESS = mix(mix(dry_rough, 0.34, damp), 0.09, pool);
 	SPECULAR = mix(0.4, 0.62, damp);
 	// Down the slips, the sea.
 	if (wp.y < sea_y + 1.3) {

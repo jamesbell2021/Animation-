@@ -92,9 +92,9 @@ func _build_more() -> void:
 	streak.size = Vector3(0.018, 0.22, 0.018)
 	for i in 10:
 		_sparks.append(_burst(streak, 9, 0.3, 9.0, true, Color(1.0, 0.6, 0.22, 0.9), 1.5))
-		_dust.append(_burst(FX.soft_puff(), 5, 0.7, -0.3, false, Color(0.6, 0.58, 0.54, 0.5), 0.0))
+		_dust.append(_burst(FX.soft_puff(), 5, 0.7, -0.3, false, Color(0.46, 0.44, 0.4, 0.4), 0.0))
 	for i in 8:
-		_reek.append(_burst(FX.soft_puff(), 4, 0.9, -0.7, false, Color(0.62, 0.64, 0.7, 0.32), 0.0))
+		_reek.append(_burst(FX.soft_puff(), 3, 1.1, -0.5, false, Color(0.40, 0.41, 0.45, 0.17), 0.0))
 	_brass = MultiMesh.new()
 	_brass.transform_format = MultiMesh.TRANSFORM_3D
 	_brass.use_colors = true

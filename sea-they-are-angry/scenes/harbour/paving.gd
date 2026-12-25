@@ -476,8 +476,10 @@ static func _wet_mat() -> StandardMaterial3D:
 		var m := StandardMaterial3D.new()
 		m.vertex_color_use_as_albedo = true
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.roughness = 0.04
-		m.metallic_specular = 0.7
+		# (As smooth as the wet stone's own standing water, and no smoother: the lamps'
+		# images in it are to shine, not to burn white holes in the street.)
+		m.roughness = 0.10
+		m.metallic_specular = 0.62
 		m.render_priority = -1
 		_made["wet"] = m
 	return _made["wet"]
