@@ -365,9 +365,11 @@ func _build_marker() -> void:
 	var t := TorusMesh.new()
 	t.inner_radius = 0.42
 	t.outer_radius = 0.5
-	t.rings = 18
+	t.rings = 40
 	t.ring_segments = 4
 	_ring.mesh = t
+	# (For the view from overhead: down on the ground nobody needs one.)
+	_ring.layers = CharacterRig.marks_bit(0)
 	var m := Look.glow_mat(col, 1.2)
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_ring.material_override = m
@@ -389,7 +391,8 @@ func _build_marker() -> void:
 	_tag.position.y = 2.25
 	add_child(_tag)
 	var multi := Players.count() > 1 or Players.wanted > 1
-	_ring.visible = multi
+	# (Alone with the computer's keepers, a ring says which is you; a name would be in the way.)
+	_ring.visible = multi or Players.helpers
 	_tag.visible = multi
 
 # ---- hunger and warmth ----

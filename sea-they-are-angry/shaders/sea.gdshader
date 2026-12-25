@@ -47,6 +47,8 @@ varying vec3 world_pos;
 // Where this water was before the waves moved it.
 varying vec2 still;
 varying float lift;
+// The slope of the little mirrors on it, for the sun and the moon to catch (view space).
+varying vec3 mirrors;
 
 float off_one(sampler2D map, vec4 r, vec2 p) {
 	vec2 uv = (p - r.xy) / r.zw;
@@ -213,6 +215,14 @@ void fragment() {
 	vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
 	n = normalize(mix(n, vec3(0.0, 1.0, 0.0), foam * 0.5) + vec3((f1.r - 0.5) * 0.5, 0.0, (f2.r - 0.5) * 0.5) * foam);
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	// The same ripples again, as big as can just be made out from here (they double in size as
+	// they go off, and quicken as they shrink): those are what glint.
+	float seen = log2(max(max(length(dFdx(still)), length(dFdy(still))) * 30.0, 1.0));
+	float near_size = exp2(floor(seen));
+	vec2 g0 = texture(ripple_tex, still / (2.7 * near_size) - wind * sea_t * 0.085 / sqrt(near_size)).rg;
+	vec2 g1 = texture(ripple_tex, still / (5.4 * near_size) - wind * sea_t * 0.060 / sqrt(near_size)).rg;
+	vec2 gs = slope + (mix(g0, g1, fract(seen)) * 2.0 - 1.0) * (0.55 + 0.35 * st) * mix(0.45, 1.0, calm);
+	mirrors = (VIEW_MATRIX * vec4(normalize(vec3(-gs.x, 1.0, -gs.y)), 0.0)).xyz;
 	// Far off, the ripples too small to see still scatter the light.
 	ROUGHNESS = mix(0.07 + 0.10 * paw * calm + 0.16 * smoothstep(15.0, 90.0, far), 0.9, foam);
 	SPECULAR = mix(mix(0.5, 0.95, walled), 0.2, foam);
@@ -238,6 +248,14 @@ void light() {
 	float ggx = a * a / (PI * d * d);
 	float vis = 0.5 / max(mix(2.0 * nl * max(dot(NORMAL, VIEW), 0.0), nl + max(dot(NORMAL, VIEW), 0.0), a), 0.001);
 	float f = 0.04 + 0.96 * pow(1.0 - max(dot(LIGHT, h), 0.0), 5.0);
-	float much = LIGHT_IS_DIRECTIONAL ? SPECULAR_AMOUNT : max(SPECULAR_AMOUNT, 1.0);
-	SPECULAR_LIGHT += min(ggx * vis * f * nl, 14.0) * ATTENUATION * LIGHT_COLOR * much * (1.0 - 0.9 * step(0.6, ROUGHNESS));
+	float dull = 1.0 - 0.9 * step(0.6, ROUGHNESS);
+	float shine = min(ggx * vis * f * nl, 14.0);
+	if (LIGHT_IS_DIRECTIONAL) {
+		// The sun, or the moon: not a sheet of light but a path of it, all broken up, where
+		// each little mirror that happens to face it flashes and is gone.
+		float glint = smoothstep(0.30, 0.85, pow(max(dot(normalize(mirrors), h), 0.0), 520.0)) * smoothstep(0.02, 0.10, dot(NORMAL, LIGHT) + 0.06);
+		SPECULAR_LIGHT += (shine * 0.16 + glint * 5.0 * (0.25 + 0.75 * f)) * ATTENUATION * LIGHT_COLOR * SPECULAR_AMOUNT * dull;
+	} else {
+		SPECULAR_LIGHT += shine * ATTENUATION * LIGHT_COLOR * max(SPECULAR_AMOUNT, 1.0) * dull;
+	}
 }

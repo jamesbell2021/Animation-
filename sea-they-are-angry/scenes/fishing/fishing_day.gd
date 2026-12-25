@@ -277,9 +277,9 @@ func _light_day() -> void:
 	_sun.rotation_degrees = Vector3(lerpf(a[1], b[1], k), lerpf(a[2], b[2], k), 0.0)
 	_sun.light_color = (a[3] as Color).lerp(b[3], k)
 	_sun.light_energy = lerpf(a[4], b[4], k)
-	# (It's in our eyes the whole evening: a small sun, and not much of it off the water,
-	# or it burns a hole in the picture.)
-	_sun.light_specular = 0.02
+	# (It's in our eyes the whole evening: not much of it off the water, or it burns a hole
+	# in the picture.)
+	_sun.light_specular = 0.16
 	_sun.light_volumetric_fog_energy = 0.45
 	_env.glow_hdr_luminance_cap = lerpf(1.5, 10.0, smoothstep(0.88, 0.97, clock))
 	_sky_mat.sun_angle_max = lerpf(7.0, 2.2, smoothstep(0.3, 0.7, clock))

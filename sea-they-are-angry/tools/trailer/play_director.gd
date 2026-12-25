@@ -1,0 +1,435 @@
+extends "res://tools/trailer/hold_director.gd"
+## Records the game being played: the gameplay video, the itch page's pictures and GIFs,
+## and the tall promo for phones (README.md here). The trailer's own shots
+## (trailer_director.gd), Hold the Town's (hold_director.gd), and here the story and the
+## fishing evening as they're played: s_... and f_... go through the game's own cameras
+## with its HUD showing. The arguments are trailer_director.gd's. Record the tall ones
+## (t_...) at 720x1280.
+
+const MORE_SCENES := {"fishing": "res://scenes/fishing/fishing.tscn"}
+const MORE := {
+	"s_talk": {"scene": "harbour", "len": 9.0, "warm": 60, "draw": 14, "play": true},
+	"s_town": {"scene": "harbour", "len": 8.0, "warm": 60, "draw": 14, "play": true},
+	"s_boat": {"scene": "escape", "len": 9.0, "warm": 60, "draw": 14, "play": true},
+	"s_room": {"scene": "rock", "len": 6.0, "warm": 60, "draw": 14, "play": true},
+	"s_lamp": {"scene": "rock", "len": 7.0, "warm": 60, "draw": 14, "play": true},
+	"s_camp": {"scene": "rock", "len": 7.0, "warm": 60, "draw": 14, "play": true},
+	"s_kraken": {"scene": "rock", "len": 9.0, "warm": 60, "draw": 14, "play": true},
+	"f_cast": {"scene": "fishing", "len": 7.0, "warm": 40, "draw": 14, "play": true},
+	"f_fight": {"scene": "fishing", "len": 7.0, "warm": 40, "draw": 14, "play": true},
+	"f_land": {"scene": "fishing", "len": 5.0, "warm": 40, "draw": 14, "play": true},
+	"t_arm": {"scene": "escape", "len": 4.0, "warm": 30, "draw": 20},
+	"t_rise": {"scene": "rock", "len": 4.6, "warm": 30, "draw": 20},
+	"t_blind": {"scene": "rock", "len": 4.4, "warm": 30, "draw": 20},
+}
+
+func shots() -> Dictionary:
+	if _all.is_empty():
+		super.shots()
+		_all.merge(MORE)
+	return _all
+
+func scenes() -> Dictionary:
+	var d := super.scenes()
+	d.merge(MORE_SCENES)
+	return d
+
+func fishing() -> bool:
+	return String(take()["scene"]) == "fishing"
+
+func _up(cs: Node) -> bool:
+	if not fishing():
+		return super._up(cs)
+	if cs == null or cs.get("fishing") == null or cs.fishing.get("angler") == null:
+		return false
+	main = cs
+	return true
+
+func _common() -> void:
+	if holding() or not playing():
+		super._common()
+		return
+	AudioServer.set_bus_mute(AudioServer.get_bus_index("Music"), true)
+	root.get_node("Settings").damage_numbers = false
+	# The slimmer of the game's two layouts: more of the game in the picture. (Not saved.)
+	root.get_node("Settings").hud_mode = 1
+	load("res://scenes/world/camera_director.gd")._told = true
+	if fishing():
+		main.fishing.pilot = func() -> Dictionary: return _rod
+		return
+	cyc.running = false
+	for k in ["events", "jobs", "spawner"]:
+		if main.get(k) != null:
+			main.get(k).process_mode = Node.PROCESS_MODE_DISABLED
+	# Nobody's mouse is over the picture: where they aim is the shot's to say.
+	player.camera = null
+
+func _quiet() -> void:
+	if holding() or not playing():
+		super._quiet()
+		return
+	if fishing():
+		_rod["hit"] = false
+		return
+	main.hud.visible = true
+	if main.hud.get("_report_t") != null:
+		main.hud._report_t = minf(main.hud._report_t, 0.0)
+		main.hud._report_label.visible = false
+		main.hud._report_card.visible = false
+	# (Setting the hour puts its news up; the take's begun after that.)
+	if frame - _ready_at < int(take()["warm"]) and main.hud.get("_warn_t") != null:
+		main.hud._warn_t = 0.0
+		main.hud._warn_label.visible = false
+		main.hud._msg_t = 0.0
+		main.hud._msg_label.modulate.a = 0.0
+
+# ---- the story's keeper, played ----
+
+## Which way to go, over the ground, whatever way the camera's turned.
+func go(dir: Vector3) -> void:
+	var yaw: float = load("res://scenes/world/camera_director.gd").yaw
+	var v := dir.rotated(Vector3.UP, -yaw)
+	_axis("move_right", "move_left", v.x)
+	_axis("move_down", "move_up", v.z)
+
+func go_to(p: Vector3, stop: float = 0.3) -> bool:
+	var d := p - player.global_position
+	d.y = 0.0
+	var there := d.length() < stop
+	go(Vector3.ZERO if there else d.normalized())
+	return there
+
+## The game's own view: overhead 0, over the shoulder 1, from their eyes 2.
+func view(v: int, toward: Vector3 = Vector3.INF) -> void:
+	main.director.set_view(v)
+	if toward != Vector3.INF:
+		main.director._run_view(0.0)
+		look_to(toward, 1.0)
+
+## The view turned as a mouse would turn it, to look at a point.
+func look_to(p: Vector3, quick: float = 0.12) -> void:
+	var eye = load("res://scenes/world/camera_director.gd").eye
+	var d := p - player.global_position
+	eye.yaw = lerp_angle(eye.yaw, atan2(-d.x, -d.z), quick)
+
+func nearest_foe(reach: float = 40.0) -> Enemy:
+	var best: Enemy = null
+	var least := reach
+	for e in get_nodes_in_group("enemies"):
+		if not (e is Enemy) or e.hp <= 0:
+			continue
+		var d := Geo.flat_dist(e.global_position, player.global_position)
+		if d < least:
+			least = d
+			best = e
+	return best
+
+## At whatever's nearest: the gun while it's off, the boathook and the boot close to.
+func fight(t: float, gun: bool) -> void:
+	var e := nearest_foe()
+	if e == null:
+		go(Vector3.ZERO)
+		return
+	var d := e.global_position - player.global_position
+	d.y = 0.0
+	var far := d.length()
+	var looking: bool = load("res://scenes/world/camera_director.gd").looking
+	if looking:
+		look_to(e.global_position)
+	else:
+		aim(player, e.global_position)
+	player._aim_face_t = 0.4
+	if far > 2.6:
+		go(d.normalized() * (0.0 if gun and far < 5.0 else 1.0))
+	elif far < 1.3:
+		go(-d.normalized() * 0.6)
+	else:
+		go(Vector3.ZERO)
+	if t < 0.0:
+		return
+	var next: float = _a.get("next", 0.4)
+	if t < next:
+		return
+	if gun and far < 6.5:
+		player.rotation.y = atan2(-d.x, -d.z)
+		player.arsenal.fire_shot(d.normalized())
+		_a["next"] = t + 1.1
+	elif not gun and far < 2.1:
+		player.facing = atan2(-d.x, -d.z)
+		swing(player, e.global_position)
+		_a["next"] = t + 0.62
+
+# One of the seven, asked something.
+func _setup_s_talk() -> void:
+	phase(DUSK)
+	street_lamps(range(11))
+	windows([0, 2, 3, 4, 5, 6, 9, 10, 12, 13, 15])
+	for i in [1, 2]:
+		away(i)
+	var v = main._villager("duthie")
+	v.place(ground(-6.0, 3.4))
+	v.no_orders()
+	_a["v"] = v
+	stand(0, ground(-2.4, 3.6), v.global_position)
+	view(1, v.global_position)
+func _direct_s_talk(t: float) -> void:
+	var v = _a["v"]
+	look_to(v.global_position + Vector3(0.0, 0.0, -0.5), 0.05)
+	if t < 0.0:
+		return
+	if not _done.has("say"):
+		if go_to(v.global_position + Vector3(1.5, 0.0, 0.2), 0.35):
+			go(Vector3.ZERO)
+			at(0.0, t, "say")
+			v.talk_to(player)
+			_a["said"] = t
+		return
+	var strip = player.talking
+	if strip == null or not is_instance_valid(strip):
+		return
+	var since: float = t - float(_a["said"])
+	if since > 1.6 and strip.choices().is_empty() and not _done.has("asked"):
+		if frame % 4 == 0:
+			strip.confirm()
+	if since > 2.6 and not strip.choices().is_empty() and at(0.0, t, "asked"):
+		strip.pick(1)
+
+# The town at night, held with the boathook and the shotgun.
+func _setup_s_town() -> void:
+	town_night(0.24, [1, 2, 3, 4, 5, 6])
+	stand(0, ground(6.0, 3.0), Vector3(12.0, 0.0, 3.0))
+	stand(1, ground(3.0, 2.0), Vector3(12.0, 0.0, 3.0))
+	stand(2, ground(8.4, 1.2), Vector3(12.0, 0.0, 3.0))
+	view(1, Vector3(14.0, 0.0, 4.0))
+	for spot in [[Bloated, 13.0, 3.4], [Squid, 14.6, 5.2], [Bloated, 15.0, 7.0], [Bloated, 11.8, 5.0], [Squid, 15.6, 9.5], [Bloated, 14.4, 10.0], [Bloated, 15.4, 12.0]]:
+		hold(spawn(spot[0], ground(spot[1], spot[2]), Vector3(6.0, 0.0, 3.0)))
+func _direct_s_town(t: float) -> void:
+	fight(t, false)
+
+# The Mary Ann, steered between the rocks with something rising off her bow.
+func _setup_s_boat() -> void:
+	main._board_t = 2.0
+	main._first_board = false
+	main._first_hit = false
+	main._next_hazard = 1.0e9
+	main._surge = 99
+	main.travelled = main.distance * 0.3
+	main.speed = main.SPEED
+	main.lateral = 0.0
+	main.helm.take(player)
+	var kinds := ["drowned", "drowned", "bloated", "drowned"]
+	var slots := [3, 8, 12, 5]
+	for i in 4:
+		var b: Boarder = main.spawn_boarder(kinds[i], slots[i])
+		b.state_t = 3.0 - 0.9 * float(i)
+	var x: float = main.travelled + float(take()["warm"]) / FPS * main.SPEED
+	main.spawn_rock(x + 24.0, 1.4, 1.6)
+	main.spawn_rock(x + 27.0, 3.4, 1.2)
+	main.spawn_rock(x + 40.0, -4.6, 1.5)
+	_a["arm_at"] = x + 33.0
+func _direct_s_boat(t: float) -> void:
+	if at(0.6, t, "arm"):
+		var arm: SeaArm = main._spawn_arm(_a["arm_at"])
+		arm.side = 1.0
+	# (The wheel: up and down the picture.)
+	var want := -1.0 if t > 0.4 and t < 2.4 else (0.8 if t > 5.0 and t < 6.6 else 0.0)
+	_axis("move_down", "move_up", want)
+
+# In at the cottage door, and the roof comes off it.
+func _setup_s_room() -> void:
+	phase(DUSK)
+	for i in [1, 2]:
+		away(i)
+	var cot: Cottage = null
+	for s in get_nodes_in_group("structures"):
+		if s is Cottage:
+			cot = s
+	_a["cot"] = cot
+	var out := cot.to_global(Vector3(Cottage.DOOR_X, 0.0, -Cottage.DEPTH * 0.5 - 1.7))
+	stand(0, ground(out.x, out.z, 0.2), cot.global_position)
+	main.director.zoom_target = 0.4
+	main.director.zoom = 0.4
+func _direct_s_room(t: float) -> void:
+	var cot: Cottage = _a["cot"]
+	if t < 0.2:
+		return
+	if not _done.has("door"):
+		if go_to(cot.to_global(Vector3(Cottage.DOOR_X, 0.0, -Cottage.DEPTH * 0.5 - 0.6)), 0.25):
+			at(0.0, t, "door")
+	elif not _done.has("in"):
+		if go_to(cot.to_global(Vector3(Cottage.DOOR_X, 0.0, -0.35)), 0.25):
+			at(0.0, t, "in")
+	else:
+		go_to(cot.to_global(Vector3(0.9, 0.0, -0.6)), 0.3)
+
+# On the lamp: the beam brought down on what's coming up the beach.
+func _setup_s_lamp() -> void:
+	rock_night(0.6)
+	stand(0, Vector3(-1.6, Terrain.height_at(-1.6, 2.7) + 0.1, 2.7), Terrain.beach_point(0, 0.3))
+	player._toggle_operate()
+	main.director.zoom_target = 0.72
+	main.director.zoom = 0.72
+	var list: Array = []
+	for spot in [[0.34, -0.6], [0.26, 1.0], [0.18, -1.4], [0.12, 0.3], [0.4, 1.8], [0.05, -0.8], [0.0, 1.4]]:
+		var b := spawn(Bloated if list.size() % 3 != 2 else Squid, Terrain.beach_point(0, float(spot[0]), float(spot[1])))
+		hold(b)
+		list.append(b)
+	_a["list"] = list
+func _direct_s_lamp(t: float) -> void:
+	var lamp: Lamp = main.lighthouse.lamp
+	var first: Enemy = null
+	for b in _a["list"]:
+		if is_instance_valid(b) and b.hp > 0 and first == null:
+			first = b
+	var tp: Vector3 = first.global_position if first != null else Terrain.beach_point(0, 0.25)
+	aim(player, tp + Vector3(0.0, 0.0, -14.0) * (1.0 - smoothstep(0.0, 1.6, t)))
+	if at(-0.6, t, "focus") and lamp.mode == Lamp.Mode.WIDE:
+		lamp.toggle_mode()
+
+# The camp, raided: the searchlights, the wire, the flamer.
+func _setup_s_camp() -> void:
+	rock_night(0.4)
+	var c := Terrain.CAMP_C
+	run.arms[0] = ["bow", "flamer"]
+	run.flamer_fuel = 100.0
+	player.arsenal.select("flamer")
+	stand(0, ground(c.x + 1.0, c.y + 1.5, 0.2), Vector3(c.x + 9.0, 0.0, c.y))
+	stand(1, ground(c.x - 1.0, c.y + 3.0, 0.2), Vector3(c.x + 9.0, 0.0, c.y))
+	stand(2, ground(c.x + 0.5, c.y - 2.0, 0.2), Vector3(c.x + 9.0, 0.0, c.y))
+	main.director.zoom_target = 0.7
+	main.director.zoom = 0.7
+	for i in 7:
+		var p := ground(c.x + 5.0 + 1.1 * float(i % 3), c.y - 3.0 + 1.2 * float(i), 0.2)
+		hold(spawn(Bloated if i % 3 != 1 else Squid, p, ground(c.x, c.y)))
+func _direct_s_camp(t: float) -> void:
+	var e := nearest_foe()
+	if e == null:
+		go(Vector3.ZERO)
+		player.arsenal.cease()
+		return
+	aim(player, e.global_position)
+	player._aim_face_t = 0.4
+	var d := e.global_position - player.global_position
+	d.y = 0.0
+	go(d.normalized() if d.length() > 4.2 else (-d.normalized() * 0.7 if d.length() < 2.2 else Vector3.ZERO))
+	if t > 0.2 and d.length() < 6.0:
+		Input.action_press("attack")
+	else:
+		Input.action_release("attack")
+
+# The last night: the light in its eyes.
+func _setup_s_kraken() -> void:
+	rock_night(0.85)
+	var kr := kraken_up(Kraken.LIGHT_AT, "light")
+	kr.body.face(main.lighthouse.global_position)
+	if kr._bar != null:
+		kr._bar.visible = true
+	kr.hp = int(float(kr.max_hp) * 0.46)
+	kr._slam_t = 2.4
+	kr._grip_t = 0.0
+	stand(0, Vector3(-1.6, Terrain.height_at(-1.6, 2.7) + 0.1, 2.7), kr.global_position)
+	player._toggle_operate()
+	main.lighthouse.lamp.mode = Lamp.Mode.FOCUSED
+	main.lighthouse.lamp._apply_mode()
+	main.director.zoom_target = 0.86
+	main.director.zoom = 0.86
+func _direct_s_kraken(t: float) -> void:
+	var kr: Kraken = _a["kr"]
+	kr._grip_t = 0.0
+	var e := eyes_mid(kr)
+	aim(player, e + Vector3(0.0, 0.0, 22.0) * (1.0 - smoothstep(0.2, 2.4, t)))
+	aim_lamp(e + Vector3(0.0, 0.0, 22.0) * (1.0 - smoothstep(0.2, 2.4, t)))
+	if t > 2.4 and not kr.is_blind():
+		kr.lit(Lamp.Mode.FOCUSED, 1.0 / FPS)
+
+# ---- the fishing evening ----
+
+## What the angler's hands do.
+var _rod := {"fire": false, "hit": false, "back": false, "lean": 0.0, "turn": 0.0}
+
+func evening(k: float) -> void:
+	main.clock = k
+	main._hour()
+	main.fishing._boil_t = 999.0
+
+func press() -> void:
+	_rod["fire"] = true
+	_rod["hit"] = true
+
+# A cast, out over the pier's end, and the float going under.
+func _setup_f_cast() -> void:
+	evening(0.42)
+func _direct_f_cast(t: float) -> void:
+	var a = main.fishing.angler
+	if at(0.5, t, "draw"):
+		press()
+	if at(1.45, t, "cast"):
+		_rod["fire"] = false
+	if t > 2.0 and t < 4.6:
+		a._bite_t = 99.0
+	if at(4.6, t, "take"):
+		a._coming = "cod"
+		a._coming_kg = 5.2
+		a._take()
+	if at(5.3, t, "strike"):
+		press()
+
+# Something heavy on: the rod bent, the line singing.
+func _setup_f_fight() -> void:
+	evening(0.55)
+	var a = main.fishing.angler
+	a.out = 16.0
+	a._float_at = a._under(a.out, 0.0, 0.0)
+	a.hook("cod", 7.5)
+	a.seals = false
+	a.seal_t = -1.0
+func _direct_f_fight(t: float) -> void:
+	var a = main.fishing.angler
+	_rod["fire"] = a.tension < 0.78 and a._mode != "run"
+	_rod["lean"] = -float(a.side)
+	if at(3.4, t, "leap") and a.state == 5:
+		a._mode = "leap"
+		a._mode_t = 1.2
+		a._leap = 0.0
+		a._leap_h = 0.55 + 0.55 * float(a.what["long"])
+		a._break_water(0.6)
+
+# Up over the pier's edge and held for a look.
+func _setup_f_land() -> void:
+	evening(0.6)
+	var a = main.fishing.angler
+	a.out = 4.0
+	a._float_at = a._under(a.out, 0.0, 0.0)
+	a.hook("cod", 7.5)
+	a._fish_at = a._under(3.8, 0.0, 0.2)
+func _direct_f_land(t: float) -> void:
+	if at(-0.4, t, "land"):
+		main.fishing.angler._land()
+
+# ---- the story's tall ones ----
+
+func _setup_t_arm() -> void:
+	escape_common()
+	stand(0, deck(3.4, -0.6), Vector3(10.0, 0.0, 2.0))
+	stand(2, deck(-4.4, 0.9), Vector3(10.0, 0.0, 2.0))
+func _direct_t_arm(t: float) -> void:
+	if at(-0.15, t, "arm"):
+		var arm: SeaArm = main._spawn_arm(main.travelled + 14.0)
+		arm.side = 1.0
+	var k := t / 4.0
+	shoot(mix(Vector3(-1.6, 2.5, 3.4), Vector3(-1.0, 2.2, 3.0), k), mix(Vector3(7.0, 5.6, 1.6), Vector3(6.4, 4.4, 1.4), k), 74.0)
+
+func _setup_t_rise() -> void:
+	_setup_rise()
+func _direct_t_rise(t: float) -> void:
+	_direct_rise(t)
+	var k := t / 4.6
+	shoot(mix(Vector3(54.5, 5.4, 9.6), Vector3(55.6, 4.9, 9.0), k), mix(Vector3(68.5, 4.4, 3.8), Vector3(68.5, 8.4, 3.8), k), 68.0)
+
+func _setup_t_blind() -> void:
+	_setup_blind()
+func _direct_t_blind(t: float) -> void:
+	_direct_blind(t)
+	var e := eyes_mid(_a["kr"])
+	var k := t / 4.4
+	shoot(mix(Vector3(5.2, 7.2, 11.0), Vector3(6.4, 6.6, 9.6), k), e + mix(Vector3(-1.5, -1.0, 0.0), Vector3(-1.0, -0.4, 0.0), k), 62.0)

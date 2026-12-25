@@ -1061,24 +1061,40 @@ func tint(c: Color, glow: Color = Color.BLACK, energy: float = 0.0) -> void:
 
 static var _charred: ShaderMaterial
 var _burnt := 0.0
+var _swelled := 0.0
 
 ## How burnt it is (0 to 1): charred in patches, with the fire showing in the cracks.
 func burn(k: float) -> void:
 	if mesh == null or (k <= 0.0 and _burnt <= 0.0):
 		return
-	if _charred == null:
-		_charred = ShaderMaterial.new()
-		_charred.shader = load("res://shaders/charred.gdshader")
 	if absf(k - _burnt) > 0.015 or k <= 0.0 or k >= 1.0:
 		_burnt = k
 		mesh.set_instance_shader_parameter("burn", k)
+	_show_state()
+
+## How near it is to bursting (0 to 1): its skin tight and lit up from inside, veined.
+## `core` is the middle of its body and how big that is.
+func swell(k: float, core: Vector4 = Vector4(0.0, 0.9, 0.0, 0.4)) -> void:
+	if mesh == null or (k <= 0.0 and _swelled <= 0.0):
+		return
+	if _swelled <= 0.0:
+		mesh.set_instance_shader_parameter("core", core)
+	if absf(k - _swelled) > 0.015 or k <= 0.0 or k >= 1.0:
+		_swelled = k
+		mesh.set_instance_shader_parameter("swell", k)
+	_show_state()
+
+func _show_state() -> void:
+	if _charred == null:
+		_charred = ShaderMaterial.new()
+		_charred.shader = load("res://shaders/charred.gdshader")
 	# (Another overlay, the flash of a blow, has its moment first.)
 	if mesh.material_overlay == null or mesh.material_overlay == _charred:
 		mesh.material_overlay = charred()
 
-## The charring over its skin, or null if it isn't burnt.
+## What shows over its skin, or null if it's neither burnt nor swelling.
 func charred() -> Material:
-	return _charred if _burnt > 0.0 else null
+	return _charred if _burnt > 0.0 or _swelled > 0.0 else null
 
 # ---- ragdoll ----
 

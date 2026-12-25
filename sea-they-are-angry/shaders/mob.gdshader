@@ -11,6 +11,10 @@ uniform float rim_energy = 0.3;
 instance uniform float flash = 0.0;
 instance uniform float burn = 0.0;
 instance uniform float fade = 0.0;
+// How near it is to bursting, swelled by the light or by itself.
+instance uniform float swell = 0.0;
+// The middle of its body (its own space), and how big that is.
+uniform vec4 core = vec4(0.0, 1.0, 0.0, 0.38);
 instance uniform vec3 tint : source_color = vec3(1.0);
 
 float hash(vec2 p) {
@@ -24,9 +28,13 @@ float noise(vec2 p) {
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
+#include "res://shaders/swollen.gdshaderinc"
+
 varying float from_above;
+varying vec3 at;
 
 void vertex() {
+	at = VERTEX;
 	from_above = smoothstep(0.52, 0.70, INV_VIEW_MATRIX[2].y);
 }
 
@@ -49,6 +57,13 @@ void fragment() {
 	ALBEDO = mix(c * 1.12 + vec3(0.006, 0.01, 0.014), vec3(1.0), hit * 0.6);
 	ROUGHNESS = 0.8;
 	EMISSION = rim_color * rim * rim_energy + vec3(1.0, 0.95, 0.85) * hit * 1.6 + vec3(1.0, 0.35, 0.08) * burn * rim * 1.4 + mix(vec3(1.0, 0.14, 0.01), vec3(1.0, 0.45, 0.1), crack) * crack * 3.0;
+	if (swell > 0.0) {
+		float vein;
+		vec3 inside = swollen_light(at, UV, core, 1.0 - edge, swell, clamp(burn * 3.0, 0.0, 1.0), from_above, vein);
+		ALBEDO *= mix(vec3(1.0), vec3(0.92, 1.05, 0.72), swell) * (1.0 - 0.7 * vein);
+		ROUGHNESS = mix(ROUGHNESS, 0.24, swell);
+		EMISSION += inside;
+	}
 	if (fade > 0.0) {
 		// Going: eaten away in patches, burnt through at their edges if it's alight, and
 		// melting if it isn't.

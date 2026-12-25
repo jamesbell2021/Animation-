@@ -18,6 +18,7 @@ const int STEPS = 7;
 varying vec3 there;
 varying vec3 wp;
 varying flat vec3 eye;
+varying flat float from_above;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -44,6 +45,7 @@ void vertex() {
 	there = VERTEX;
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	eye = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
+	from_above = smoothstep(0.50, 0.68, INV_VIEW_MATRIX[2].y);
 }
 
 void fragment() {
@@ -99,7 +101,10 @@ void fragment() {
 		// Mist going through it.
 		vec3 at = CAMERA_POSITION_WORLD + look * t;
 		float mist = 0.62 + 0.76 * drift(at * 0.45 + vec3(TIME * 0.22, -TIME * 0.06, TIME * 0.11));
-		sum += along * along * core * mist * (1.0 - smoothstep(0.80, 1.0, y));
+		// (From overhead what's near the lens is left out: a beam going by under it would be
+		// a veil over the whole picture.)
+		float clear = mix(1.0, smoothstep(9.0, 24.0, t), from_above);
+		sum += along * along * core * mist * clear * (1.0 - smoothstep(0.80, 1.0, y));
 	}
 	sum *= 1.7 * len * weigh / float(STEPS);
 	// Rain coming down through it, lit: shells of thin streaks round the eye, each as

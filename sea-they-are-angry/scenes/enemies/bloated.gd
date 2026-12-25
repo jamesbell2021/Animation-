@@ -10,6 +10,8 @@ const LIGHT_SLOW := 0.6
 const MAX_PULSE := 0.3
 const BODY_COLOR := Color(0.40, 0.46, 0.39)
 const GLOW_COLOR := Color(0.8, 1.0, 0.6)
+## The middle of it, where what's in it glows as it swells, and how big that is.
+const BELLY := Vector4(0.0, 0.84, 0.08, 0.42)
 const HIT_COLOR := Color(0.95, 0.95, 0.9)
 const LIT_COLOR := Color(0.9, 0.86, 0.62)
 const BURN_COLOR := Color(1.0, 0.5, 0.2)
@@ -227,7 +229,8 @@ func _tick_Bloat(_delta: float) -> void:
 	velocity = Vector3.ZERO
 	var k := clampf(state_t / BLOAT_TIME, 0.0, 1.0)
 	if rig != null:
-		rig.tint(Color.WHITE.lerp(Color(1.6, 1.8, 1.3), k), GLOW_COLOR, k * 1.2)
+		rig.tint(Color.WHITE.lerp(Color(1.10, 1.16, 0.86), k))
+		rig.swell(k, BELLY)
 		if not rig.has_clips():
 			rig.pose("upper_arm.L", Vector3(-0.4 * k, 0.0, -0.6 * k))
 			rig.pose("upper_arm.R", Vector3(-0.4 * k, 0.0, 0.6 * k))

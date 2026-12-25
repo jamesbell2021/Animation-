@@ -19,6 +19,10 @@ const NEED_SHOWS_BELOW := 50.0
 const NEED_FLASH := 1.2
 ## The jobs list folds to one line once this many are done (or the first night is over).
 const JOBS_FULL_UNTIL := 3
+## Till then it shows the next few to do, and one just done stays up, ticked, this long (s).
+## (Opened by hand, it shows them all.)
+const JOBS_AT_ONCE := 3
+const JOB_TICKED := 4.0
 ## The rock's stores, which Kirkhaven has no use for.
 const NOT_IN_TOWN := ["seeds", "seaweed", "food", "eggs", "notes", "poison", "dirty_fuel"]
 const HEALTH := Color(0.86, 0.26, 0.24)
@@ -75,6 +79,8 @@ var _beam_label: Label
 var _camp_label: Label
 var _jobs_box: VBoxContainer
 var _job_labels: Array[Label] = []
+var _jobs_count: Label
+var _job_done_at := {}
 var _prompt_label: Label
 var _msg_label: Label
 var _warn_label: Label
@@ -222,6 +228,8 @@ func _ready() -> void:
 	Fonts.use_title(jt)
 	jt.add_theme_color_override("font_color", GOLD)
 	jt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_jobs_count = _label(jobs_head, FONT - 3)
+	_jobs_count.add_theme_color_override("font_color", DIM)
 	_add_mark(jobs_head, "jobs")
 	for j in Jobs.list():
 		var l := _label(_jobs_box, FONT - 2)
@@ -773,7 +781,7 @@ func _process(delta: float) -> void:
 		Fonts.ink(_camp_label, RED if _camp_alarm else PALE)
 	_layout()
 	var strip := TalkStrip.height()
-	_msg_label.offset_top = -134.0 - (strip - 10.0 if strip > 0.0 else 0.0)
+	_msg_label.offset_top = -134.0 - (strip + 14.0 if strip > 0.0 else 0.0)
 	_msg_label.offset_bottom = _msg_label.offset_top + 32.0
 	if _msg_t > 0.0:
 		_msg_t = maxf(0.0, _msg_t - dt)
@@ -953,9 +961,21 @@ func _layout() -> void:
 		else:
 			_jobs_title.text = "Jobs about the town" if Run.chapter == 2 else "Jobs for the first days"
 		Fonts.size(_jobs_title, FONT if jobs_fold else FONT + 3)
+		_jobs_count.visible = not jobs_fold
+		_jobs_count.text = "%d of %d done" % [Run.jobs.size(), all.size()]
+		var by_hand := folds.has("jobs")
+		var left := JOBS_AT_ONCE
 		for i in all.size():
-			var did := Jobs.done(all[i][0])
-			_job_labels[i].visible = not jobs_fold
+			var id := String(all[i][0])
+			var did := Jobs.done(id)
+			if not did:
+				_job_done_at.erase(id)
+			elif not _job_done_at.has(id):
+				_job_done_at[id] = _now
+			var up := by_hand or (left > 0 if not did else _now - float(_job_done_at[id]) < JOB_TICKED)
+			if up and not did:
+				left -= 1
+			_job_labels[i].visible = up and not jobs_fold
 			_job_labels[i].text = ("✓ " if did else "○ ") + Settings.keys_in(String(all[i][1]), player.idx if player != null else 0)
 			Fonts.ink(_job_labels[i], Color(0.55, 0.62, 0.55) if did else PALE)
 		var keys_up := not jobs_fold and Run.night == 1 and Cycle.phase == Cycle.Phase.DAY

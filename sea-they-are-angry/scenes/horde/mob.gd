@@ -45,6 +45,7 @@ var how := ""
 ## How far cooked it looks (0 to 1), how near to bursting in the light, and its size before it swelled.
 var heat := 0.0
 var shown_heat := 0.0
+var shown_swell := 0.0
 var swell := 0.0
 var size0 := 0.0
 var cook := 0.0

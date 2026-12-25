@@ -40,6 +40,13 @@ const CORPSE_TIME := 2.2
 const FADE_TIME := 0.9
 ## The Bloated: how long it swells beside its prey, and what the burst does.
 const SWELL_TIME := 0.8
+## The middle of each kind's body and how big it is (its own space), where it's lit from
+## inside as it swells: a person's, unless it's here.
+const CORES := {
+	"bloated": Vector4(0.0, 0.84, 0.08, 0.42),
+	"crab": Vector4(0.0, 0.62, 0.0, 0.85),
+	"squid": Vector4(0.0, 0.34, -0.2, 0.52),
+}
 const BURST_RADIUS := 3.4
 const BURST_KEEPER := 26
 const BURST_MOB := 70
@@ -173,6 +180,7 @@ func _make_body(m: Mob) -> void:
 			var src: Material = mi.get_active_material(0)
 			if src is BaseMaterial3D:
 				mat.set_shader_parameter("albedo_tex", (src as BaseMaterial3D).albedo_texture)
+			mat.set_shader_parameter("core", CORES.get(model, Vector4(0.0, 1.0, 0.02, 0.36)))
 			info["mat"] = mat
 		mi.material_override = info["mat"]
 		mi.material_overlay = _hidden_mat()
@@ -1052,6 +1060,10 @@ func _place(m: Mob, delta: float) -> void:
 		if absf(m.heat - m.shown_heat) > 0.04 or (m.heat != m.shown_heat and (m.heat == 0.0 or m.heat == 1.0)):
 			m.shown_heat = m.heat
 			m.mesh.set_instance_shader_parameter("burn", m.heat)
+		var tight := 1.0 - m.t / SWELL_TIME if m.state == Mob.SWELL else m.swell
+		if absf(tight - m.shown_swell) > 0.03 or (tight != m.shown_swell and (tight <= 0.0 or tight >= 1.0)):
+			m.shown_swell = tight
+			m.mesh.set_instance_shader_parameter("swell", tight)
 		if m.fade != m.shown_fade:
 			m.shown_fade = m.fade
 			m.mesh.set_instance_shader_parameter("fade", m.fade)

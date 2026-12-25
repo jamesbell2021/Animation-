@@ -1163,4 +1163,9 @@ The game was made to be seen from overhead; the third- and first-person views, a
 - **Eyes shrink close to** (`glint`, `mob_eye`): from far off they are as big as they have to be to be seen, from the ground they are eyes.
 - **Marks that help from overhead are left out from the ground**: the red shapes of creatures behind houses and a hidden keeper's outline go by how steeply that view's own camera looks down, so each half of a split screen is right.
 - **The kraken's wound is in its skin** (`kraken_arm.gdshader`): a gash that beats, with a green glow over it, where there was a white ball. It shows, and is struck, a little in from the tip rather than at it, because the tip is no thicker than a wrist.
+- **A body about to burst is lit from inside** (`swollen.gdshaderinc`, `CharacterRig.swell`): thin green skin with the veins standing out in it, brightest at the belly, beating faster as it goes; red and charred if it's the light that's doing it. The whole body used to go white.
+- **A squid's ink is ink** (`InkCloud`): a low black bank that rolls while it lasts and leaves the stone wet with it, where there was a see-through ball.
+- **The sun and the moon lie on the water in pieces** (`sea.gdshader`'s `light()`): a soft sheen, and in it the ripples that happen to face the light, at whatever size can be made out from there. The fishing evening's sun no longer burns a hole in the picture.
+- **A beam seen from overhead leaves out what's near the lens**, so a wide one sweeping under the camera isn't a veil over everything.
+- **The jobs list shows the next three**, with a count of the rest; opened by hand it shows them all. A ring on the ground says which keeper is yours when the others are the computer's.
 - **The kick lands when the boot does**: the blow comes 0.09 s into the clip rather than on the key.
