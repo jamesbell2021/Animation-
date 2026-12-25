@@ -139,8 +139,12 @@ void fragment() {
 
 	// ---- the surf ----
 	float ph = surf_phase(still, sd);
-	float age = surf_age(ph);
-	float big = surf_size(ph) * surf_run(still);
+	// (The foam's front is torn, not a line ruled along the crest.)
+	float torn = ph + (sea_noise(still * 1.3) - 0.5) * 0.9 + (sea_noise(still * 3.7) - 0.5) * 0.6 + (texture(foam_tex, still * 0.61).r - 0.5) * 0.7;
+	float age = surf_age(torn);
+	// (And comes in over a hand's breadth, not all at once.)
+	float over = smoothstep(0.0, 0.03, age);
+	float big = mix(surf_size(torn - 2.0 * SEA_PI), surf_size(torn), over) * surf_run(still);
 	if (sd < 9.0 && sd > -1.0) {
 		// The breaking wave's own slope.
 		float h0 = surf_height(still, sd, ph);
@@ -158,8 +162,8 @@ void fragment() {
 	// The face of it, just before the crest.
 	float face = smoothstep(0.86, 0.97, age) * smoothstep(8.0, 2.0, sd) * smoothstep(-0.3, 0.8, sd);
 	// White as it goes over, then thinning until the next.
-	float white = exp(-age * 5.5);
-	float left = exp(-age * 1.7);
+	float white = exp(-age * 5.5) * over;
+	float left = mix(exp(-1.7), exp(-age * 1.7), over);
 
 	// ---- foam ----
 	vec2 fp = still * 0.42 + slope * 0.06 - wind * sea_t * 0.012;

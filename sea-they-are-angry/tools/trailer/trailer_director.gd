@@ -231,6 +231,12 @@ func _quiet() -> void:
 		hud._report_label.visible = false
 		hud._warn_t = 0.0
 		hud._warn_label.visible = false
+	# A cut scene's bars and its line of the diary, too: the edit has its own.
+	for c in main.get_children():
+		if c is CanvasLayer and c.get("_bars") is Array and c.get("_line") is Label:
+			c._line.visible = false
+			for b: ColorRect in c._bars:
+				b.visible = false
 	if frame % 10 == 0 or frame - _ready_at < 3:
 		for l in main.find_children("*", "Label3D", true, false):
 			if (l as Label3D).billboard != BaseMaterial3D.BILLBOARD_DISABLED:
@@ -703,7 +709,7 @@ func _direct_beam(t: float) -> void:
 		lamp.toggle_mode()
 	var bp := Terrain.beach_point(0, 0.26)
 	var k := t / 4.6
-	shoot(bp + mix(Vector3(5.2, 1.5, 4.4), Vector3(4.4, 1.3, 3.6), k), bp + mix(Vector3(-3.0, 3.6, -0.5), Vector3(-3.0, 3.2, -0.5), k), 52.0)
+	shoot(bp + mix(Vector3(5.4, 2.0, 4.5), Vector3(4.7, 1.8, 3.8), k), bp + mix(Vector3(-3.0, 3.9, -0.5), Vector3(-3.0, 3.5, -0.5), k), 56.0)
 
 func kraken_up(at_point: Vector2, ph: String) -> Kraken:
 	main.story.raise_kraken()

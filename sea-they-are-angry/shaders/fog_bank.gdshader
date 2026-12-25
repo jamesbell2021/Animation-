@@ -59,6 +59,10 @@ void fragment() {
 	// The bank's body: slow billows, and a faster, finer layer that makes it roll.
 	float big = fbm((p + scroll) * 0.045 + drift * t * 0.02 + vec2(layer * 13.0));
 	float fine = fbm((p + scroll) * 0.16 - drift.yx * t * 0.05 + vec2(layer * 5.0, 2.0));
+	// (Far off they're too small to see, and would only crawl.)
+	float away = length(world - CAMERA_POSITION_WORLD);
+	fine = mix(fine, 0.47, smoothstep(50.0, 140.0, away));
+	big = mix(big, 0.47, smoothstep(140.0, 420.0, away) * 0.85);
 	float body = big * 0.7 + fine * 0.3;
 	// Off every shore by `gap` metres, the edge torn by the billows.
 	float off = 1.0;
@@ -103,5 +107,8 @@ void fragment() {
 	vec3 col = mix(deep, glow, clamp(lit, 0.0, 1.0)) * brightness * mix(1.0, 0.8, layer);
 	col += glow * rim * 0.10 * (1.0 - layer);
 	ALBEDO = col;
-	ALPHA = clamp(a * density * behind, 0.0, 1.0);
+	// (Seen almost edge-on, from down by the water, a sheet's far end is only a line ruled
+	// along the horizon: it's gone before then.)
+	float edge_on = abs(world.y - CAMERA_POSITION_WORLD.y) / max(away, 0.1);
+	ALPHA = clamp(a * density * behind * smoothstep(0.002, 0.014, edge_on), 0.0, 1.0);
 }

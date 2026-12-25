@@ -35,6 +35,7 @@ float noise(vec2 p) {
 }
 
 #include "res://shaders/swollen.gdshaderinc"
+#include "res://shaders/burnt.gdshaderinc"
 
 varying float from_above;
 varying vec3 at;
@@ -46,13 +47,12 @@ void vertex() {
 
 void fragment() {
 	vec3 c = texture(albedo_tex, UV).rgb * tint;
-	// Burning, it chars in patches, and the fire shows in the cracks between them.
-	float crack = 0.0;
+	// Burning, it chars in patches, and the fire shows down the splits in it.
+	vec3 fire = vec3(0.0);
 	if (burn > 0.0) {
-		float n = noise(UV * 30.0) * 0.65 + noise(UV * 74.0) * 0.35;
-		c = mix(c, vec3(0.035, 0.025, 0.02), smoothstep(0.0, 0.5, burn - n * 0.55) * 0.92);
-		crack = (1.0 - smoothstep(0.0, 0.02 + 0.035 * burn, abs(n - 0.5))) * smoothstep(0.15, 0.9, burn);
-		crack *= 0.75 + 0.25 * sin(TIME * 23.0 + n * 40.0);
+		vec2 burnt = burnt_skin(UV, burn, length(fwidth(UV)));
+		c = mix(c, vec3(0.035, 0.025, 0.02), burnt.x * 0.92);
+		fire = burnt_fire(burnt.y);
 	}
 	// Lifted a little: they are dark things on dark ground, and must be seen.
 	float toward = dot(NORMAL, VIEW);
@@ -66,7 +66,7 @@ void fragment() {
 	ALBEDO = mix(c * lift + vec3(0.006, 0.01, 0.014), vec3(1.0), hit * 0.6);
 	ROUGHNESS = texture(rough_tex, UV).g * rough_most;
 	NORMAL_MAP = texture(normal_tex, UV).rgb;
-	EMISSION = rim_color * rim * rim_energy + vec3(1.0, 0.95, 0.85) * hit * 1.6 + vec3(1.0, 0.35, 0.08) * burn * rim * 1.4 + mix(vec3(1.0, 0.14, 0.01), vec3(1.0, 0.45, 0.1), crack) * crack * 3.0;
+	EMISSION = rim_color * rim * rim_energy + vec3(1.0, 0.95, 0.85) * hit * 1.6 + vec3(1.0, 0.22, 0.03) * burn * rim * 0.8 + fire;
 	if (swell > 0.0) {
 		float vein;
 		vec3 inside = swollen_light(at, UV, core, 1.0 - edge, swell, clamp(burn * 3.0, 0.0, 1.0), from_above, vein);

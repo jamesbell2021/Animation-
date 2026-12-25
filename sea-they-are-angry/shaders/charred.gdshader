@@ -8,6 +8,8 @@ instance uniform float burn = 0.0;
 instance uniform float swell = 0.0;
 // The middle of its body (its own space), and how big that is.
 instance uniform vec4 core = vec4(0.0, 0.9, 0.0, 0.4);
+// The bumps of the skin it's over.
+uniform sampler2D bumps : hint_normal, filter_linear_mipmap;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -21,6 +23,7 @@ float noise(vec2 p) {
 }
 
 #include "res://shaders/swollen.gdshaderinc"
+#include "res://shaders/burnt.gdshaderinc"
 
 varying float from_above;
 varying vec3 at;
@@ -31,15 +34,14 @@ void vertex() {
 }
 
 void fragment() {
-	float n = noise(UV * 30.0) * 0.65 + noise(UV * 74.0) * 0.35;
-	float dark = smoothstep(0.0, 0.5, burn - n * 0.55) * 0.92;
-	float crack = (1.0 - smoothstep(0.0, 0.02 + 0.035 * burn, abs(n - 0.5))) * smoothstep(0.15, 0.9, burn);
-	crack *= 0.75 + 0.25 * sin(TIME * 23.0 + n * 40.0);
+	vec2 burnt = burn > 0.0 ? burnt_skin(UV, burn, length(fwidth(UV))) : vec2(0.0);
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0) * burn;
 	ALBEDO = vec3(0.035, 0.025, 0.02);
-	ROUGHNESS = 0.85;
-	float a = max(dark, max(crack, rim * 0.5));
-	vec3 glow = vec3(1.0, 0.35, 0.08) * rim * 1.2 + mix(vec3(1.0, 0.14, 0.01), vec3(1.0, 0.45, 0.1), crack) * crack * 3.0;
+	ROUGHNESS = 0.7;
+	NORMAL_MAP = texture(bumps, UV).rgb;
+	NORMAL_MAP_DEPTH = 1.4;
+	float a = max(burnt.x * 0.92, max(min(burnt.y * 1.6, 1.0), rim * 0.15));
+	vec3 glow = vec3(1.0, 0.22, 0.03) * rim * 0.3 + burnt_fire(burnt.y);
 	if (swell > 0.0) {
 		float vein;
 		vec3 inside = swollen_light(at, UV, core, clamp(dot(NORMAL, VIEW), 0.0, 1.0), swell, clamp(burn * 3.0, 0.0, 1.0), from_above, vein);

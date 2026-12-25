@@ -1064,7 +1064,9 @@ func tint(c: Color, glow: Color = Color.BLACK, energy: float = 0.0) -> void:
 	material.emission = glow
 	material.emission_energy_multiplier = energy
 
-static var _charred: ShaderMaterial
+## What burnt skin is drawn with, for each skin (it has that one's bumps).
+static var _charred := {}
+var _char: ShaderMaterial
 var _burnt := 0.0
 var _swelled := 0.0
 
@@ -1090,16 +1092,21 @@ func swell(k: float, core: Vector4 = Vector4(0.0, 0.9, 0.0, 0.4)) -> void:
 	_show_state()
 
 func _show_state() -> void:
-	if _charred == null:
-		_charred = ShaderMaterial.new()
-		_charred.shader = load("res://shaders/charred.gdshader")
+	if _char == null:
+		var bumps: Texture2D = material.normal_texture if material != null else null
+		if not _charred.has(bumps):
+			var m := ShaderMaterial.new()
+			m.shader = load("res://shaders/charred.gdshader")
+			m.set_shader_parameter("bumps", bumps)
+			_charred[bumps] = m
+		_char = _charred[bumps]
 	# (Another overlay, the flash of a blow, has its moment first.)
-	if mesh.material_overlay == null or mesh.material_overlay == _charred:
+	if mesh.material_overlay == null or mesh.material_overlay == _char:
 		mesh.material_overlay = charred()
 
 ## What shows over its skin, or null if it's neither burnt nor swelling.
 func charred() -> Material:
-	return _charred if _burnt > 0.0 or _swelled > 0.0 else null
+	return _char if _burnt > 0.0 or _swelled > 0.0 else null
 
 # ---- ragdoll ----
 

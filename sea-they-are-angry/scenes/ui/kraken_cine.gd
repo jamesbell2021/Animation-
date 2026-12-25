@@ -30,6 +30,8 @@ var _line: Label
 var _flashes: Array = []
 var _cues: Array = []
 var _flash_a := 0.0
+var _shown_a := 0.0
+var _lit := false
 var _done := false
 var _paused_here := false
 var _kraken_mode := Node.PROCESS_MODE_INHERIT
@@ -168,11 +170,15 @@ func _frame(delta: float) -> void:
 	_bars[1].size = Vector2(size.x, bar)
 	_flash.position = Vector2.ZERO
 	_flash.size = size
-	# Lightning.
-	_flash_a = maxf(0.0, _flash_a - delta * 3.4)
+	# Lightning: it lights the sky and the thing itself, and only a little of it is in the eye.
+	# (Reduced flashing, in Settings: a soft swell of it.)
+	var calm := Settings.calm_lights
+	_flash_a = maxf(0.0, _flash_a - delta * (1.6 if calm else 3.4))
 	while not _flashes.is_empty() and t >= float(_flashes[0][0]):
-		_flash_a = float(_flashes.pop_front()[1])
-	_flash.color.a = _flash_a * 0.55
+		_flash_a = float(_flashes.pop_front()[1]) * (0.35 if calm else 1.0)
+	_shown_a = move_toward(_shown_a, _flash_a, delta * 1.4) if calm else _flash_a
+	_flash.color.a = _shown_a * 0.10
+	_light_it(_shown_a)
 	while not _cues.is_empty() and t >= float(_cues[0][0]):
 		var c: Array = _cues.pop_front()
 		Audio.sfx(String(c[1]), Vector3.INF, float(c[2]), 0.02)
@@ -196,6 +202,16 @@ func _frame(delta: float) -> void:
 	var look_y := lerpf(1.5, 8.5, smoothstep(0.35, 1.0, risen)) if not dying else lerpf(2.0, 9.0, smoothstep(0.0, 1.0, risen))
 	_cam.look_at(Vector3(kp.x, kp.y + look_y, kp.z), Vector3.UP)
 	_cam.fov = lerpf(46.0, 40.0, k)
+
+# The sky's own light on it, from over the camera's shoulder.
+func _light_it(k: float) -> void:
+	var air = main.get("atmosphere") if is_instance_valid(main) else null
+	var w = air.get("weather") if air != null else null
+	if w == null or not is_instance_valid(kraken) or (k <= 0.0 and not _lit):
+		return
+	_lit = k > 0.0
+	var on := kraken.global_position + Vector3(0.0, 5.0, 0.0)
+	w.flash_on(k, on + (_from - on).normalized() * 30.0 + Vector3(-14.0, 26.0, 0.0), on)
 
 # Back to the keepers.
 func _end() -> void:
@@ -226,6 +242,7 @@ func _hand_over() -> void:
 	_close()
 
 func _restore() -> void:
+	_light_it(0.0)
 	if is_instance_valid(kraken) and not dying:
 		kraken.process_mode = _kraken_mode
 	if _paused_here and get_tree() != null:

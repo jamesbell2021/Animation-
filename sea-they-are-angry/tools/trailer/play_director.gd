@@ -86,6 +86,9 @@ func _quiet() -> void:
 		main.hud._report_t = minf(main.hud._report_t, 0.0)
 		main.hud._report_label.visible = false
 		main.hud._report_card.visible = false
+	# What F would do here is for whoever's playing.
+	if main.hud.get("_prompt_label") is Label:
+		main.hud._prompt_label.modulate.a = 0.0
 	# (Setting the hour puts its news up; the take's begun after that.)
 	if frame - _ready_at < int(take()["warm"]) and main.hud.get("_warn_t") != null:
 		main.hud._warn_t = 0.0
@@ -303,37 +306,30 @@ func _direct_s_lamp(t: float) -> void:
 # The camp, raided: the searchlights, the wire, the flamer.
 func _setup_s_camp() -> void:
 	rock_night(0.4)
-	var c := Terrain.CAMP_C
-	run.arms[0] = ["bow", "flamer"]
-	run.flamer_fuel = 100.0
-	player.arsenal.select("flamer")
-	stand(0, ground(c.x + 1.0, c.y + 1.5, 0.2), Vector3(c.x + 9.0, 0.0, c.y))
-	stand(1, ground(c.x - 1.0, c.y + 3.0, 0.2), Vector3(c.x + 9.0, 0.0, c.y))
-	stand(2, ground(c.x + 0.5, c.y - 2.0, 0.2), Vector3(c.x + 9.0, 0.0, c.y))
-	main.director.zoom_target = 0.5
-	main.director.zoom = 0.5
-	for i in 7:
-		var p := ground(c.x + 5.0 + 1.1 * float(i % 3), c.y - 3.0 + 1.2 * float(i), 0.2)
-		hold(spawn(Bloated if i % 3 != 1 else Squid, p, ground(c.x, c.y)))
+	run.arms[0] = ["bow", "shotgun"]
+	root.get_node("Stock").set_amount("shells", 24)
+	player.arsenal.select("shotgun")
+	# (The seven keep to their huts: they'd walk between the camera and the keeper.)
+	for v in get_nodes_in_group("villagers"):
+		v.visible = false
+		v.process_mode = Node.PROCESS_MODE_DISABLED
+		v.global_position.x += 30.0
+	var to := Vector3(34.0, 0.0, 2.2)
+	stand(0, ground(41.2, 2.6, 0.2), to)
+	stand(1, ground(40.2, 0.2, 0.2), to)
+	stand(2, ground(39.8, 5.0, 0.2), to)
+	view(1, to)
+	for spot in [[Bloated, 38.4, 3.2], [Squid, 38.2, 1.2], [Bloated, 37.7, 2.2], [Smotherer, 37.6, 4.4], [Bloated, 36.6, 3.4], [Bloated, 36.8, 0.8], [Smotherer, 35.8, 2.2], [Bloated, 35.4, 3.4], [Bloated, 34.8, 1.4]]:
+		var e := spawn(spot[0], ground(spot[1], spot[2], 0.2), ground(44.0, 2.4))
+		e.hp = int(float(e.hp) * 1.6)
+		hold(e)
 func _direct_s_camp(t: float) -> void:
 	# Nothing else of the camp's goes while this is on (its notice would lie over it all).
 	for n in get_nodes_in_group("structures"):
 		if n.hp > 0 and n.hp < n.max_hp:
 			n.hp = n.max_hp
 	var e := nearest_foe()
-	if e == null:
-		go(Vector3.ZERO)
-		player.arsenal.cease()
-		return
-	aim(player, e.global_position)
-	player._aim_face_t = 0.4
-	var d := e.global_position - player.global_position
-	d.y = 0.0
-	go(d.normalized() if d.length() > 4.2 else (-d.normalized() * 0.7 if d.length() < 2.2 else Vector3.ZERO))
-	if t > 0.2 and d.length() < 6.0:
-		Input.action_press("attack")
-	else:
-		Input.action_release("attack")
+	fight(t, e != null and Geo.flat_dist(e.global_position, player.global_position) > 2.0)
 
 # The last night: the light in its eyes.
 func _setup_s_kraken() -> void:

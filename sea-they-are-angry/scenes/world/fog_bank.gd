@@ -11,7 +11,8 @@ extends Node3D
 ## to read from high above, on any graphics setting).
 
 const LAYERS := [0.35, 1.0, 2.1]
-const SIZE := 260.0
+## (To the horizon: from down by the water you'd see where they stop.)
+const SIZE := 1800.0
 ## How far off the shore the bank lies by phase (day, dusk, night, dawn), in metres.
 const GAPS := [70.0, 16.0, 7.0, 40.0]
 const DENSITY := [0.0, 0.75, 0.95, 0.35]

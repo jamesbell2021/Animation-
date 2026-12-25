@@ -404,14 +404,15 @@ func strike(on_rod: bool = false, show_watchers: bool = false) -> void:
 			st.tween_property(sky, "background_energy_multiplier", 1.8, 0.07)
 			st.tween_property(sky, "background_energy_multiplier", 6.5, 0.04)
 			st.tween_property(sky, "background_energy_multiplier", 1.0, 0.5)
+	# And a little of it in the eye, whatever's looked at.
 	var ft := create_tween()
 	if calm:
-		ft.tween_property(_flash, "color:a", 0.08, 0.25)
+		ft.tween_property(_flash, "color:a", 0.03, 0.25)
 		ft.tween_property(_flash, "color:a", 0.0, 0.6)
 	else:
-		ft.tween_property(_flash, "color:a", 0.38 if close else 0.22, 0.03)
-		ft.tween_property(_flash, "color:a", 0.05, 0.07)
-		ft.tween_property(_flash, "color:a", 0.28 if close else 0.16, 0.04)
+		ft.tween_property(_flash, "color:a", 0.16 if close else 0.05, 0.03)
+		ft.tween_property(_flash, "color:a", 0.02, 0.07)
+		ft.tween_property(_flash, "color:a", 0.11 if close else 0.03, 0.04)
 		ft.tween_property(_flash, "color:a", 0.0, 0.45)
 	if _watchers != null and (show_watchers or (not close and randf() < WATCHER_CHANCE)):
 		_place_watchers()
@@ -421,6 +422,15 @@ func strike(on_rod: bool = false, show_watchers: bool = false) -> void:
 		wt.tween_callback(_watchers.hide)
 	var delay := 0.15 if close else randf_range(0.8, 2.2)
 	get_tree().create_timer(delay).timeout.connect(func() -> void: Audio.sfx("thunder", Vector3.INF, 2.0 if close else -3.0, 0.12))
+
+## The light of a flash, for a scene that times its own (KrakenCine): `k` from 0 to 1, falling
+## on `on` from `from`. Let go of it at 0.
+func flash_on(k: float, from: Vector3, on: Vector3) -> void:
+	_lightning.look_at_from_position(from, on, Vector3.UP)
+	_lightning.light_energy = 3.0 * k
+	var sky: Environment = get_parent().get("env")
+	if sky != null:
+		sky.background_energy_multiplier = 1.0 + 8.0 * k
 
 # A jagged bolt from the cloud to the strike point, with a fork, gone in a blink.
 func _bolt(from: Vector3, to: Vector3) -> void:
