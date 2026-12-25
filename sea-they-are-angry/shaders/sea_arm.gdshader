@@ -42,6 +42,9 @@ void vertex() {
 	side = normalize(side - along * dot(side, along));
 	vec3 belly = cross(side, along);
 	float r = mix(thick, tip, pow(t, 0.8)) * (1.0 + 0.05 * sin(t * 18.0 - sway * 3.0));
+	// Drawn in to a point at the end.
+	float end = clamp((t - 0.86) / 0.14, 0.0, 1.0);
+	r *= sqrt(max(1.0 - end * end, 0.0));
 	// Folds of skin across its back, close together where it bends.
 	float fold = sin(t * 150.0 + VERTEX.x * 1.5) * 0.5 + 0.5;
 	r *= 1.0 - 0.035 * fold * (1.0 - UV2.y) * step(abs(UV2.x), 0.0001);
@@ -84,5 +87,8 @@ void fragment() {
 	ROUGHNESS = mix(0.14, 0.34, fine);
 	SPECULAR = 0.6;
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	EMISSION = glow_color * glow * cup * cup * 1.1 + vec3(0.1, 0.2, 0.22) * rim * 0.35;
+	// The light's down in the cups, no two the same, and it runs along the arm in waves.
+	float each = hash(vec3(floor(skin_at.y * 1.7), step(0.0, skin_at.x), 3.0));
+	float wave = pow(0.5 + 0.5 * sin(skin_at.y * 1.15 - sway * 4.2), 2.0);
+	EMISSION = glow_color * glow * cup * cup * cup * (0.18 + 1.35 * wave) * (0.55 + 0.6 * each) + vec3(0.1, 0.2, 0.22) * rim * 0.35;
 }

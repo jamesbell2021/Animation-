@@ -266,8 +266,8 @@ func _going_down() -> void:
 		Audio.sfx("kraken_slam", at, -8.0, 0.05)
 	elif _step == 3 and _down > 3.4:
 		_step = 4
-		FX.splash(get_parent(), position + Vector3(0.0, Terrain.SEA_LEVEL, 0.0), 2.6)
-		FX.plunge(get_parent(), position + Vector3(1.5, Terrain.SEA_LEVEL, 0.6))
+		FX.smash(get_parent(), _on_sea(Vector3(0.0, 0.0, 0.0)), 0.9)
+		FX.plunge(get_parent(), _on_sea(Vector3(1.5, 0.0, 0.6)))
 		Audio.sfx("wave_crash", at, 3.0, 0.2)
 	elif _step == 4 and _down > 5.0:
 		# And a look at who took it.
@@ -287,7 +287,11 @@ func _going_down() -> void:
 		if Run.active and not bool(escape.get("_finale")):
 			Audio.music("harbour_night", 5.0)
 	if _down < 3.8 and randf() < 0.32:
-		FX.splash(get_parent(), position + Vector3(randf_range(-4.6, 4.6), Terrain.SEA_LEVEL + 0.1, randf_range(-1.2, 1.9)), 0.5 + 0.5 * _down)
+		FX.splash(get_parent(), _on_sea(Vector3(randf_range(-4.6, 4.6), 0.1, randf_range(-1.2, 1.9))), 0.5 + 0.5 * _down)
+
+# A place on the water by her (effects want it in the world's frame, not the sea's).
+func _on_sea(by: Vector3) -> Vector3:
+	return Vector3(global_position.x + by.x, Terrain.SEA_LEVEL + by.y, global_position.z + by.z)
 
 # ---- what has hold of her ----
 

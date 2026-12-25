@@ -71,7 +71,7 @@ EDITS["trailer"] = {
         {"shot": "rescue", "in": 0.9, "len": "1b"},
         {"shot": "fire", "in": 0.4, "len": "1b"},
         {"shot": "build", "in": 6.5, "len": "1b"},
-        {"shot": "arm", "in": 0.6, "len": "1.5b"},
+        {"shot": "arm", "in": 0.85, "len": "1.5b"},
         {"shot": "eel", "in": 1.5, "len": "1b"},
         {"card": [("It cannot abide the light.", "title", 64)], "len": "1b"},
         {"shot": "light", "in": 1.2, "len": "2b"},
@@ -93,7 +93,7 @@ EDITS["gameplay"] = {
         # Straight in: four blows, a bar each, and the name.
         {"shot": "shotgun", "in": 0.55, "len": "1b", "mark": "open", "fade_in": 0.1},
         {"shot": "fire", "in": 0.4, "len": "1b"},
-        {"shot": "arm", "in": 1.0, "len": "1b"},
+        {"shot": "arm", "in": 1.75, "len": "1b"},
         {"shot": "blind", "in": 1.0, "len": "1b", "tail": 1.0},
         {"title": True, "len": "1b", "short": True},
         # Hold the Town.
@@ -143,7 +143,7 @@ EDITS["promo"] = {
         {"shot": "t_taken", "in": 0.2, "len": "1b", "over": [("Don't let it take them.", "title", 76)], "where": "high"},
         {"shot": "t_eel", "in": 0.6, "len": "1b"},
         {"shot": "t_eel", "in": 4.6, "len": "0.5b"},
-        {"shot": "t_arm", "in": 0.4, "len": "1b"},
+        {"shot": "t_arm", "in": 1.75, "len": "1b"},
         {"shot": "t_rise", "in": 2.4, "len": "1b"},
         {"shot": "t_blind", "in": 0.4, "len": "1.5b", "tail": 1.6},
         {"title": True, "shot": "t_end", "in": 0.30, "speed": SLOW, "len": "2b", "mark": "title"},

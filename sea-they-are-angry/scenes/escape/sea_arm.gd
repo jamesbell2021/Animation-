@@ -27,12 +27,10 @@ const HEIGHT := 7.5
 const RINGS := 56
 const SIDES := 20
 const THICK := 0.95
-const TIP := 0.12
+const TIP := 0.07
 const SKIN := Color(0.16, 0.2, 0.22)
 const BELLY := Color(0.72, 0.68, 0.58)
 const GLOW := Color(0.35, 1.0, 0.9)
-const SWIRL := Color(0.62, 0.95, 0.9)
-const DANGER := Color(1.0, 0.36, 0.20)
 
 ## How wide the blow is where it lands (m).
 var radius := 2.2
@@ -90,6 +88,8 @@ func _build() -> void:
 	_glow.light_color = GLOW
 	Look.shine(_glow, 0.0)
 	_glow.omni_range = 7.0
+	# (Off smooth water it was a white-hot blot.)
+	_glow.light_specular = 0.08
 	_glow.shadow_enabled = false
 	add_child(_glow)
 	# The swirl on the water where it will come down, as wide as the blow. (It was a flat
@@ -116,6 +116,10 @@ func is_vulnerable() -> bool:
 func impact_point() -> Vector3:
 	var w := get_parent() as Node3D
 	return w.to_global(aim) if w != null else aim
+
+# The water at a place (effects want it in the world's frame, not the sea's own).
+func _on_sea(at: Vector3) -> Vector3:
+	return Vector3(at.x, Terrain.SEA_LEVEL, at.z)
 
 ## Whether it can be seen to be coming: reared up, or rising.
 func showing() -> bool:
@@ -152,14 +156,14 @@ func _tick_Lurk(delta: float) -> void:
 	_bubble_t -= delta
 	if _bubble_t <= 0.0:
 		_bubble_t = randf_range(0.4, 0.9)
-		FX.splash(get_parent(), aim + Vector3(randf_range(-1.0, 1.0), Terrain.SEA_LEVEL - aim.y, randf_range(-1.0, 1.0)), 0.3)
+		FX.splash(get_parent(), _on_sea(impact_point()) + Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0)), 0.3)
 	if impact_point().x <= RISE_AT:
 		change_state(&"Rise")
 
 func _enter_Rise() -> void:
 	_inst.visible = true
 	var at := global_position
-	FX.splash(get_parent(), get_parent().to_local(Vector3(at.x, Terrain.SEA_LEVEL, at.z)), 2.4)
+	FX.splash(get_parent(), _on_sea(at), 2.4)
 	Audio.sfx("wave_crash", at, 2.0, 0.1)
 	Audio.sfx("groan", at, 0.0, 0.2)
 
@@ -182,7 +186,10 @@ func _enter_Slap() -> void:
 func _tick_Slap(_delta: float) -> void:
 	if state_t >= SLAP_TIME:
 		var p := impact_point()
-		FX.splash(get_parent(), aim + Vector3(0.0, Terrain.SEA_LEVEL - aim.y, 0.0), 3.0)
+		# Down across her, it's the sea at her side that goes up: the deck has to show.
+		var aboard := EscapeMap.hull_gap(p) < 0.6
+		var wet := Vector3(p.x, 0.0, side * (EscapeMap.HALF_BEAM + 0.9)) if aboard else p
+		FX.smash(get_parent(), _on_sea(wet), 0.75 if aboard else 1.0, _on_sea(global_position))
 		Audio.sfx("wave_crash", p, 6.0, 0.05)
 		landed.emit(self, p)
 		change_state(&"Lie")
@@ -202,7 +209,7 @@ func _tick_Sink(_delta: float) -> void:
 func _enter_Recoil() -> void:
 	remove_from_group("enemies")
 	Audio.sfx("groan", global_position, 4.0, 0.2)
-	FX.splash(get_parent(), get_parent().to_local(Vector3(global_position.x, Terrain.SEA_LEVEL, global_position.z)), 1.8)
+	FX.splash(get_parent(), _on_sea(global_position), 1.8)
 
 func _tick_Recoil(_delta: float) -> void:
 	_rise = 1.0 - clampf(state_t / 0.9, 0.0, 1.0)
@@ -229,8 +236,8 @@ func _draw() -> void:
 	var show_swirl := lurking or danger or state == &"Slap"
 	_swirl.visible = show_swirl
 	if show_swirl:
-		_swirl_mat.set_shader_parameter("much", (0.32 + 0.16 * pulse) if lurking else (0.74 + 0.26 * pulse))
-		_swirl_mat.set_shader_parameter("tint", SWIRL if lurking else SWIRL.lerp(DANGER, 0.9))
+		_swirl_mat.set_shader_parameter("much", (0.50 + 0.15 * pulse) if lurking else (0.86 + 0.14 * pulse))
+		_swirl_mat.set_shader_parameter("danger", 0.0 if lurking else 0.72 + 0.28 * pulse)
 		_swirl_mat.set_shader_parameter("turned", _sway * 1.4)
 		var r := radius * (0.85 + 0.1 * pulse) if not lurking else radius * 0.7
 		_swirl.scale = Vector3(r, 1.0, r)
@@ -302,7 +309,8 @@ static func _arm_mesh() -> ArrayMesh:
 		var r := 1.0 - 0.14 * pow(maxf(0.0, toward), 3.0) + 0.09 * exp(-pow((absf(wrapf(a, -PI, PI)) - 0.95) / 0.2, 2.0))
 		ring.append(Vector2(sin(a), cos(a)) * r)
 	for i in RINGS:
-		var t := float(i) / float(RINGS - 1)
+		# (Closer together toward the tip, which comes to a point.)
+		var t := 1.0 - pow(1.0 - float(i) / float(RINGS - 1), 1.3)
 		for k in SIDES + 1:
 			var a := TAU * float(k) / float(SIDES)
 			var p := ring[k]
@@ -320,7 +328,7 @@ static func _arm_mesh() -> ArrayMesh:
 	# The suckers: a rolled rim, a dark cup, spaced by their own size.
 	var t := 0.12
 	var row := 0
-	while t < 0.975:
+	while t < 0.955:
 		var rad := lerpf(THICK, TIP, pow(t, 0.8))
 		var lean := 0.4 if row % 2 == 0 else -0.4
 		var out := Vector3(sin(lean), 0.0, cos(lean))

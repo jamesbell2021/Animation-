@@ -252,7 +252,11 @@ static func _grow() -> CurveTexture:
 ## isn't sent over the network (see Net.fx_gate).
 static var ambient := false
 
-## Builds a particle emitter. one_shot emitters free themselves when done.
+## The group of what moves past instead of standing still (the Escape's world).
+const SCROLLS := "scrolls"
+
+## Builds a particle emitter. one_shot emitters free themselves when done. (`at` is in the
+## world's frame, as it is for every effect here, whatever the parent.)
 static func emitter(parent: Node, at: Vector3, mesh: Mesh, color: Color, amount: int, lifetime: float,
 		dir: Vector3, spread: float, speed_min: float, speed_max: float, gravity: float,
 		scale_min: float, scale_max: float, one_shot: bool = true, grow: bool = false,
@@ -306,6 +310,8 @@ static func emitter(parent: Node, at: Vector3, mesh: Mesh, color: Color, amount:
 	p.explosiveness = 0.92 if one_shot else 0.0
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.visibility_aabb = AABB(Vector3(-6, -3, -6), Vector3(12, 12, 12))
+	# Out in the Escape it's the sea that goes past the boat: what's thrown up goes with it.
+	p.local_coords = one_shot and parent.is_in_group(SCROLLS)
 	parent.add_child(p)
 	p.global_position = at
 	if one_shot:
@@ -446,6 +452,37 @@ static func plunge(parent: Node, at: Vector3) -> void:
 			if still != null and still.is_inside_tree():
 				_threads(still, at, Color(0.78, 0.87, 0.9, 0.85), 70, 1.0, Vector3.UP, 9.0, 4.5, 8.0, 9.8, 0.8, 2.2))
 
+## Something huge coming down flat on the sea: it stands up in a wall all round it, a column
+## goes up out of the middle, and it falls back as rain on water gone white. (`size` 1: the
+## great arm, SeaArm; `from`: where the rest of it lies back to.)
+static func smash(parent: Node, at: Vector3, size: float = 1.0, from: Vector3 = Vector3.INF) -> void:
+	if not ambient and not Net.fx_gate("smash", [at, size, from]):
+		return
+	if parent == null or not parent.is_inside_tree():
+		return
+	_meshes()
+	_threads(parent, at, Color(0.72, 0.82, 0.88, 0.85), int(190.0 * size), 1.7, Vector3.UP, 46.0, 4.0 * size, 10.5 * size, 9.8, 1.4, 3.6)
+	_mist(parent, at + Vector3(0.0, 0.6, 0.0), Color(0.62, 0.70, 0.76, 0.42), 20, 2.1, 65.0, 1.4 * size, 4.4 * size, 1.1, 2.0 * size, 4.2 * size)
+	for k in 6:
+		var a := TAU * (float(k) + randf_range(-0.25, 0.25)) / 6.0
+		var out := Vector3(cos(a), 0.0, sin(a))
+		_sheet(parent, at + out * 1.1 * size, 2.1 * size, 4, out * 0.8)
+	if from != Vector3.INF:
+		var back := Vector3(from.x - at.x, 0.0, from.z - at.z)
+		var side := Vector3(-back.z, 0.0, back.x).normalized()
+		for k in 6:
+			var s := -1.0 if k % 2 == 0 else 1.0
+			_sheet(parent, at + back * (0.32 + 0.26 * float(k / 2)) + side * s * 0.8 * size, 1.5 * size, 3, side * s * 0.7)
+	soft_puff()
+	_on_water(parent, Vector3(at.x, Terrain.SEA_LEVEL, at.z), _soft_tex, Color(0.8, 0.88, 0.9, 0.9), 2.4 * size, 9.0 * size, 3.4)
+	ripple(parent, Vector3(at.x, Terrain.SEA_LEVEL, at.z), 2.4 * size)
+	var where: WeakRef = weakref(parent)
+	parent.get_tree().create_timer(0.13).timeout.connect(func() -> void:
+		var still := where.get_ref() as Node
+		if still != null and still.is_inside_tree():
+			# (What was under it then has gone by since, where the sea goes past.)
+			_threads(still, at, Color(0.78, 0.87, 0.9, 0.9), int(150.0 * size), 1.9, Vector3.UP, 11.0, 8.0 * size, 13.5 * size, 9.8, 1.4, 3.4))
+
 ## The Bloated bursting: green-yellow gore, a sickly mist, and a flash.
 static func burst(parent: Node, at: Vector3) -> void:
 	if not ambient and not Net.fx_gate("burst", [at]):
@@ -471,6 +508,16 @@ static func spray(parent: Node, at: Vector3, dir: Vector3, color: Color) -> void
 		return
 	_meshes()
 	_threads(parent, at, Color(color.r, color.g, color.b, 0.95), 16, 0.55, (dir + Vector3.UP * 0.6).normalized(), 35.0, 2.0, 4.0, 9.0, 0.5, 1.1)
+
+## Blood out of something the size of a house: thick ropes and gobbets of it, big enough to
+## see from the lamp room.
+static func gout(parent: Node, at: Vector3, dir: Vector3, color: Color) -> void:
+	_meshes()
+	for k in 2:
+		var p := emitter(parent, at, _thread_mesh, Color(color.r, color.g, color.b, 0.97), 22 if k == 0 else 40, 1.1, dir, 34.0 + 14.0 * float(k), 3.0, 8.5 + 2.0 * float(k), 9.0, 0.7, 1.6)
+		if p:
+			p.draw_pass_1 = flying("slime", 0.06, 0.62, 0.0022) if k == 0 else flying("slime", 0.028, 0.34, 0.0012)
+			p.explosiveness = 0.86
 
 ## Where a blow lands: a quick pale spark-burst and a spit of droplets thrown on along
 ## the blow (`dir`), bigger for a heavy one. Drawn on the machine that dealt the blow only
@@ -592,6 +639,27 @@ static func sparks(parent: Node, at: Vector3) -> void:
 	_meshes()
 	emitter(parent, at, _drop_mesh, Color(1.0, 0.75, 0.3, 1.0), 30, 1.0, Vector3.UP, 70.0, 1.5, 4.0, 4.0, 0.3, 0.7, true, false, 4.0)
 
+## A boat's funnel: a dark stream that hangs together as it goes, thinning and widening.
+static func funnel_smoke(parent: Node, at: Vector3) -> GPUParticles3D:
+	_meshes()
+	var p := smoke(parent, at, Color(0.17, 0.17, 0.18, 0.40), 110, 3.4, Vector3(-0.15, 1.0, 0.0).normalized(), 6.0, 1.3, 1.7, 0.0, 1.35, 1.95, true)
+	if p:
+		# (Run together: a puff at a time it was lumps of coal hanging in the sky.)
+		p.set_instance_shader_parameter("wisp", 0.9)
+		var c := Curve.new()
+		c.max_value = 3.0
+		c.add_point(Vector2(0.0, 0.40))
+		c.add_point(Vector2(0.22, 1.0))
+		c.add_point(Vector2(1.0, 2.6))
+		var t := CurveTexture.new()
+		t.curve = c
+		var pm := p.process_material as ParticleProcessMaterial
+		pm.scale_curve = t
+		pm.gravity = Weather.WIND_DIR * 0.4
+		p.preprocess = 3.4
+		p.visibility_aabb = AABB(Vector3(-24, -3, -10), Vector3(34, 16, 20))
+	return p
+
 ## Continuous chimney smoke: one thin stream, widening and leaning over as it goes.
 static func chimney_smoke(parent: Node, at: Vector3) -> GPUParticles3D:
 	_meshes()
@@ -631,51 +699,18 @@ static func breaker(parent: Node, at: Vector3, size: float = 1.0, out: Vector3 =
 		_on_water(parent, Vector3(at.x, Terrain.SEA_LEVEL, at.z) + out * 0.6 * size, _soft_tex, Color(0.84, 0.9, 0.91, 0.7), 1.0 * size, 3.6 * size, 2.8)
 
 static var _sheet_mesh: QuadMesh
+static var _sheet_grow: CurveTexture
 
-# Water torn up off the sea: a few ragged white sheets, each a different piece of one
-# picture (holes and strings and thrown drops), rising, spreading and falling back.
+# Water torn up off the sea: a few gouts of it, each one of the four in the picture
+# (shaders/white_water.gdshader), going up whole, tearing into strings and falling back.
 static func _sheet(parent: Node, at: Vector3, size: float, amount: int, out: Vector3 = Vector3.ZERO) -> void:
 	if _sheet_mesh == null:
-		var n := 96
-		var img := Image.create(n * 2, n * 2, false, Image.FORMAT_RGBA8)
-		var web := FastNoiseLite.new()
-		web.noise_type = FastNoiseLite.TYPE_CELLULAR
-		web.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
-		web.frequency = 0.075
-		var warp := FastNoiseLite.new()
-		warp.frequency = 0.045
-		warp.fractal_octaves = 3
-		for f in 4:
-			web.seed = 90 + f
-			warp.seed = 40 + f
-			for y in n:
-				for x in n:
-					var u := (float(x) + 0.5) / float(n) * 2.0 - 1.0
-					# From its foot (v 1) up to where it's flung to pieces (v 0).
-					var v := (float(y) + 0.5) / float(n)
-					var wx := float(x) + warp.get_noise_2d(x, y) * 26.0
-					var wy := float(y) * 0.55 + warp.get_noise_2d(y + 300.0, x) * 20.0
-					var string := clampf(1.0 - (web.get_noise_2d(wx, wy) + 1.0) * 2.6, 0.0, 1.0)
-					var body := warp.get_noise_2d(float(x) * 1.7 + 900.0, float(y) * 0.9) * 0.5 + 0.5
-					var edge := 1.0 - smoothstep(0.35 + 0.25 * body, 0.95, absf(u) / (0.55 + 0.4 * (1.0 - v)))
-					edge *= smoothstep(0.02, 0.35, v + (body - 0.5) * 0.5) * (1.0 - smoothstep(0.86, 1.0, v))
-					var a := clampf(maxf(string, smoothstep(0.52, 0.8, body * (0.55 + 0.6 * v))) * edge, 0.0, 1.0)
-					img.set_pixel(x + n * (f % 2), y + n * (f / 2), Color(1.0, 1.0, 1.0, a))
-		img.generate_mipmaps()
-		var m := StandardMaterial3D.new()
-		m.albedo_texture = ImageTexture.create_from_image(img)
-		m.vertex_color_use_as_albedo = true
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-		m.billboard_keep_scale = true
-		m.particles_anim_h_frames = 2
-		m.particles_anim_v_frames = 2
-		m.particles_anim_loop = false
-		m.roughness = 0.85
-		m.proximity_fade_enabled = true
-		m.proximity_fade_distance = 0.25
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/white_water.gdshader")
+		m.set_shader_parameter("bursts", Look.mipped("res://art/textures/whitewater.png"))
+		m.set_shader_parameter("noise", HordeFx.noise())
 		_sheet_mesh = QuadMesh.new()
-		_sheet_mesh.size = Vector2(1.0, 1.25)
+		_sheet_mesh.size = Vector2(1.25, 1.5)
 		_sheet_mesh.material = m
 	var p := emitter(parent, at, _sheet_mesh, Color(0.88, 0.93, 0.95, 0.85), amount, 0.95 + 0.25 * size, (Vector3.UP * 2.0 + out).normalized(), 20.0,
 		1.6 * size + 0.8, 4.6 * size + 0.8, 9.0, 0.55 * size, 1.25 * size, true, true, 0.0, Vector3(0.35, 0.05, 0.35) * size)
@@ -687,5 +722,13 @@ static func _sheet(parent: Node, at: Vector3, size: float, amount: int, out: Vec
 	pm.angular_velocity_max = 25.0
 	pm.angle_min = -16.0
 	pm.angle_max = 16.0
-	pm.anim_offset_min = 0.0
-	pm.anim_offset_max = 1.0
+	if _sheet_grow == null:
+		# (Up all at once: it's thrown.)
+		var c := Curve.new()
+		c.max_value = 1.4
+		c.add_point(Vector2(0.0, 0.42), 0.0, 5.0)
+		c.add_point(Vector2(0.22, 0.95), 1.4, 1.4)
+		c.add_point(Vector2(1.0, 1.35))
+		_sheet_grow = CurveTexture.new()
+		_sheet_grow.curve = c
+	pm.scale_curve = _sheet_grow

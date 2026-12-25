@@ -153,6 +153,7 @@ func _ready() -> void:
 	_build_boat()
 	world = Node3D.new()
 	world.name = "World"
+	world.add_to_group(FX.SCROLLS)
 	add_child(world)
 	_build_rock()
 	_build_fog()
@@ -228,6 +229,7 @@ func _build_boat() -> void:
 	add_child(boat)
 	# She rides the swell as the Escape says, not as she does at a pier.
 	boat.set_process(false)
+	boat.air(Vector3(-3.4, 0.0, 0.25))
 	_build_spray()
 	# Lamps on her deck, so what comes over the side is seen.
 	for at in [Vector3(0.4, EscapeMap.DECK_Y + 2.0, 0.0), Vector3(-4.6, EscapeMap.DECK_Y + 1.8, 0.0)]:
@@ -840,7 +842,7 @@ func _rocks_step() -> void:
 		r["surf"] = float(r["surf"]) - get_physics_process_delta_time()
 		if float(r["surf"]) <= 0.0 and at.x < 40.0:
 			r["surf"] = randf_range(0.6, 1.4)
-			FX.splash(node, Vector3(randf_range(-1.0, 1.0) * float(r["r"]), Terrain.SEA_LEVEL, randf_range(-1.0, 1.0) * float(r["r"])), 0.5 + float(r["r"]) * 0.3)
+			FX.splash(world, at + Vector3(randf_range(-1.0, 1.0) * float(r["r"]), 0.0, randf_range(-1.0, 1.0) * float(r["r"])), 0.5 + float(r["r"]) * 0.3)
 		if not bool(r["hit"]) and EscapeMap.hull_gap(at) < float(r["r"]) * 0.85:
 			r["hit"] = true
 			hull_hit(ROCK_DMG[lvl], at, "rock")

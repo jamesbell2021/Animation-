@@ -214,7 +214,6 @@ var _gape := 0.0
 var _runoff: GPUParticles3D
 var _drips: GPUParticles3D
 var _drip_t := 0.0
-var _drop_mesh: SphereMesh
 var _pieces: Array = []
 # The lighthouse's foot, while an arm has hold of it.
 var _tower := Vector3.ZERO
@@ -498,11 +497,6 @@ func _ball(parent: Node3D, radius: float, mat: Material, at: Vector3) -> MeshIns
 # (the brows, the lids of the turrets, the belly of the mantle) while it comes up, and
 # from the undersides of the arms as they lift.
 func _build_runoff() -> void:
-	_drop_mesh = SphereMesh.new()
-	_drop_mesh.radius = 0.09
-	_drop_mesh.height = 0.3
-	_drop_mesh.radial_segments = 5
-	_drop_mesh.rings = 3
 	var head: Mesh = _meshes.get("head")
 	if head == null:
 		return
@@ -1684,7 +1678,7 @@ func _fx_spray(at: Vector3, dir: Vector3) -> void:
 	FX.spray(_fx_parent(), at, dir, ICHOR)
 	FX.ambient = was
 	# Big enough to see from the lamp room.
-	FX.emitter(_fx_parent(), at, _drop_mesh, Color(ICHOR.r, ICHOR.g, ICHOR.b, 0.95), 16, 0.9, (dir + Vector3.UP).normalized(), 50.0, 3.0, 8.0, 9.0, 1.2, 2.6)
+	FX.gout(_fx_parent(), at, (dir + Vector3.UP).normalized(), ICHOR)
 
 # The swell as it breaks the surface or goes under: a ring of white water round it.
 func _swell(size: float) -> void:

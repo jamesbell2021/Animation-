@@ -41,6 +41,19 @@ func _ready() -> void:
 	_build()
 	_plank.visible = false
 
+## How the air goes by her (m/s, in her own frame): it takes her smoke, and lays it over.
+## For where it's the sea that moves (the Escape); under way anywhere else she leaves her
+## smoke behind her.
+func air(by: Vector3) -> void:
+	if _smoke == null:
+		return
+	var pm := _smoke.process_material as ParticleProcessMaterial
+	var v := by * 0.3 + Vector3(0.0, 2.3, 0.0)
+	pm.direction = v.normalized()
+	pm.initial_velocity_min = v.length() * 0.9
+	pm.initial_velocity_max = v.length() * 1.1
+	pm.gravity = by * 0.75 + Vector3(0.0, -0.25, 0.0)
+
 ## Where she'll lie for this beach (Terrain.BEACHES index): the waterline, and off it.
 static func berth(beach: int) -> Array:
 	var shore_at := Terrain.beach_point(beach, 0.0)
@@ -252,7 +265,7 @@ func _build() -> void:
 	label.position = Vector3(-4.43, 1.3, 0.0)
 	label.rotation.y = -PI * 0.5
 	add_child(label)
-	_smoke = FX.smoke(self, to_global(Vector3(fx, top + 0.1, 0.0)), Color(0.20, 0.20, 0.21, 0.75), 26, 3.2, Vector3(-0.3, 1.0, 0.0).normalized(), 11.0, 0.7, 1.3, 0.15, 0.35, 0.8, true)
+	_smoke = FX.funnel_smoke(self, to_global(Vector3(fx, top + 0.1, 0.0)))
 	# The plank (laid when she's in).
 	_plank = Node3D.new()
 	add_child(_plank)

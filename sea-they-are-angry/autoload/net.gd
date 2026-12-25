@@ -734,11 +734,17 @@ func _fx_batch(batch: Array) -> void:
 	replaying = false
 
 func _play_fx(name: String, a: Array) -> void:
+	# (In the Escape the water goes past, and what's thrown up out of it with it.)
+	var sea: Node = get_tree().get_first_node_in_group(FX.SCROLLS)
+	if sea == null:
+		sea = _main
 	match name:
 		"splash":
-			FX.splash(_main, a[0], a[1])
+			FX.splash(sea, a[0], a[1])
 		"plunge":
-			FX.plunge(_main, a[0])
+			FX.plunge(sea, a[0])
+		"smash":
+			FX.smash(sea, a[0], a[1], a[2])
 		"burst":
 			FX.burst(_main, a[0])
 		"spray":

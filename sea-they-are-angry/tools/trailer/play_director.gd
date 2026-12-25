@@ -492,11 +492,9 @@ func _setup_t_arm() -> void:
 	stand(0, deck(3.0, -0.7), Vector3(12.0, 0.0, 1.0))
 	stand(2, deck(1.4, 0.8), Vector3(12.0, 0.0, 2.0))
 func _direct_t_arm(t: float) -> void:
-	if at(-0.15, t, "arm"):
-		var arm: SeaArm = main._spawn_arm(main.travelled + 15.0)
-		arm.side = 1.0
+	arm_beside(t, 14.0, 4.6)
 	var k := t / 4.0
-	shoot(mix(Vector3(-7.6, 7.2, -1.8), Vector3(-6.8, 6.6, -1.4), k), mix(Vector3(7.0, 2.2, 1.0), Vector3(6.0, 1.6, 0.8), k), 62.0)
+	shoot(mix(Vector3(-14.4, 3.4, 7.4), Vector3(-12.6, 3.0, 7.2), k), mix(Vector3(2.0, 3.3, 4.7), Vector3(2.0, 2.7, 4.7), k), 50.0)
 
 func _setup_t_rise() -> void:
 	_setup_rise()

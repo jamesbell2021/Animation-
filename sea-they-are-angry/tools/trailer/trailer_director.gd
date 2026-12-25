@@ -668,18 +668,30 @@ func _direct_boat(t: float) -> void:
 	shoot(mix(Vector3(9.4, 2.3, 6.3), Vector3(8.2, 1.9, 6.6), k), mix(Vector3(0.0, 1.6, 0.6), Vector3(-0.6, 1.6, 0.6), k), 46.0)
 
 # A great arm rears up out of the sea off her bow and comes down across her.
+## A great arm up out of the sea `ahead` of her and down on the water `out` from her middle,
+## whoever's at the wheel (left to itself it follows her steering).
+func arm_beside(t: float, ahead: float, out: float) -> void:
+	if at(-0.15, t, "arm"):
+		var arm: SeaArm = main._spawn_arm(main.travelled + ahead)
+		arm.side = 1.0
+		arm.escape = null
+		_a["arm"] = arm
+	var a = _a.get("arm")
+	if a != null and is_instance_valid(a):
+		a.aim.z = main.lateral + out
+		a._place_at_aim()
+		if a.state != &"Lurk":
+			a.escape = main
+
 func _setup_arm() -> void:
 	escape_common()
 	stand(0, deck(3.6, -0.8), Vector3(10.0, 0.0, 2.0))
 	stand(2, deck(-4.4, 0.9), Vector3(10.0, 0.0, 2.0))
 
 func _direct_arm(t: float) -> void:
-	if at(-0.15, t, "arm"):
-		var arm: SeaArm = main._spawn_arm(main.travelled + 14.0)
-		arm.side = 1.0
-		_a["arm"] = arm
+	arm_beside(t, 14.0, 4.3)
 	var k := t / 4.6
-	shoot(mix(Vector3(-4.2, 2.3, 6.0), Vector3(-3.2, 1.9, 5.6), k), mix(Vector3(4.5, 4.2, 2.6), Vector3(4.0, 3.6, 2.2), k), 58.0)
+	shoot(mix(Vector3(-7.4, 2.9, 7.6), Vector3(-6.6, 2.5, 7.4), k), mix(Vector3(3.4, 4.0, 3.2), Vector3(3.0, 3.6, 3.0), k), 56.0)
 
 # ---- the rock ----
 
