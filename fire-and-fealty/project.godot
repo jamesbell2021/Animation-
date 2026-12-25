@@ -5,7 +5,7 @@ config_version=5
 
 config/name="Fire & Fealty: Tabletop"
 config/description="A medieval hex skirmish fought with painted lead figures on a war-table, drawn the way a 1997 console would have drawn it."
-config/version="1.0.1"
+config/version="1.0.2"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/icon="res://icon.png"

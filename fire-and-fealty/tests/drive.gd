@@ -66,6 +66,18 @@ func _do(w: PackedStringArray) -> void:
 			game.rig.pitch = float(w[2])
 			game.rig.distance = float(w[3])
 		"look": game.rig.look(game.table.at(game.battle.board.hex(int(w[1]), int(w[2]))))
+		# Wait until this many hexes are burning, then look at the middle of them from DISTANCE.
+		"fires":
+			var clock := Time.get_ticks_msec()
+			while game.table.effects.fires.size() < int(w[1]) and Time.get_ticks_msec() - clock < 40000:
+				await get_tree().process_frame
+			Settings.values.follow = false
+			var middle := Vector3.ZERO
+			for h: int in game.table.effects.fires:
+				middle += game.table.at(h) / game.table.effects.fires.size()
+			game.rig.look(middle)
+			game.rig.distance = float(w[2])
+			game.rig.snap()
 		# Nothing but the table, for pictures.
 		"bare":
 			game.hud.visible = false

@@ -1,5 +1,7 @@
 # itch.io page: Fire & Fealty
 
+`python3 tools/itch_pack.py` puts the builds, the pictures and this text in one zip, with `START-HERE.html` to work through.
+
 What to change on https://gamesdevnisite.itch.io/fire-and-fealty for the tabletop version. The builds can be sent with
 butler; everything else on this sheet is set by hand at **Dashboard > Fire & Fealty > Edit game**, because itch.io has
 no other way to change it.
@@ -9,7 +11,7 @@ no other way to change it.
 1. **Uploads:** on the new web build tick **This file will be played in the browser**, and untick it on the old one.
    Players keep getting the old game until this is done.
 2. **Cover image:** `cover-630x500.png`
-3. **Screenshots:** `1-siege.png` to `4-taking-aim.png`; take the neon ones down.
+3. **Screenshots:** `1-siege.png` to `5-taking-aim.png`; take the older ones down.
 4. **Short description** and **Description:** below.
 5. Save, open the page and play it.
 
@@ -115,3 +117,18 @@ itch.io asks whether the project contains the output of generative AI. The decla
 | Text | `#F3E3BD` |
 | Links | `#FFBD4D` |
 | Buttons | `#B3261E` |
+
+## Devlog post for 1.0.2
+
+```
+1.0.2: steadier picture, and fire the right way up
+
+Fire & Fealty has had a good polish.
+
+- No more flicker. Grass, stone and timber no longer shimmer in the distance, and wall corners no longer flash.
+- A sharper picture. Still low resolution and proud of it, but every pixel is now the same size.
+- Fire burns upwards. The flames had been upside down all along.
+- A new switch. If the PS1 wobble isn't for you, turn off Wobbling models in the options.
+
+The rules haven't changed.
+```

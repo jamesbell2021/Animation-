@@ -172,7 +172,7 @@ func _draw_all() -> void:
 			var beat := clock * 9.0 + h * 1.7 + k * 2.3
 			mm.set_instance_transform(at, Transform3D(Basis.from_scale(Vector3.ONE * (0.95 + 0.14 * sin(beat * 1.3))), p + Vector3(0, 0.42, 0)))
 			mm.set_instance_color(at, Color.WHITE)
-			mm.set_instance_custom_data(at, Color(floorf(fposmod(beat, 4.0)), 1.0, PI, 0))
+			mm.set_instance_custom_data(at, Color(floorf(fposmod(beat, 4.0)), 1.0, 0, 0))
 			at += 1
 			k += 1
 	for f in dizzy:
