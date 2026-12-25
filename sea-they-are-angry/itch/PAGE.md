@@ -101,12 +101,13 @@ Start as **Draft** to check the page, then **Public**.
   4. `screenshots/04_through_their_eyes.jpg`: the same quay through a keeper's eyes
   5. `screenshots/05_the_eel.jpg`: the eel round the tower, the lamp in its face
   6. `screenshots/06_what_they_have_to_break.jpg`: barricades, spikes and a petrol drum
-  7. `screenshots/07_the_kraken_rises.jpg`: the kraken, in the lightning
+  7. `screenshots/07_the_kraken_rises.jpg`: the kraken coming up out of the sea at the camp's wire
   8. `screenshots/08_the_escape.jpg`: The Escape: an arm over the *Mary Ann*
-  9. `screenshots/09_it_cannot_abide_the_light.jpg`: the lamp in the kraken's eyes
-  10. `screenshots/10_the_seven_of_kirkhaven.jpg`: talking to one of the seven
-  11. `screenshots/11_the_camp.jpg`: the old camp at night
-  12. `screenshots/12_an_evenings_fishing.jpg`: a fish out of the water, off the pier
+  9. `screenshots/09_the_storm.jpg`: the kraken reared up, the sky lit behind it
+  10. `screenshots/10_it_cannot_abide_the_light.jpg`: the lamp in the kraken's eyes
+  11. `screenshots/11_the_seven_of_kirkhaven.jpg`: talking to one of the seven
+  12. `screenshots/12_the_camp.jpg`: the old camp at night
+  13. `screenshots/13_an_evenings_fishing.jpg`: a fish out of the water, off the pier
 
 ## The films
 

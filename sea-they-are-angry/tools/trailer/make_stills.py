@@ -34,10 +34,11 @@ STILLS = {
     "06_what_they_have_to_break": ("build", 7.4, 45),
     "07_the_kraken_rises": ("rise", 3.6, 40),
     "08_the_escape": ("arm", 2.0, 30),
-    "09_it_cannot_abide_the_light": ("blind", 1.6, 30),
-    "10_the_seven_of_kirkhaven": ("s_talk", 3.6, 20),
-    "11_the_camp": ("s_camp", 1.5, 30),
-    "12_an_evenings_fishing": ("f_land", 2.0, 20),
+    "09_the_storm": ("rear", 2.6, 40),
+    "10_it_cannot_abide_the_light": ("blind", 1.6, 30),
+    "11_the_seven_of_kirkhaven": ("s_talk", 3.6, 20),
+    "12_the_camp": ("s_camp", 1.5, 30),
+    "13_an_evenings_fishing": ("f_land", 2.0, 20),
 }
 
 
