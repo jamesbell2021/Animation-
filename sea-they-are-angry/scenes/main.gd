@@ -890,7 +890,7 @@ func _build_rocks() -> void:
 		var p := Terrain.at_angle(a, r)
 		var s := rng.randf_range(0.5, 1.0)
 		_stone(kit, 700 + i * 11, Vector3(s * 1.2, s, s * 1.1), p - Vector3(0.0, s * 0.2, 0.0), Color(0.36, 0.35, 0.33), 0.6)
-	var boulders := [Terrain.at_angle(60.0, 12.6), Terrain.at_angle(140.0, 12.2), Terrain.at_angle(220.0, 12.4), Terrain.at_angle(300.0, 12.8), Terrain.at_angle(325.0, 11.5)]
+	var boulders := [Terrain.at_angle(60.0, 12.6), Terrain.at_angle(140.0, 12.2), Terrain.at_angle(220.0, 12.4), Terrain.at_angle(300.0, 12.8)]
 	for i in boulders.size():
 		var p: Vector3 = boulders[i]
 		p.y -= 0.1

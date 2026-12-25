@@ -29,6 +29,58 @@ var fade := 0.0
 var _in_t := 0.0
 var _open := false
 var _geoms: Array[GeometryInstance3D] = []
+## What stands in the room is drawn only from this near, or when it's been opened up to
+## look down into: from outside, there's a door and a pane or two to see it through.
+const SEEN_FROM := 16.0
+var _things: Array[GeometryInstance3D] = []
+
+## Everything under `what` stands in this room.
+func hold(what: Node) -> void:
+	for g: GeometryInstance3D in what.find_children("*", "GeometryInstance3D", true, false):
+		g.visibility_range_end = SEEN_FROM
+		_things.append(g)
+
+## How much of the sky's light gets indoors. The room's own ambient light is given by a probe
+## (which draws nothing: it has a box, and a colour for what's inside it), so the lamps and
+## the fire have a dim room to light, and the outside of the walls is as bright as ever.
+const INDOORS := 0.5
+var _air: Array[ReflectionProbe] = []
+var _air_t := 0.0
+
+## The space inside a box `size` at `where` is indoors. Boxes may overlap; they should end
+## within the thickness of the walls and the roof.
+func shade(where: Transform3D, size: Vector3) -> void:
+	var p := ReflectionProbe.new()
+	p.interior = true
+	p.intensity = 0.0
+	p.cull_mask = 0
+	p.enable_shadows = false
+	p.update_mode = ReflectionProbe.UPDATE_ONCE
+	p.ambient_mode = ReflectionProbe.AMBIENT_COLOR
+	p.size = size
+	p.transform = where
+	add_child(p)
+	_air.append(p)
+
+## The room's lamps throw shadows (and stay inside the walls) for anybody near enough to see.
+const SHADOWS_FROM := 22.0
+var _lamps: Array[Light3D] = []
+
+func lit_by(lamp: Light3D) -> void:
+	_lamps.append(lamp)
+
+func _daylight() -> void:
+	var cam := get_viewport().get_camera_3d()
+	var near := cam != null and cam.global_position.distance_squared_to(global_position) < SHADOWS_FROM * SHADOWS_FROM
+	for l in _lamps:
+		if is_instance_valid(l) and l.shadow_enabled != near:
+			l.shadow_enabled = near
+	var env := get_world_3d().environment
+	if env == null:
+		return
+	for p in _air:
+		p.ambient_color = env.ambient_light_color
+		p.ambient_color_energy = env.ambient_light_energy * INDOORS
 
 func _init() -> void:
 	name = "Interior"
@@ -52,6 +104,10 @@ func contains(p: Vector3, margin: float = 0.0) -> bool:
 	return absf(l.x) < half.x - margin and absf(l.z) < half.y - margin and l.y > -1.0 and l.y < height
 
 func _process(delta: float) -> void:
+	_air_t -= delta
+	if _air_t <= 0.0 and not _air.is_empty():
+		_air_t = 0.2
+		_daylight()
 	var who := CameraDirector.person
 	var here := cutaway_mode() and who != null and is_instance_valid(who)
 	if here and contains(who.global_position, DEEP):
@@ -76,6 +132,9 @@ func apply() -> void:
 		if is_instance_valid(g):
 			g.transparency = fade
 	upper.visible = fade < 0.99
+	for g in _things:
+		if is_instance_valid(g):
+			g.visibility_range_end = 0.0 if fade > 0.0 else SEEN_FROM
 
 ## Walls round a room `w` wide (x) and `d` deep (z), from `y0` up to `y0 + h`, `t` thick,
 ## with a doorway `door_w` wide and `door_h` high centred at `door_x` on the -Z side.

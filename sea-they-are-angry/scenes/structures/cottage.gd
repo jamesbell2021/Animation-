@@ -26,6 +26,7 @@ const BROTH := Balance.COST_BROTH
 
 var _wall_mat: StandardMaterial3D
 var _window_mat: StandardMaterial3D
+var _door: Node3D
 var _lamp: OmniLight3D
 var _chimney_top := Vector3.ZERO
 const WINDOW_GLOW := 2.6
@@ -39,6 +40,14 @@ var _slabs: Array[MeshInstance3D] = []
 var interior: Interior
 var _fire_light: OmniLight3D
 var _room_light: OmniLight3D
+var _day_light: OmniLight3D
+## What's in the room: what stands on its floor, and what goes with the roof (Interior).
+var _things: Node3D
+var _above: Node3D
+# The panes from inside: the sky at this time of day.
+var _pane_mat: StandardMaterial3D
+var _flame_mat: StandardMaterial3D
+const PANES := [[Color(0.66, 0.76, 0.84), 0.9], [Color(0.30, 0.36, 0.50), 0.45], [Color(0.035, 0.05, 0.08), 0.12], [Color(0.55, 0.52, 0.52), 0.55]]
 const WALL_T := 0.22
 const DOOR_X := -0.3
 const DOOR_W := 1.0
@@ -102,12 +111,27 @@ func _build() -> void:
 	var ridge := Geo.box(up, Vector3(WIDTH + 0.42, 0.12, 0.26), SLATE, Vector3(0.0, ridge_y + 0.03, 0.0))
 	ridge.material_override = Look.textured("slate", Color(0.8, 0.8, 0.85), 0.5, 0.55)
 	_chimney_top = Vector3(WIDTH * 0.5 - 0.35, ridge_y + 0.85, 0.0)
-	# The door, standing open into the room.
-	var door := Geo.box(up, Vector3(DOOR_W - 0.05, 1.65, 0.06), Color(0.22, 0.16, 0.11), Vector3.ZERO)
-	door.material_override = Look.textured("planks", Color(0.75, 0.5, 0.35), 0.9)
-	door.position = Vector3(DOOR_X - DOOR_W * 0.5 + 0.05, 0.85, -DEPTH * 0.5 + WALL_T + 0.42)
-	door.rotation.y = deg_to_rad(-80.0)
+	# The door, standing open into the room: five boards ledged and braced, painted blue.
+	_door = Node3D.new()
+	_door.position = Vector3(DOOR_X - DOOR_W * 0.5 + 0.05, 0.86, -DEPTH * 0.5 + WALL_T + 0.42)
+	_door.rotation.y = deg_to_rad(-80.0)
+	up.add_child(_door)
+	var d := MeshKit.new()
+	var dw := DOOR_W - 0.05
+	var blue := Color(0.20, 0.30, 0.38)
+	for i in 5:
+		d.bevelled("beam", Vector3(dw / 5.0 - 0.004, 1.64, 0.036), Vector3(-dw * 0.5 + dw * (float(i) + 0.5) / 5.0, 0.0, 0.0), blue.darkened(0.05 * float((i * 3) % 4)), Basis.IDENTITY, 0.007)
+	for y: float in [-0.58, 0.0, 0.58]:
+		d.bevelled("beam", Vector3(dw - 0.05, 0.12, 0.028), Vector3(0.0, y, 0.031), blue.darkened(0.08), Basis.IDENTITY, 0.007)
+	for y: float in [-0.58, 0.58]:
+		d.box("iron", Vector3(0.52, 0.045, 0.008), Vector3(-0.2, y, -0.022), Color(0.10, 0.10, 0.10))
+	d.timber("beam", Vector3(-0.37, -0.52, 0.031), Vector3(0.37, -0.06, 0.031), 0.1, 0.024, blue.darkened(0.08), Vector3.BACK, 0.006)
+	d.timber("beam", Vector3(-0.37, 0.06, 0.031), Vector3(0.37, 0.52, 0.031), 0.1, 0.024, blue.darkened(0.08), Vector3.BACK, 0.006)
+	d.torus("brass", 0.035, 0.007, Vector3(0.38, 0.02, -0.035), Furniture.BRASS, Basis(Vector3.RIGHT, PI * 0.5), 14, 5)
+	d.bevelled("iron", Vector3(0.16, 0.03, 0.016), Vector3(0.36, 0.1, 0.055), Color(0.10, 0.10, 0.10), Basis.IDENTITY, 0.004)
+	d.finish(_door)
 	_window_mat = Look.glow_mat(WINDOW_DARK, 0.0)
+	_pane_mat = Look.glow_mat(Color.WHITE, 0.5)
 	for wx in [-1.45, 0.95]:
 		var w := Geo.box(up, Vector3(0.6, 0.55, 0.08), WINDOW_DARK, Vector3(wx, 1.45, -DEPTH * 0.5 - 0.03))
 		w.material_override = _window_mat
@@ -153,8 +177,8 @@ func _build() -> void:
 		sill.material_override = Look.stone(Color(0.5, 0.49, 0.46), 0.6)
 	_furnish()
 	# The still parts folded together: the walls that darken and the slopes that slip stay.
-	Bake.fold(self, Bake.wearing(self, _wall_mat))
-	Bake.fold(up, Bake.wearing(up, _wall_mat) + _slabs)
+	Bake.fold(self, Bake.wearing(self, _wall_mat) + [_things])
+	Bake.fold(up, Bake.wearing(up, _wall_mat) + _slabs + [_above, _door])
 	_lamp = OmniLight3D.new()
 	_lamp.light_color = WINDOW_LIT
 	_lamp.omni_range = 4.5
@@ -163,100 +187,165 @@ func _build() -> void:
 	add_child(_lamp)
 	_lamp.add_to_group("flicker_lights")
 	Cycle.phase_changed.connect(_on_phase_changed)
-	_set_windows(Cycle.phase == Cycle.Phase.DUSK or Cycle.phase == Cycle.Phase.NIGHT)
+	_on_phase_changed(Cycle.phase)
 	_start_smoke.call_deferred()
 
-# The room: a range at the chimney end with the fire in it, the table and chairs, a box
-# bed, a dresser of plates, a rag rug, oilskins on pegs by the door.
+# The room: a range at the chimney end with the fire in it, a table and chairs, the log open
+# on it by the lamp, a box bed, a dresser of plates with the wireless, a rag rug, oilskins
+# on their pegs, and the slates boarded in overhead (Furniture draws it all).
 func _furnish() -> void:
-	var wood := Look.wood(Color(0.42, 0.3, 0.2))
-	var dark := Look.wood(Color(0.28, 0.2, 0.14))
-	var iron := Look.flat_mat(Color(0.1, 0.1, 0.11), 0.45)
-	var boards := Geo.box(self, Vector3(WIDTH - WALL_T * 2.0, 0.04, DEPTH - WALL_T * 2.0), Color.WHITE, Vector3(0.0, 0.02, 0.0))
-	boards.material_override = Look.textured("planks", Color(0.62, 0.48, 0.36), 0.8)
 	var ix := WIDTH * 0.5 - WALL_T
 	var iz := DEPTH * 0.5 - WALL_T
-	# The range in the chimney breast, the fire showing through its grate.
-	var stove := Geo.box(self, Vector3(0.55, 0.75, 0.95), Color.WHITE, Vector3(ix - 0.28, 0.4, 0.0))
-	stove.material_override = iron
+	var f := 0.04
+	var k := MeshKit.new()
+	var hi := MeshKit.new()
+	Furniture.planks(k, ix * 2.0, iz * 2.0, f, Color(0.47, 0.36, 0.26), 15)
+	# Boarded to the height of a chair's back, bar the door, the bed and the range.
+	var green := Color(0.40, 0.47, 0.41)
+	for run: Array in [
+			[Vector3(-ix + 0.95, f, iz), Vector3(ix, f, iz), Vector3.FORWARD],
+			[Vector3(-ix, f, -iz), Vector3(-ix, f, iz - 1.9), Vector3.RIGHT],
+			[Vector3(-ix, f, -iz), Vector3(DOOR_X - DOOR_W * 0.5, f, -iz), Vector3.BACK],
+			[Vector3(DOOR_X + DOOR_W * 0.5, f, -iz), Vector3(ix, f, -iz), Vector3.BACK],
+			[Vector3(ix, f, -iz), Vector3(ix, f, -0.7), Vector3.LEFT], [Vector3(ix, f, 0.7), Vector3(ix, f, iz), Vector3.LEFT]]:
+		Furniture.panelling(k, run[0], run[1], 0.62, green, run[2])
+	# Plaster above that, limewashed, and up into the gables.
+	var lime := Color(0.80, 0.77, 0.69)
+	var y0 := Interior.LOW - 0.02
+	var y1 := WALL_H + 0.2
+	var dl := DOOR_X - DOOR_W * 0.5
+	var dr := DOOR_X + DOOR_W * 0.5
+	Furniture.plaster(hi, Vector2(-ix, iz), Vector2(ix, iz), y0, y1, lime, Vector2(0.0, -1.0))
+	Furniture.plaster(hi, Vector2(-ix, -iz), Vector2(dl, -iz), y0, y1, lime, Vector2(0.0, 1.0))
+	Furniture.plaster(hi, Vector2(dr, -iz), Vector2(ix, -iz), y0, y1, lime, Vector2(0.0, 1.0))
+	Furniture.plaster(hi, Vector2(dl, -iz), Vector2(dr, -iz), 1.7, y1, lime, Vector2(0.0, 1.0))
+	for s: float in [-1.0, 1.0]:
+		Furniture.plaster(hi, Vector2(s * ix, -iz), Vector2(s * ix, iz), y0, y1, lime, Vector2(-s, 0.0))
+		var gx := s * (ix - 0.010)
+		hi.poly("limewash", PackedVector3Array([Vector3(gx, y1, -iz), Vector3(gx, y1, iz), Vector3(gx, y1 + 0.32, iz), Vector3(gx, _ridge_y - 0.06, 0.0), Vector3(gx, y1 + 0.32, -iz)]), lime, Vector3(-s, 0.0, 0.0))
+		# The wall plate the rafters stand on, closing the eaves.
+		hi.bevelled("beam", Vector3(ix * 2.0, 0.32, 0.05), Vector3(0.0, y1 + 0.14, s * (iz + 0.015)), Color(0.32, 0.24, 0.17), Basis.IDENTITY, 0.008)
+	# Indoors: up to the wallhead, and under each slope of the roof.
+	interior.shade(Transform3D(Basis.IDENTITY, Vector3(0.0, y1 * 0.5 - 0.1, 0.0)), Vector3(WIDTH - WALL_T, y1 + 0.2, DEPTH - WALL_T))
+	for slab in _slabs:
+		var s := signf(slab.position.z)
+		var eaves := (DEPTH * 0.5 - WALL_T * 0.5 - absf(slab.position.z)) / cos(slab.rotation.x)
+		var top := absf(slab.position.z) / cos(slab.rotation.x)
+		interior.shade(slab.transform * Transform3D(Basis.IDENTITY, Vector3(0.0, -0.57, s * (eaves - top) * 0.5)), Vector3(WIDTH - 0.2, 1.1, eaves + top))
+	# The range between its jambs, the breast over it, the mantelpiece.
+	var hearth := Color(0.52, 0.50, 0.46)
+	for s: float in [-1.0, 1.0]:
+		for i in 5:
+			var c := hearth.darkened(0.07 * float((i * 3 + int(s)) % 3))
+			(k if i < 3 else hi).bevelled("dressed", Vector3(0.36, 0.235, 0.17), Vector3(ix - 0.18, f + 0.12 + 0.24 * float(i), s * 0.61), c, Basis.IDENTITY, 0.012)
+	hi.bevelled("dressed", Vector3(0.40, 0.20, 1.44), Vector3(ix - 0.19, 1.34, 0.0), hearth.lightened(0.04), Basis.IDENTITY, 0.018)
+	hi.bevelled("limewash", Vector3(0.34, 1.62, 1.38), Vector3(ix - 0.17, 2.24, 0.0), lime.darkened(0.04), Basis.IDENTITY, 0.03)
+	hi.box("brick", Vector3(0.02, 0.55, 1.06), Vector3(ix - 0.005, 0.97, 0.0), Color(0.24, 0.21, 0.2))
+	k.bevelled("dressed", Vector3(0.52, 0.045, 1.3), Vector3(ix - 0.78, f + 0.005, 0.0), hearth.darkened(0.12), Basis.IDENTITY, 0.01)
+	var range_at := Furniture.at(ix - 0.27, 0.0, PI * 0.5, f)
+	Furniture.cooker(k, hi, range_at, 1.26)
+	Furniture.kettle(k, range_at * Furniture.at(-0.24, -0.05, 0.7, 0.717), Color(0.13, 0.24, 0.22))
+	Furniture.pan(k, range_at * Furniture.at(0.23, -0.05, 2.4, 0.717), 0.1, 0.11, Color(0.80, 0.80, 0.76))
+	Furniture.mantel(hi, Furniture.at(ix - 0.47, 0.0, PI * 0.5, 1.50), 1.4, Furniture.OAK)
+	Furniture.picture(hi, Furniture.at(ix - 0.343, 0.0, PI * 0.5, 1.98), 0.32, 0.23, false)
+	Furniture.coal(k, Furniture.at(ix - 0.28, -0.94, 0.6, f))
 	# The furniture is solid: nobody walks through the range, the table, the bed or the dresser.
-	Geo.solid(self, Vector3(0.55, 1.0, 0.95), Vector3(ix - 0.28, 0.5, 0.0))
-	var fire := Geo.box(self, Vector3(0.05, 0.22, 0.4), Color.WHITE, Vector3(ix - 0.57, 0.32, 0.0))
-	fire.material_override = Look.glow_mat(Color(1.0, 0.45, 0.15), 3.0)
-	var mantel := Geo.box(self, Vector3(0.25, 0.06, 1.3), Color.WHITE, Vector3(ix - 0.12, 1.25, 0.0))
-	mantel.material_override = dark
-	var kettle := Geo.cyl(self, 0.1, 0.16, Color.WHITE, Vector3(ix - 0.3, 0.86, 0.22))
-	kettle.material_override = Look.flat_mat(Color(0.55, 0.45, 0.3), 0.3)
+	Geo.solid(self, Vector3(0.55, 1.0, 1.4), Vector3(ix - 0.28, 0.5, 0.0))
+	# The table: the lamp, the log open at today, tea, a loaf.
+	var tx := 0.25
+	var tz := 0.2
+	Geo.solid(self, Vector3(1.85, 0.9, 0.7), Vector3(tx, 0.45, tz))
+	Furniture.table(k, Furniture.at(tx, tz, 0.0, f), 1.0, 0.7, 0.735, Furniture.PINE)
+	Furniture.chair(k, Furniture.at(tx - 0.72, tz + 0.02, -PI * 0.5 + 0.12, f), Furniture.OAK)
+	Furniture.chair(k, Furniture.at(tx + 0.74, tz + 0.12, PI * 0.5 - 0.45, f), Furniture.OAK.darkened(0.12))
+	var on := f + 0.736
+	Furniture.oil_lamp(k, Furniture.at(tx + 0.2, tz - 0.1, 0.4, on))
+	Furniture.logbook(k, Furniture.at(tx - 0.24, tz + 0.0, PI * 0.5 + 0.1, on))
+	Furniture.mug(k, Furniture.at(tx - 0.13, tz - 0.25, 0.8, on), Furniture.ENAMEL)
+	Furniture.loaf(k, Furniture.at(tx + 0.26, tz + 0.2, 0.25, on))
+	# The bed, the dresser.
+	Furniture.box_bed(k, hi, Furniture.at(-ix + 0.475, iz - 0.95, -PI * 0.5, f), 1.9, 0.95, 1.80, Color(0.36, 0.25, 0.17), Color(0.25, 0.31, 0.38))
+	Geo.solid(self, Vector3(0.95, 0.65, 1.9), Vector3(-ix + 0.48, 0.32, iz - 0.97))
+	Furniture.dresser(k, hi, Furniture.at(1.41, iz - 0.205, 0.0, f), 0.92, Color(0.45, 0.33, 0.22))
+	Geo.solid(self, Vector3(0.94, 1.6, 0.4), Vector3(1.41, 0.8, iz - 0.2))
+	Furniture.wireless(k, Furniture.at(1.24, iz - 0.31, 0.12, f + 0.866))
+	Furniture.jug(k, Furniture.at(1.7, iz - 0.30, 0.9, f + 0.866), Color(0.30, 0.40, 0.46))
+	Furniture.rug(k, Furniture.at(0.62, -0.68, 0.08, f), 1.15, 0.66)
+	# On the walls: panes to see the weather by, a chart, oilskins by the door.
+	var calico := Color(0.62, 0.36, 0.28)
+	Furniture.window(hi, Furniture.at(1.12, -iz, PI, 1.45), 0.52, 0.52, calico)
+	Furniture.window(hi, Furniture.at(-1.42, -iz, PI, 1.45), 0.5, 0.52, calico)
+	Furniture.window(hi, Furniture.at(0.5, iz, 0.0, 1.45), 0.56, 0.52, calico)
+	Furniture.picture(hi, Furniture.at(-0.42, iz, 0.0, 1.5), 0.50, 0.38, true)
+	Furniture.coat(hi, Furniture.at(0.44, -iz, PI, 1.66), Color(0.80, 0.60, 0.13), 0.98, Color(0.74, 0.55, 0.11))
+	Furniture.boots(k, Furniture.at(0.45, -iz + 0.14, PI, f), Color(0.10, 0.11, 0.10))
+	Furniture.coat(hi, Furniture.at(-ix, -0.92, -PI * 0.5, 1.62), Color(0.13, 0.16, 0.22), 0.82)
+	# Overhead: two ties across, onions and herbs on them.
+	for x: float in [-0.62, 0.72]:
+		hi.bevelled("beam", Vector3(0.11, 0.14, iz * 2.0), Vector3(x, 2.17, 0.0), Color(0.32, 0.24, 0.17), Basis.IDENTITY, 0.014)
+	Furniture.onions(hi, Vector3(0.72, 2.1, -1.02), 11)
+	Furniture.herbs(hi, Vector3(-0.62, 2.1, 1.0), Color(0.42, 0.45, 0.28))
+	Furniture.herbs(hi, Vector3(-0.62, 2.1, 0.78), Color(0.46, 0.38, 0.48))
+	_flame_mat = Look.glow_mat(Color(1.0, 0.8, 0.5), 1.5)
+	var mats := {"coals": Look.glow_mat(Color(1.0, 0.36, 0.10), 3.2), "lamp": _flame_mat, "dial": Look.glow_mat(Color(1.0, 0.72, 0.35), 0.8), "pane": _pane_mat}
+	_things = Node3D.new()
+	_things.name = "Inside"
+	add_child(_things)
+	k.finish(_things, mats)
+	_above = Node3D.new()
+	_above.name = "InsideAbove"
+	interior.upper.add_child(_above)
+	hi.finish(_above, mats)
+	# The slates boarded in from below, on their rafters: these go with the slopes when they slip.
+	for slab in _slabs:
+		var deep: float = (slab.mesh as BoxMesh).size.z if slab.mesh is BoxMesh else 2.2
+		var r := MeshKit.new()
+		for i in 14:
+			r.bevelled("beam", Vector3(ix * 2.0, 0.016, deep * 0.82 / 14.0 - 0.003), Vector3(0.0, -0.085, -deep * 0.41 + deep * 0.82 * (float(i) + 0.5) / 14.0), Color(0.50, 0.41, 0.31).darkened(0.16 * fposmod(float(i) * 0.37, 1.0)), Basis.IDENTITY, 0.003)
+		for i in 6:
+			r.bevelled("beam", Vector3(0.07, 0.09, deep * 0.82), Vector3(-ix + 0.3 + (ix * 2.0 - 0.6) * float(i) / 5.0, -0.135, 0.0), Color(0.34, 0.26, 0.18), Basis.IDENTITY, 0.01)
+		r.finish(slab)
+		interior.hold(slab)
+	interior.hold(_things)
+	interior.hold(_above)
 	_fire_light = OmniLight3D.new()
 	_fire_light.light_color = Color(1.0, 0.55, 0.25)
 	_fire_light.omni_range = 3.2
 	_fire_light.light_energy = 0.8
-	_fire_light.position = Vector3(ix - 0.8, 0.5, 0.0)
+	_fire_light.position = Vector3(ix - 0.85, 0.5, 0.2)
 	_fire_light.shadow_enabled = false
 	add_child(_fire_light)
 	_fire_light.add_to_group("flicker_lights")
-	# The table, two chairs, and the oil lamp on it.
-	var tx := 0.25
-	var tz := 0.2
-	var top := Geo.box(self, Vector3(1.0, 0.05, 0.7), Color.WHITE, Vector3(tx, 0.75, tz))
-	Geo.solid(self, Vector3(1.85, 0.9, 0.7), Vector3(tx, 0.45, tz))
-	top.material_override = wood
-	for lx in [-0.42, 0.42]:
-		for lz in [-0.28, 0.28]:
-			var leg := Geo.box(self, Vector3(0.06, 0.73, 0.06), Color.WHITE, Vector3(tx + lx, 0.37, tz + lz))
-			leg.material_override = wood
-	for c in [[Vector3(tx - 0.75, 0.0, tz), 1.0], [Vector3(tx + 0.75, 0.0, tz), -1.0]]:
-		var at: Vector3 = c[0]
-		var seat := Geo.box(self, Vector3(0.42, 0.05, 0.42), Color.WHITE, at + Vector3(0.0, 0.45, 0.0))
-		seat.material_override = dark
-		var back := Geo.box(self, Vector3(0.05, 0.5, 0.42), Color.WHITE, at + Vector3(-0.19 * float(c[1]), 0.72, 0.0))
-		back.material_override = dark
-		for lx in [-0.17, 0.17]:
-			for lz in [-0.17, 0.17]:
-				var leg := Geo.box(self, Vector3(0.04, 0.45, 0.04), Color.WHITE, at + Vector3(lx, 0.22, lz))
-				leg.material_override = dark
-	var lamp_glass := Geo.cyl(self, 0.06, 0.16, Color.WHITE, Vector3(tx + 0.2, 0.86, tz - 0.1))
-	lamp_glass.material_override = Look.glow_mat(Color(1.0, 0.8, 0.5), 1.5)
 	_room_light = OmniLight3D.new()
 	_room_light.light_color = Color(1.0, 0.78, 0.5)
-	_room_light.omni_range = 3.6
+	_room_light.omni_range = 4.2
+	_room_light.omni_attenuation = 1.7
 	_room_light.light_energy = 0.0
-	_room_light.position = Vector3(tx + 0.2, 1.1, tz - 0.1)
+	_room_light.position = Vector3(tx + 0.2, 1.28, tz - 0.1)
 	add_child(_room_light)
+	interior.lit_by(_room_light)
 	_room_light.add_to_group("flicker_lights")
-	var bowl := Geo.cyl(self, 0.12, 0.06, Color.WHITE, Vector3(tx - 0.2, 0.8, tz + 0.1))
-	bowl.material_override = Look.flat_mat(Color(0.85, 0.85, 0.8), 0.4)
-	# The box bed along the far gable, a blanket and a pillow.
-	var bed := Geo.box(self, Vector3(0.95, 0.45, 1.9), Color.WHITE, Vector3(-ix + 0.48, 0.25, iz - 0.97))
-	Geo.solid(self, Vector3(0.95, 0.65, 1.9), Vector3(-ix + 0.48, 0.32, iz - 0.97))
-	bed.material_override = dark
-	var blanket := Geo.box(self, Vector3(0.88, 0.1, 1.35), Color.WHITE, Vector3(-ix + 0.48, 0.52, iz - 1.2))
-	blanket.material_override = Look.flat_mat(Color(0.45, 0.16, 0.14), 0.9)
-	var pillow := Geo.box(self, Vector3(0.7, 0.1, 0.35), Color.WHITE, Vector3(-ix + 0.48, 0.53, iz - 0.25))
-	pillow.material_override = Look.flat_mat(Color(0.86, 0.84, 0.78), 0.9)
-	# A dresser of plates against the back wall.
-	var dresser := Geo.box(self, Vector3(1.0, 0.85, 0.4), Color.WHITE, Vector3(1.15, 0.43, iz - 0.2))
-	Geo.solid(self, Vector3(1.0, 1.6, 0.4), Vector3(1.15, 0.8, iz - 0.2))
-	dresser.material_override = wood
-	var rack := Geo.box(self, Vector3(1.0, 0.75, 0.12), Color.WHITE, Vector3(1.15, 1.25, iz - 0.06))
-	rack.material_override = wood
-	for i in 4:
-		var plate := Geo.cyl(self, 0.1, 0.02, Color.WHITE, Vector3(0.8 + float(i) * 0.24, 1.3, iz - 0.15))
-		plate.rotation.x = PI * 0.5
-		plate.material_override = Look.flat_mat(Color(0.88, 0.9, 0.95), 0.3)
-	# A rag rug before the fire.
-	var rug := Geo.box(self, Vector3(1.3, 0.02, 0.8), Color.WHITE, Vector3(0.9, 0.05, -0.3))
-	rug.material_override = Look.flat_mat(Color(0.5, 0.28, 0.18), 1.0)
-	# Oilskins on pegs inside the door, and a pair of boots.
-	for i in 2:
-		var coat := Geo.box(interior.upper, Vector3(0.32, 0.75, 0.12), Color.WHITE, Vector3(DOOR_X + 0.75 + float(i) * 0.38, 1.25, -iz + 0.08))
-		coat.material_override = Look.flat_mat(Color(0.95, 0.75, 0.15) if i == 0 else Color(0.2, 0.25, 0.32), 0.6)
-	for i in 2:
-		var boot := Geo.box(self, Vector3(0.12, 0.3, 0.26), Color.WHITE, Vector3(DOOR_X + 0.8 + float(i) * 0.16, 0.17, -iz + 0.2))
-		boot.material_override = Look.flat_mat(Color(0.12, 0.13, 0.12), 0.5)
+	# What daylight the panes let in.
+	_day_light = OmniLight3D.new()
+	_day_light.light_color = Color(0.78, 0.88, 1.0)
+	_day_light.omni_range = 3.2
+	_day_light.light_energy = 0.0
+	_day_light.position = Vector3(0.75, 1.5, -iz + 0.75)
+	add_child(_day_light)
 
 func _on_phase_changed(p: int) -> void:
 	_set_windows(p == Cycle.Phase.DUSK or p == Cycle.Phase.NIGHT)
+	_set_panes(p)
+
+# The sky in the panes, and the light that comes in at them.
+func _set_panes(p: int) -> void:
+	var sky: Array = PANES[p]
+	_pane_mat.albedo_color = (sky[0] as Color).darkened(0.5)
+	_pane_mat.emission = sky[0]
+	_pane_mat.emission_energy_multiplier = sky[1]
+	Look.shine(_day_light, float([0.55, 0.2, 0.0, 0.35][p]))
+	_flame_mat.albedo_color = Color(0.75, 0.72, 0.64) if p == Cycle.Phase.DAY else Color(1.0, 0.8, 0.5)
+	_flame_mat.emission_energy_multiplier = float([0.12, 1.8, 2.6, 1.2][p])
 
 func _set_windows(lit: bool) -> void:
 	_lit = lit
@@ -265,7 +354,7 @@ func _set_windows(lit: bool) -> void:
 	_window_mat.emission_energy_multiplier = WINDOW_GLOW if lit else 0.0
 	Look.shine(_lamp, LAMP_ENERGY if lit else 0.0)
 	if _room_light:
-		Look.shine(_room_light, 1.2 if lit else 0.0)
+		Look.shine(_room_light, 0.8 if lit else 0.0)
 
 func _start_smoke() -> void:
 	_smoke_fx = FX.chimney_smoke(get_parent(), to_global(_chimney_top))

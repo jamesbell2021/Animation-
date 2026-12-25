@@ -235,6 +235,9 @@ func _physics_process(delta: float) -> void:
 	_help_t = maxf(0.0, _help_t - delta)
 	if Engine.get_physics_frames() % 60 == 0:
 		see_to_hands()
+		# From overhead, all their names; on the ground among them, only who's near and in sight.
+		_label.no_depth_test = not CameraDirector.looking
+		_label.visibility_range_end = 18.0 if CameraDirector.looking else 0.0
 	var moving := 0.0
 	if talking != null and _talker != null and is_instance_valid(_talker):
 		var at := _talker.global_position - global_position

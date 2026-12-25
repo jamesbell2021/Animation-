@@ -44,6 +44,9 @@ to do when nothing is trying to kill you.
   Every plant blows in the same wind.
 - **Kirkhaven's harbour**: granite quays, and black water with the lamps in it.
 - **The rock**: sea stacks white with birds, and surf breaking round their feet.
+- **Indoors**: the cottage and the shed are furnished: a box bed under a patchwork quilt, the
+  log open by the lamp, a range with a fire in it, a joiner's bench under its board of tools.
+  Rooms are dim by day and lamplit by night.
 - **What lives there**: gulls, gannets, puffins and shags, shoals, seals, porpoises and
   whales. When the fog comes in they go, all at once.
 - **The kraken** is modelled again, and its arms smash the posts, wire and fences they

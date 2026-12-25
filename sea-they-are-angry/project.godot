@@ -43,6 +43,8 @@ theme/custom_font="res://fonts/SpecialElite.ttf"
 [rendering]
 
 renderer/rendering_method="forward_plus"
+reflections/reflection_atlas/reflection_size=64
+reflections/reflection_atlas/reflection_count=16
 
 [shader_globals]
 

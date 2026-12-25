@@ -16,6 +16,7 @@ const SURFACES := {
 	"boards": ["planks", 2.4, 0.9, 0.9, 0.0, 1.1],
 	"beam": ["timber", 2.6, 0.9, 0.92, 0.0, 1.0],
 	"concrete": ["concrete", 0.95, 1.5, 0.92, 0.0, 1.0],
+	"limewash": ["rubble", 1.0, 1.7, 0.96, 0.0, 0.75],
 	"brick": ["brick", 1.75, 0.9, 0.9, 0.0, 1.0],
 	"tin": ["corrugated", 1.6, 1.2, 0.62, 0.3, 1.0],
 	"rust": ["rust", 1.1, 0.8, 0.75, 0.35, 0.8],
@@ -27,6 +28,8 @@ const SURFACES := {
 	"soil": ["dirt", 1.5, 0.9, 0.97, 0.0, 1.0],
 	"paint": ["", 1.0, 1.0, 0.75, 0.0, 0.0],
 	"cloth": ["", 1.0, 1.0, 0.98, 0.0, 0.0],
+	"oilskin": ["", 1.0, 1.0, 0.42, 0.0, 0.0],
+	"tinware": ["", 1.0, 1.0, 0.45, 0.3, 0.0],
 	"iron": ["", 1.0, 1.0, 0.5, 0.45, 0.0],
 	"wire": ["", 1.0, 1.0, 0.55, 0.55, 0.0],
 	"brass": ["", 1.0, 1.0, 0.38, 0.72, 0.0],
@@ -34,7 +37,7 @@ const SURFACES := {
 	"rope": ["", 1.0, 1.0, 0.95, 0.0, 0.0],
 }
 ## Laid level whichever way a wall runs, not along the longest side.
-const COURSED := ["brick", "stone", "concrete", "slate"]
+const COURSED := ["brick", "stone", "concrete", "slate", "limewash"]
 
 ## What gives in the wind (shaders/foliage.gdshader): growing leaves, washing pegged on a
 ## line, a flag. While `give` is set, it says how much a point gives: metres of stem or
@@ -89,8 +92,25 @@ static func surface(key: String) -> StandardMaterial3D:
 		if _turned != null:
 			m.albedo_texture = _turned
 			m.normal_enabled = false
+	if key == "limewash" and DisplayServer.get_name() != "headless":
+		# Whitewashed: the stones' relief, and only a shadow of their own colours.
+		var img := m.albedo_texture.get_image()
+		if img.is_compressed():
+			img.decompress()
+		img.clear_mipmaps()
+		img.convert(Image.FORMAT_RGB8)
+		img.adjust_bcs(1.0, 0.45, 0.35)
+		img.adjust_bcs(1.0 / maxf(_mean(img), 0.1), 1.0, 1.0)
+		img.generate_mipmaps()
+		m.albedo_texture = ImageTexture.create_from_image(img)
 	_surf[key] = m
 	return m
+
+# How light a picture is, all told.
+static func _mean(img: Image) -> float:
+	var one := img.duplicate() as Image
+	one.resize(1, 1, Image.INTERPOLATE_TRILINEAR if one.has_mipmaps() else Image.INTERPOLATE_LANCZOS)
+	return one.get_pixel(0, 0).get_luminance()
 
 ## A material of its own like the shared one, for something that changes as it's hurt.
 static func own(key: String) -> StandardMaterial3D:
@@ -250,6 +270,91 @@ func sack(size: Vector3, pos: Vector3, col: Color, basis: Basis = Basis.IDENTITY
 			var shade := col.darkened(0.12) if i >= 4 else col
 			smooth_quad("sack", q[0], q[1], q[2], q[3], nn[0], nn[1], nn[2], nn[3], shade,
 				PackedVector2Array([Vector2(float(k), float(i)) * 0.14, Vector2(float(k), float(i + 1)) * 0.14, Vector2(float(k + 1), float(i + 1)) * 0.14, Vector2(float(k + 1), float(i)) * 0.14]))
+
+## A skin over rows of points, every row as many, shaded smooth: cloth, bedding, anything
+## that bends. Seen from outside, a row runs left to right and the rows go up; `closed`
+## joins each row's end to its start. `cols` is a colour for every point.
+func skin(key: String, rows: Array[PackedVector3Array], cols: Array[PackedColorArray], closed: bool = false, grain: Basis = Basis.from_scale(Vector3.ZERO)) -> void:
+	var grained := grain.y != Vector3.ZERO
+	var n := rows[0].size()
+	var m := rows.size()
+	var norms: Array[PackedVector3Array] = []
+	for r in m:
+		var line := PackedVector3Array()
+		for i in n:
+			var a := rows[r][(i - 1 + n) % n] if closed else rows[r][maxi(i - 1, 0)]
+			var b := rows[r][(i + 1) % n] if closed else rows[r][mini(i + 1, n - 1)]
+			var up := rows[mini(r + 1, m - 1)][i] - rows[maxi(r - 1, 0)][i]
+			var nn := (b - a).cross(up)
+			line.append(nn.normalized() if nn.length_squared() > 1e-12 else (Vector3.UP if r * 2 >= m else Vector3.DOWN))
+		norms.append(line)
+	var st := _tool(key)
+	for r in m - 1:
+		for i in (n if closed else n - 1):
+			var j := (i + 1) % n
+			var t := (rows[r][j] - rows[r][i]).normalized()
+			# Carved wood: the grain runs through it, whichever way the face looks.
+			var across := grain.x
+			if grained:
+				var nn := norms[r][i] + norms[r + 1][j]
+				if absf(nn.dot(grain.x)) > absf(nn.dot(grain.z)):
+					across = grain.z
+			for c: Array in [[r, i], [r + 1, j], [r, j], [r, i], [r + 1, i], [r + 1, j]]:
+				var p := rows[c[0]][c[1]]
+				var uv := Vector2(p.dot(across), p.dot(grain.y)) if grained else Vector2(float(c[1] if c[1] >= i or not closed else n) * 0.1, -float(c[0]) * 0.1)
+				_corner(st, p, norms[c[0]][c[1]], t, uv, cols[c[0]][c[1]])
+
+## A turned thing standing on `pos`: `line` is [radius, height] from the foot up. Smooth
+## where it curves, sharp where it's cut.
+func turned(key: String, pos: Vector3, line: Array, col: Color = Color.WHITE, segs: int = 12, basis: Basis = Basis.IDENTITY) -> void:
+	var out: Array[Vector2] = []
+	for i in line.size() - 1:
+		var d := Vector2(float(line[i + 1][0]) - float(line[i][0]), float(line[i + 1][1]) - float(line[i][1])).normalized()
+		out.append(Vector2(d.y, -d.x))
+	for i in out.size():
+		var na := out[i]
+		var nb := out[i]
+		if i > 0 and out[i - 1].dot(out[i]) > 0.6:
+			na = (out[i - 1] + out[i]).normalized()
+		if i < out.size() - 1 and out[i + 1].dot(out[i]) > 0.6:
+			nb = (out[i + 1] + out[i]).normalized()
+		var r0 := float(line[i][0])
+		var r1 := float(line[i + 1][0])
+		var y0 := Vector3(0.0, line[i][1], 0.0)
+		var y1 := Vector3(0.0, line[i + 1][1], 0.0)
+		var g := maxf(r0, r1)
+		for s in segs:
+			var a0 := TAU * float(s) / float(segs)
+			var a1 := TAU * float(s + 1) / float(segs)
+			var d0 := Vector3(cos(a0), 0.0, sin(a0))
+			var d1 := Vector3(cos(a1), 0.0, sin(a1))
+			smooth_quad(key, pos + basis * (d1 * r0 + y0), pos + basis * (d0 * r0 + y0), pos + basis * (d0 * r1 + y1), pos + basis * (d1 * r1 + y1),
+				basis * (d1 * na.x + Vector3(0.0, na.y, 0.0)), basis * (d0 * na.x + Vector3(0.0, na.y, 0.0)), basis * (d0 * nb.x + Vector3(0.0, nb.y, 0.0)), basis * (d1 * nb.x + Vector3(0.0, nb.y, 0.0)),
+				col, PackedVector2Array([Vector2(a1 * g, -y0.y), Vector2(a0 * g, -y0.y), Vector2(a0 * g, -y1.y), Vector2(a1 * g, -y1.y)]))
+
+## Something stuffed (a pillow, a cushion, a loaf): a box with all its corners gone.
+## `square` 1 is an egg, towards 0 a box.
+func cushion(key: String, size: Vector3, pos: Vector3, col: Color, basis: Basis = Basis.IDENTITY, square: float = 0.5, segs: int = 16, rings: int = 7) -> void:
+	var f := func(c: float, e: float) -> float: return signf(c) * pow(absf(c), e)
+	var rows: Array[PackedVector3Array] = []
+	var cols: Array[PackedColorArray] = []
+	for j in rings + 1:
+		var b := -PI * 0.5 + PI * float(j) / float(rings)
+		var row := PackedVector3Array()
+		var tint := PackedColorArray()
+		for i in segs:
+			var a := -TAU * float(i) / float(segs)
+			var w: float = pow(maxf(cos(b), 0.0), square)
+			row.append(pos + basis * (Vector3(w * float(f.call(cos(a), square)), float(f.call(sin(b), 0.9)), w * float(f.call(sin(a), square))) * size * 0.5))
+			tint.append(col.darkened(0.25 * (0.5 - 0.5 * sin(b))))
+		rows.append(row)
+		cols.append(tint)
+	var grain := Basis.from_scale(Vector3.ZERO)
+	if key == "beam" or key == "boards":
+		var along := _longest(size)
+		var x := Vector3.BACK if along == Vector3.RIGHT else Vector3.RIGHT
+		grain = Basis(basis * x, basis * along, basis * along.cross(x).abs())
+	skin(key, rows, cols, true, grain)
 
 ## Hang the finished meshes on `parent`, one for each surface. `mats` gives any that are
 ## its own; `shadows` false for things too thin to be worth drawing twice.
