@@ -32,7 +32,7 @@ const SKIN := Color(0.16, 0.2, 0.22)
 const BELLY := Color(0.72, 0.68, 0.58)
 const GLOW := Color(0.35, 1.0, 0.9)
 const SWIRL := Color(0.62, 0.95, 0.9)
-const DANGER := Color(1.0, 0.45, 0.32)
+const DANGER := Color(1.0, 0.36, 0.20)
 
 ## How wide the blow is where it lands (m).
 var radius := 2.2
@@ -45,7 +45,7 @@ var side := 1.0
 var _inst: MeshInstance3D
 var _mat: ShaderMaterial
 var _swirl: MeshInstance3D
-var _swirl_mat: StandardMaterial3D
+var _swirl_mat: ShaderMaterial
 var _glow: OmniLight3D
 var _tip := Vector3.ZERO
 var _sway := 0.0
@@ -92,25 +92,18 @@ func _build() -> void:
 	_glow.omni_range = 7.0
 	_glow.shadow_enabled = false
 	add_child(_glow)
-	# The swirl on the water where it will come down: a ring as wide as the blow.
-	_swirl_mat = StandardMaterial3D.new()
-	_swirl_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_swirl_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_swirl_mat.albedo_color = Color(SWIRL.r, SWIRL.g, SWIRL.b, 0.0)
-	_swirl_mat.emission_enabled = true
-	_swirl_mat.emission = SWIRL
-	_swirl_mat.emission_energy_multiplier = 0.6
-	_swirl_mat.no_depth_test = false
+	# The swirl on the water where it will come down, as wide as the blow. (It was a flat
+	# hoop: from the deck it looked like something out of a box of toys.)
+	_swirl_mat = ShaderMaterial.new()
+	_swirl_mat.shader = preload("res://shaders/swirl.gdshader")
+	_swirl_mat.set_shader_parameter("noise", HordeFx.noise())
 	# Over the fog's sheets (FogBank's render_priority is 0 to 2): the place it will come
 	# down must show.
 	_swirl_mat.render_priority = 10
 	_swirl = MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.82
-	tm.outer_radius = 1.0
-	tm.rings = 24
-	tm.ring_segments = 6
-	_swirl.mesh = tm
+	var card := PlaneMesh.new()
+	card.size = Vector2(2.0, 2.0)
+	_swirl.mesh = card
 	_swirl.material_override = _swirl_mat
 	_swirl.top_level = true
 	_swirl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -232,18 +225,15 @@ func _draw() -> void:
 	# The swirl: faint while it lurks, bright and reddening while it hangs over her.
 	var sp := impact_point()
 	_swirl.global_position = Vector3(sp.x, Terrain.SEA_LEVEL + 0.62, sp.z)
-	_swirl.rotation.y = _sway * 1.4
 	var pulse := 0.5 + 0.5 * sin(_sway * (5.0 if danger else 2.5))
 	var show_swirl := lurking or danger or state == &"Slap"
 	_swirl.visible = show_swirl
 	if show_swirl:
-		var a := (0.22 + 0.12 * pulse) if lurking else (0.5 + 0.3 * pulse)
-		var c := SWIRL if lurking else SWIRL.lerp(DANGER, 0.75)
-		_swirl_mat.albedo_color = Color(c.r, c.g, c.b, a)
-		_swirl_mat.emission = c
-		_swirl_mat.emission_energy_multiplier = 0.5 + (1.4 * pulse if danger else 0.3)
+		_swirl_mat.set_shader_parameter("much", (0.32 + 0.16 * pulse) if lurking else (0.74 + 0.26 * pulse))
+		_swirl_mat.set_shader_parameter("tint", SWIRL if lurking else SWIRL.lerp(DANGER, 0.9))
+		_swirl_mat.set_shader_parameter("turned", _sway * 1.4)
 		var r := radius * (0.85 + 0.1 * pulse) if not lurking else radius * 0.7
-		_swirl.scale = Vector3(r, 0.4, r)
+		_swirl.scale = Vector3(r, 1.0, r)
 	Look.shine(_glow, 0.0 if lurking else 2.2 * _rise)
 	if lurking:
 		return

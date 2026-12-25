@@ -36,6 +36,9 @@ harbour light is worth waiting for, too.
   lightning.
 - **Squall and storm nights on the rock can be seen into**: slate and silver, with the mist
   torn off the ground, where they were one dark navy blue.
+- **So can the Escape**: the *Mary Ann* crosses under low cloud with the moon behind it.
+  Where a great arm means to come down, the water winds itself into a red whirlpool as wide
+  as the blow. It was a flat hoop.
 
 ## Hold the Town
 

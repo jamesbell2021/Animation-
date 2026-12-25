@@ -539,6 +539,9 @@ func begin_run(_continue_save: bool, n: int) -> void:
 		"Take the wheel ([E] behind the wheelhouse) to steer round the rocks and what rises out of the sea, or leave it to Dod (or a helper).",
 		"Anything climbing her side goes back in the water at one blow: the boathook, an arrow, the shotgun. Keep them off the seven.",
 	], FIRST_DAY_TIP_TIME)
+	# Low cloud with the moon behind it the whole way over, whatever the glass says.
+	Run.weather_for = Run.night
+	Run.weather_kind = Weather.Kind.SQUALL
 	_apply_lighting(Cycle.Phase.NIGHT, 0.0)
 	_env.fog_density = 0.012
 	Audio.music("harbour_night", 3.0)
