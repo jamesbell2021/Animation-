@@ -132,6 +132,9 @@ func _go() -> void:
 	mm.relative = Vector2(30, 0)
 	mm.position = Vector2(400, 300)
 	Input.parse_input_event(mm)
+	# (Drawn frames again: on a busy machine two of the physics' can go by inside one.)
+	for f in 3:
+		await process_frame
 	await _wait(2)
 	check(not Inp.pad_active, "the mouse moved: back on the mouse")
 	pl.configure(2)

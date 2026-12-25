@@ -69,12 +69,13 @@ void fragment() {
 		col *= mix(0.85, 0.55, edge);
 		BACKLIGHT = vec3(0.10, 0.11, 0.07) * edge;
 	}
-	ALBEDO = col;
+	ALBEDO = col * vec3(0.66, 0.68, 0.60);
 	NORMAL_MAP = vec3(b.rg, 1.0);
-	NORMAL_MAP_DEPTH = 0.55;
-	ROUGHNESS = clamp(b.b * 0.85, 0.12, 1.0);
-	SPECULAR = 0.55;
+	// (Any bumpier or shinier and a flash of lightning makes foil of it.)
+	NORMAL_MAP_DEPTH = 0.30;
+	ROUGHNESS = clamp(b.b * 0.80 + 0.20, 0.30, 1.0);
+	SPECULAR = 0.22;
 	// The night sky along its edges, so that its dark side is told from the dark.
 	float toward = dot(NORMAL, VIEW);
-	EMISSION = vec3(0.030, 0.052, 0.066) * pow(1.0 - clamp(toward, 0.0, 1.0), 3.0) * smoothstep(-0.3, 0.0, toward);
+	EMISSION = vec3(0.030, 0.052, 0.066) * pow(1.0 - clamp(toward, 0.0, 1.0), 3.0) * smoothstep(-0.3, 0.0, toward) + col * vec3(0.05, 0.07, 0.085);
 }
