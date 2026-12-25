@@ -11,6 +11,9 @@ uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nea
 uniform float soft = 0.55;
 // Seen from overhead (1) it clears sooner: it's between you and what's under it.
 uniform float overhead = 1.0;
+// How far that goes for this one: all the way for a blast in the thick of a fight, hardly
+// at all for smoke off a chimney or a roof, which is a plume from wherever it's seen.
+instance uniform float clears = 1.0;
 
 varying flat vec2 cell;
 varying flat vec2 turn;
@@ -37,7 +40,7 @@ void fragment() {
 	a *= smoothstep(0.0, soft, VERTEX.z - behind.z / behind.w);
 	// (Nor right across the camera's nose.)
 	a *= smoothstep(0.4, 1.8, -VERTEX.z);
-	a *= 1.0 - overhead * 0.78 * smoothstep(0.10, 0.38, age);
+	a *= 1.0 - overhead * clears * 0.78 * smoothstep(0.10, 0.38, age);
 	vec2 n = s.rg * 2.0 - 1.0;
 	n = vec2(turn.x * n.x - turn.y * n.y, turn.y * n.x + turn.x * n.y);
 	NORMAL = vec3(n, sqrt(max(0.02, 1.0 - dot(n, n))));

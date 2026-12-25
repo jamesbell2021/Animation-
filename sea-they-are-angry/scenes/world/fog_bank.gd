@@ -107,24 +107,6 @@ func tongue(at: Vector3) -> void:
 	while _tongues.size() > MAX_TONGUES:
 		_tongues.pop_front()
 
-## Whether a point on the ground is in the fog now (the bank, a tongue, or the flood),
-## and not in a light's keeping. Chapter Two's creatures come only where it is.
-func in_fog(p: Vector3) -> bool:
-	if density < 0.2:
-		return false
-	for h in _holes():
-		if Vector2(p.x - h.x, p.z - h.y).length() < h.z * 0.8:
-			return false
-	for t in _tongues:
-		if Geo.flat_dist(p, t[0]) < _tongue_radius(float(t[1])) * 0.7:
-			return true
-	var metres := INF
-	for a in isles:
-		var q := Vector2(p.x - float(a[0]), p.z - float(a[1])).rotated(-float(a[4]))
-		var e := Vector2(q.x / float(a[2]), q.y / float(a[3])).length()
-		metres = minf(metres, (e - 1.0) * minf(float(a[2]), float(a[3])))
-	return metres > gap - flood * (gap + 30.0)
-
 func _tongue_radius(age: float) -> float:
 	# Out over a few seconds, held, then drawn back.
 	var k := age / TONGUE_TIME

@@ -23,6 +23,10 @@ const PIER_END := 31.0
 ## Where somebody fishing stands, at the end of it (past the parapet's end).
 const ROD_AT := Vector2(0.4, 30.24)
 const LIGHT_AT := Vector2(0.0, 24.0)
+## What the fog bank lies round (FogBank.isles): the town, one long island whose south shore
+## is the quay, and the pier out from it (or its top sheet, a hand above the pier's stones,
+## looks like the sea come over them).
+const FOG_ISLES := [[0.0, -34.0, 70.0, 40.0, 0.0], [0.0, 18.0, 8.5, 16.0, 0.0]]
 ## The slipways (x of each centre line), cut seaward from the quay's edge.
 const SLIPS := [-15.0, 15.0]
 const SLIP_HALF := 2.6

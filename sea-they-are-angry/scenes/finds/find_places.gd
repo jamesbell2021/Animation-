@@ -108,7 +108,7 @@ class LooseStone extends Node3D:
 		_stone.position = Vector3(0.0, 0.40, 0.03)
 		_stone.rotation = Vector3(0.03, 0.05, 0.045)
 		var k := MeshKit.new()
-		k.bevelled("stone", Vector3(0.38, 0.225, 0.22), Vector3(0.0, 0.0, -0.05), Color(0.86, 0.85, 0.80), Basis.IDENTITY, 0.022)
+		k.bevelled("dressed", Vector3(0.38, 0.225, 0.22), Vector3(0.0, 0.0, -0.05), Color(0.66, 0.64, 0.58), Basis.IDENTITY, 0.022)
 		k.finish(_stone)
 		find = Find.lay(self, "star_hold", Vector3(-0.10, 0.36, -0.08), 0.3)
 		if find == null:

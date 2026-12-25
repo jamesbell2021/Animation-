@@ -252,7 +252,7 @@ func _build() -> void:
 	label.position = Vector3(-4.43, 1.3, 0.0)
 	label.rotation.y = -PI * 0.5
 	add_child(label)
-	_smoke = FX.smoke(self, to_global(Vector3(fx, top + 0.1, 0.0)), Color(0.25, 0.25, 0.26, 0.5), 18, 3.0, Vector3(-0.3, 1.0, 0.0).normalized(), 15.0, 0.6, 1.2, 0.15, 0.4, 1.0)
+	_smoke = FX.smoke(self, to_global(Vector3(fx, top + 0.1, 0.0)), Color(0.20, 0.20, 0.21, 0.75), 26, 3.2, Vector3(-0.3, 1.0, 0.0).normalized(), 11.0, 0.7, 1.3, 0.15, 0.35, 0.8, true)
 	# The plank (laid when she's in).
 	_plank = Node3D.new()
 	add_child(_plank)

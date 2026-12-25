@@ -117,6 +117,8 @@ static func smoke(parent: Node, at: Vector3, color: Color, amount: int, lifetime
 	var p := emitter(parent, at, thick_puff() if thick else soft_puff(), color, amount, lifetime, dir, spread, speed_min, speed_max, -lift, scale_min, scale_max, false, true)
 	if p:
 		p.material_override = null
+		if thick:
+			p.set_instance_shader_parameter("clears", 0.2)
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var pm := p.process_material as ParticleProcessMaterial
 		pm.angle_min = -180.0

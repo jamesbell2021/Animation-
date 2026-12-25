@@ -134,7 +134,7 @@ func _ready() -> void:
 	atmosphere.sky_mat = _sky_mat
 	atmosphere.sea_mat = _sea_mat
 	add_child(atmosphere)
-	atmosphere.fog.isles = [[0.0, -34.0, 70.0, 40.0 + HarbourMap.QUAY_Z - 6.0, 0.0]]
+	atmosphere.fog.isles = HarbourMap.FOG_ISLES
 	atmosphere.fog._push_isles()
 	_apply_lighting(Cycle.Phase.NIGHT, 0.0)
 	atmosphere.apply(Cycle.Phase.NIGHT, 0.0)
