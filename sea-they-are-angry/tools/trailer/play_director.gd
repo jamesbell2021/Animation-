@@ -290,10 +290,10 @@ func _setup_s_lamp() -> void:
 	rock_night(0.6)
 	stand(0, Vector3(-1.6, Terrain.height_at(-1.6, 2.7) + 0.1, 2.7), Terrain.beach_point(0, 0.3))
 	player._toggle_operate()
-	main.director.zoom_target = 0.72
-	main.director.zoom = 0.72
+	main.director.zoom_target = 0.58
+	main.director.zoom = 0.58
 	var list: Array = []
-	for spot in [[0.34, -0.6], [0.26, 1.0], [0.18, -1.4], [0.12, 0.3], [0.4, 1.8], [0.05, -0.8], [0.0, 1.4]]:
+	for spot in [[0.42, -0.6], [0.36, 1.0], [0.28, -1.6], [0.24, 0.3], [0.48, 1.9], [0.16, -0.8], [0.12, 1.4]]:
 		var b := spawn(Bloated if list.size() % 3 != 2 else Squid, Terrain.beach_point(0, float(spot[0]), float(spot[1])))
 		hold(b)
 		list.append(b)

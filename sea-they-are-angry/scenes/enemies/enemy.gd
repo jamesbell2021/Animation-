@@ -60,6 +60,10 @@ var _stagger_len := 0.0
 
 ## The rigged model from art/characters, for creatures that have one: animated in code,
 ## knocked flat as a ragdoll by a hard blow or a fall, and back up again.
+## What creatures are drawn on, apart from the world: the pool the lamp throws (Lamp) lies
+## on the ground and the sea, not over them, or it bleaches out what it's on.
+const LAYER := 1 << 10
+
 var rig: CharacterRig
 const HIT_IMPULSE := 3.0
 const SHOVE_IMPULSE := 5.5
@@ -113,6 +117,9 @@ func _ready() -> void:
 	hp = max_hp
 	Cycle.phase_changed.connect(_on_phase_changed)
 	_build()
+	for g: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):
+		if g.layers == 1:
+			g.layers = LAYER
 	change_state(&"Emerge")
 
 # ---- the rigged model ----

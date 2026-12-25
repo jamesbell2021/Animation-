@@ -289,7 +289,7 @@ func in_light(mode: int, delta: float) -> void:
 		_steam_t -= delta
 		if _steam_t <= 0.0:
 			_steam_t = 0.16
-			FX.steam(get_parent(), global_position + Vector3(randf_range(-0.3, 0.3), 0.6, randf_range(-0.3, 0.3)))
+			FX.steam(get_parent(), global_position + Vector3(randf_range(-0.3, 0.3), 0.6, randf_range(-0.3, 0.3)), true)
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
@@ -330,7 +330,7 @@ func _die() -> void:
 		# Burnt up: a hiss of steam and a wet pop.
 		Audio.sfx("burn_hiss", global_position + Vector3(0.0, 0.5, 0.0), 2.0, 0.05)
 		Audio.sfx("pop", global_position + Vector3(0.0, 0.5, 0.0), 4.0, 0.1)
-		FX.steam_burst(get_parent(), global_position + Vector3(0.0, 0.5, 0.0))
+		FX.steam_burst(get_parent(), global_position + Vector3(0.0, 0.5, 0.0), true)
 	FX.burst(get_parent(), global_position + Vector3(0.0, 0.4, 0.0))
 	Audio.sfx("splash", global_position, -2.0, 0.2)
 	super._die()

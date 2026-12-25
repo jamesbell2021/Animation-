@@ -25,11 +25,19 @@ const AIM_SHARPNESS := 6.0
 const TILT_DEG := -38.0
 const BOOST_TIME := 30.0
 const BOOST_MULT := 1.3
-const ENERGY_SCALE := 5.0
+## How strong it is on what it falls on, spread wide and drawn in. A lens throws its light
+## whole: with the usual falling off it was weaker on the beach than the moon.
+const WIDE_ENERGY := 1.2
+const FOCUS_ENERGY := 3.4
+## The pool it makes where it lands, drawn in: how bright, and how deep a slab it's thrown on
+## (m either side of the ground, along the beam).
+const POOL := 1.5
+const POOL_DEEP := Vector2(3.4, 2.2)
 const GUTTER_ENERGY := 0.35
 const LOW_HP_FLICKER := 0.3
 const CONE_INTENSITY := 0.09
 const FOG_ENERGY := 0.45
+const FOCUS_FOG := 0.16
 const GLOW_RANGE := 5.0
 # A Smotherer wrapped over the lantern: the light barely gets out.
 const SMOTHER_ENERGY := 0.12
@@ -59,6 +67,12 @@ var _light: SpotLight3D
 var _cone: MeshInstance3D
 var _cone_mat: ShaderMaterial
 var _glow: OmniLight3D
+var _pool: Decal
+var _pool_on := 0.0
+var _pool_far := 0.0
+var _pool_t := 0.0
+var _pool_want := 0.0
+static var _rings: ImageTexture
 var _gutter_t := 0.0
 var _boost_t := 0.0
 var _flicker_t := 0.0
@@ -72,9 +86,18 @@ func _ready() -> void:
 	_light.rotation.x = deg_to_rad(tilt_deg)
 	_light.light_color = Color(1.0, 0.8, 0.5)
 	_light.shadow_enabled = true
-	_light.spot_attenuation = 0.6
-	_light.light_volumetric_fog_energy = FOG_ENERGY
+	_light.spot_attenuation = 0.0
 	_pivot.add_child(_light)
+	# Where it lands, drawn in: the lens's rings, thrown on whatever's there, water and all.
+	_pool = Decal.new()
+	_pool.texture_emission = rings()
+	_pool.modulate = Color(1.0, 0.84, 0.56)
+	_pool.emission_energy = 0.0
+	_pool.upper_fade = 0.5
+	_pool.lower_fade = 0.5
+	_pool.cull_mask = 0xFFFFF & ~Enemy.LAYER
+	_pool.visible = false
+	_light.add_child(_pool)
 	_glow = OmniLight3D.new()
 	_glow.light_color = Color(1.0, 0.72, 0.4)
 	_glow.omni_range = GLOW_RANGE
@@ -133,7 +156,11 @@ func _apply_mode() -> void:
 	var a := current_angle()
 	var r := current_range()
 	_light.spot_angle = a
-	_light.spot_range = r
+	# (Further than it does anything, so that it's still whole where it lands; spread wide, it
+	# goes about as far as it's any use.)
+	_light.spot_range = r * (1.25 if mode == Mode.WIDE else 1.6)
+	_light.spot_angle_attenuation = 1.0 if mode == Mode.WIDE else 0.5
+	_light.light_volumetric_fog_energy = FOG_ENERGY if mode == Mode.WIDE else FOCUS_FOG
 	Look.beam_shape(_cone, 0.05, r * tan(deg_to_rad(a)), r)
 	_cone.position = Vector3(0.0, 0.0, -r * 0.5)
 
@@ -274,11 +301,69 @@ func _flicker(delta: float) -> void:
 		base *= BOOST_MULT
 	if is_smothered():
 		base *= SMOTHER_ENERGY
-	_light.light_energy = base * ENERGY_SCALE
+	_light.light_energy = base * (WIDE_ENERGY if mode == Mode.WIDE else FOCUS_ENERGY)
+	_throw_pool(delta, base)
 	_glow.light_energy = base * 1.6
 	_cone_mat.set_shader_parameter("intensity", CONE_INTENSITY * base)
 	if lighthouse and lighthouse.has_method("set_lantern"):
 		lighthouse.set_lantern(base)
+
+# The pool goes where the beam does, over whatever it comes to first.
+func _throw_pool(delta: float, base: float) -> void:
+	_pool_on = move_toward(_pool_on, 1.0 if mode == Mode.FOCUSED and is_lit() else 0.0, delta * 3.5)
+	_pool.visible = _pool_on > 0.0
+	if not _pool.visible:
+		_pool_far = 0.0
+		return
+	_pool_t -= delta
+	if _pool_t <= 0.0:
+		_pool_t = 0.05
+		_pool_want = _landing()
+	if _pool_want <= 0.0:
+		_pool.visible = false
+		return
+	_pool_far = _pool_want if _pool_far <= 0.0 else lerpf(_pool_far, _pool_want, 1.0 - exp(-delta * 14.0))
+	var across := 2.0 * _pool_far * tan(deg_to_rad(current_angle())) * 1.05
+	_pool.size = Vector3(across, POOL_DEEP.x + POOL_DEEP.y, across)
+	# Its -Y runs down the beam, and it turns a little all the while.
+	_pool.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5) * Basis(Vector3.UP, _flicker_t * 0.13), Vector3(0.0, 0.0, -_pool_far + 0.5 * (POOL_DEEP.x - POOL_DEEP.y)))
+	_pool.emission_energy = POOL * base * _pool_on * (1.0 + 0.05 * sin(_flicker_t * 31.0))
+
+# How far along the beam the ground is, or the sea (0: further than it goes).
+func _landing() -> float:
+	var from := _light.global_position
+	var way := -_light.global_basis.z
+	var far := current_range() + 5.0
+	var d := 4.0
+	while d < far:
+		var p := from + way * d
+		var over := p.y - maxf(Terrain.height_at(p.x, p.z), Terrain.SEA_LEVEL)
+		if over <= 0.0:
+			return d
+		# (Never past it: it can't be nearer than straight down.)
+		d += maxf(over, 0.25)
+	return 0.0
+
+## The rings of a lens, as it throws them: a hot middle, the rings lying faintly round it,
+## and a soft lip, so that its edge can be seen and steered (light_pool.gdshader's, still).
+static func rings() -> ImageTexture:
+	if _rings == null:
+		var n := 128
+		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+		var rough := FastNoiseLite.new()
+		rough.seed = 11
+		rough.frequency = 0.021
+		for y in n:
+			for x in n:
+				var p := (Vector2(x, y) + Vector2(0.5, 0.5)) / float(n) * 2.0 - Vector2.ONE
+				var r := p.length() + 0.03 * rough.get_noise_2d(x, y)
+				var quick := 0.5 + 0.5 * rough.get_noise_2d(x * 3.1 + 90.0, y * 3.1)
+				var ring := pow(0.5 + 0.5 * cos(r * 36.0), 3.0) * smoothstep(0.12, 0.45, r)
+				var lip := smoothstep(0.70, 0.86, r) * (1.0 - smoothstep(0.86, 0.97, r))
+				var k := (1.0 - smoothstep(0.78, 0.93, r)) * (0.10 + 0.52 * exp(-r * r * 3.4) + 0.14 * ring * (0.5 + quick)) + lip * 0.26 * (0.6 + 0.8 * quick)
+				img.set_pixel(x, y, Color(k, k, k, 1.0).linear_to_srgb())
+		_rings = ImageTexture.create_from_image(img)
+	return _rings
 
 func refuel_clean(units: float) -> void:
 	fuel = minf(FUEL_MAX, fuel + units)

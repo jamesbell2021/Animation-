@@ -597,7 +597,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		_head_mat.albedo_color = c
 	if _burn_t > 0.0 and fmod(state_t, 0.2) < delta:
-		FX.steam(get_parent(), _head.global_position)
+		FX.steam(get_parent(), _head.global_position, true)
 	if _tube.visible:
 		_draw_body()
 	speed_mult = 1.0

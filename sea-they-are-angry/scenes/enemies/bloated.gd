@@ -142,7 +142,7 @@ func in_light(mode: int, delta: float) -> void:
 		_steam_t -= delta
 		if _steam_t <= 0.0:
 			_steam_t = 0.14
-			FX.steam(get_parent(), global_position + Vector3(randf_range(-0.3, 0.3), 1.5, randf_range(-0.3, 0.3)))
+			FX.steam(get_parent(), global_position + Vector3(randf_range(-0.3, 0.3), 1.5, randf_range(-0.3, 0.3)), true)
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
@@ -163,7 +163,7 @@ func _physics_process(delta: float) -> void:
 		c = c.lerp(HIT_COLOR, _hit_t / 0.1)
 	if rig != null:
 		# The texture carries the colour: tint it by how far the look has moved.
-		rig.tint(Color.WHITE.lerp(Color(c.r / BODY_COLOR.r, c.g / BODY_COLOR.g, c.b / BODY_COLOR.b), 0.45), BURN_COLOR, _burn_k * 0.07)
+		rig.tint(Color.WHITE.lerp(Color(c.r / BODY_COLOR.r, c.g / BODY_COLOR.g, c.b / BODY_COLOR.b), 0.45), BURN_COLOR, _burn_k * 0.13)
 		_animate_walk(delta, 2.2, 0.45, 0.25, 0.35 + _lit_k * 0.3, 0.15 + _lit_k * 0.6)
 		if rig.has_clips():
 			# Cowering from the beam: hunched lower, the arms up over its face.
@@ -261,7 +261,7 @@ func _enter_Burst() -> void:
 	Audio.sfx("burst", c, 0.0)
 	if last_hit == "beam":
 		Audio.sfx("pop", c + Vector3(0.0, 1.0, 0.0), 5.0, 0.08)
-		FX.steam_burst(get_parent(), c + Vector3(0.0, 1.0, 0.0))
+		FX.steam_burst(get_parent(), c + Vector3(0.0, 1.0, 0.0), true)
 	Events.enemy_killed.emit(self)
 	if _killed and not puppet and randf() < Balance.DROP_BLOATED_KELP_CHANCE:
 		Salvage.drop(get_parent(), c, "seaweed", 1)

@@ -490,7 +490,13 @@ static func steam(parent: Node, at: Vector3, thin: bool = false) -> void:
 	if not ambient and not Net.fx_gate("steam", [at]):
 		return
 	_meshes()
-	_soft_burst(parent, at, Color(0.4, 0.39, 0.37, 0.35) if thin else Color(0.88, 0.85, 0.8, 0.55), 4, 1.4, 20.0, 0.8, 1.5, 0.4, 0.7, 1.2)
+	_soft_burst(parent, at, Color(0.24, 0.225, 0.20, 0.34) if thin else Color(0.88, 0.85, 0.8, 0.55), 4, 1.4, 20.0, 0.8, 1.5, 0.4, 0.7, 1.2)
+	if thin:
+		# (It comes thick and fast, out in the light: a scrap or two, or they run together
+		# into one white blot over its head.)
+		if randf() < 0.6:
+			emitter(parent, at, _drop_mesh, Color(1.0, 0.46, 0.12, 1.0), 2, 0.9, Vector3.UP, 60.0, 1.2, 3.4, -0.5, 0.4, 0.8, true, false, 1.6)
+		return
 	emitter(parent, at, _drop_mesh, Color(1.0, 0.6, 0.2, 1.0), 4, 0.8, Vector3.UP, 40.0, 1.0, 2.5, -0.5, 0.4, 0.8, true, false, 3.0)
 
 ## A few glowing embers spat out of something burning.
@@ -507,7 +513,7 @@ static func steam_burst(parent: Node, at: Vector3, thin: bool = false) -> void:
 		return
 	_meshes()
 	if thin:
-		_soft_burst(parent, at, Color(0.34, 0.33, 0.32, 0.4), 6, 1.3, 50.0, 1.4, 3.6, 1.4, 0.8, 1.7)
+		_soft_burst(parent, at, Color(0.26, 0.25, 0.235, 0.42), 6, 1.3, 50.0, 1.4, 3.6, 1.4, 0.8, 1.7)
 	else:
 		_soft_burst(parent, at, Color(0.9, 0.88, 0.84, 0.75), 16, 2.2, 60.0, 1.0, 3.0, 0.6, 1.4, 2.6)
 	emitter(parent, at, _drop_mesh, Color(1.0, 0.6, 0.2, 1.0), 24, 1.0, Vector3.UP, 80.0, 2.0, 5.0, 6.0, 0.3, 0.7, true, false, 5.0)
