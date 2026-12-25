@@ -35,6 +35,7 @@ var _arcs: Array = []
 var _rings: Array = []
 static var _shock: ShaderMaterial
 static var _swing: ShaderMaterial
+static var _fan: ArrayMesh
 static var _noise: NoiseTexture2D
 static var _card: QuadMesh
 
@@ -248,31 +249,47 @@ func flash(at: Vector3, dir: Vector3, size: float = 1.0) -> void:
 	_cards[i].scale = Vector3.ONE * randf_range(0.55, 0.85) * size
 	_cards[i].visible = true
 
-## The boathook's sweep: a pale fan over the ground, gone in a blink.
-func arc(at: Vector3, dir: Vector3, reach: float, half_deg: float) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n := 14
-	var yaw := atan2(dir.x, dir.z)
-	for i in n:
-		var a0 := yaw + deg_to_rad(lerpf(-half_deg, half_deg, float(i) / float(n)))
-		var a1 := yaw + deg_to_rad(lerpf(-half_deg, half_deg, float(i + 1) / float(n)))
-		var inner := reach * 0.45
-		var p := [Vector3(sin(a0) * inner, 0.0, cos(a0) * inner), Vector3(sin(a0) * reach, 0.0, cos(a0) * reach),
-			Vector3(sin(a1) * reach, 0.0, cos(a1) * reach), Vector3(sin(a1) * inner, 0.0, cos(a1) * inner)]
-		for k: int in [0, 1, 2, 0, 2, 3]:
-			st.set_color(Color(1.0, 1.0, 1.0, 0.0 if k == 0 or k == 3 else 1.0))
-			st.add_vertex(p[k])
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
+## The blur behind the boathook as `who` brings it round, `reach` metres out and this far each
+## side of where they're aiming (shaders/swing_arc.gdshader). It goes with them, and at the
+## hook's own pace: slowed down for a knack it's still a swing.
+func arc(who: Fighter, reach: float, half_deg: float) -> void:
 	if _swing == null:
 		_swing = ShaderMaterial.new()
 		_swing.shader = load("res://shaders/swing_arc.gdshader")
+		_swing.set_shader_parameter("noise", noise())
+		_swing.set_shader_parameter("half_arc", half_deg)
+		_fan = _make_fan(half_deg)
+	var mi := MeshInstance3D.new()
+	mi.mesh = _fan
 	mi.material_override = _swing
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
-	mi.global_position = at
-	_arcs.append([mi, 0.16])
+	mi.scale = Vector3(reach, 1.0, reach)
+	var a := [mi, 0.0, who]
+	_arcs.append(a)
+	_with_hook(a)
+
+func _with_hook(a: Array) -> void:
+	var mi: MeshInstance3D = a[0]
+	var who: Fighter = a[2]
+	mi.global_position = who.global_position + Vector3(0.0, 0.9, 0.0)
+	mi.rotation.y = atan2(who.aim.x, who.aim.z)
+	mi.set_instance_shader_parameter("swung", float(a[1]))
+
+# A metre out, about +z.
+static func _make_fan(half_deg: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 24
+	for i in n:
+		var u0 := float(i) / float(n)
+		var u1 := float(i + 1) / float(n)
+		for c: Vector2 in [Vector2(u0, 0.0), Vector2(u0, 1.0), Vector2(u1, 1.0), Vector2(u0, 0.0), Vector2(u1, 1.0), Vector2(u1, 0.0)]:
+			var way := deg_to_rad(lerpf(-half_deg, half_deg, c.x))
+			var out := lerpf(0.3, 1.0, c.y)
+			st.set_uv(c)
+			st.add_vertex(Vector3(sin(way) * out, 0.0, cos(way) * out))
+	return st.commit()
 
 ## Soft, even noise, for what's drawn on the ground.
 static func noise() -> NoiseTexture2D:
@@ -329,12 +346,12 @@ func _process(delta: float) -> void:
 				Look.shine(_flashes[i], 0.0)
 				_cards[i].visible = false
 	for a: Array in _arcs.duplicate():
-		a[1] = float(a[1]) - delta
-		var mi: MeshInstance3D = a[0]
-		mi.set_instance_shader_parameter("left", clampf(float(a[1]) / 0.16, 0.0, 1.0))
-		if float(a[1]) <= 0.0:
-			mi.queue_free()
+		a[1] = float(a[1]) + delta / HordeArms.SWEEP_TIME
+		if float(a[1]) >= 1.5 or not is_instance_valid(a[2]):
+			(a[0] as Node).queue_free()
 			_arcs.erase(a)
+		else:
+			_with_hook(a)
 	for r: Array in _rings.duplicate():
 		r[1] = float(r[1]) - delta
 		var mi: MeshInstance3D = r[0]

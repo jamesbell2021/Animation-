@@ -122,7 +122,7 @@ static func _boards(f: Fighter, reach: float, half_deg: float, dmg: float) -> bo
 ## The boathook's sweep.
 static func sweep(f: Fighter, game: Node, real: bool) -> void:
 	Audio.sfx("swing", f.global_position, 0.0, 0.12)
-	game.fx.arc(f.global_position + Vector3(0.0, 0.9, 0.0), f.aim, SWEEP_REACH * f.mod("sweep"), SWEEP_ARC)
+	game.fx.arc(f, SWEEP_REACH * f.mod("sweep"), SWEEP_ARC)
 	if not real:
 		return
 	var swarm: Swarm = game.swarm

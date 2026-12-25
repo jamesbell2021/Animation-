@@ -60,4 +60,10 @@ void fragment() {
 	RIM_TINT = 0.5;
 	// (Its own colours lit up, so the shape of it still shows.)
 	EMISSION = (t.rgb * 0.9 + vec3(0.05, 0.047, 0.04)) * flash;
+	// From overhead, at night, it was a black hole in black water: what light there is in the
+	// cloud lies along the wet of it.
+	float above = smoothstep(0.45, 0.75, INV_VIEW_MATRIX[2].y);
+	float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	ALBEDO *= 1.0 + 1.2 * above;
+	EMISSION += vec3(0.040, 0.062, 0.084) * above * (0.10 + edge * edge);
 }

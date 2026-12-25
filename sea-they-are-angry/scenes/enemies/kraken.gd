@@ -489,7 +489,11 @@ func burn(t: float, arm: int) -> void:
 
 # ---- what it does ----
 
+func _exit_tree() -> void:
+	CameraDirector.big = Vector3.INF
+
 func _physics_process(delta: float) -> void:
+	CameraDirector.big = global_position if phase != "dead" else Vector3.INF
 	_break_things(delta)
 	if phase == "dead" or phase == "dying" or Net.is_client():
 		return

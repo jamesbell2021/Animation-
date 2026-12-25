@@ -125,4 +125,9 @@ void fragment() {
 	SPECULAR = 0.45;
 	RIM = 0.35;
 	RIM_TINT = 0.5;
+	// (As on its head: something to see it by from overhead, where it's black on the water.)
+	float above = smoothstep(0.45, 0.75, INV_VIEW_MATRIX[2].y);
+	float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	ALBEDO *= 1.0 + 1.2 * above;
+	EMISSION += vec3(0.040, 0.062, 0.084) * above * (0.10 + edge * edge);
 }

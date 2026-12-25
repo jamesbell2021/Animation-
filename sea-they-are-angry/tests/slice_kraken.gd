@@ -265,6 +265,9 @@ func _go() -> void:
 			break
 	Engine.time_scale = 1.0
 	check(kr.phase == "light" and kr.stage == 3 and stages == [1, 2, 3] and Geo.flat_dist(kr.global_position, Vector3(Kraken.LIGHT_AT.x, 0.0, Kraken.LIGHT_AT.y)) < 1.5, "stage 3: then it comes round to the east beach, for the lighthouse")
+	# The view leans to have both of them in it: half the width of the picture is some 29 m.
+	var view: Vector3 = CameraDirector.focus_for(Vector3.ZERO)
+	check(view.x > 5.0 and absf(kr.global_position.x - view.x) < 13.0 and absf(view.x) < 13.0, "the view leans towards it, with the tower on one side and the kraken on the other (%.1f m)" % view.x)
 	check(kr._arm_back[ca] <= Kraken.ARM_REGROW and kr._tips[0].light_probe_points().is_empty(), "the arm cut on the way grows back now; the lamp is for its eyes")
 	await _wait(10)
 	var eyes: Array = kr.eye_points()

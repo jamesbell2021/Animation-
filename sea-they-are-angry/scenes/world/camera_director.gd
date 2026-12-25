@@ -35,6 +35,13 @@ const JOIN_BELOW := 4.0
 const SPLIT_TIME := 0.7
 ## How quickly a view follows its keepers from one island to the other.
 const FOLLOW := 2.2
+## Something as big as an island is up (Kraken says where it is; INF, nothing is): the view
+## of an island leans towards it, this share of the way and no further than this, once it's
+## within so far. It used to lie half off the edge of the picture.
+static var big := Vector3.INF
+const BIG_LEAN := 0.42
+const BIG_MOST := 8.5
+const BIG_FROM := Vector2(30.0, 42.0)
 ## Split, each view pulls back a little to show more of its island in half the screen.
 const SPLIT_PULL := 1.15
 const MAX_VIEWS := 3
@@ -126,7 +133,13 @@ static func focus_for(p: Vector3) -> Vector3:
 		t = clampf(Terrain.bridge_coords(p.x, p.z).x, 0.0, 1.0)
 	elif Terrain.on_holm(p.x, p.z):
 		t = 1.0
-	return MAIN_FOCUS.lerp(HOLM_FOCUS, smoothstep(0.0, 1.0, t))
+	return _leaning(MAIN_FOCUS.lerp(HOLM_FOCUS, smoothstep(0.0, 1.0, t)))
+
+static func _leaning(f: Vector3) -> Vector3:
+	if big == Vector3.INF:
+		return f
+	var to := Vector3(big.x - f.x, 0.0, big.z - f.z)
+	return f + (to * BIG_LEAN).limit_length(BIG_MOST) * (1.0 - smoothstep(BIG_FROM.x, BIG_FROM.y, to.length()))
 
 ## A keeper's framing: their island's, or for one in the rowing boat, slid along from
 ## the main island's to Gull Rock's as it crosses.
