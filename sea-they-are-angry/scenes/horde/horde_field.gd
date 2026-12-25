@@ -44,8 +44,6 @@ var to_quay := PackedInt32Array()
 var edges: Array[Vector2i] = []
 var kirk_cell := Vector2i.ZERO
 
-var _queue := PackedInt32Array()
-
 func _init() -> void:
 	open.resize(W * H)
 	built.resize(W * H)
@@ -90,6 +88,7 @@ func _init() -> void:
 					break
 	var gate := HarbourMap.KIRK_GATE
 	kirk_cell = nearest_open(Vector2(HarbourMap.KIRK_AT.x, gate.y - 2.5))
+	survey()
 
 static func centre(i: int, j: int) -> Vector2:
 	return Vector2(RECT.position.x + (float(i) + 0.5) * CELL, RECT.position.y + (float(j) + 0.5) * CELL)
@@ -156,77 +155,149 @@ func built_at(x: float, z: float) -> Object:
 
 # ---- the flood ----
 
-## Flood `field` outward from the cells given (Dijkstra with a bucket for each cost; the
-## costs are small whole numbers, so this is as quick as a plain flood).
-func flood(field: PackedInt32Array, sources: Array) -> PackedInt32Array:
-	field.fill(FAR)
-	var buckets: Array = []
+# Where each cell leads: its ways out are _to[_first[k]] up to _to[_first[k + 1]], and what
+# each step costs is beside it. Looked up once (survey), so a flood is only sums.
+var _first := PackedInt32Array()
+var _to := PackedInt32Array()
+var _step := PackedInt32Array()
+var _job: Job
+
+## Work out which cells lead to which. Call it again if `open` is changed.
+func survey() -> void:
+	_first.resize(W * H + 1)
+	_to.clear()
+	_step.clear()
+	for j in H:
+		for i in W:
+			var k := j * W + i
+			_first[k] = _to.size()
+			if open[k] == 0:
+				continue
+			for n in 8:
+				var ni: int = i + [1, -1, 0, 0, 1, 1, -1, -1][n]
+				var nj: int = j + [0, 0, 1, -1, 1, -1, 1, -1][n]
+				if ni < 0 or nj < 0 or ni >= W or nj >= H or open[nj * W + ni] == 0:
+					continue
+				# No cutting a corner between two closed cells.
+				if n >= 4 and (open[j * W + ni] == 0 or open[nj * W + i] == 0):
+					continue
+				_to.append(nj * W + ni)
+				_step.append(STEP if n < 4 else DIAG)
+	_first[W * H] = _to.size()
+
+## Flood outward from the cells given (Dijkstra with a bucket for each cost; the costs are
+## small whole numbers, so this is as quick as a plain flood). It touches nothing but what
+## it's handed: it runs beside the game (Job).
+static func solve(first: PackedInt32Array, to: PackedInt32Array, step: PackedInt32Array, extra: PackedInt32Array, from: PackedInt32Array) -> PackedInt32Array:
+	var cost := PackedInt32Array()
+	cost.resize(W * H)
+	cost.fill(FAR)
+	var buckets: Array[Array] = []
 	buckets.resize(64)
 	for b in 64:
 		buckets[b] = []
 	var left := 0
-	for s: Vector2i in sources:
-		var k := s.y * W + s.x
-		if open[k] == 1 and field[k] != 0:
-			field[k] = 0
-			(buckets[0] as Array).append(k)
+	for k in from:
+		if cost[k] != 0:
+			cost[k] = 0
+			buckets[0].append(k)
 			left += 1
 	# Circular buckets: every edge costs less than 64 * the bucket's width.
 	var width := 8
 	var at := 0
 	while left > 0:
-		var bucket: Array = buckets[at % 64]
+		var bucket := buckets[at % 64]
 		if bucket.is_empty():
 			at += 1
 			continue
 		buckets[at % 64] = []
+		left -= bucket.size()
 		for k: int in bucket:
-			left -= 1
-			var c := field[k]
+			var c := cost[k]
 			if c / width != at:
 				continue
-			var i := k % W
-			var j := k / W
-			for n in 8:
-				var di: int = [1, -1, 0, 0, 1, 1, -1, -1][n]
-				var dj: int = [0, 0, 1, -1, 1, -1, 1, -1][n]
-				var ni := i + di
-				var nj := j + dj
-				if ni < 0 or nj < 0 or ni >= W or nj >= H:
-					continue
-				var nk := nj * W + ni
-				if open[nk] == 0:
-					continue
-				# No cutting a corner between two closed cells.
-				if n >= 4 and (open[j * W + ni] == 0 or open[nj * W + i] == 0):
-					continue
-				var nc := c + (STEP if n < 4 else DIAG) + built[nk]
-				if nc < field[nk]:
-					field[nk] = nc
-					var slot := nc / width
-					(buckets[slot % 64] as Array).append(nk)
+			for e in range(first[k], first[k + 1]):
+				var nk := to[e]
+				var nc := c + step[e] + extra[nk]
+				if nc < cost[nk]:
+					cost[nk] = nc
+					buckets[(nc / width) % 64].append(nk)
 					left += 1
-	return field
+	return cost
 
-func flood_keepers(points: Array) -> void:
-	var src: Array = []
-	for p: Vector3 in points:
-		src.append(nearest_open(Vector2(p.x, p.z)))
-	if src.is_empty():
-		src.append(kirk_cell)
-	to_keepers = flood(to_keepers, src)
+# One flood away from the game's own thread: what it needs, and what it finds. Done on
+# that thread, all of the town at once, it made one frame in ten three times as long.
+class Job:
+	extends RefCounted
+	var which := &""
+	var first: PackedInt32Array
+	var to: PackedInt32Array
+	var step: PackedInt32Array
+	var extra: PackedInt32Array
+	var from: PackedInt32Array
+	var found: PackedInt32Array
+	var task := -1
 
-func flood_folk(points: Array) -> void:
-	var src: Array = []
+	func run() -> void:
+		found = HordeField.solve(first, to, step, extra, from)
+
+## Ask for a field again ("to_keepers", "to_folk", "to_kirk", "to_sea"), from these points:
+## it's put in place by take() when it's worked out, a frame or two on.
+func ask(which: StringName, from: PackedInt32Array) -> void:
+	finish()
+	var job := Job.new()
+	job.which = which
+	job.first = _first
+	job.to = _to
+	job.step = _step
+	job.extra = built
+	job.from = from
+	job.task = WorkerThreadPool.add_task(job.run, true, "horde field")
+	_job = job
+
+func busy() -> bool:
+	return _job != null
+
+## Each tick: the field asked for, once it's ready.
+func take() -> void:
+	if _job != null and WorkerThreadPool.is_task_completed(_job.task):
+		finish()
+
+## Wait for whatever's being worked out (before leaving).
+func finish() -> void:
+	if _job == null:
+		return
+	WorkerThreadPool.wait_for_task_completion(_job.task)
+	set(_job.which, _job.found)
+	_job = null
+
+func _flood(from: PackedInt32Array) -> PackedInt32Array:
+	return solve(_first, _to, _step, built, from)
+
+## The open cells nearest these points, to flood from (the kirk's, if there are none).
+func cells_near(points: Array) -> PackedInt32Array:
+	var out := PackedInt32Array()
 	for p: Vector3 in points:
-		src.append(nearest_open(Vector2(p.x, p.z)))
-	to_folk = flood(to_folk, src)
+		var c := nearest_open(Vector2(p.x, p.z))
+		if open[c.y * W + c.x] == 1:
+			out.append(c.y * W + c.x)
+	return out
+
+func kirk_cells() -> PackedInt32Array:
+	return PackedInt32Array([kirk_cell.y * W + kirk_cell.x])
+
+func sea_cells() -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for e in edges:
+		if open[e.y * W + e.x] == 1:
+			out.append(e.y * W + e.x)
+	return out
 
 func flood_sea() -> void:
-	to_sea = flood(to_sea, edges)
+	to_sea = _flood(sea_cells())
 
 func flood_quay() -> void:
-	to_quay = flood(to_quay, [nearest_open(Vector2(-6.0, 1.5)), nearest_open(Vector2(6.0, 1.5))])
+	to_quay = _flood(cells_near([Vector3(-6.0, 0.0, 1.5), Vector3(6.0, 0.0, 1.5)]))
 
 ## What a field says from a point (FAR where nothing leads).
 func cost_at(field: PackedInt32Array, x: float, z: float) -> int:
@@ -234,7 +305,7 @@ func cost_at(field: PackedInt32Array, x: float, z: float) -> int:
 	return field[c.y * W + c.x]
 
 func flood_kirk() -> void:
-	to_kirk = flood(to_kirk, [kirk_cell])
+	to_kirk = _flood(kirk_cells())
 
 ## Which way to go from a point to get nearer the field's target: toward the cheapest
 ## neighbouring cell, flat. Vector3.ZERO where there's nowhere better.

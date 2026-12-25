@@ -502,9 +502,9 @@ func _process(delta: float) -> void:
 	_alert_t = maxf(0.0, _alert_t - delta)
 	_kirk_label.visible = _alert_t > 0.0
 	_kirk_label.modulate.a = clampf(_alert_t / 0.4, 0.0, 1.0)
-	_kirk_label.add_theme_color_override("font_color", Color(1.0, 0.5, 0.4) if _alert_bad else Color(0.6, 1.0, 0.75))
+	Fonts.ink(_kirk_label, Color(1.0, 0.5, 0.4) if _alert_bad else Color(0.6, 1.0, 0.75))
 	_kirk_icon.set_tint(Color(0.85, 0.72, 0.45).lerp(RED, maxf(_kirk_flash, 1.0 - smoothstep(0.0, 0.35, k))))
-	(_kirk_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = Color(0.85, 0.72, 0.45).lerp(RED, maxf(_kirk_flash, 1.0 - smoothstep(0.0, 0.35, k)))
+	Fonts.fill(_kirk_bar, Color(0.85, 0.72, 0.45).lerp(RED, maxf(_kirk_flash, 1.0 - smoothstep(0.0, 0.35, k))))
 	_xp.value = float(game.xp) / float(maxi(1, game.xp_needed()))
 	_level.text = "%d" % game.level
 	_scrap.text = "%d" % game.scrap
@@ -518,7 +518,7 @@ func _process(delta: float) -> void:
 	_light_icon.set_tint(GOLD if full or game.light.active() else Color(0.55, 0.56, 0.58))
 	_light_icon.modulate.a = 0.65 + 0.35 * sin(Time.get_ticks_msec() / 130.0) if full else 1.0
 	_light_label.text = "THE LIGHT IS YOURS" if game.light.active() else ("take the light  ·  %s" % ("B" if HordeInput.on_pad(0) else "E") if full else "")
-	_light_label.add_theme_color_override("font_color", GOLD if full or game.light.active() else DIM)
+	Fonts.ink(_light_label, GOLD if full or game.light.active() else DIM)
 	_light_label.modulate.a = 0.6 + 0.4 * sin(Time.get_ticks_msec() / 130.0) if full else 1.0
 	_combo.modulate.a = clampf(game.combo_t / 0.6, 0.0, 1.0) if not HordeNet.is_client() else 1.0
 	_banner_t = maxf(0.0, _banner_t - delta)
@@ -545,7 +545,7 @@ func _show_seat(i: int, delta: float, _size: Vector2) -> void:
 	(d["hp"] as ProgressBar).value = float(f.hp) / float(maxi(1, f.max_hp))
 	(d["pic"] as TextureRect).texture = _gun_picture(f.gun)
 	(d["gun"] as Label).text = "∞" if f.gun == "revolver" else str(f.ammo)
-	(d["gun"] as Label).add_theme_color_override("font_color", RED if f.gun != "revolver" and f.ammo <= maxi(3, int(float(HordeArms.GUNS[f.gun]["ammo"]) * 0.15)) else PALE)
+	Fonts.ink(d["gun"], RED if f.gun != "revolver" and f.ammo <= maxi(3, int(float(HordeArms.GUNS[f.gun]["ammo"]) * 0.15)) else PALE)
 	var spare := f.found if f.gun == "revolver" else "revolver"
 	(d["other"] as TextureRect).visible = spare != ""
 	if spare != "":

@@ -455,6 +455,35 @@ def build_drum():
     return g
 
 
+def build_drum_diesel():
+    """What the camp's generator drinks: a green drum that has stood out for years."""
+    g, _ = _drum("drum_diesel", "green", ((1.9, 0.70, 0.055, 0.36, 0.085), (4.4, 0.30, 0.050, 0.42, 0.070), (0.2, 0.20, 0.035, 0.25, 0.055)), 5)
+    for mid in (-math.pi * 0.5, math.pi * 0.5):
+        _lettering(g, "DIESEL", 0.080, DRUM_R + 0.0022, 0.466, mid, "white")
+
+    def stain(co, n, stuff):
+        if stuff == "white":
+            # The stencil has worn with the paint under it.
+            k = _smooth(0.02, 0.30, _bits(co, 14.0, 6.0) + 0.05)
+            return (0.30, 0.33, 0.26), k * 0.85
+        if stuff != "green":
+            return None
+        th = math.atan2(co.y, co.x)
+        a = Vector((math.cos(th) * 2.0, math.sin(th) * 2.0, 0.0))
+        runs = 0.5 * noise.noise(Vector((a.x * 5.0 + 9.0, a.y * 5.0, co.z * 1.5))) + 0.5 * noise.noise(Vector((a.x * 11.0, a.y * 11.0 + 3.0, co.z * 2.5)))
+        low = 1.0 - _smooth(0.0, 0.22, co.z)
+        under = max(1.0 - _smooth(0.0, 0.17, abs(co.z - 0.24)) if co.z < 0.30 else 0.0, 1.0 - _smooth(0.0, 0.16, 0.60 - co.z) if co.z < 0.60 else 0.0)
+        k = _smooth(0.22, 0.58, 0.70 * low + 0.36 * under + 0.66 * runs + 0.34 * _bits(co, 9.0, 11.0))
+        if n.z > 0.7 and co.z > 0.5:
+            k = _smooth(-0.05, 0.35, _bits(co, 7.0, 8.0) + 0.30 * _smooth(0.16, 0.30, math.hypot(co.x, co.y)))
+        if k > 0.03:
+            return (RUST if _bits(co, 17.0, 2.0) < 0.12 else RUST_PALE), k * 0.92
+        # Chalked by the salt and the sun.
+        return (0.42, 0.47, 0.37), 0.22 + 0.26 * _bits(co, 3.0, 5.0)
+    g.stain = stain
+    return g
+
+
 def build_drum_wreck():
     g, _ = _drum("drum_wreck", "rusty", ((0.5, 0.45, 0.17, 0.55, 0.16), (3.3, 0.70, 0.12, 0.50, 0.12), (4.6, 0.20, 0.10, 0.40, 0.10), (2.0, 0.12, 0.06, 0.35, 0.08)), 2)
     # Barnacles have had it a while: a crust of them along the side that was under.
@@ -593,7 +622,7 @@ def build_plank():
 
 BUILDERS = {
     "barricade_a": build_barricade_a, "barricade_b": build_barricade_b, "barricade_c": build_barricade_c, "spikes": build_spikes,
-    "drum": build_drum, "drum_wreck": build_drum_wreck, "lamp": build_lamp, "plank": build_plank,
+    "drum": build_drum, "drum_diesel": build_drum_diesel, "drum_wreck": build_drum_wreck, "lamp": build_lamp, "plank": build_plank,
 }
 # There may be a dozen of these in the street at once: a few materials between them.
 MERGE = {
@@ -602,7 +631,7 @@ MERGE = {
     "steel": "iron", "worn": "iron", "brass": "iron",
     "green": "enamel",
 }
-VIEW = {"barricade": (3.7, 0.75), "spikes": (2.7, 0.15), "drum": (1.35, 0.46), "drum_wreck": (1.35, 0.25), "lamp": (3.9, 1.7), "plank": (0.9, 0.0)}
+VIEW = {"barricade": (3.7, 0.75), "spikes": (2.7, 0.15), "drum": (1.35, 0.46), "drum_diesel": (1.35, 0.46), "drum_wreck": (1.35, 0.25), "lamp": (3.9, 1.7), "plank": (0.9, 0.0)}
 
 
 def main():

@@ -68,7 +68,7 @@ func _build_dod() -> void:
 	dod.name = "Dod"
 	add_child(dod)
 	dod.top_level = true
-	_dod_rig = CharacterRig.create(Players.MODELS[1])
+	_dod_rig = Outfits.person("wiseman")
 	if _dod_rig != null:
 		dod.add_child(_dod_rig)
 		_dod_rig.scale = Vector3.ONE * Player.MODEL_SCALE

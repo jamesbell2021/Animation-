@@ -69,7 +69,7 @@ func _build() -> void:
 	_light.light_color = SODIUM
 	_light.omni_range = RANGE
 	_light.omni_attenuation = FALLOFF
-	_light.light_energy = 0.0
+	Look.shine(_light, 0.0)
 	_light.shadow_enabled = false
 	_light.light_volumetric_fog_energy = 3.2
 	# From overhead its image in the wet stones is a white glare at the post's foot; seen
@@ -150,7 +150,7 @@ func _physics_process(delta: float) -> void:
 	_level = move_toward(_level, target, delta * 2.5)
 	flare = maxf(0.0, flare - delta)
 	var hot := smoothstep(0.0, 0.6, flare)
-	_light.light_energy = ENERGY * _level * (1.0 + 1.6 * hot)
+	Look.shine(_light, ENERGY * _level * (1.0 + 1.6 * hot))
 	_light.light_color = SODIUM.lerp(WHITE, hot)
 	_light.omni_range = RANGE * (1.0 + 0.35 * hot)
 	if _lens_mat != null:

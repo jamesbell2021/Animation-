@@ -199,7 +199,8 @@ func apply_graphics() -> void:
 		env.ssao_enabled = quality >= 1
 		env.ssr_enabled = quality >= 2
 	if is_instance_valid(sun):
-		sun.directional_shadow_max_distance = [45.0, 65.0, 80.0][quality]
+		# (A place can want them no longer than this: Hold the Town, with a horde in it.)
+		sun.directional_shadow_max_distance = minf([45.0, 65.0, 80.0][quality], sun.get_meta("reach", INF))
 
 # ---- controls ----
 

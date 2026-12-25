@@ -32,3 +32,20 @@ static func use_serif(c: Control) -> void:
 	var f := serif()
 	if f:
 		c.add_theme_font_override("font", f)
+
+# A label's colour or size, or a bar's, only when it's not that already: set again, even to
+# the same, it has its text shaped and its whole card laid out afresh (a third of a frame's
+# work, once). For anything that says every frame what colour it ought to be.
+
+static func ink(l: Control, c: Color) -> void:
+	if l.get_theme_color("font_color") != c:
+		l.add_theme_color_override("font_color", c)
+
+static func size(l: Control, px: int) -> void:
+	if l.get_theme_font_size("font_size") != px:
+		l.add_theme_font_size_override("font_size", px)
+
+static func fill(b: ProgressBar, c: Color) -> void:
+	var box := b.get_theme_stylebox("fill") as StyleBoxFlat
+	if box.bg_color != c:
+		box.bg_color = c

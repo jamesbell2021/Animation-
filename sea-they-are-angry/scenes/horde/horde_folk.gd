@@ -80,7 +80,7 @@ func _ready() -> void:
 		v.seen = v.pos
 		v.spot = v.pos
 		v.yaw = randf() * TAU
-		v.rig = CharacterRig.create(Players.MODELS[int(w["model"]) % Players.MODELS.size()])
+		v.rig = Outfits.person(v.id)
 		if v.rig != null:
 			add_child(v.rig)
 			Outfits.dress(v.rig, v.id)

@@ -57,7 +57,9 @@ static func wear(rig: CharacterRig, kind: String, straps: String) -> Node3D:
 		return null
 	var n := Node3D.new()
 	n.name = kind.capitalize().replace(" ", "")
-	var on := prop(WORN % [rig.model.get_basename(), straps])
+	# (Something made to go over what they've changed into, if they have.)
+	var over := WORN % [rig.worn, straps]
+	var on := prop(over if rig.worn != "" and ResourceLoader.exists(over) else WORN % [rig.model.get_basename(), straps])
 	var back := Vector3(0.0, 0.0, 0.135)
 	if on != null:
 		n.add_child(on)

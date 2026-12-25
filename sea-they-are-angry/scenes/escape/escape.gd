@@ -476,7 +476,7 @@ func _build_rock() -> void:
 	# A flash on the water about her as it goes past her.
 	_flash_light = OmniLight3D.new()
 	_flash_light.light_color = Color(1.0, 0.86, 0.6)
-	_flash_light.light_energy = 0.0
+	Look.shine(_flash_light, 0.0)
 	_flash_light.omni_range = 24.0
 	_flash_light.position = Vector3(2.0, 7.0, -2.0)
 	add_child(_flash_light)
@@ -1021,7 +1021,7 @@ func _light_step(delta: float) -> void:
 	var beam_dir := Vector2(-sin(pivot.rotation.y), -cos(pivot.rotation.y)) if pivot != null else Vector2.ZERO
 	var on := clampf((beam_dir.dot(to_boat) - 0.96) / 0.04, 0.0, 1.0)
 	var reach := clampf(1.0 - (d - 30.0) / 400.0, 0.15, 1.0)
-	_flash_light.light_energy = on * 2.2 * reach
+	Look.shine(_flash_light, on * 2.2 * reach)
 	if _fog != null:
 		for c in _fog.get_children():
 			if c is MeshInstance3D and (c as MeshInstance3D).material_override is ShaderMaterial:

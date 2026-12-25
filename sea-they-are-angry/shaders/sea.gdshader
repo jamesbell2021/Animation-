@@ -24,6 +24,10 @@ uniform sampler2D shore_2 : filter_linear, repeat_disable;
 uniform vec4 shore_rect_0 = vec4(9000.0, 9000.0, 1.0, 1.0);
 uniform vec4 shore_rect_1 = vec4(9000.0, 9000.0, 1.0, 1.0);
 uniform vec4 shore_rect_2 = vec4(9000.0, 9000.0, 1.0, 1.0);
+// The rocks and stacks standing in it (SeaWaves.stand_rocks): metres off the nearest, and
+// the rect the picture covers.
+uniform sampler2D rocks : filter_linear, repeat_disable;
+uniform vec4 rocks_rect = vec4(9000.0, 9000.0, 1.0, 1.0);
 // The rowing boat (RowingBoat): its place (x, z), the cos and sin of its heading, and
 // its half length and half beam. The sea isn't drawn inside its hull, so it stays dry.
 uniform vec4 boat_at = vec4(0.0, 0.0, 1.0, 0.0);
@@ -168,6 +172,20 @@ void fragment() {
 	// A last white thread along the water's very edge.
 	float edge = smoothstep(0.34, 0.05, abs(sd + 0.05 - 0.12 * sin(ph))) * (0.35 + 0.65 * f2.r) * mix(0.12, 1.0, lets_in);
 	foam = max(foam, edge * 0.75);
+	// Round a rock standing in it: a collar of white that climbs as the swell lifts and
+	// drains back into lace as it drops.
+	vec2 ruv = (world_pos.xz - rocks_rect.xy) / rocks_rect.zw;
+	if (min(ruv.x, ruv.y) > 0.0 && max(ruv.x, ruv.y) < 1.0) {
+		float o = texture(rocks, ruv).r + (sea_noise(still * 1.6) - 0.5) * 0.4;
+		if (o < 4.0) {
+			float up = smoothstep(-0.2, 0.32, lift);
+			float c = smoothstep(0.75 + 0.8 * up + 1.3 * st, 0.0, o) * (0.55 + 0.45 * up);
+			foam = max(foam, smoothstep(1.0 - c, 1.35 - c, thick * 0.75 + lace * 0.4) * smoothstep(0.0, 0.15, c));
+			float drain = smoothstep(2.4 + 1.4 * st, 0.2, o) * (0.75 - 0.25 * up);
+			foam = max(foam, smoothstep(1.02 - drain, 1.3 - drain, lace + 0.18 * f1.b) * 0.75 * smoothstep(0.02, 0.25, drain));
+			foam = max(foam, smoothstep(0.26, 0.02, abs(o - 0.04)) * (0.4 + 0.6 * f2.r) * 0.8);
+		}
+	}
 	// Whitecaps: only on crests, only when it blows, and streaks of spume down the wind.
 	float crest = smoothstep(0.16 + 0.28 * st, 0.30 + 0.60 * st, lift + (r1.b - 0.5) * 0.14);
 	float cap = crest * smoothstep(0.12, 0.55, st) * smoothstep(3.0, 9.0, sd) * calm;

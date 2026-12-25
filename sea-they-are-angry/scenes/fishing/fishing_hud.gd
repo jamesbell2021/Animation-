@@ -200,7 +200,7 @@ func _process(delta: float) -> void:
 	var help := _help()
 	_prompt.text = "" if over else String(help[0])
 	_under.text = "" if over else String(help[1])
-	_prompt.add_theme_color_override("font_color", GOLD if a.state == Angler.BITE else PALE)
+	Fonts.ink(_prompt, GOLD if a.state == Angler.BITE else PALE)
 	var low := w.y - 92.0
 	if a.state == Angler.FIGHT or a.state == Angler.HAUL:
 		low = w.y - 208.0
@@ -229,9 +229,9 @@ func _process(delta: float) -> void:
 	for i in _bait_rows.size():
 		var on := i == a.bait
 		_bait_rows[i].text = ("" if HordeInput.on_pad(0) else "%d   " % (i + 1)) + String(FishData.BAITS[i])
-		_bait_rows[i].add_theme_color_override("font_color", GOLD if on else DIM)
+		Fonts.ink(_bait_rows[i], GOLD if on else DIM)
 	_bait_note.text = ("Wind in first" if _bait_nudge > 0.0 else (String(FishData.BAIT_NOTES[a.bait]) if idle and fishing.landed_n < LEARNT + 3 else ""))
-	_bait_note.add_theme_color_override("font_color", GOLD if _bait_nudge > 0.0 else DIM)
+	Fonts.ink(_bait_note, GOLD if _bait_nudge > 0.0 else DIM)
 	_baits.reset_size()
 	_baits.position = Vector2(26.0, w.y - 24.0 - _baits.get_combined_minimum_size().y)
 	# The gauge.
@@ -240,8 +240,8 @@ func _process(delta: float) -> void:
 	_tension = lerpf(_tension, a.tension, 1.0 - exp(-delta * 14.0))
 	_dist.visible = _gauge > 0.05 or a.state == Angler.DRAW
 	_dist.modulate.a = 1.0 if a.state == Angler.DRAW else _gauge
-	_dist.add_theme_color_override("font_color", GOLD if a.state == Angler.DRAW else PALE)
-	_dist.add_theme_font_size_override("font_size", 26 if a.state == Angler.DRAW else 19)
+	Fonts.ink(_dist, GOLD if a.state == Angler.DRAW else PALE)
+	Fonts.size(_dist, 26 if a.state == Angler.DRAW else 19)
 	if a.state == Angler.DRAW:
 		_dist.text = "%d m" % roundi(a.out_to())
 		var at := a._landing()

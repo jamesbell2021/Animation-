@@ -370,9 +370,6 @@ func _bar(parent: Node, color: Color, size: Vector2) -> ProgressBar:
 	parent.add_child(b)
 	return b
 
-func _bar_color(b: ProgressBar, c: Color) -> void:
-	(b.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = c
-
 ## A keeper's card. In full: their name in their colour, health as a bar, fed and warm
 ## as bars once either runs low, flares, and what's in their hands. Short: one line, the
 ## name and a thin health bar.
@@ -467,7 +464,7 @@ func _update_keepers() -> void:
 		var hp: ProgressBar = c["bars"]["hp"]
 		hp.max_value = p.max_hp
 		hp.value = p.hp
-		_bar_color(hp, RED if p.hp < p.max_hp * 0.3 else HEALTH)
+		Fonts.fill(hp, RED if p.hp < p.max_hp * 0.3 else HEALTH)
 		if short:
 			continue
 		for need in ["fed", "warm"]:
@@ -478,9 +475,9 @@ func _update_keepers() -> void:
 			# Reduced flashing (Settings): it just appears.
 			row.modulate.a = 1.0 if ft <= 0.0 or Settings.calm_lights else 0.4 + 0.6 * absf(cos(ft * TAU * 1.25))
 		c["bars"]["fed"].value = p.hunger
-		_bar_color(c["bars"]["fed"], RED if p.hunger < 25.0 else Color(0.82, 0.74, 0.42))
+		Fonts.fill(c["bars"]["fed"], RED if p.hunger < 25.0 else Color(0.82, 0.74, 0.42))
 		c["bars"]["warm"].value = p.warmth
-		_bar_color(c["bars"]["warm"], Color(0.45, 0.7, 1.0) if p.warmth < 25.0 else Color(1.0, 0.56, 0.24))
+		Fonts.fill(c["bars"]["warm"], Color(0.45, 0.7, 1.0) if p.warmth < 25.0 else Color(1.0, 0.56, 0.24))
 		var extra := "Flares " + ("✦".repeat(p.flares()) if p.flares() > 0 else "none")
 		if not p.ai and p.arsenal != null:
 			extra += "\n" + p.arsenal.hud_text()
@@ -541,7 +538,7 @@ func _update_stock() -> void:
 	for i in want.size():
 		var text := "%s %d" % [want[i][0][1], want[i][1]]
 		_stock_chips[i].text = text
-		_stock_chips[i].add_theme_color_override("font_color", DIM if want[i][1] == 0 else PALE)
+		Fonts.ink(_stock_chips[i], DIM if want[i][1] == 0 else PALE)
 		parts.append(text)
 		width += (_stock_chips[i].get_parent() as Control).get_combined_minimum_size().x + (14.0 if i > 0 else 0.0)
 	_stock_box.custom_minimum_size.x = minf(ceilf(width), STOCK_WIDTH)
@@ -699,7 +696,7 @@ func _process(delta: float) -> void:
 	_process_danger(dt)
 	var m := mood(Anger.value)
 	_mood_label.text = MOODS[m][1]
-	_mood_label.add_theme_color_override("font_color", MOOD_COLORS[m])
+	Fonts.ink(_mood_label, MOOD_COLORS[m])
 	var when := ""
 	match Cycle.phase:
 		Cycle.Phase.DAY:
@@ -727,11 +724,11 @@ func _process(delta: float) -> void:
 	if lighthouse and is_instance_valid(lighthouse):
 		_lh_bar.value = lighthouse.health_ratio()
 		_lh_label.text = "%d / %d" % [lighthouse.hp, lighthouse.max_hp]
-		_lh_label.add_theme_color_override("font_color", RED if lighthouse.health_ratio() < 0.3 else PALE)
+		Fonts.ink(_lh_label, RED if lighthouse.health_ratio() < 0.3 else PALE)
 	if lamp and is_instance_valid(lamp):
 		_fuel_bar.value = lamp.fuel
 		_fuel_label.text = "%d" % roundi(lamp.fuel)
-		_bar_color(_fuel_bar, RED if lamp.fuel < 15.0 else Color(1.0, 0.72, 0.3))
+		Fonts.fill(_fuel_bar, RED if lamp.fuel < 15.0 else Color(1.0, 0.72, 0.3))
 		_update_lamp_label()
 		var on_light: bool = player != null and player.manning != null
 		_beam_on = player != null and (player.operating or on_light)
@@ -742,7 +739,7 @@ func _process(delta: float) -> void:
 		var st: Array = status_line.call()
 		_camp_label.text = String(st[0])
 		_camp_alarm = bool(st[1])
-		_camp_label.add_theme_color_override("font_color", RED if _camp_alarm else PALE)
+		Fonts.ink(_camp_label, RED if _camp_alarm else PALE)
 	if camp and is_instance_valid(camp) and camp.generator != null:
 		var g := camp.generator
 		var lit := 0
@@ -773,7 +770,7 @@ func _process(delta: float) -> void:
 				hurt = true
 		_camp_label.text = line
 		_camp_alarm = g.fuel < Generator.LOW or hurt
-		_camp_label.add_theme_color_override("font_color", RED if _camp_alarm else PALE)
+		Fonts.ink(_camp_label, RED if _camp_alarm else PALE)
 	_layout()
 	var strip := TalkStrip.height()
 	_msg_label.offset_top = -134.0 - (strip - 10.0 if strip > 0.0 else 0.0)
@@ -955,12 +952,12 @@ func _layout() -> void:
 			_jobs_title.text = "Jobs: %d of %d done" % [Run.jobs.size(), all.size()]
 		else:
 			_jobs_title.text = "Jobs about the town" if Run.chapter == 2 else "Jobs for the first days"
-		_jobs_title.add_theme_font_size_override("font_size", FONT if jobs_fold else FONT + 3)
+		Fonts.size(_jobs_title, FONT if jobs_fold else FONT + 3)
 		for i in all.size():
 			var did := Jobs.done(all[i][0])
 			_job_labels[i].visible = not jobs_fold
 			_job_labels[i].text = ("✓ " if did else "○ ") + Settings.keys_in(String(all[i][1]), player.idx if player != null else 0)
-			_job_labels[i].add_theme_color_override("font_color", Color(0.55, 0.62, 0.55) if did else PALE)
+			Fonts.ink(_job_labels[i], Color(0.55, 0.62, 0.55) if did else PALE)
 		var keys_up := not jobs_fold and Run.night == 1 and Cycle.phase == Cycle.Phase.DAY
 		_keys_gap.visible = keys_up
 		_keys_label.visible = keys_up
@@ -1014,7 +1011,7 @@ func _update_lamp_label() -> void:
 			_lamp_label.text = "Lamp: DARK"
 			color = RED
 	_lamp_alarm = color == RED
-	_lamp_label.add_theme_color_override("font_color", color)
+	Fonts.ink(_lamp_label, color)
 
 func _mmss(seconds: float) -> String:
 	var s := maxi(0, ceili(seconds))

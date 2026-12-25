@@ -145,6 +145,12 @@ func _ready() -> void:
 	_env.ambient_light_energy *= 1.8
 	_sun.light_color = Color(0.56, 0.70, 1.0)
 	_sun.light_energy *= 1.9
+	# A hundred creatures and more all throw a shadow, in every band of the moon's shadow
+	# map: two bands, no longer than the street, look the same from here as the story's four.
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	_sun.directional_shadow_split_1 = 0.32
+	_sun.set_meta("reach", 48.0)
+	Settings.apply_graphics()
 	_env.tonemap_exposure = 1.0
 	_env.tonemap_white = 6.0
 	_env.glow_intensity = 0.55
@@ -375,6 +381,7 @@ func _close_solids() -> void:
 		if field.open[e.y * HordeField.W + e.x] == 1:
 			fresh.append(e)
 	field.edges = fresh
+	field.survey()
 	field.flood_sea()
 	field.flood_quay()
 
@@ -1070,6 +1077,8 @@ func again() -> void:
 
 func _exit_tree() -> void:
 	Weather.forced = -1
+	if field != null:
+		field.finish()
 
 func to_title() -> void:
 	get_tree().paused = false

@@ -195,7 +195,7 @@ func _build_buoy() -> void:
 	var light := OmniLight3D.new()
 	light.light_color = Color(0.9, 0.25, 0.15)
 	light.omni_range = 3.0
-	light.light_energy = 0.0
+	Look.shine(light, 0.0)
 	light.position.y = 2.0
 	light.name = "BuoyLight"
 	_buoy.add_child(light)
@@ -240,7 +240,7 @@ func apply(p: int, duration: float) -> void:
 	else:
 		create_tween().tween_method(_set_sheets, _sheet_density, sheet, duration)
 	var buoy_light: OmniLight3D = _buoy.get_node("BuoyLight")
-	buoy_light.light_energy = 1.2 if p == Cycle.Phase.DUSK or p == Cycle.Phase.NIGHT else 0.0
+	Look.shine(buoy_light, 1.2 if p == Cycle.Phase.DUSK or p == Cycle.Phase.NIGHT else 0.0)
 	if weather:
 		weather.apply(p, duration)
 

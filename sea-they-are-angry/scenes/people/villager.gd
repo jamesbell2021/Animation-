@@ -51,11 +51,11 @@ func _ready() -> void:
 	# at their side sees it, and [E] hands it over.
 	add_to_group("interactable")
 	var w := Villagers.who(id)
-	rig = CharacterRig.create(Players.MODELS[int(w.get("model", 0)) % Players.MODELS.size()])
+	rig = Outfits.person(id)
 	if rig != null:
 		add_child(rig)
-		# Their own clothes over the borrowed keeper's model.
 		Outfits.dress(rig, id)
+		see_to_hands()
 		rig.empty = true
 	# The name is small: who they are shows in what they wear.
 	_label = Label3D.new()
@@ -76,6 +76,12 @@ func _ready() -> void:
 
 func display_name() -> String:
 	return Villagers.name_of(id)
+
+## What they've got with them. Mr Baird's bible went over the side on the way out to the
+## rock: his hands are empty there until somebody brings it to him.
+func see_to_hands() -> void:
+	if id == "baird":
+		Outfits.carrying(rig, _days() == null or Villagers.favoured(id))
 
 func _days() -> Node:
 	return get_tree().get_first_node_in_group("rock_days") if is_inside_tree() else null
@@ -227,6 +233,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_set_prey(exposed() and _dark() and Run.active and not fighting)
 	_help_t = maxf(0.0, _help_t - delta)
+	if Engine.get_physics_frames() % 60 == 0:
+		see_to_hands()
 	var moving := 0.0
 	if talking != null and _talker != null and is_instance_valid(_talker):
 		var at := _talker.global_position - global_position

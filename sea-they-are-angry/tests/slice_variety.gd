@@ -20,6 +20,9 @@ func _init() -> void:
 func _wait(frames: int) -> void:
 	for i in frames:
 		await physics_frame
+		# (Several of those can go by in one slow drawn frame, and what's asked of the
+		# keepers is looked at once a drawn frame.)
+		await process_frame
 
 func _secs(s: float) -> void:
 	await create_timer(s, false).timeout

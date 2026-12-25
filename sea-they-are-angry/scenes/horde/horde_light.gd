@@ -67,7 +67,7 @@ func _ready() -> void:
 	add_child(_cone)
 	_spot = SpotLight3D.new()
 	_spot.light_color = COLOR
-	_spot.light_energy = 0.0
+	Look.shine(_spot, 0.0)
 	_spot.spot_range = 90.0
 	_spot.spot_angle = 6.0
 	_spot.shadow_enabled = true
@@ -91,7 +91,7 @@ func _ready() -> void:
 	_glow = OmniLight3D.new()
 	_glow.light_color = COLOR
 	_glow.omni_range = RADIUS * 2.6
-	_glow.light_energy = 0.0
+	Look.shine(_glow, 0.0)
 	add_child(_glow)
 	_hum = AudioStreamPlayer.new()
 	_hum.stream = Audio.stream("light_hum")
@@ -154,8 +154,8 @@ func _physics_process(delta: float) -> void:
 		if _cone.visible:
 			_cone.visible = false
 			_pool.visible = false
-			_spot.light_energy = 0.0
-			_glow.light_energy = 0.0
+			Look.shine(_spot, 0.0)
+			Look.shine(_glow, 0.0)
 			_hum.stop()
 			for m: Mob in _lit:
 				m.burning = minf(m.burning, 0.5)
@@ -225,7 +225,7 @@ func _physics_process(delta: float) -> void:
 		_shriek_t = randf_range(0.25, 0.5)
 		var m: Mob = under[randi() % under.size()]
 		Audio.sfx("shriek", m.pos, 0.0, 0.3)
-	_glow.light_energy = 0.8 + randf_range(-0.2, 0.2) + 0.03 * float(mini(under.size(), 10))
+	Look.shine(_glow, 0.8 + randf_range(-0.2, 0.2) + 0.03 * float(mini(under.size(), 10)))
 
 ## Anything that dies in the light (or at its edge, scalded by a burst) bursts.
 func on_mob_killed(m: Mob, _by: int) -> void:
@@ -277,7 +277,7 @@ func _place() -> void:
 	_spot.global_position = lamp_at
 	_spot.look_at(point, Vector3.UP)
 	_spot.spot_angle = rad_to_deg(atan(RADIUS / l)) * 1.15
-	_spot.light_energy = 4.5 * clampf(left / 0.4, 0.0, 1.0)
+	Look.shine(_spot, 4.5 * clampf(left / 0.4, 0.0, 1.0))
 	_pool.global_position = point + Vector3(0.0, 0.12, 0.0)
 	_pool.visible = true
 	_glow.global_position = point + Vector3(0.0, 1.5, 0.0)

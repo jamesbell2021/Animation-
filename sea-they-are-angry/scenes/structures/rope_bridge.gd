@@ -6,8 +6,8 @@ extends Node3D
 ## weight sinks it where they stand, and the walking and the wind set it swinging from
 ## side to side, the deck tipping as it goes.
 ##
-## The deck's collision is one surface, rebuilt each physics step as the bridge moves,
-## with the rope sides as walls and a ramp into the ground at each end, so there is no
+## The deck's collision is one surface, rebuilt each physics step as the bridge moves
+## (now and then, when there's no keeper by it), with the rope sides as walls and a ramp into the ground at each end, so there is no
 ## seam to catch a foot on. Keepers on it are carried sideways as it swings.
 
 const SEGMENTS := 24
@@ -52,7 +52,16 @@ var _slats: MultiMesh
 var _cords: MultiMesh
 var _shape: ConcavePolygonShape3D
 var _ramp := [Vector3.ZERO, Vector3.ZERO]
-var _carry := {}           # keeper -> where they were on it last step (u, sideways)
+# Each joint of the deck, and which way is sideways and up there with the deck tipped:
+# worked out once a step (_place_all).
+var _joints := PackedVector3Array()
+var _across := PackedVector3Array()
+var _over := PackedVector3Array()
+# How each slat lies in its own length of the deck.
+var _slat_in: Array[Transform3D] = []
+# With no keeper by it, the collision is only rebuilt one step in this many.
+const REST := 8
+var _step := 0
 var _steps := {}           # keeper -> [time to next footfall, left foot next]
 
 func _init(from: Vector3, to: Vector3) -> void:
@@ -66,7 +75,15 @@ func _ready() -> void:
 	_along = flat.normalized()
 	_side = _along.cross(Vector3.UP).normalized()
 	_load.resize(SEGMENTS + 1)
+	_joints.resize(SEGMENTS + 1)
+	_across.resize(SEGMENTS + 1)
+	_over.resize(SEGMENTS + 1)
 	_seg_len = _chord() / float(SEGMENTS)
+	for i in SEGMENTS:
+		for k in SLATS:
+			var off := (float(k) + 0.5) / float(SLATS) * _seg_len - _seg_len * 0.5
+			var turn := Basis(Vector3.UP, (float((i * 7 + k * 3) % 5) - 2.0) * 0.02).scaled(Vector3(WIDTH + 0.08 * float((i + k) % 2), 1.0, 1.0))
+			_slat_in.append(Transform3D(turn, Vector3(0.0, -0.025, off)))
 	var deck_body := StaticBody3D.new()
 	deck_body.name = "Deck"
 	deck_body.collision_layer = 1
@@ -101,6 +118,7 @@ func _ready() -> void:
 	_build_posts()
 	_build_ends()
 	_place_all()
+	_update_shape()
 
 # `n` of whatever's drawn in `k` (one surface), each to be put where it goes.
 func _many(k: MeshKit, n: int, named: String, shadows: bool) -> MultiMesh:
@@ -205,11 +223,13 @@ func _physics_process(delta: float) -> void:
 	var target := PackedFloat32Array()
 	target.resize(SEGMENTS + 1)
 	# Who is on it: their weight sinks it, their footfalls bounce and sway it.
+	var near := false
 	for k in get_tree().get_nodes_in_group("player"):
 		var n := k as Node3D
 		if n == null:
 			continue
 		var c := Terrain.bridge_coords(n.global_position.x, n.global_position.z)
+		near = near or (c.x > -0.3 and c.x < 1.3 and c.y < 4.0)
 		if c.x < 0.0 or c.x > 1.0 or c.y > WIDTH or absf(n.global_position.y - deck_point(c.x).y) > 1.2:
 			_steps.erase(n)
 			continue
@@ -242,6 +262,9 @@ func _physics_process(delta: float) -> void:
 		_bounce_v[m] = float(_bounce_v[m]) + (-w * w * float(_bounce[m]) - 2.0 * BOUNCE_DAMP * w * float(_bounce_v[m])) * delta
 		_bounce[m] = clampf(float(_bounce[m]) + float(_bounce_v[m]) * delta, -MAX_BOUNCE, MAX_BOUNCE)
 	_place_all()
+	_step += 1
+	if near or _step % REST == 0:
+		_update_shape()
 	# Carry whoever is on it sideways with the deck as it swings.
 	for n in before.keys():
 		var c := Terrain.bridge_coords(n.global_position.x, n.global_position.z)
@@ -263,33 +286,42 @@ func sway() -> float:
 func _place_all() -> void:
 	var n := SEGMENTS
 	var home := global_transform.affine_inverse()
-	for i in n:
-		var u0 := float(i) / float(n)
-		var u1 := float(i + 1) / float(n)
-		var p0 := deck_point(u0)
-		var p1 := deck_point(u1)
-		var um := (u0 + u1) * 0.5
-		var z := (p1 - p0).normalized()
-		var roll := _roll(um)
-		var x := _side.rotated(z, -roll)
-		x = (x - z * x.dot(z)).normalized()
-		var y := z.cross(x).normalized()
-		var at := home * Transform3D(Basis(x, y, z), (p0 + p1) * 0.5)
-		for k in SLATS:
-			var off := (float(k) + 0.5) / float(SLATS) * _seg_len - _seg_len * 0.5
-			var turn := Basis(Vector3.UP, (float((i * 7 + k * 3) % 5) - 2.0) * 0.02).scaled(Vector3(WIDTH + 0.08 * float((i + k) % 2), 1.0, 1.0))
-			_slats.set_instance_transform(i * SLATS + k, at * Transform3D(turn, Vector3(0.0, -0.025, off)))
-	_update_shape()
-	var off := [[-WIDTH * 0.5, -0.06], [WIDTH * 0.5, -0.06], [-(WIDTH * 0.5 + 0.06), RAIL_H], [WIDTH * 0.5 + 0.06, RAIL_H]]
-	for r in 4:
-		var lat: float = off[r][0]
-		var up: float = off[r][1]
-		for i in n:
-			_rope_between(r * n + i, _rope_at(float(i) / float(n), lat, up), _rope_at(float(i + 1) / float(n), lat, up))
 	for i in n + 1:
 		var u := float(i) / float(n)
-		_rope_between(4 * n + i * 2, _rope_at(u, -(WIDTH * 0.5 + 0.06), RAIL_H), _rope_at(u, -WIDTH * 0.5, -0.06))
-		_rope_between(4 * n + i * 2 + 1, _rope_at(u, WIDTH * 0.5 + 0.06, RAIL_H), _rope_at(u, WIDTH * 0.5, -0.06))
+		var roll := _roll(u)
+		_joints[i] = deck_point(u)
+		_across[i] = _side * cos(roll) + Vector3.UP * sin(roll)
+		_over[i] = Vector3.UP * cos(roll) - _side * sin(roll)
+	for i in n:
+		var p0 := _joints[i]
+		var p1 := _joints[i + 1]
+		var z := (p1 - p0).normalized()
+		var x := _side.rotated(z, -_roll((float(i) + 0.5) / float(n)))
+		x = (x - z * x.dot(z)).normalized()
+		var at := home * Transform3D(Basis(x, z.cross(x).normalized(), z), (p0 + p1) * 0.5)
+		for k in SLATS:
+			_slats.set_instance_transform(i * SLATS + k, at * _slat_in[i * SLATS + k])
+	# The two deck ropes, the two handropes, and the uprights between them.
+	const HAND := WIDTH * 0.5 + 0.06
+	for i in n + 1:
+		var p := _joints[i]
+		var x := _across[i]
+		var y := _over[i]
+		var deck_l := p - x * WIDTH * 0.5 - y * 0.06
+		var deck_r := p + x * WIDTH * 0.5 - y * 0.06
+		var hand_l := p - x * HAND + y * RAIL_H
+		var hand_r := p + x * HAND + y * RAIL_H
+		_rope_between(4 * n + i * 2, home, hand_l, deck_l)
+		_rope_between(4 * n + i * 2 + 1, home, hand_r, deck_r)
+		if i == n:
+			break
+		p = _joints[i + 1]
+		x = _across[i + 1]
+		y = _over[i + 1]
+		_rope_between(i, home, deck_l, p - x * WIDTH * 0.5 - y * 0.06)
+		_rope_between(n + i, home, deck_r, p + x * WIDTH * 0.5 - y * 0.06)
+		_rope_between(2 * n + i, home, hand_l, p - x * HAND + y * RAIL_H)
+		_rope_between(3 * n + i, home, hand_r, p + x * HAND + y * RAIL_H)
 
 # The deck's collision: its walking surface from ramp to ramp, and the rope sides as
 # walls a keeper can't step over (both faces collide).
@@ -301,8 +333,7 @@ func _update_shape() -> void:
 	var r1: Vector3 = _ramp[1]
 	rows.append([r0 - _side * hw, r0 + _side * hw])
 	for i in SEGMENTS + 1:
-		var u := float(i) / float(SEGMENTS)
-		rows.append([_rope_at(u, -hw, 0.0), _rope_at(u, hw, 0.0)])
+		rows.append([_joints[i] - _across[i] * hw, _joints[i] + _across[i] * hw])
 	rows.append([r1 - _side * hw, r1 + _side * hw])
 	for i in rows.size() - 1:
 		var l0: Vector3 = rows[i][0]
@@ -327,7 +358,7 @@ func _rope_at(u: float, lat: float, up: float) -> Vector3:
 	var n := Vector3.UP * cos(roll) - _side * sin(roll)
 	return base + s * lat + n * up
 
-func _rope_between(which: int, p0: Vector3, p1: Vector3) -> void:
+func _rope_between(which: int, home: Transform3D, p0: Vector3, p1: Vector3) -> void:
 	var d := p1 - p0
 	var l := d.length()
 	if l < 0.001:
@@ -335,4 +366,4 @@ func _rope_between(which: int, p0: Vector3, p1: Vector3) -> void:
 	var y := d / l
 	var x := y.cross(Vector3.UP if absf(y.y) < 0.95 else Vector3.RIGHT).normalized()
 	var z := x.cross(y)
-	_cords.set_instance_transform(which, global_transform.affine_inverse() * Transform3D(Basis(x, y * l, z), (p0 + p1) * 0.5))
+	_cords.set_instance_transform(which, home * Transform3D(Basis(x, y * l, z), (p0 + p1) * 0.5))

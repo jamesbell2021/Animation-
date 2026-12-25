@@ -63,7 +63,7 @@ func _ready() -> void:
 		var l := OmniLight3D.new()
 		l.light_color = Color(1.0, 0.78, 0.42)
 		l.omni_range = 6.5
-		l.light_energy = 0.0
+		Look.shine(l, 0.0)
 		l.shadow_enabled = false
 		add_child(l)
 		_flashes.append(l)
@@ -249,7 +249,7 @@ func flash(at: Vector3, dir: Vector3, size: float = 1.0) -> void:
 	# Back from the muzzle and up: it lights the shooter and the street, and doesn't burn
 	# a white hole in a wall they stand close to.
 	_flashes[i].global_position = at - dir * 0.6 + Vector3(0.0, 0.5, 0.0)
-	_flashes[i].light_energy = 1.5
+	Look.shine(_flashes[i], 1.5)
 	_cards[i].global_position = at + dir * 0.15
 	_cards[i].scale = Vector3.ONE * randf_range(0.55, 0.85) * size
 	_cards[i].visible = true
@@ -331,7 +331,7 @@ func _process(delta: float) -> void:
 		if _flash_t[i] > 0.0:
 			_flash_t[i] -= delta
 			if _flash_t[i] <= 0.0:
-				_flashes[i].light_energy = 0.0
+				Look.shine(_flashes[i], 0.0)
 				_cards[i].visible = false
 	for a: Array in _arcs.duplicate():
 		a[1] = float(a[1]) - delta

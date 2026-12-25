@@ -12,7 +12,7 @@ that moves is in `scenes/horde`.
 The point of it is the seven villagers (`HordeFolk`), not the ground.
 
 - **Between waves they are out in the streets**, and each does the crew a good turn while
-  they live: Father Baird bars the kirk doors, Isla Rennie finds scrap, Sandy Coull tends
+  they live: Mr Baird bars the kirk doors, Isla Rennie finds scrap, Sandy Coull tends
   the light, Morag Duthie and Nurse Buchan heal, Tam Geddes hands out petrol bombs, Peter
   Main mends what's built. Lose one and that's lost too.
 - **At the horn they run for the kirk.** A few are always late, and the first of the horde
@@ -99,7 +99,9 @@ The point of it is the seven villagers (`HordeFolk`), not the ground.
 ## How it's made
 
 - `HordeField`: a one-metre grid over the town; a flood from the keepers (and one from
-  the kirk door) gives every cell the way to go. What's built adds cost, not a wall.
+  the kirk door) gives every cell the way to go. What's built adds cost, not a wall. The
+  floods are worked out on another thread (`ask`, then `take` when they're ready), so the
+  fight never waits for them; `survey()` again if the streets themselves change.
 - `Swarm` and `Mob`: the horde, moved in one loop, with no physics body or script per
   creature. Each wears its model with one shared material (`shaders/mob.gdshader`).
 - `Fighter`, `HordeInput`, `HordeArms`: the keeper, their controls as a plain

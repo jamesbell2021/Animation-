@@ -149,6 +149,7 @@ func _ready() -> void:
 	_build_homestead()
 	_build_holm()
 	_build_islet()
+	SeaWaves.stand_rocks(_sea_mat, Rect2(-40.0, -60.0, 130.0, 100.0), _standing)
 	_build_fences()
 	_build_ladders()
 	FindPlaces.rock(self)
@@ -894,12 +895,10 @@ func _build_rocks() -> void:
 		var p: Vector3 = boulders[i]
 		p.y -= 0.1
 		_stone(kit, 500 + i * 13, Vector3(0.9, 0.6, 0.8), p, Look.STONE, 0.8)
-	var stacks := [Vector3(-25.0, 0, -13.0), Vector3(30.5, 0, -19.5), Vector3(-10.0, 0, -27.0), Vector3(15.0, 0, -24.0), Vector3(-26.5, 0, 9.0), Vector3(25.0, 0, 12.5), Vector3(-16.0, 0, 22.0)]
-	for i in stacks.size():
-		var p: Vector3 = stacks[i]
-		var h := 2.5 + float(i % 3) * 1.4
-		p.y = Terrain.SEA_LEVEL - 0.6
-		_stone(kit, 900 + i * 17, Vector3(2.4, h * 2.0, 2.0), p, Color(0.26, 0.27, 0.27), 0.5)
+	# (Where, how wide and how high: the taller ones to the north, out of the way of the view.)
+	for a: Array in [[-25.0, -13.0, 2.9, 3.6], [30.5, -19.5, 3.3, 6.4], [-10.0, -27.0, 3.0, 5.2], [15.0, -24.0, 2.5, 3.1], [-26.5, 9.0, 3.1, 5.6], [25.0, 12.5, 2.3, 3.4], [-16.0, 22.0, 2.8, 2.6]]:
+		var i := _stack_tops.size()
+		_stack_tops.append(_stack(kit, 900 + i * 17, Vector3(a[2], a[3], float(a[2]) * 0.8), Vector2(a[0], a[1]), Color(0.33, 0.32, 0.30), float(i) * 0.9))
 	kit.build(self, "Crags")
 	turf.build(self, "Turf", RockDress.turf_mat())
 
@@ -908,10 +907,21 @@ const CRAG_ROCK_DARK := Color(0.27, 0.265, 0.255)
 
 # A stone in `kit`, turned by its seed.
 func _stone(kit: RockKit, seed_value: int, size: Vector3, pos: Vector3, base: Color, moss: float) -> void:
+	if pos.y + size.y * 0.4 > Terrain.SEA_LEVEL + 0.1 and Terrain.height_at(pos.x, pos.z) < Terrain.SEA_LEVEL - 0.25:
+		_standing.append(Vector3(pos.x, pos.z, minf(size.x, size.z) * 0.42))
 	kit.stone(Transform3D(Basis(Vector3.UP, float(seed_value % 360) * 0.0174533), pos), seed_value, size, base, moss, Terrain.SEA_LEVEL)
 
 # The clifftops' edges, for the grass that hangs over them.
 var _lips: Array = []
+func _stack(kit: RockKit, seed_value: int, size: Vector3, at: Vector2, base: Color, turn: float) -> Vector3:
+	_standing.append(Vector3(at.x, at.y, (size.x + size.z) * 0.25))
+	return kit.stack(Vector3(at.x, Terrain.SEA_LEVEL, at.y), seed_value, size, base, turn)
+
+# The tops of the sea stacks, for the birds.
+var _stack_tops := PackedVector3Array()
+# The rocks that stand in the water clear of the land (x, z, how far out they reach): the
+# sea breaks round them.
+var _standing: Array[Vector3] = []
 
 func _build_grass() -> void:
 	var rng := RandomNumberGenerator.new()
@@ -1112,6 +1122,10 @@ func _build_islet() -> void:
 			gulls.add_perch(Vector3(p.x, h, p.y), rng.randf() * TAU, 3)
 		elif _count_perches(4) < 8 and h > Terrain.SEA_LEVEL + 0.12 and h < Terrain.SEA_LEVEL + 0.7:
 			gulls.add_perch(Vector3(p.x, h, p.y), into_wind, 4)
+	# And on the sea stacks: a shag with its wings out, a gull beside it.
+	for w in _stack_tops:
+		gulls.add_perch(w, into_wind, 4)
+		gulls.add_perch(w + Vector3(0.45, -0.06, 0.25), into_wind, 2)
 
 # Last of all that's on the shore, so the seals can see what's lying there already.
 func _build_wildlife() -> void:
@@ -1267,9 +1281,7 @@ func _build_holm_rocks(rng: RandomNumberGenerator, kit: RockKit) -> void:
 		sp = c + Vector2(sin(sa), cos(sa)) * float(k) * 0.25
 		if Terrain.holm_edge_dist(sp.x, sp.y) > 7.0:
 			break
-	for t in 3:
-		var w := 2.4 - float(t) * 0.45
-		_stone(kit, 2500 + t, Vector3(w, 2.2, w * 0.9), Vector3(sp.x, Terrain.SEA_LEVEL - 0.6 + float(t) * 1.7, sp.y), HOLM_ROCK, 0.12 if t == 2 else 0.0)
+	_stack_tops.append(_stack(kit, 2517, Vector3(2.9, 6.0, 2.4), sp, HOLM_ROCK, 0.5))
 	# Boulders where the rock breaks through the turf.
 	var b := 0
 	for i in 600:

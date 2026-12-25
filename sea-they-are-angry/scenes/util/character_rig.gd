@@ -71,6 +71,9 @@ var markers := {}
 var clips := {}
 var tree: AnimationTree
 var _loco: Array[String] = []
+# Each of those clips' own speed (m/s), and how long its cycle is.
+var _loco_speed := PackedFloat32Array()
+var _loco_period := PackedFloat32Array()
 var _activities: Array[String] = []
 var _speed := 0.0
 ## Play the walk and run backwards (backing away from what the keeper faces).
@@ -108,8 +111,10 @@ var _look_at := Vector3.INF
 var _look := Vector2.ZERO
 var _look_weight := 0.0
 
-## Which model it is ("callum_keeper.glb").
+## Which model it is ("callum_keeper"), and the one it has changed into, if it has
+## (Outfits.wear: "gansey_callum_keeper").
 var model := ""
+var worn := ""
 
 ## Load a character by name; null when the model is missing (callers keep their fallback).
 static func create(model: String) -> CharacterRig:
@@ -186,6 +191,8 @@ func _setup_clips(inst: Node3D, info: Dictionary) -> void:
 	for n in LOCO:
 		if clips.has(n):
 			_loco.append(n)
+			_loco_speed.append(maxf(0.05, float(clips[n].get("speed", 1.0))))
+			_loco_period.append(maxf(0.1, float(clips[n].get("period", 1.0))))
 	for n in clips:
 		if n not in NOT_ACTIVITIES and n not in UPPER_SHOTS and n not in FULL_SHOTS:
 			_activities.append(n)
@@ -413,11 +420,8 @@ func _run_clips(delta: float) -> void:
 	var rate := 1.0
 	var move := 0.0
 	if not _loco.is_empty():
-		var sp: Array[float] = []
-		var per: Array[float] = []
-		for n in _loco:
-			sp.append(maxf(0.05, float(clips[n].get("speed", 1.0))))
-			per.append(maxf(0.1, float(clips[n].get("period", 1.0))))
+		var sp := _loco_speed
+		var per := _loco_period
 		move = clampf(v / (sp[0] * 0.5), 0.0, 1.0)
 		if v <= sp[0] or _loco.size() == 1:
 			want_blend = 0.0

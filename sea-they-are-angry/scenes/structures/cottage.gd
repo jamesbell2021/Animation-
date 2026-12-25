@@ -263,9 +263,9 @@ func _set_windows(lit: bool) -> void:
 	_window_mat.albedo_color = WINDOW_LIT if lit else WINDOW_DARK
 	_window_mat.emission = WINDOW_LIT
 	_window_mat.emission_energy_multiplier = WINDOW_GLOW if lit else 0.0
-	_lamp.light_energy = LAMP_ENERGY if lit else 0.0
+	Look.shine(_lamp, LAMP_ENERGY if lit else 0.0)
 	if _room_light:
-		_room_light.light_energy = 1.2 if lit else 0.0
+		Look.shine(_room_light, 1.2 if lit else 0.0)
 
 func _start_smoke() -> void:
 	_smoke_fx = FX.chimney_smoke(get_parent(), to_global(_chimney_top))

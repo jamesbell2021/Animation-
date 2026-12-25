@@ -325,25 +325,27 @@ func _voices(delta: float) -> void:
 		return
 	Audio.sfx("squid_click" if m.kind == "squid" else ("crab_scuttle" if m.kind == "crab" else "groan"), m.pos, -9.0, 0.35)
 
+# One field at a time, worked out beside the game (HordeField.ask).
 func _refresh_fields(delta: float) -> void:
+	field.take()
 	_field_t -= delta
-	if _field_t > 0.0:
+	if _field_t > 0.0 or field.busy():
 		return
 	_field_t = 0.16
 	_field_turn += 1
 	var lane := _field_turn % 6
 	if lane == 0:
-		field.flood_kirk()
+		field.ask(&"to_kirk", field.kirk_cells())
 	elif lane == 3 and folk != null and folk.count(HordeFolk.CARRIED) > 0:
-		field.flood_sea()
+		field.ask(&"to_sea", field.sea_cells())
 	elif (lane == 2 or lane == 5) and folk != null and not folk.out_points().is_empty():
-		field.flood_folk(folk.out_points())
+		field.ask(&"to_folk", field.cells_near(folk.out_points()))
 	else:
 		var pts: Array = []
 		for f in fighters:
 			if is_instance_valid(f) and not f.down:
 				pts.append(f.global_position)
-		field.flood_keepers(pts)
+		field.ask(&"to_keepers", field.cells_near(pts) if not pts.is_empty() else field.kirk_cells())
 
 func _rehash() -> void:
 	_hash.clear()

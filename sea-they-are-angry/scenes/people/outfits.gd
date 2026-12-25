@@ -1,8 +1,9 @@
 class_name Outfits
 extends RefCounted
-## What the seven of Kirkhaven wear, so that from the camera nobody takes one of them for
-## a keeper. Each of the seven borrows a keeper's model (Villagers.ROSTER, "model");
-## dress() makes it a townsperson's in three ways:
+## What the people of Kirkhaven look like, so that nobody takes one of them for a keeper.
+## Each has a body of their own (art/characters/folk_<id>.glb: person()), clothes and all.
+## Where one's missing they borrow a keeper's model (Villagers.ROSTER, "model") and dress()
+## makes it a townsperson's in three ways:
 ## - it repaints a copy of the model's texture part by part (the coat, the trousers, the
 ##   hair), keeping the shading that was baked into it;
 ## - it takes away the parts that are the keeper's own (the hat, a beard, the tools);
@@ -176,9 +177,22 @@ static var _prop_meshes := {}
 static var _cloth: StandardMaterial3D
 static var _cloth_open: StandardMaterial3D
 
+const OWN := "folk_"
+
+## A villager (or Dod Wiseman) by id: their own body, or a keeper's to be dressed as them.
+## Put it in the tree, then call dress().
+static func person(id: String) -> CharacterRig:
+	if ResourceLoader.exists(CharacterRig.DIR % (OWN + id)):
+		var own := CharacterRig.create(OWN + id)
+		if own != null:
+			return own
+	var look: Dictionary = LOOKS.get(id, {})
+	return CharacterRig.create(Players.MODELS[int(look.get("model", Villagers.who(id).get("model", 0))) % Players.MODELS.size()])
+
 ## Give a villager's rig the look that goes with their id. The rig must be in the tree.
+## (One with a body of its own came dressed.)
 static func dress(rig: CharacterRig, id: String) -> void:
-	if rig == null or rig.mesh == null or rig.skeleton == null or not LOOKS.has(id):
+	if rig == null or rig.mesh == null or rig.skeleton == null or not LOOKS.has(id) or rig.model.begins_with(OWN):
 		return
 	var look: Dictionary = LOOKS[id]
 	var model: String = Players.MODELS[int(look.get("model", Villagers.who(id).get("model", 0))) % Players.MODELS.size()]
@@ -202,6 +216,24 @@ static func dress(rig: CharacterRig, id: String) -> void:
 	_add_cloak(rig, key, look.get("cloak", {}))
 	_add_props(rig, key, look.get("props", []))
 
+# A body's whole mesh, and the same without what's carried, by model.
+static var _whole := {}
+static var _bare := {}
+
+## What one of them carries as part of their own body (Mr Baird's bible): there, or not.
+static func carrying(rig: CharacterRig, yes: bool) -> void:
+	if rig == null or rig.mesh == null or not rig.model.begins_with(OWN):
+		return
+	if not _whole.has(rig.model):
+		_whole[rig.model] = rig.mesh.mesh
+		var arrays := (rig.mesh.mesh as ArrayMesh).surface_get_arrays(0)
+		var uv2: Variant = arrays[Mesh.ARRAY_TEX_UV2]
+		if uv2 is PackedVector2Array:
+			_bare[rig.model] = _cut({"arrays": arrays, "tri_part": _tell_parts(uv2, arrays[Mesh.ARRAY_INDEX])}, ["kit"])
+	var want: Mesh = _whole[rig.model] if yes or _bare.get(rig.model) == null else _bare[rig.model]
+	if rig.mesh.mesh != want:
+		rig.mesh.mesh = want
+
 ## What a keeper somebody's playing can put on over what they came in (Settings), as a look
 ## of its own on whichever model they are. "knit": the parts with a pattern worked in them.
 const WORN := {
@@ -216,6 +248,8 @@ const WORN := {
 
 static func wear(rig: CharacterRig, what: String, model: String) -> void:
 	if rig == null or rig.mesh == null or rig.material == null or not WORN.has(what):
+		return
+	if _change(rig, what + "_" + model):
 		return
 	var look: Dictionary = WORN[what]
 	var key := "worn_" + what + "/" + model
@@ -233,6 +267,33 @@ static func wear(rig: CharacterRig, what: String, model: String) -> void:
 	rig.mesh.material_override = mat
 	if _meshes[key] != null:
 		rig.mesh.mesh = _meshes[key]
+
+# Into a body made with it on (art/characters/gansey_<keeper>.glb: the same bones), if
+# there is one.
+static func _change(rig: CharacterRig, to: String) -> bool:
+	if not ResourceLoader.exists(CharacterRig.DIR % to):
+		return false
+	var scene := load(CharacterRig.DIR % to) as PackedScene
+	var inst: Node = scene.instantiate() if scene != null else null
+	if inst == null:
+		return false
+	var found := inst.find_children("*", "MeshInstance3D", true, false)
+	var skels := inst.find_children("*", "Skeleton3D", true, false)
+	var ok := not found.is_empty() and not skels.is_empty() and (skels[0] as Skeleton3D).get_bone_count() == rig.skeleton.get_bone_count()
+	if ok:
+		var from := found[0] as MeshInstance3D
+		var src := from.get_active_material(0) as StandardMaterial3D
+		rig.mesh.mesh = from.mesh
+		rig.mesh.skin = from.skin
+		if src != null:
+			var mat := src.duplicate() as StandardMaterial3D
+			mat.roughness = rig.material.roughness
+			mat.next_pass = rig.material.next_pass
+			rig.material = mat
+			rig.mesh.material_override = mat
+		rig.worn = to
+	inst.free()
+	return ok
 
 ## The coats somebody can choose between, by the number kept with the profile ("coat"):
 ## the Board's blue, the oilskin a hard sea earns, and Dougie Duthie's gansey.

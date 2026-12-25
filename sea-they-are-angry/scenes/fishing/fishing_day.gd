@@ -184,11 +184,7 @@ func _build_people() -> void:
 	var seat := HarbourProps.fish_boxes(2, 11)
 	_peter.add_child(seat)
 	seat.position = Vector3(0.0, 0.0, 0.12)
-	var w: Dictionary = {}
-	for v: Dictionary in Villagers.ROSTER:
-		if String(v["id"]) == "main":
-			w = v
-	_peter_rig = CharacterRig.create(Players.MODELS[int(w.get("model", 0)) % Players.MODELS.size()])
+	_peter_rig = Outfits.person("main")
 	if _peter_rig != null:
 		_peter_rig.scale = Vector3.ONE * Player.MODEL_SCALE
 		_peter.add_child(_peter_rig)

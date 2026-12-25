@@ -114,8 +114,8 @@ func _process(delta: float) -> void:
 	_flash = maxf(0.0, _flash - delta)
 	var low := hull < hull_max * 0.3
 	_hull_label.text = "%d / %d" % [hull, hull_max]
-	_hull_label.add_theme_color_override("font_color", RED if low or _flash > 0.0 else PALE)
-	(_hull.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = RED if low or fmod(_flash, 0.2) > 0.1 else HULL
+	Fonts.ink(_hull_label, RED if low or _flash > 0.0 else PALE)
+	Fonts.fill(_hull, RED if low or fmod(_flash, 0.2) > 0.1 else HULL)
 	_helm.text = "At the wheel: %s" % String(escape.call("helm_name"))
 	var n: int = int(escape.call("people_count"))
 	_people.text = ("Aboard: %d of Kirkhaven's people" % n) if n != 1 else "Aboard: one of Kirkhaven's people"

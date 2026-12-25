@@ -47,6 +47,9 @@ var haste := 1.0
 ## Sitting on the water, not on anything.
 var afloat := false
 
+# The ground (or the sea) under it, looked up now and then while it's well above it.
+var _floor := 0.0
+var _floor_t := 0.0
 var _flap := 0.0
 var _flapping := 0.0
 var _flap_burst := 0.0
@@ -221,9 +224,12 @@ func _process(delta: float) -> void:
 		_orient(delta)
 		_wings(delta)
 		return
-	var floor_y := maxf(Terrain.height_at(global_position.x, global_position.z), Terrain.SEA_LEVEL) + 0.35
-	if global_position.y < floor_y and task != "perch":
-		global_position.y = floor_y
+	_floor_t -= delta
+	if _floor_t <= 0.0 or global_position.y < _floor + 4.0:
+		_floor_t = randf_range(0.15, 0.25)
+		_floor = maxf(Terrain.height_at(global_position.x, global_position.z), Terrain.SEA_LEVEL) + 0.35
+	if global_position.y < _floor and task != "perch":
+		global_position.y = _floor
 		vel.y = maxf(vel.y, 1.0)
 	_orient(delta)
 	_wings(delta)

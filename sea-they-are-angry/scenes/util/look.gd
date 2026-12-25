@@ -143,6 +143,12 @@ const GLOWS := {
 }
 static var _held := {}
 
+## Set a light's strength, and take it out of the scene altogether while it has none: at
+## nothing it still costs as much to draw as at its brightest (its shadows above all).
+static func shine(light: Light3D, energy: float) -> void:
+	light.light_energy = energy
+	light.visible = energy > 0.0
+
 ## Give a prop from art/props its finishes. Returns it.
 static func held(node: Node3D) -> Node3D:
 	for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):

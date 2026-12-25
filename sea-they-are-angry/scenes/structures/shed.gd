@@ -65,7 +65,7 @@ func _build() -> void:
 	d.finish(_door)
 	var out := MeshKit.new()
 	# Outside: the oil drum by the door, nets and floats on pegs, a coil, a pair of oars.
-	_oil_drum(out, Vector3(-1.2, 0.0, -DEPTH * 0.5 - 0.4))
+	_oil_drum(Vector3(-1.2, 0.0, -DEPTH * 0.5 - 0.4), 0.87, 2.0)
 	var wx := WIDTH * 0.5
 	out.timber("beam", Vector3(wx + 0.03, 1.72, -0.85), Vector3(wx + 0.03, 1.72, 0.75), 0.09, 0.03, Color(0.4, 0.33, 0.25), Vector3.RIGHT)
 	for k in 4:
@@ -168,13 +168,11 @@ func _slates() -> void:
 		k.bevelled("beam", Vector3(0.07, 0.1, run - 0.04), Vector3(-WIDTH * 0.45 + WIDTH * 0.9 * float(j) / 6.0, -0.1, 0.0), Color(0.34, 0.28, 0.21), Basis.IDENTITY, 0.008)
 	k.finish(_roof)
 
-func _oil_drum(k: MeshKit, at: Vector3) -> void:
-	var c := Color(0.2, 0.25, 0.25)
-	k.cyl("iron", 0.27, 0.27, 0.8, at + Vector3(0.0, 0.4, 0.0), c, 16)
-	for y: float in [0.02, 0.28, 0.53, 0.79]:
-		k.torus("iron", 0.272, 0.014, at + Vector3(0.0, y, 0.0), c.darkened(0.2) if y > 0.1 and y < 0.7 else Color(0.36, 0.2, 0.12), Basis.IDENTITY, 16, 5)
-	k.cyl("iron", 0.03, 0.03, 0.03, at + Vector3(0.14, 0.81, 0.05), Color(0.36, 0.2, 0.12), 8)
-	k.box("rust", Vector3(0.18, 0.24, 0.005), at + Vector3(0.02, 0.42, -0.27), Color(0.8, 0.7, 0.62))
+func _oil_drum(at: Vector3, size: float, turned: float) -> void:
+	var d := LootLook.piece("res://art/props/defences/drum_diesel.glb", size)
+	add_child(d)
+	d.position = at
+	d.rotation.y = turned
 
 # The workbench along the back wall with a vice, the shotgun lying on it while it's in
 # the shed, tins of rat poison and a sheaf of arrows; the weed burner in the corner;
@@ -225,8 +223,7 @@ func _furnish() -> void:
 		for i in 3:
 			var t := Geo.cyl(self, 0.06, 0.12, Color.WHITE, Vector3(-ix + 0.15, 0.38 + float(k) * 0.32, -0.35 + float(i) * 0.3))
 			t.material_override = Look.flat_mat([Color(0.3, 0.42, 0.55), Color(0.62, 0.6, 0.55), Color(0.45, 0.5, 0.3)][(i + k) % 3], 0.5)
-	var drum := Geo.cyl(self, 0.24, 0.7, Color.WHITE, Vector3(ix - 0.3, 0.35, iz - 0.3))
-	drum.material_override = Look.flat_mat(Color(0.22, 0.32, 0.22), 0.5)
+	_oil_drum(Vector3(ix - 0.3, 0.0, iz - 0.3), 0.75, 0.6)
 	Bake.fold(self, [_gun, _burner, _low_wall])
 	_show_kit()
 

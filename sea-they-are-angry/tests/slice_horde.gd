@@ -64,9 +64,9 @@ func _go() -> void:
 	check(field.edges.size() > 40, "the sea front has places to come up (%d)" % field.edges.size())
 	check(field.is_open(f.global_position.x, f.global_position.z), "the keeper stands on open ground")
 	# The flow field.
-	g.swarm._refresh_fields(1.0)
-	g.swarm._refresh_fields(1.0)
-	g.swarm._refresh_fields(1.0)
+	for i in 3:
+		g.swarm._refresh_fields(1.0)
+		field.finish()
 	var far := Vector3(-24.0, 0.0, 3.0)
 	var here = field.cell_of(far.x, far.z)
 	var cost: int = field.to_keepers[here.y * 80 + here.x]

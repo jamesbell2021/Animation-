@@ -88,7 +88,7 @@ func _build() -> void:
 	# Its own cold glow on the water about it: it is seen coming in the dark.
 	_glow = OmniLight3D.new()
 	_glow.light_color = GLOW
-	_glow.light_energy = 0.0
+	Look.shine(_glow, 0.0)
 	_glow.omni_range = 7.0
 	_glow.shadow_enabled = false
 	add_child(_glow)
@@ -244,7 +244,7 @@ func _draw() -> void:
 		_swirl_mat.emission_energy_multiplier = 0.5 + (1.4 * pulse if danger else 0.3)
 		var r := radius * (0.85 + 0.1 * pulse) if not lurking else radius * 0.7
 		_swirl.scale = Vector3(r, 0.4, r)
-	_glow.light_energy = 0.0 if lurking else 2.2 * _rise
+	Look.shine(_glow, 0.0 if lurking else 2.2 * _rise)
 	if lurking:
 		return
 	# The arm: up out of the water at its root, rearing, and its end curled over like a

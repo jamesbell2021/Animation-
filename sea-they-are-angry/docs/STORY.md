@@ -109,6 +109,7 @@ The words are in `scenes/people/talk_words.gd`; the facts are here.
 - **Morag Duthie's** husband Dougie was lost with the *Guiding Star* on 3 November 1971.
   His glass is on the top shelf of The Creel, upside down.
 - **Peter Main** was sixteen, the only one saved off her, on a fish box eleven miles out.
+  His hair was black when she sailed and white when they found him: he is thirty-two now.
   Something under the sea had hold of the boat, and of him, and let go when the rock's
   light came round. Dougie put him on the box. He tells Morag on the rock, if both live.
 - **Nurse Buchan** took in a man one February who was as cold as the sea and shut his

@@ -54,6 +54,24 @@ static func set_place(mat: ShaderMaterial, shores: Array, shelter: float = 1.0, 
 		mat.set_shader_parameter("shore_%d" % i, ImageTexture.create_from_image(img))
 		mat.set_shader_parameter("shore_rect_%d" % i, Vector4(r.position.x, r.position.y, r.size.x, r.size.y))
 
+## Tell the sea's material of the rocks standing in the water clear of the shore, each a
+## Vector3 (x, z, how far out it reaches), inside `rect`: it breaks white round them.
+static func stand_rocks(mat: ShaderMaterial, rect: Rect2, rocks: Array[Vector3]) -> void:
+	const CELLS := 4.0      # to the metre
+	const FAR := 4.0
+	var img := Image.create(int(rect.size.x * CELLS), int(rect.size.y * CELLS), false, Image.FORMAT_RF)
+	img.fill(Color(FAR, 0.0, 0.0))
+	for r in rocks:
+		var c := (Vector2(r.x, r.y) - rect.position) * CELLS
+		var n := int(ceilf((r.z + FAR) * CELLS))
+		for j in range(maxi(0, int(c.y) - n), mini(img.get_height(), int(c.y) + n + 1)):
+			for i in range(maxi(0, int(c.x) - n), mini(img.get_width(), int(c.x) + n + 1)):
+				var d := (Vector2(float(i) + 0.5, float(j) + 0.5) - c).length() / CELLS - r.z
+				if d < img.get_pixel(i, j).r:
+					img.set_pixel(i, j, Color(d, 0.0, 0.0))
+	mat.set_shader_parameter("rocks", ImageTexture.create_from_image(img))
+	mat.set_shader_parameter("rocks_rect", Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
+
 static func shelter_at(p: Vector2) -> float:
 	return lerpf(_shelter, 1.0, smoothstep(_open_from.x, _open_from.y, p.y))
 

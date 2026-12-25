@@ -156,7 +156,7 @@ Same kit, same finishes.
 ```bash
 $B art/source/props/build_loot.py    -- art/props/loot      # sea-glass, scrap, flask, gun crate, glands, jars, driftwood, kelp
 $B art/source/props/build_harbour.py -- art/props/harbour   # the lifebelt on its post
-$B art/source/props/build_defences.py -- art/props/defences # what's built in Hold the Town: a barricade in three courses, spikes, a petrol drum (whole and burst), an arc lamp, a broken board
+$B art/source/props/build_defences.py -- art/props/defences # what's built in Hold the Town: a barricade in three courses, spikes, a petrol drum (whole and burst), an arc lamp, a broken board; and the diesel drum in the camp and the shed
 ```
 
 - `LootLook.piece("flask", 1.7, rim)` gives one, with its finishes on and a rim of light in its

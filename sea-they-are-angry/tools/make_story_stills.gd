@@ -428,9 +428,10 @@ func _stand(main: Node, i: int, at: Vector3, toward: Vector3) -> void:
 
 ## Somebody else standing about (a townsman, a survivor): `model` counts through the
 ## keepers' models, as harbour.gd's townsfolk do.
-func _figure(main: Node, model: int, at: Vector3, toward: Vector3) -> Node3D:
+func _figure(main: Node, model: int, at: Vector3, toward: Vector3, rig: Node3D = null) -> Node3D:
 	var models: Array = root.get_node("Players").MODELS
-	var rig: Node3D = load("res://scenes/util/character_rig.gd").create(String(models[model % models.size()]))
+	if rig == null:
+		rig = load("res://scenes/util/character_rig.gd").create(String(models[model % models.size()]))
 	if rig == null:
 		return null
 	main.add_child(rig)
@@ -444,7 +445,7 @@ func _figure(main: Node, model: int, at: Vector3, toward: Vector3) -> Node3D:
 
 ## One of the seven of Kirkhaven, in their own clothes (Outfits).
 func _villager(main: Node, id: String, at: Vector3, toward: Vector3) -> Node3D:
-	var rig := _figure(main, int(Villagers.who(id).get("model", 0)), at, toward)
+	var rig := _figure(main, 0, at, toward, Outfits.person(id))
 	if rig != null:
 		Outfits.dress(rig, id)
 	return rig

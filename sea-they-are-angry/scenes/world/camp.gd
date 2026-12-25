@@ -395,18 +395,16 @@ func _water_tank(at: Vector3) -> void:
 	add_child(body)
 	Geo.box_shape(body, Vector3(1.4, 2.8, 1.4), at + Vector3(0.0, 1.4, 0.0))
 
-# An oil drum, rusted or still in its paint, standing or on its side.
+# A drum of the generator's diesel, standing or on its side.
 func _drum(at: Vector3, i: int) -> void:
-	var paint: Color = [Color(0.8, 0.72, 0.66), Color(0.5, 0.66, 0.5), Color(0.45, 0.55, 0.7)][i % 3]
-	var b := Basis(Vector3.UP, float(i) * 1.1)
-	var mid := at + Vector3(0.0, 0.44, 0.0)
+	const K := 0.93
+	var d := LootLook.piece("res://art/props/defences/drum_diesel.glb", K)
+	add_child(d)
+	var b := Basis(Vector3.UP, 0.4 + float(i) * 1.9)
 	if i == 3:
 		b = Basis(Vector3.UP, 0.5) * Basis(Vector3.BACK, PI * 0.5)
-		mid.y = at.y + 0.29
-	_k.cyl("rust", 0.285, 0.285, 0.84, mid, paint, 18, b)
-	for y: float in [-0.43, -0.14, 0.14, 0.43]:
-		_k.torus("rust", 0.288, 0.014, mid + b * Vector3(0.0, y, 0.0), paint.darkened(0.25), b, 18, 5)
-	_k.cyl("iron", 0.032, 0.032, 0.03, mid + b * Vector3(0.16, 0.43, 0.06), DARK_IRON, 8, b)
+		at += Vector3(0.0, 0.31 * K, 0.0) - b * Vector3(0.0, 0.46 * K, 0.0)
+	d.transform = Transform3D(b.scaled(Vector3.ONE * K), at)
 
 # A low wall of sandbags: the blast wall round the generator house.
 func _sandbags(a: Vector2, b: Vector2) -> void:

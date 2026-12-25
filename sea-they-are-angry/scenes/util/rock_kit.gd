@@ -139,6 +139,115 @@ func stone(xf: Transform3D, seed_value: int, size: Vector3, base: Color, moss: f
 			var cj := _paint(_col(base, f * 1.05), top[j], 1.0, tide, moss, seed_value + i)
 			_tri(mid_top, top[i], top[j], cc, ci, cj)
 
+## A sea stack: a pillar the sea has cut off from its cliff. The same beds, thin and thick,
+## each standing out or worn back by how hard it is; squared off down the joints, with a
+## cleft or two running up it and whole corners gone from some height; undercut where the
+## waves work; and white where the birds sit. `at` is where it comes out of the water,
+## `size` how wide, how high out of the water and how deep, `turn` which way it's squared.
+## Returns its top.
+func stack(at: Vector3, seed_value: int, size: Vector3, base: Color, turn: float = 0.0) -> Vector3:
+	const SIDES := 18
+	const DEEP := 1.3
+	var way := Basis(Vector3.UP, turn)
+	# Its plan: roughly squared, the corners knocked off.
+	var ang := PackedFloat32Array()
+	var plan := PackedFloat32Array()
+	for i in SIDES:
+		var a := TAU * (float(i) + 0.6 * (_h(seed_value, i, 5) - 0.5)) / float(SIDES)
+		ang.append(a)
+		var square := pow(pow(absf(cos(a)), 5.0) + pow(absf(sin(a)), 5.0), -0.2)
+		var r := lerpf(1.0, square, 0.6) * (0.86 + 0.26 * _h(seed_value, i, 7))
+		plan.append(r * (0.76 if _h(seed_value, i, 9) > 0.82 else 1.0))
+	# What has fallen away: [which way, how wide, from how high up, how much is left].
+	var gone: Array = []
+	for g in 4:
+		gone.append([TAU * (float(g) / 4.0 + 0.3 * _h(seed_value, g, 61)), 0.45 + 0.55 * _h(seed_value, g, 63),
+			0.22 + 0.6 * _h(seed_value, g, 65), 0.60 + 0.24 * _h(seed_value, g, 67)])
+	var birds := TAU * _h(seed_value, 5, 61)
+	var lean := Vector3(_h(seed_value, 3, 61) - 0.5, 0.0, _h(seed_value, 4, 61) - 0.5) * 0.2
+	var under := PackedVector3Array()
+	var under_c := PackedColorArray()
+	var y := -DEEP
+	var k := 0
+	var top := at
+	while y < size.y - 0.02:
+		# Thin beds, and now and then a thick one that has stood better than the rest.
+		var th := (0.10 + 0.85 * pow(_h(seed_value, k, 11), 2.4)) * clampf(size.y / 4.5, 0.75, 1.3)
+		var ya := y
+		var yb := minf(size.y, y + th)
+		if size.y - yb < 0.1:
+			yb = size.y
+		th = yb - ya
+		var t := clampf((ya + yb) * 0.5 / size.y, 0.0, 1.0)
+		# Broad under the water, eaten back at the waves' height, then drawing in as it goes up.
+		var mid := (ya + yb) * 0.5
+		var prof := lerpf(1.08, 0.66, pow(t, 1.25)) * lerpf(1.18, 1.0, smoothstep(-0.5, 0.2, mid)) * (1.0 - 0.17 * smoothstep(0.0, 0.3, mid) * (1.0 - smoothstep(0.7, 1.4, mid)))
+		var hard := _h(seed_value, k, 13)
+		prof *= 0.90 if hard < 0.3 and th < 0.4 else 0.95 + 0.09 * hard
+		var tone := 0.74 + 0.42 * _h(seed_value, k, 37)
+		var rust := 0.28 * smoothstep(0.7, 1.0, _h(seed_value, k, 39))
+		var slip := Vector3(sin(mid * 1.7 + float(seed_value)), 0.0, cos(mid * 1.1 + float(seed_value) * 0.7)) * 0.035
+		var ch := minf(th * 0.24, 0.06)
+		var rings: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
+		var cols: Array[PackedColorArray] = [PackedColorArray(), PackedColorArray(), PackedColorArray(), PackedColorArray()]
+		for i in SIDES:
+			var r := plan[i] * prof * (0.955 + 0.09 * _h(seed_value, i * 31 + k, 23)) * (0.9 if _h(seed_value, i * 17 + k, 25) > 0.9 else 1.0)
+			for g: Array in gone:
+				var off := absf(angle_difference(ang[i], float(g[0])))
+				if t > float(g[2]) and off < float(g[1]):
+					r *= float(g[3])
+			var f := tone * (0.86 + 0.28 * _h(seed_value, i, 41 + k / 3))
+			# Whitest on the side the birds like, high up, and streaked down from every ledge.
+			var side := 1.0 - smoothstep(0.6, 2.4, absf(angle_difference(ang[i], birds)))
+			var down := lerpf(0.88, 0.38, _h(seed_value, i, 71) * (0.45 + 0.55 * side))
+			var drip := smoothstep(down - 0.06, down + 0.16, t) * (0.45 + 0.55 * _h(seed_value, i * 7 + k, 73))
+			for q in 4:
+				var rq: float = r * [0.95, 1.0, 0.985, 0.93][q]
+				var yq: float = [ya, ya + ch, yb - ch + (_h(seed_value, i, 29 + k) - 0.5) * minf(th, 0.4) * 0.2, yb][q]
+				var p := at + way * Vector3((cos(ang[i]) * rq + slip.x) * size.x * 0.5, yq, (sin(ang[i]) * rq + slip.z) * size.z * 0.5) + lean * maxf(0.0, yq)
+				var up: float = [0.0, 0.0, 0.2, 0.75][q]
+				var c := _col(base, f * [0.42, 0.94, 1.04, 1.2][q]).lerp(Color(0.46, 0.31, 0.19), rust)
+				c = _paint(c, p, up, at.y + 0.3, 0.0, seed_value + i + k * 3)
+				rings[q].append(p)
+				cols[q].append(c.lerp(GUANO, drip * [0.15, 0.45, 0.85, 1.0][q]))
+		for i in SIDES:
+			var j := (i + 1) % SIDES
+			# From the bed below: a ledge where this one's worn back, a roof where it stands out.
+			if not under.is_empty():
+				_band(under[i], under[j], rings[0][j], rings[0][i], under_c[i], under_c[j], cols[0][j], cols[0][i])
+			for q in 3:
+				_band(rings[q][i], rings[q][j], rings[q + 1][j], rings[q + 1][i], cols[q][i], cols[q][j], cols[q + 1][j], cols[q + 1][i])
+		under = rings[3]
+		under_c = cols[3]
+		y = yb
+		k += 1
+	# The top: rank grass and droppings.
+	for p in under:
+		top += (p - at) / float(SIDES)
+	top += Vector3(0.0, 0.12, 0.0)
+	var crown := Look.MOSS.lerp(GUANO, 0.2)
+	for i in SIDES:
+		var j := (i + 1) % SIDES
+		var rim := under[i].lerp(top, 0.3) + Vector3(0.0, 0.05, 0.0)
+		var rim_j := under[j].lerp(top, 0.3) + Vector3(0.0, 0.05, 0.0)
+		var ci := crown.lerp(GUANO, 0.6 * _h(seed_value, i, 79))
+		var cj := crown.lerp(GUANO, 0.6 * _h(seed_value, j, 79))
+		_band(under[i], under[j], rim_j, rim, under_c[i], under_c[j], cj, ci)
+		_tri(rim, rim_j, top, ci, cj, crown)
+	# What has come off it lies round its foot.
+	for i in 5:
+		var a := float(gone[i % 4][0]) + (_h(seed_value, i, 85) - 0.5) * 0.9
+		var s := size.x * (0.18 + 0.22 * _h(seed_value, i, 87))
+		var d := Vector3(cos(a) * (size.x * 0.52 + s * 0.35), 0.0, sin(a) * (size.z * 0.52 + s * 0.35))
+		stone(Transform3D(Basis(Vector3.UP, a * 3.0), at + way * d - Vector3(0.0, s * 0.2, 0.0)), seed_value + 7 * i, Vector3(s * 1.4, s * 0.9, s), base, 0.0, at.y + 0.2)
+	return top
+
+const GUANO := Color(0.80, 0.79, 0.73)
+
+func _band(a: Vector3, b: Vector3, c: Vector3, d: Vector3, ca: Color, cb: Color, cc: Color, cd: Color) -> void:
+	_tri(a, b, c, ca, cb, cc)
+	_tri(a, c, d, ca, cc, cd)
+
 static func _col(c: Color, k: float) -> Color:
 	return Color(minf(1.0, c.r * k), minf(1.0, c.g * k), minf(1.0, c.b * k), 1.0)
 

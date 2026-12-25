@@ -101,7 +101,7 @@ const STORY := {
 			"You noticed. Upside down, so the dust doesn't get in. Nobody drinks out of it and nobody asks.",
 			"You did, mind. That's all right. Most folk wait until they're leaving."]},
 		{"ask": "Did anybody come back off her?", "say": [
-			"One. Peter Main, that mends the nets. He was sixteen. They found him eleven miles out, holding on to a fish box.",
+			"One. Peter Main, that mends the nets. Sixteen, and his hair as black as a crow. They found him eleven miles out, holding on to a fish box, and it was white.",
 			"He's never told me what happened. Every third of November he comes in, has a half, looks at the glass, and goes home. I've never pushed him."]},
 		{"ask": "Did Peter ever tell you?", "needs": "main", "say": [
 			"Last night. He sat on the end of my bunk and said all of it, like somebody putting down something heavy.",

@@ -167,14 +167,22 @@ func _physics_process(delta: float) -> void:
 	var a := current_angle()
 	_light.spot_angle = a
 	_light.spot_range = r
-	_cone_mesh.height = r
-	_cone_mesh.bottom_radius = r * tan(deg_to_rad(a))
-	_cone.position = Vector3(0.0, 0.0, -r * 0.5)
+	_shape_cone(r, a)
 	var level := generator.power_level()
 	_light.light_energy = ENERGY * level * (1.4 if mode == Lamp.Mode.FOCUSED else 1.0)
 	_cone_mat.set_shader_parameter("intensity", CONE_INTENSITY * level)
 	generator.set_draw(self, DRAW_FOCUSED if mode == Lamp.Mode.FOCUSED else DRAW_WIDE)
 	_sweep(delta, r, a)
+
+# The beam's cone, this long and this wide. (Setting its size builds the mesh again, so
+# only when there's a difference anyone could see.)
+func _shape_cone(r: float, a: float) -> void:
+	var wide := r * tan(deg_to_rad(a))
+	if absf(_cone_mesh.height - r) < 0.15 and absf(_cone_mesh.bottom_radius - wide) < 0.05:
+		return
+	_cone_mesh.height = r
+	_cone_mesh.bottom_radius = wide
+	_cone.position = Vector3(0.0, 0.0, -r * 0.5)
 
 # Where it should be looking: where its keeper aims, or along its sweep.
 func _target() -> Vector3:
@@ -205,9 +213,7 @@ func _net_step(delta: float) -> void:
 	var a := current_angle()
 	_light.spot_angle = a
 	_light.spot_range = r
-	_cone_mesh.height = r
-	_cone_mesh.bottom_radius = r * tan(deg_to_rad(a))
-	_cone.position = Vector3(0.0, 0.0, -r * 0.5)
+	_shape_cone(r, a)
 	var level := generator.power_level() if generator != null else 1.0
 	_light.light_energy = ENERGY * level * (1.4 if mode == Lamp.Mode.FOCUSED else 1.0)
 	_cone_mat.set_shader_parameter("intensity", CONE_INTENSITY * level)

@@ -14,7 +14,6 @@ var kraken: Node
 var _root: Control
 var _stages: Array[Label] = []
 var _bar: ProgressBar
-var _fill: StyleBoxFlat
 var _note: Label
 var _shown := 0.0
 
@@ -53,11 +52,11 @@ func _ready() -> void:
 	bg.border_color = Color(1.0, 0.85, 0.6, 0.25)
 	bg.set_border_width_all(1)
 	bg.set_corner_radius_all(3)
-	_fill = StyleBoxFlat.new()
-	_fill.bg_color = PALE
-	_fill.set_corner_radius_all(3)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = PALE
+	fill.set_corner_radius_all(3)
 	_bar.add_theme_stylebox_override("background", bg)
-	_bar.add_theme_stylebox_override("fill", _fill)
+	_bar.add_theme_stylebox_override("fill", fill)
 	_root.add_child(_bar)
 	_note = Label.new()
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -85,19 +84,19 @@ func _process(delta: float) -> void:
 	for i in _stages.size():
 		var l := _stages[i]
 		var n := i + 1
-		l.add_theme_color_override("font_color", GOLD if n == st else (DIM if n > st else Color(DIM.r, DIM.g, DIM.b, 0.45)))
+		Fonts.ink(l, GOLD if n == st else (DIM if n > st else Color(DIM.r, DIM.g, DIM.b, 0.45)))
 		l.text = ("%s  %s" % [["", "I", "II", "III"][n], kraken.STAGE_NAMES[n]])
 	_bar.value = kraken.health_ratio()
 	var t := float(Time.get_ticks_msec()) * 0.001
 	if kraken.is_rearing():
-		_fill.bg_color = PALE.lerp(Color(1.0, 0.5, 0.35), 0.5 + 0.5 * sin(t * 9.0))
+		Fonts.fill(_bar, PALE.lerp(Color(1.0, 0.5, 0.35), 0.5 + 0.5 * sin(t * 9.0)))
 		_note.text = "It rears up: everything at it!"
 	elif kraken.is_blind():
-		_fill.bg_color = BLIND
+		Fonts.fill(_bar, BLIND)
 		_note.text = "Blind: hit it!"
 	elif kraken.gripping():
-		_fill.bg_color = PALE
+		Fonts.fill(_bar, PALE)
 		_note.text = "An arm up the tower: blind it!"
 	else:
-		_fill.bg_color = PALE
+		Fonts.fill(_bar, PALE)
 		_note.text = ""

@@ -97,7 +97,7 @@ func _ready() -> void:
 		var l := OmniLight3D.new()
 		l.light_color = Color(1.0, 0.6, 0.25)
 		l.omni_range = 16.0
-		l.light_energy = 0.0
+		Look.shine(l, 0.0)
 		add_child(l)
 		_lights.append(l)
 		var ball := MeshInstance3D.new()
@@ -319,7 +319,7 @@ func blast(at: Vector3, radius: float) -> void:
 			if not field.is_open(w.x, w.z) and Terrain.height_at(w.x, w.z) < Terrain.SEA_LEVEL:
 				FX.splash(get_parent(), Vector3(w.x, Terrain.SEA_LEVEL, w.z), 1.8)
 	_lights[i].global_position = at + Vector3(0.0, 1.6, 0.0)
-	_lights[i].light_energy = 7.0
+	Look.shine(_lights[i], 7.0)
 	_lights[i].omni_range = radius * 4.5
 	_light_t[i] = 0.5
 	_fire(_debris[i], at + Vector3(0.0, 0.4, 0.0), Vector3.UP, Color(0.12, 0.1, 0.09), 13.0, 75.0)
@@ -480,7 +480,7 @@ func _process(delta: float) -> void:
 	for i in BLASTS:
 		if _light_t[i] > 0.0:
 			_light_t[i] -= delta
-			_lights[i].light_energy = 7.0 * clampf(_light_t[i] / 0.5, 0.0, 1.0)
+			Look.shine(_lights[i], 7.0 * clampf(_light_t[i] / 0.5, 0.0, 1.0))
 	for b: Dictionary in lens.duplicate():
 		b["t"] = float(b["t"]) - delta
 		# It runs down the glass.

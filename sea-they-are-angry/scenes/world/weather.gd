@@ -156,6 +156,7 @@ func _build_lightning() -> void:
 	_lightning.light_energy = 0.0
 	_lightning.rotation_degrees = Vector3(-35.0, -140.0, 0.0)
 	_lightning.shadow_enabled = true
+	_lightning.visible = false
 	add_child(_lightning)
 
 # The drowned, standing in the sea round the island: pale, hunched, eyes lit.
@@ -223,6 +224,9 @@ func _place_watchers() -> void:
 func _process(delta: float) -> void:
 	storm = move_toward(storm, _target, delta / RAMP)
 	storm_now = storm
+	# (Between strikes it isn't there at all: at no strength it would still have the whole
+	# place's shadows drawn for it every frame, and take half the sun's shadow map.)
+	_lightning.visible = _lightning.light_energy > 0.001
 	_gust = maxf(0.0, _gust - delta * 0.6)
 	# The wind never quite settles: it freshens and eases over half a minute or so, and
 	# veers and backs a few tens of degrees either side of its quarter over minutes.
