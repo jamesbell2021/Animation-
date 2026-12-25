@@ -417,6 +417,8 @@ func _setup_knack() -> void:
 	pass
 func _direct_knack(t: float) -> void:
 	if at(-1.6, t, "more"):
+		# (Out on the open quay, wherever the wave had got them to.)
+		post(0, 4.4, 3.4, Vector3(9.0, 0.0, 3.0))
 		crowd(26, 5.0, 11.0)
 		bring("bloated", clampf(g.fighters[0].global_position.x + 7.0, -18.0, 18.0), 3.0, true)
 	if at(1.9, t, "again"):
