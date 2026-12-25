@@ -1051,11 +1051,15 @@ func bone_position(bone: String) -> Vector3:
 		return global_position
 	return skeleton.global_transform * skeleton.get_bone_global_pose(i).origin
 
+## How much lighter than it's painted it is altogether: a dark thing that has to be seen in
+## the dark.
+var lift := 1.0
+
 ## Multiply the texture by a colour (white = as painted); emission for glows and burns.
 func tint(c: Color, glow: Color = Color.BLACK, energy: float = 0.0) -> void:
 	if material == null:
 		return
-	material.albedo_color = c
+	material.albedo_color = Color(c.r * lift, c.g * lift, c.b * lift, c.a)
 	material.emission_enabled = energy > 0.0
 	material.emission = glow
 	material.emission_energy_multiplier = energy

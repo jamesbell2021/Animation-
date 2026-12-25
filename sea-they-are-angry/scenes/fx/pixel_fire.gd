@@ -26,6 +26,17 @@ static func _quad_mesh() -> QuadMesh:
 		_quad.size = Vector2.ONE
 	return _quad
 
+static var _faces := {}
+
+## A card a metre across with the fire on it already, for particles.
+static func quad(mode: int) -> QuadMesh:
+	if not _faces.has(mode):
+		var q := QuadMesh.new()
+		q.size = Vector2.ONE
+		q.material = material(mode)
+		_faces[mode] = q
+	return _faces[mode]
+
 ## A flame standing on its base: `size` wide and tall, its middle at `pos` (local).
 static func sprite(parent: Node, pos: Vector3, size: Vector2, seed_value: float) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()

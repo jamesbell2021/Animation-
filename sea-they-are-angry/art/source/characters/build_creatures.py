@@ -316,7 +316,10 @@ class Creature:
         ob = self.low
         keep = [m for m in ob.data.materials]
         B.lp_cut(ob, [(p, n, r * cut) for p, n, r in B.lp_joint_cuts(self.P)])
-        W, names = solve(plain, self.rig, lo, hi, K.coords(ob.data), skip=("head", "hand.", "fingers.", "thumb."), h=h)
+        ob.data.update()
+        nor = np.empty(len(ob.data.vertices) * 3)
+        ob.data.vertices.foreach_get("normal", nor)
+        W, names = solve(plain, self.rig, lo, hi, K.coords(ob.data), skip=("head", "hand.", "fingers.", "thumb."), h=h, facing=nor.reshape(-1, 3))
         co = K.coords(ob.data)
         W[W < 0.02] = 0.0
         W /= np.maximum(W.sum(1), 1e-9)[:, None]
@@ -338,8 +341,8 @@ class Creature:
             give(head(co), {"head": np.ones(len(co))})
         for hd in hands:
             s = hd.side
-            # Only what is the hand: a stout man's hang against his hips.
-            near = ((co > hd.lo - 0.02) & (co < hd.hi + 0.02)).all(1) & ((co - hd.W) @ hd.d > -0.045) & (hd.field(co) < 0.020)
+            # Only what is the hand: a stout man's hang beside his hips.
+            near = ((co > hd.lo - 0.02) & (co < hd.hi + 0.02)).all(1) & ((co - hd.W) @ hd.d > -0.045) & (hd.field(co) < 0.012)
             q = hd.weights(co)
             give(near.astype(float), {"hand." + s: q[:, 0], "fingers." + s: q[:, 1], "thumb." + s: q[:, 2], "forearm." + s: q[:, 3]})
         ob.vertex_groups.clear()
@@ -660,10 +663,11 @@ class Skull:
         K.mark("mouth", self.out(m))
 
 
-def solve(plain, rig, lo, hi, co, skip=(), h=0.013):
+def solve(plain, rig, lo, hi, co, skip=(), h=0.013, facing=None):
     """Bone heat on a plain closed shape (a field), taken over by the points co from the
     nearest place on it: (weights, bone names). Bones in `skip`, and sway bones, take no
-    part."""
+    part. With their normals (`facing`), the nearest place that faces the same way: the
+    side of a trouser leg can lie nearer the arm hanging beside it than the leg in it."""
     from mathutils.bvhtree import BVHTree
     ob = skin_of("plain", plain, lo, hi, h)
     bm = bmesh.new()
@@ -710,7 +714,10 @@ def solve(plain, rig, lo, hi, co, skip=(), h=0.013):
     tree = BVHTree.FromPolygons([Vector(p) for p in P], tri)
     out = np.zeros((len(co), len(names)))
     for i, p in enumerate(co):
-        q, _, f, _ = tree.find_nearest(Vector(p))
+        q, _, f, near = tree.find_nearest(Vector(p))
+        if facing is not None:
+            n = Vector(facing[i])
+            _, f, q = min(((d_ + 0.03 * (1.0 - n.dot(n_)), f_, q_) for q_, n_, f_, d_ in tree.find_nearest_range(Vector(p), near + 0.05)), key=lambda t: t[0])
         a, b, c = (P[k] for k in tri[f])
         v0, v1, v2 = b - a, c - a, np.array(q) - a
         d00, d01, d11, d20, d21 = v0 @ v0, v0 @ v1, v1 @ v1, v2 @ v0, v2 @ v1
@@ -973,7 +980,7 @@ def build_drowned(variant="a"):
       b  drowned_b  sou'wester and a long oilskin coat hanging in strips
       c  drowned_c  bare to the waist, ribs showing, a trawl net and wrack draped on him"""
     name = {"a": "drowned", "b": "drowned_b", "c": "drowned_c"}[variant]
-    _, _, P = B.humanoid_joints(B.DROWNED_P, skip=("head_low", "head_mid", "head_top"))
+    P = B.humanoid_joints(B.DROWNED_P)
     c = Creature(name, P)
     c.M = drowned_mats()
     hz, kz = P["hips"].z, P["knee.L"].z
@@ -1253,7 +1260,7 @@ def build_bloated():
     oilskin still on one shoulder and arm, barnacles on the other, wrack hung on him. It swells
     and bursts."""
     name = "bloated"
-    _, _, P = B.humanoid_joints(B.BLOATED_P, skip=("head_low", "head_mid", "head_top"))
+    P = B.humanoid_joints(B.BLOATED_P)
     c = Creature(name, P, 1536)
     c.M = drowned_mats()
     c.M["skin"] = D.skin("skin", pale=(0.610, 0.590, 0.490), grey=(0.420, 0.420, 0.335), livid=(0.335, 0.205, 0.290), vein=(0.150, 0.100, 0.165), veins=1.5, blotch=1.4, wet=0.34)
@@ -1301,10 +1308,23 @@ def build_bloated():
         d = smin(d, ell(Q, m, (0.076, 0.080, 0.112), D.frame(wr - el)), 0.018)
         return smin(d, ell(Q, sh + (el - sh) * 0.45 + V(0.012, 0.010, 0), (0.082, 0.086, 0.135), D.frame(el - sh)), 0.022)
 
+    def beside(Q, arm_=None):
+        """How far each point is from his arms and hands, which hang against his sides."""
+        d = limbs(D.mirrored(Q)) if arm_ is None else arm_
+        return np.min([d] + [D.within(Q, h.lo, h.hi, h.field, 0.07) for h in hands], 0)
+
+    def room(Q):
+        """The gap there has to be between them and the rest of him: none in the armpit, more
+        where there's a sleeve. (Run together, a sheet of skin follows the arm when it lifts.)"""
+        low = step(sh[2] - 0.17, sh[2] - 0.29, Q[:, 2])
+        sleeve = step(0.0, -0.05, Q[:, 0]) * step(el[2] - 0.16, el[2] - 0.10, Q[:, 2])
+        return -0.08 + low * (0.103 + 0.030 * sleeve)
+
     def plain(Q):
         q = D.mirrored(Q)
         k = 0.0035 + 0.032 * step(sh[2] - 0.150, sh[2] - 0.045, q[:, 2])
-        return smin(trunk(q), limbs(q), k)
+        arm_ = limbs(q)
+        return smin(smax(trunk(q), room(Q) - beside(Q, arm_), 0.045), arm_, k)
 
     gash = [bc + V(0.085, -0.225, 0.085), bc + V(0.108, -0.232, 0.0), bc + V(0.098, -0.222, -0.095), bc + V(0.070, -0.195, -0.170)]
 
@@ -1335,8 +1355,7 @@ def build_bloated():
         near = np.min([S.seg(q, hj, kn)[0], S.seg(q, kn, an)[0], S.seg(q, V(0, 0.02, hz), V(0.10, 0.02, hz))[0] - 0.05], 0)
         cut = np.where(Q[:, 0] > 0, kz - 0.075, 0.235)
         r = np.minimum(Q[:, 2] - cut - torn(Q, 0.105, 0.046, 2), hz + 0.055 + 0.35 * Q[:, 1] - Q[:, 2])
-        off = np.min([length(Q - p) for p in paw], 0) - 0.14
-        return np.minimum(np.minimum(r, 0.185 - near), off)
+        return np.minimum(np.minimum(r, 0.185 - near), beside(Q) - room(Q) + 0.007)
 
     def legs_only(Q):
         """What the trousers go on: not the belly, which hangs outside them."""
@@ -1350,6 +1369,8 @@ def build_bloated():
         r = np.minimum(np.minimum(z - (ch[2] - 0.075) - torn(Q, 0.085, 0.060, 6), high - z + torn(Q * V(1, 1, 0), 0.040, 0.050, 11)), side)
         r = np.minimum(r, length(Q - sk.o - V(0, 0, 0.02)) - 0.135)
         t, on = arms["R"](Q)
+        q = D.mirrored(Q)
+        on &= (limbs(q) < trunk(q)) | (z > sh[2] - 0.20)
         r = np.where(on, (1.34 - t) * 0.30 + torn(Q, 0.040, 0.045, 9), r)
         # The left shoulder is bare.
         return np.minimum(r, sh[0] - 0.085 - x + torn(Q, 0.050, 0.055, 3))
@@ -1457,7 +1478,7 @@ def build_smotherer():
     blue-black toward the hands and feet. It climbs the tower and wraps itself over the
     lantern."""
     name = "smotherer"
-    _, _, P = B.humanoid_joints(B.SMOTHERER_P, skip=("head_low", "head_mid", "head_top"))
+    P = B.humanoid_joints(B.SMOTHERER_P)
     c = Creature(name, P, 1536)
     c.M = drowned_mats()
     c.M["skin"] = D.skin("skin", pale=(0.700, 0.715, 0.665), grey=(0.505, 0.545, 0.530), livid=(0.335, 0.330, 0.435), vein=(0.110, 0.115, 0.210), veins=1.5, blotch=0.8, wet=0.36)

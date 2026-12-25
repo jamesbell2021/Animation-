@@ -53,6 +53,27 @@ func _init() -> void:
 	turn_rate = 10.0
 	reach = LUNGE_RANGE
 
+static var _rows := {}
+
+# The lights along the top of one part of an arm (its middle, "b", or its end, "c"): small,
+# and smaller toward the tip.
+static func _dot_row(seg: String) -> ArrayMesh:
+	if not _rows.has(seg):
+		var st := SurfaceTool.new()
+		var n := 5
+		for k in n:
+			var f := (float(k) + 0.3) / float(n)
+			var size := lerpf(0.017, 0.013, f) if seg == "b" else lerpf(0.013, 0.007, f)
+			var bead := SphereMesh.new()
+			bead.radius = size
+			bead.height = size * 2.0
+			bead.radial_segments = 8
+			bead.rings = 4
+			var proud := lerpf(0.064, 0.043, f) if seg == "b" else lerpf(0.043, 0.020, f)
+			st.append_from(bead, 0, Transform3D(Basis(), Vector3(0.010 * sin(float(k) * 2.4), f * 0.33, proud - size * 0.25)))
+		_rows[seg] = st.commit()
+	return _rows[seg]
+
 func _build() -> void:
 	_visual = Node3D.new()
 	add_child(_visual)
@@ -66,19 +87,14 @@ func _build() -> void:
 		var eye := Color(0.4, 1.0, 0.95)
 		_rig_eye("eye.L", eye, 0.3)
 		_rig_eye("eye.R", eye, 0.3)
-		# Bioluminescent dots down each arm: they flash before it lunges.
+		# Bioluminescent dots in a row down each arm: they flash before it lunges.
 		for i in 6:
 			for seg in ["b", "c"]:
-				var dot := MeshInstance3D.new()
-				var dm := SphereMesh.new()
-				dm.radius = 0.035
-				dm.height = 0.07
-				dm.radial_segments = 6
-				dm.rings = 3
-				dot.mesh = dm
-				dot.material_override = _dot_mat
-				dot.position = Vector3(0.0, 0.0, 0.03)
-				rig.attach("arm%d.%s" % [i, seg], dot)
+				var dots := MeshInstance3D.new()
+				dots.mesh = _dot_row(seg)
+				dots.material_override = _dot_mat
+				dots.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				rig.attach("arm%d.%s" % [i, seg], dots)
 		_build_squeal()
 		Geo.cyl_shape(self, 0.45, 0.6, Vector3(0.0, 0.35, 0.0))
 		return

@@ -1178,3 +1178,13 @@ The owner's note on the characters was that they looked generated, that bits stu
 - **The seven of Kirkhaven and Dod Wiseman have bodies of their own** (`folk_*.glb`), not keepers repainted. Each is told from the rest from overhead by one or two big shapes of colour, and from a shoulder's height by a face.
 - **A gansey is a body, not a tint** (`gansey_*_keeper.glb`): the same person with the coat off. `Outfits.dress` puts its mesh on the keeper's rig, so it keeps their clips; the pack's straps and the quiver's are fitted to it as they are to the coat.
 - **Hands go where hands go on a gun.** With arms of a real length the left hand fell short of the Sten's barrel and the harpoon gun's fore-end and closed on whatever was behind them. The keeper turns further side-on instead of the arm being stretched.
+
+## 2026-12-25: the dead, sculpted
+
+Beside people in real clothes the creatures looked like toys. All eight were made again (`art/README.md`, "The creatures: sculpted, then painted").
+
+- **The same skeletons, clips and markers**, so nothing in the game had to change to load them: a new body on the old bones.
+- **Wetness is a picture.** Skin, slime, wool and weed catch the light differently, so each creature has a roughness map; `mob.gdshader`, which draws the horde, uses it and the normal map too.
+- **The Eel is one line it runs along.** Up the beach, round the tower and out along its neck, every part of it follows the way the head went, and it leaves the same way backwards, instead of a tube that jumped from one pose to the next. Its body is drawn in the vertex shader from nineteen points, in a skin that tiles.
+- **Dark things are lifted a little in the dark.** The crab is drawn 1.7 times lighter than it's painted (`CharacterRig.lift`): true to its picture it was a black shape at night, and it is the one creature with a weak side to find.
+- **The old builders are gone** from `build_characters.py`; it holds only what the three builders share.

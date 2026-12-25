@@ -9,6 +9,8 @@ uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap;
 // How wet each part is (green), as the model's own material has it.
 uniform sampler2D rough_tex : hint_default_white, filter_linear_mipmap;
 uniform float rough_most = 0.8;
+// How much lighter than it's painted.
+uniform float lift = 1.12;
 uniform vec3 rim_color : source_color = vec3(0.45, 0.75, 0.9);
 uniform float rim_power = 3.4;
 uniform float rim_energy = 0.3;
@@ -61,7 +63,7 @@ void fragment() {
 	// A blow landing lights all of it from overhead, so it reads in a crowd; from the ground
 	// only its edges catch.
 	float hit = flash * mix(0.12 + 0.8 * edge * edge, 1.0, from_above);
-	ALBEDO = mix(c * 1.12 + vec3(0.006, 0.01, 0.014), vec3(1.0), hit * 0.6);
+	ALBEDO = mix(c * lift + vec3(0.006, 0.01, 0.014), vec3(1.0), hit * 0.6);
 	ROUGHNESS = texture(rough_tex, UV).g * rough_most;
 	NORMAL_MAP = texture(normal_tex, UV).rgb;
 	EMISSION = rim_color * rim * rim_energy + vec3(1.0, 0.95, 0.85) * hit * 1.6 + vec3(1.0, 0.35, 0.08) * burn * rim * 1.4 + mix(vec3(1.0, 0.14, 0.01), vec3(1.0, 0.45, 0.1), crack) * crack * 3.0;

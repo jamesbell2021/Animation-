@@ -2,7 +2,7 @@
 
 ## Characters (rigged, in the game)
 
-Every character is built through one Blender script, `source/characters/build_characters.py`, and loaded by `scenes/util/character_rig.gd`. The people's own builders are beside it: `build_keepers.py` (the four keepers, and each of them in the gansey), `build_townsfolk.py` (the seven of Kirkhaven and Dod Wiseman), and what both use, `keeper_heads.py` and `sculpt.py`.
+Every character is built through one Blender script, `source/characters/build_characters.py`, and loaded by `scenes/util/character_rig.gd`. The builders are beside it: `build_keepers.py` (the four keepers, and each of them in the gansey), `build_townsfolk.py` (the seven of Kirkhaven and Dod Wiseman), `build_creatures.py` (what comes out of the sea), and what they use, `keeper_heads.py`, `dead_flesh.py` and `sculpt.py`.
 
 ```
 blender -b -P art/source/characters/build_characters.py -- art/characters            # all of them
@@ -30,14 +30,13 @@ Blender 4.2 LTS. The people take the longest: their fine models are baked down. 
 | characters/crab.glb | The Armoured Crab: a toothed, grooved carapace, a harpoon rusted into it, one crusher claw | body, 6 two-part legs, 2 claws |
 | characters/squid.glb | The Wall-Crawling Squid | mantle, 6 three-part arms |
 | characters/kraken/kraken.glb (and its four pictures) | The Kraken: its head, eyelids, beak and one arm, which the game sweeps along a curve eight times over (`scenes/enemies/kraken_body.gd`). Made by `art/source/characters/build_kraken.py`, about ten minutes | none: the arms bend in a shader |
-| characters/eel_head.glb | The Constrictor Eel's head (the body is a tube drawn in code) | none |
+| characters/eel_head.glb | The Constrictor Eel's head (its body is drawn on the graphics card, below) | none |
 | characters/*.json | Points the game needs (eyes, mouth), in the game's model space | |
 | characters/*.anims.json | The clips in each GLB: length, loop, and for walks the real period and speed; where a get-up starts | |
 
-How the script works (what the creatures share; the people and the creatures' own ways are below):
+What they all share:
 
-- **Bodies** come from a joint graph through Blender's skin modifier, with a radius per joint and subdivision. The same joints place the armature's bones, so the skeleton always fits.
-- **Weights:** bodies get automatic weights; rigid parts are bound to one bone.
+- **Joints first.** A skeleton is a set of named points worked out from a few proportions; the body is modelled round them and the bones placed at them, so the two always fit.
 - **Coordinates:** Z up, facing -Y, left is +X (bones named `.L`). Godot sees +Y up, facing +Z; `CharacterRig` turns the model round to face -Z.
 
 ### The people
@@ -54,17 +53,17 @@ How the script works (what the creatures share; the people and the creatures' ow
 - **The town's folk** (`build_townsfolk.py`) are made with the same tools on the same skeleton, with the keepers' clips and open hands. Up to eight are on the screen at once, so each is lighter, with more of its texture given to the face: it's what people stop to talk to.
 - **Budgets** (the build prints `TRIS`): a keeper about 16,000 triangles and 2048² textures; a villager about 12,000 and 1024².
 
-### The creatures: faceted, painted from clay
+### The creatures: sculpted, then painted
 
-The creatures follow the concept sheet (`docs/concept/keepers_reference_sheet.png`): angular planes, colour painted by hand with dark creases and worn light edges. They are built the way a low-poly sculptor works (the `lp_` helpers in `build_characters.py`):
+`build_creatures.py` builds them, with `dead_flesh.py` for the forms and the look of what the sea has had. (They were faceted once, like the first keepers; beside people in real clothes they read as toys.)
 
-- **Clay.** A detailed model of overlapping solid parts: a skin-modifier figure with real anatomy (`lp_figure`: collar bones, forearms and calves that swell, a heel and a ball to the foot), plus lumps, bellies, ribs cut in (`lp_shape`), hems and folds where cloth is lifted off the skin (`lp_dress`), teeth, barnacles. Each part has a painted material (`cmat`: two tones in broad blotches, mottling, flecks, worn edges, a little painted top light).
-- **Low-poly.** `lp_fuse` voxel-remeshes the clay into one skin and collapses it to the triangle budget, which gives the planar, faceted look and keeps the silhouette. `lp_cut` puts edge loops through elbows and knees so they bend. Thin things a remesh would lose are modelled directly: fingers (`lp_hand`), legs and tentacles (`lp_loft`), and cloth (`lp_cloth`: a sheet with thickness that hangs free from a line on the body, rucked into folds, ending in a torn edge; `lp_frond` for wrack).
-- **Shading.** `lp_soft` smooth-shades the broad surfaces (flesh, shell, cloth) and keeps a hard edge wherever faces meet at more than about 40 degrees: creases, the rims of cloth, plates, claws, teeth.
-- **Sway bones.** Cloth, wrack and hair hang from bones named `sway.*` (`lp_sway`, `lp_hang`): each is parented to the body bone it hangs from (or to the sway bone above it, a chain of up to three), lies along the thing it carries with its tail at the free end, and takes the free part's weight with a smooth falloff. The game swings them as damped pendulums; no clip keys them (the build strips their channels from the GLB), so at rest they hang as modelled. The three Drowned carry the same eleven, so they are still one skeleton.
-- **Paint.** `lp_bake` ray-casts the clay's colour and ambient occlusion onto the low-poly's one texture, so detail the triangles cannot hold (ribs, wrinkles, knit, grooves in a shell) is painted in. Each facet's value is then nudged a little, like brushwork.
-- **Weights.** The fused skin gets automatic weights (with a by-distance fallback); direct parts follow named bones (`lp_bind`, `bind_rigid`). Skeletons, bone names and marker names are unchanged from the earlier models, so the game needs no change to load them.
-- **Budgets** (the build prints `TRIS name n`): Bloated, Smotherer, Squid at or under 8,000 triangles; Crab 6,600; each Drowned 4,000. Textures are 1024² (512² for the Drowned).
+- **One solid form.** Each is modelled as a distance field on its skeleton's joints: ribs, shoulder blades, shins, a skull with the jaw fallen open, hands with nails; a shell with its grooves and teeth; an arm with its suckers. What's left of the clothes stands on the body as a skin of its own, folded and torn off ragged (`Wear`). It is meshed fine, then cut down to its share of triangles.
+- **What hangs loose** (rags, coat tails, hair, wrack) is separate sheets (`rag`, `frond`, `locks`) on bones called `sway.*`, which the game swings as damped pendulums; no clip keys them. The three Drowned carry the same eleven, so they are still one skeleton.
+- **Paint** (`dead_flesh.py`): skin with its veins, blotches and puckers, flesh where the skin has slipped, sodden wool and oilskin, weed, barnacle, shell. All of it is baked from the fine model into a colour picture, a normal map and a roughness picture (how wet each part is).
+- **Weights** are solved on a plain version of the body (`solve`), and each point of the finished one takes them from the nearest place on it; the head goes whole and the hands finger by finger. Arms must hang clear of the sides (`room` in `build_bloated`), or a sheet of skin follows an arm when it lifts. If a form runs out of its box the build says `CLIPPED`.
+- **Skeletons, bone names, clips and markers** are the ones the game has always used: a new body fits them.
+- **The Eel's body** isn't in the GLB: `shaders/eel_body.gdshader` draws it round a line of points that `scenes/enemies/eel.gd` moves, in a skin made by `source/textures/build_eel_skin.py`.
+- **Budgets** (the build prints `TRIS`): each Drowned 6,000 to 7,500 triangles, the Bloated, the Smotherer and the crab about 10,000, the squid 6,300, the Eel's head 4,300. Pictures are 1024² for the Drowned, 1536² for the big ones. A creature takes three to ten minutes to build; `--look` shows it in under one.
 
 ## Animation
 

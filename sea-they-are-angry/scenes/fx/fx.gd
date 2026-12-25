@@ -519,6 +519,54 @@ static func _soft_burst(parent: Node, at: Vector3, color: Color, amount: int, li
 		p.material_override = null
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
+static var _smoulder: GradientTexture1D
+
+## Something going up in flames: billows of fire that burn down to black smoke, burning
+## scraps thrown out in arcs, and the light of it all round. `size`: its radius (m). (Each
+## machine makes its own, as it does the bottle that did it.)
+static func fireball(parent: Node, at: Vector3, size: float = 2.2) -> void:
+	_meshes()
+	var fire := emitter(parent, at + Vector3(0.0, 0.3, 0.0), PixelFire.quad(2), Color.WHITE, 18, 0.9, Vector3.UP, 85.0, size * 0.9, size * 2.4, -2.5, size * 0.55, size * 1.05, true, true)
+	if fire == null:
+		return
+	fire.material_override = null
+	var pm := fire.process_material as ParticleProcessMaterial
+	pm.angular_velocity_min = 0.0
+	pm.angular_velocity_max = 0.0
+	pm.damping_min = 3.0
+	pm.damping_max = 6.0
+	# The smoke comes up out of it, lit red underneath to begin with.
+	var dark := emitter(parent, at + Vector3(0.0, 0.8, 0.0), thick_puff(), Color.WHITE, 16, 2.8, Vector3.UP, 34.0, 1.2, 3.4, -0.9, size * 0.35, size * 0.65, true, true)
+	dark.material_override = null
+	dark.explosiveness = 0.7
+	pm = dark.process_material as ParticleProcessMaterial
+	pm.angle_min = -180.0
+	pm.angle_max = 180.0
+	pm.angular_velocity_min = -28.0
+	pm.angular_velocity_max = 28.0
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = size * 0.25
+	if _smoulder == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(0.32, 0.15, 0.06, 0.0))
+		g.set_color(1, Color(0.10, 0.095, 0.09, 0.0))
+		g.add_point(0.10, Color(0.26, 0.13, 0.06, 0.55))
+		g.add_point(0.30, Color(0.10, 0.09, 0.08, 0.75))
+		g.add_point(0.65, Color(0.10, 0.095, 0.09, 0.40))
+		_smoulder = GradientTexture1D.new()
+		_smoulder.gradient = g
+	pm.color_ramp = _smoulder
+	emitter(parent, at + Vector3(0.0, 0.4, 0.0), _drop_mesh, Color(1.0, 0.6, 0.2, 1.0), 34, 1.0, Vector3.UP, 72.0, size * 1.6, size * 4.4, 10.0, 0.4, 1.0, true, false, 6.0)
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.6, 0.25)
+	l.omni_range = size * 5.0
+	parent.add_child(l)
+	l.global_position = at + Vector3(0.0, 1.4, 0.0)
+	Look.shine(l, 6.0)
+	var tw := l.create_tween()
+	tw.tween_method(func(e: float) -> void: Look.shine(l, e), 6.0, 0.0, 0.6)
+	tw.tween_callback(l.queue_free)
+
 ## Splinters off a fence or building being battered.
 static func splinters(parent: Node, at: Vector3) -> void:
 	if not ambient and not Net.fx_gate("splinters", [at]):

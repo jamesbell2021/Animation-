@@ -187,6 +187,8 @@ func _make_body(m: Mob) -> void:
 					mat.set_shader_parameter("rough_tex", own.roughness_texture)
 					mat.set_shader_parameter("rough_most", 1.0)
 			mat.set_shader_parameter("core", CORES.get(model, Vector4(0.0, 1.0, 0.02, 0.36)))
+			if model == "crab":
+				mat.set_shader_parameter("lift", 1.8)
 			info["mat"] = mat
 		mi.material_override = info["mat"]
 		mi.material_overlay = _hidden_mat()

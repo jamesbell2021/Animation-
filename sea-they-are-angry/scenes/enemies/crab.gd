@@ -75,6 +75,8 @@ func _build() -> void:
 	if _load_rig("crab", _visual):
 		rig.physics = PHYS
 		rig.mass = 8.0
+		rig.lift = 1.7
+		rig.tint(Color.WHITE)
 		_rig_eye("eye.L", Color(1.0, 0.6, 0.2), 0.32)
 		_rig_eye("eye.R", Color(1.0, 0.6, 0.2), 0.32)
 		Geo.box_shape(self, Vector3(1.5, 0.9, 1.2), Vector3(0.0, 0.6, 0.0))

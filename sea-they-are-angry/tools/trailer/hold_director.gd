@@ -10,14 +10,14 @@ const HOLD_SCENE := {"hold": "res://scenes/horde/horde.tscn"}
 ## seconds into the shot the next one does come), "gun", and "people" on this machine.
 const HOLD := {
 	# ---- Hold the Town, played ----
-	"over": {"scene": "hold", "len": 9.0, "warm": 660, "draw": 16, "play": true, "wave": 7, "gun": "shotgun"},
-	"third": {"scene": "hold", "len": 8.0, "warm": 480, "draw": 16, "play": true, "wave": 6, "gun": "sten"},
+	"over": {"scene": "hold", "len": 9.0, "warm": 420, "draw": 60, "play": true, "wave": 7, "gun": "shotgun"},
+	"third": {"scene": "hold", "len": 8.0, "warm": 330, "draw": 60, "play": true, "wave": 6, "gun": "sten"},
 	"first": {"scene": "hold", "len": 8.0, "warm": 90, "draw": 16, "play": true, "wave": 0, "gun": "shotgun"},
 	"build": {"scene": "hold", "len": 12.0, "warm": 90, "draw": 16, "play": true, "wave": 0, "lull": 2.6, "gun": "shotgun"},
 	"light": {"scene": "hold", "len": 8.0, "warm": 150, "draw": 16, "play": true, "wave": 0, "gun": "sten"},
 	"crab": {"scene": "hold", "len": 6.0, "warm": 90, "draw": 16, "play": true, "wave": 0, "gun": "flamer"},
 	"rescue": {"scene": "hold", "len": 6.0, "warm": 90, "draw": 16, "play": true, "wave": 0, "gun": "shotgun"},
-	"split": {"scene": "hold", "len": 6.0, "warm": 600, "draw": 16, "play": true, "wave": 6, "people": 2, "gun": "shotgun"},
+	"split": {"scene": "hold", "len": 6.0, "warm": 420, "draw": 60, "play": true, "wave": 6, "people": 2, "gun": "shotgun"},
 	"knack": {"scene": "hold", "len": 3.6, "warm": 480, "draw": 16, "play": true, "wave": 5, "gun": "sten"},
 	# ---- the tall ones ----
 	"t_climb": {"scene": "hold", "len": 3.4, "warm": 75, "draw": 24, "wave": 0},
@@ -308,14 +308,43 @@ func nearest_up(list: Array, i: int = 0) -> Object:
 			best = m
 	return best
 
+## More of them than the wave had, so there's always a crowd in the picture: `n` of the
+## drowned between `near` and `far` metres along the quay from a keeper, on one side of them
+## (1 or -1) or on both (0).
+func crowd(n: int, near: float, far: float, side: int = 0, i: int = 0, tough: float = 1.5) -> void:
+	var x: float = g.fighters[i].global_position.x
+	for k in n:
+		var s := float(side) if side != 0 else (1.0 if k % 2 == 0 else -1.0)
+		var to := x + s * randf_range(near, far)
+		if absf(to) > 19.0:
+			to = x - s * randf_range(near, far)
+		var m = bring("drowned", to, randf_range(1.0, 5.4), true)
+		m.hp *= tough
+
 func _setup_over() -> void:
 	pass
-func _direct_over(_t: float) -> void:
-	pass
+func _direct_over(t: float) -> void:
+	if at(-1.6, t, "more"):
+		crowd(30, 6.0, 13.0)
+		var x: float = g.fighters[0].global_position.x
+		bring("crab", clampf(x + 12.0, -18.0, 18.0), 3.2, true)
+		bring("bloated", clampf(x - 10.0, -18.0, 18.0), 2.4, true)
+		bring("bloated", clampf(x + 9.0, -18.0, 18.0), 4.4, true)
+	if at(2.6, t, "again"):
+		crowd(22, 9.0, 14.0)
+	if at(5.4, t, "and again"):
+		crowd(20, 9.0, 14.0)
 func _setup_third() -> void:
 	pass
-func _direct_third(_t: float) -> void:
-	pass
+func _direct_third(t: float) -> void:
+	if at(-1.6, t, "more"):
+		var f = g.fighters[0]
+		f.global_position = at_quay(-9.0, 3.4)
+		crowd(26, 7.0, 19.0, 1)
+		bring("bloated", 2.5, 3.0, true)
+		bring("crab", 8.0, 3.2, true)
+	if at(3.0, t, "again"):
+		crowd(16, 10.0, 18.0, 1)
 # Through the keeper's own eyes, with a score of them coming up the quay.
 func _setup_first() -> void:
 	indoors()
@@ -333,8 +362,10 @@ func _direct_first(t: float) -> void:
 		let_go()
 func _setup_split() -> void:
 	pass
-func _direct_split(_t: float) -> void:
-	pass
+func _direct_split(t: float) -> void:
+	if at(-1.6, t, "more"):
+		crowd(14, 6.0, 11.0, -1, 0)
+		crowd(14, 6.0, 11.0, 1, 1)
 
 # A crew level in the thick of it: three knacks to choose from.
 func _setup_knack() -> void:
