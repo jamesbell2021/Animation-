@@ -254,7 +254,7 @@ func _process(delta: float) -> void:
 			var p := cam.unproject_position(a.float_point())
 			_centre(_bang, p.x, p.y - 96.0 - 6.0 * absf(sin(_t * 11.0)))
 	if fishing.boiling() and _boil_told < 2 and not a.busy():
-		if _boil_told == 0 or fishing._boil_left > 12.0:
+		if _boil_told == 0 or fishing._boil.left > 12.0:
 			_boil_told += 1
 			tell("Fish at the top!  Cast in among them.", 4.5)
 	_ink.queue_redraw()

@@ -1,8 +1,8 @@
 extends Control
 ## The keepers' logbook, from the title and the pause menu: what's been found and done,
 ## kept across runs. Its first page is what the sea left (Finds): four sets of six, a
-## column for each place, the ones still to be found only shapes with a hint. Tabs turn
-## to the other pages. Back or Esc closes it.
+## column for each place, the ones still to be found only shapes with a hint; the next is
+## the fish (FishData). Tabs turn from one to another. Back or Esc closes it.
 
 signal closed
 
@@ -69,6 +69,7 @@ func _ready() -> void:
 func pages() -> Array:
 	return [
 		["What the sea left", "What the sea left", _build_finds],
+		["What came up the wall", "What came up the wall", _build_fish],
 	]
 
 func show_page(i: int) -> void:
@@ -151,18 +152,7 @@ func _build_finds() -> void:
 	_draw_stills(page)
 
 func _cell(id: String) -> Button:
-	var b := Button.new()
-	b.custom_minimum_size = CELL
-	b.focus_mode = Control.FOCUS_ALL
-	for st: String in ["normal", "hover", "pressed", "focus"]:
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.075, 0.095, 0.125, 0.9) if Finds.has(id) else Color(0.045, 0.058, 0.080, 0.9)
-		sb.set_corner_radius_all(3)
-		sb.set_border_width_all(1)
-		sb.border_color = Color(GOLD, 0.9) if st == "focus" else Color(1.0, 0.85, 0.6, 0.35 if st == "hover" else 0.10)
-		if st == "focus":
-			sb.bg_color = Color(0, 0, 0, 0)
-		b.add_theme_stylebox_override(st, sb)
+	var b := _plain_cell(CELL, Finds.has(id))
 	var t := TextureRect.new()
 	t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 3)
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -226,7 +216,122 @@ func pick(id: String) -> void:
 		Finds.look_at(id)
 		(_cells[id]["dot"] as Control).visible = false
 
+# ---- what came up the wall ----
+
+const FISH_CELL := Vector2(218, 132)
+
+func _build_fish() -> void:
+	_cells = {}
+	var best := FishData.best_day()
+	_tally.text = "%d of %d kinds" % [FishData.kinds(), FishData.ORDER.size()] + ("  ·  best evening %s" % FishData.weight_text(best) if best > 0.0 else "")
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 40)
+	_body.add_child(row)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size.x = FISH_CELL.x * 4.0 + float(GAP) * 3.0 + 14.0
+	scroll.follow_focus = true
+	row.add_child(scroll)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", GAP)
+	grid.add_theme_constant_override("v_separation", GAP)
+	scroll.add_child(grid)
+	for id: String in FishData.ORDER:
+		grid.add_child(_fish_cell(id))
+	_side = VBoxContainer.new()
+	_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_side.add_theme_constant_override("separation", 8)
+	row.add_child(_side)
+	_picked = ""
+	var first: String = FishData.ORDER[0]
+	for id: String in FishData.ORDER:
+		if FishData.landed(id) > 0:
+			first = id
+			break
+	pick_fish(first)
+	_draw_fish_stills(page)
+
+func _fish_cell(id: String) -> Button:
+	var n := FishData.landed(id)
+	var b := _plain_cell(FISH_CELL, n > 0)
+	var t := TextureRect.new()
+	t.position = Vector2(5.0, 4.0)
+	t.size = Vector2(FISH_CELL.x - 10.0, 84.0)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(t)
+	var name_l := _label(b, String(FishData.ALL[id]["name"]) if n > 0 else "?", 19, PALE if n > 0 else FAINT)
+	Fonts.use_title(name_l)
+	name_l.position = Vector2(11.0, 86.0)
+	if n > 0:
+		var w := _label(b, FishData.weight_text(FishData.best(id)), 14, GOLD)
+		w.position = Vector2(12.0, 110.0)
+		var c := _label(b, "%d landed" % n, 14, FAINT)
+		c.position = Vector2(FISH_CELL.x - 90.0, 110.0)
+		c.size.x = 78.0
+		c.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	for on: Signal in [b.focus_entered, b.mouse_entered, b.pressed]:
+		on.connect(pick_fish.bind(id))
+	_cells[id] = {"button": b, "still": t}
+	return b
+
+func _draw_fish_stills(on: int) -> void:
+	for id: String in FishData.ORDER:
+		if page != on or not is_inside_tree() or not _cells.has(id):
+			return
+		var cell: Dictionary = _cells[id]
+		var tex: Texture2D = await FishPicture.still(self, id, FishData.landed(id) > 0, 260)
+		if not is_instance_valid(self) or not is_instance_valid(cell["still"]):
+			return
+		(cell["still"] as TextureRect).texture = tex
+
+## One of the fish large, and what's said of it; or where it might be had.
+func pick_fish(id: String) -> void:
+	if id == _picked:
+		return
+	_picked = id
+	for c in _side.get_children():
+		_side.remove_child(c)
+		c.queue_free()
+	var n := FishData.landed(id)
+	var a: Dictionary = FishData.ALL[id]
+	var pic := FishPicture.new(440)
+	pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_side.add_child(pic)
+	pic.display(id, n > 0)
+	Fonts.use_title(_label(_side, String(a["name"]) if n > 0 else "Not landed yet", 32, GOLD if n > 0 else DIM))
+	if n > 0:
+		var kg := FishData.best(id)
+		_label(_side, "Best:  %s,  %d cm   ·   %d landed" % [FishData.weight_text(kg), roundi(FishData.length(id, kg) * 100.0), n], 17, PALE)
+		_words(_side, String(a["text"]), 19, PALE)
+		_words(_side, String(a["hint"]), 15, FAINT)
+	else:
+		_words(_side, String(a["hint"]), 19, DIM)
+
+func _words(parent: Node, text: String, size: int, color: Color) -> Label:
+	var l := _label(parent, text, size, color)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return l
+
 # ---- building blocks ----
+
+# A square on a page, a little lighter if there's something in it.
+func _plain_cell(size_: Vector2, known: bool) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = size_
+	b.focus_mode = Control.FOCUS_ALL
+	for st: String in ["normal", "hover", "pressed", "focus"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.075, 0.095, 0.125, 0.9) if known else Color(0.045, 0.058, 0.080, 0.9)
+		sb.set_corner_radius_all(3)
+		sb.set_border_width_all(1)
+		sb.border_color = Color(GOLD, 0.9) if st == "focus" else Color(1.0, 0.85, 0.6, 0.35 if st == "hover" else 0.10)
+		if st == "focus":
+			sb.bg_color = Color(0, 0, 0, 0)
+		b.add_theme_stylebox_override(st, sb)
+	return b
 
 func _label(parent: Node, text: String, size: int, color: Color) -> Label:
 	var l := Label.new()

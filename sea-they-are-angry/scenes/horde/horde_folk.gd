@@ -84,6 +84,7 @@ func _ready() -> void:
 		if v.rig != null:
 			add_child(v.rig)
 			Outfits.dress(v.rig, v.id)
+			v.rig.empty = true
 		v.tag = Label3D.new()
 		v.tag.font_size = 34
 		v.tag.fixed_size = true

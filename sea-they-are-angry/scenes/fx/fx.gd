@@ -302,9 +302,12 @@ static func plunge(parent: Node, at: Vector3) -> void:
 	_on_water(parent, Vector3(at.x, Terrain.SEA_LEVEL, at.z), _soft_tex, Color(0.8, 0.88, 0.9, 0.85), 1.2, 4.8, 2.6)
 	_sheet(parent, at, 1.0, 8)
 	if parent.is_inside_tree():
+		# (The place may have been left by then.)
+		var where: WeakRef = weakref(parent)
 		parent.get_tree().create_timer(0.16).timeout.connect(func() -> void:
-			if is_instance_valid(parent) and parent.is_inside_tree():
-				_threads(parent, at, Color(0.78, 0.87, 0.9, 0.85), 70, 1.0, Vector3.UP, 9.0, 4.5, 8.0, 9.8, 0.8, 2.2))
+			var still := where.get_ref() as Node
+			if still != null and still.is_inside_tree():
+				_threads(still, at, Color(0.78, 0.87, 0.9, 0.85), 70, 1.0, Vector3.UP, 9.0, 4.5, 8.0, 9.8, 0.8, 2.2))
 
 ## The Bloated bursting: green-yellow gore, a sickly mist, and a flash.
 static func burst(parent: Node, at: Vector3) -> void:

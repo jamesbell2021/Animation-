@@ -459,9 +459,26 @@ func _run_clips(delta: float) -> void:
 	for bone in _layers:
 		var i := skeleton.find_bone(bone)
 		skeleton.set_bone_pose_rotation(i, skeleton.get_bone_pose_rotation(i) * _model_q(bone, _layers[bone]))
+	if empty:
+		_let_hang()
 	_alive(delta)
 	_run_reach()
 	_run_sway(delta)
+
+## Nothing in the right hand (a villager): the clips all carry a boathook there, the arm
+## out in front, so it's let down to hang as the left one does.
+var empty := false
+const HANG := {"upper_arm.R": Vector3(0.03, 0.0, 0.0), "forearm.R": Vector3(0.45, 0.0, 0.0)}
+
+func _let_hang() -> void:
+	# (Not at some job that wants the hand.)
+	var k := 1.0 - _smooth(_busy)
+	if k <= 0.0 or shot_playing("upper") or shot_playing("full"):
+		return
+	for bone: String in HANG:
+		var i := skeleton.find_bone(bone)
+		if i >= 0:
+			skeleton.set_bone_pose_rotation(i, skeleton.get_bone_pose_rotation(i) * _model_q(bone, (HANG[bone] as Vector3) * k))
 
 # ---- cloth and hair that swing ----
 

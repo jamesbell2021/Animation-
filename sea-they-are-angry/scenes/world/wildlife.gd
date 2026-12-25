@@ -17,6 +17,8 @@ const CRABS := 14
 const JUMP_EVERY := Vector2(5.0, 16.0)
 const POD_EVERY := Vector2(28.0, 70.0)
 const WHALE_EVERY := Vector2(70.0, 200.0)
+const BOIL_EVERY := Vector2(45.0, 110.0)
+const BOIL_FOR := Vector2(9.0, 16.0)
 
 ## 1: here whatever the hour; 0: gone; -1: by the clock and the wind (GullFlocks.wanted).
 var hold := -1
@@ -36,6 +38,12 @@ var lane_r := 27.0
 var whale_r := 44.0
 var lane_arc := Vector2(0.0, TAU)
 
+## Fish coming up to feed off the shore now and then (the fishing has its own).
+var boils := true
+
+var _boil: Boil
+var _boil_t := 22.0
+var _dive_t := 0.0
 var _jump: MeshInstance3D
 var _jump_v := Vector3.ZERO
 var _jump_t := 4.0
@@ -203,6 +211,7 @@ func _process(delta: float) -> void:
 	if birds != null:
 		birds.hold = hold
 	_run_jump(delta)
+	_run_boil(delta)
 	_run_pod(delta)
 	_run_whale(delta)
 	_run_jellies(delta)
@@ -228,6 +237,40 @@ func startle(at: Vector3) -> void:
 	for s in shoals:
 		if s.centre.distance_to(Vector2(at.x, at.z)) < 7.0:
 			s.startle(at)
+
+# ---- fish feeding at the top ----
+
+func _run_boil(delta: float) -> void:
+	if not here or not boils:
+		if _boil != null:
+			_boil.down()
+		return
+	if _boil != null and _boil.going():
+		_dive_t -= delta
+		if _dive_t <= 0.0:
+			_dive_t = _rng.randf_range(0.8, 2.0)
+			dive_at(_boil.global_position)
+		return
+	_boil_t -= delta
+	if _boil_t > 0.0 or offing.is_empty():
+		return
+	_boil_t = _rng.randf_range(BOIL_EVERY.x, BOIL_EVERY.y)
+	var p: Vector2 = offing[_rng.randi() % offing.size()]
+	if _boil == null:
+		_boil = Boil.new()
+		add_child(_boil)
+	_boil.up(Vector3(p.x, SEA, p.y), _rng.randf_range(BOIL_FOR.x, BOIL_FOR.y))
+	Audio.ambient_sfx("gull_alarm", Vector3(p.x, 4.0, p.y), -8.0, 0.1)
+
+## What's overhead sees fish at the top here, and one of them goes in after it.
+func dive_at(at: Vector3) -> void:
+	if birds == null:
+		return
+	for g: Gull in birds.birds:
+		if g.role == "diver" and g.mode == Gull.Mode.FLY and g.task == "orbit" and _rng.randf() < 0.5:
+			g.plunge(Vector3(at.x + _rng.randf_range(-1.8, 1.8), SEA, at.z + _rng.randf_range(-1.8, 1.8)))
+			g.timer = 9.0
+			return
 
 # ---- a fish jumping ----
 

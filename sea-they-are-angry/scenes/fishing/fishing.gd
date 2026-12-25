@@ -40,12 +40,9 @@ var _was_fire := false
 var _mlean := 0.0
 var _mturn := 0.0
 var _boil_t := FIRST_BOIL
-var _boil_left := 0.0
+var _boil: Boil
 var _boil_at := Vector2.ZERO
-var _boil_tick := 0.0
-var _boil_jump := 0.0
-var _jumper: MeshInstance3D
-var _jump_v := Vector3.ZERO
+var _boil_dive := 0.0
 var _t := 0.0
 # The camera: round the angler (0 in front, PI behind, on their right), how far, how
 # high, what at.
@@ -156,7 +153,6 @@ func _physics_process(delta: float) -> void:
 	angler.ctl = {} if still else _read(delta)
 	angler.step(delta)
 	_boils(delta)
-	_jump_on(delta)
 
 func _process(delta: float) -> void:
 	if angler == null or not is_instance_valid(angler.body):
@@ -270,7 +266,7 @@ func _view(delta: float) -> void:
 # ---- fish at the top ----
 
 func boiling() -> bool:
-	return _boil_left > 0.0
+	return _boil != null and _boil.going()
 
 func boil_at() -> Vector2:
 	return _boil_at
@@ -279,14 +275,17 @@ func boil_at() -> Vector2:
 func boil_now(off: float, bearing: float, seconds: float = 16.0) -> void:
 	var p := angler.stand() + angler._dir(bearing) * off
 	_boil_at = Vector2(p.x, p.z)
-	_boil_left = seconds
+	if _boil == null:
+		_boil = Boil.new()
+		add_child(_boil)
+	_boil.up(p, seconds)
 	Audio.ambient_sfx("fish_jump", Vector3(p.x, Terrain.SEA_LEVEL, p.z), 4.0, 0.1)
 	Audio.ambient_sfx("gull_alarm", Vector3(p.x, 4.0, p.z), -4.0, 0.1)
 
 func _boils(delta: float) -> void:
-	if angler.dead:
-		_boil_left = 0.0
-	if _boil_left <= 0.0:
+	if angler.dead and _boil != null:
+		_boil.down()
+	if not boiling():
 		angler.boil = []
 		if angler.dead or still:
 			return
@@ -295,60 +294,15 @@ func _boils(delta: float) -> void:
 			_boil_t = randf_range(BOIL_EVERY.x, BOIL_EVERY.y)
 			boil_now(randf_range(11.0, 25.0), randf_range(-0.75, 0.75), randf_range(BOIL_FOR.x, BOIL_FOR.y))
 		return
-	_boil_left -= delta
 	_boil_at += Vector2(sin(_t * 0.4), cos(_t * 0.33)) * 0.35 * delta
+	_boil.global_position = Vector3(_boil_at.x, Terrain.SEA_LEVEL, _boil_at.y)
 	angler.boil = [_boil_at]
-	_boil_tick -= delta
-	if _boil_tick <= 0.0:
-		_boil_tick = randf_range(0.06, 0.16)
-		var r := 2.3 * sqrt(randf())
-		var w := randf() * TAU
-		var at := Vector3(_boil_at.x + cos(w) * r, Terrain.SEA_LEVEL, _boil_at.y + sin(w) * r)
-		at.y = SeaWaves.y(at)
-		FX.ambient_plunge(get_parent(), at, randf_range(0.14, 0.36))
-		if randf() < 0.3:
-			Audio.ambient_sfx("fish_jump", at, -9.0, 0.3)
-	_boil_jump -= delta
-	if _boil_jump <= 0.0:
-		_boil_jump = randf_range(0.5, 1.3)
-		_jump()
+	_boil_dive -= delta
+	if _boil_dive <= 0.0:
+		_boil_dive = randf_range(0.7, 1.8)
 		# And what's above them sees it.
-		if wildlife != null and wildlife.birds != null and randf() < 0.55:
-			for g: Gull in wildlife.birds.birds:
-				if g.role == "diver" and g.mode == Gull.Mode.FLY and g.task == "orbit" and randf() < 0.5:
-					g.plunge(Vector3(_boil_at.x + randf_range(-1.8, 1.8), Terrain.SEA_LEVEL, _boil_at.y + randf_range(-1.8, 1.8)))
-					g.timer = 9.0
-					break
-
-func _jump() -> void:
-	if _jumper == null:
-		_jumper = MeshInstance3D.new()
-		_jumper.mesh = Gull.parts_of("mackerel")["fish"]
-		var m := Shoal.skin("mackerel")
-		m.set_shader_parameter("alone", true)
-		m.set_shader_parameter("under", 0.0)
-		_jumper.material_override = m
-		_jumper.scale = Vector3.ONE * 0.42
-		add_child(_jumper)
-	if _jumper.visible and _jump_v != Vector3.ZERO:
-		return
-	var w := randf() * TAU
-	_jumper.visible = true
-	_jumper.global_position = Vector3(_boil_at.x + cos(w) * 1.5 * randf(), Terrain.SEA_LEVEL, _boil_at.y + sin(w) * 1.5 * randf())
-	_jump_v = Vector3(cos(w * 1.7) * 1.5, randf_range(2.6, 3.8), sin(w * 1.7) * 1.5)
-
-func _jump_on(delta: float) -> void:
-	if _jumper == null or not _jumper.visible:
-		return
-	_jump_v.y -= 9.8 * delta
-	_jumper.global_position += _jump_v * delta
-	var s := _jumper.scale
-	_jumper.global_basis = Basis.looking_at(_jump_v.normalized(), Vector3.RIGHT if absf(_jump_v.normalized().y) > 0.95 else Vector3.UP).scaled(s)
-	(_jumper.material_override as ShaderMaterial).set_shader_parameter("lone", Vector4(_t * 20.0, 1.0, 0.3, 1.0))
-	if _jump_v.y < 0.0 and _jumper.global_position.y < SeaWaves.y(_jumper.global_position):
-		FX.ambient_plunge(get_parent(), _jumper.global_position, 0.25)
-		_jumper.visible = false
-		_jump_v = Vector3.ZERO
+		if wildlife != null:
+			wildlife.dive_at(Vector3(_boil_at.x, Terrain.SEA_LEVEL, _boil_at.y))
 
 # ---- the catch ----
 

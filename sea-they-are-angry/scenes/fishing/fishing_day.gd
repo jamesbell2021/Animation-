@@ -135,6 +135,7 @@ func _ready() -> void:
 	_env.glow_intensity = 0.55
 	wildlife = Wildlife.new()
 	wildlife.hold = 1
+	wildlife.boils = false
 	add_child(wildlife)
 	wildlife.settle()
 	_build_ambience(true)
@@ -188,6 +189,7 @@ func _build_people() -> void:
 		_peter_rig.scale = Vector3.ONE * Player.MODEL_SCALE
 		_peter.add_child(_peter_rig)
 		Outfits.dress(_peter_rig, "main")
+		_peter_rig.empty = true
 	# The net he's at: a heap of it on the stones, and a fold over his knees.
 	var net := HarbourProps.net_heap(21)
 	_peter.add_child(net)
@@ -277,8 +279,9 @@ func _light_day() -> void:
 	_sun.light_energy = lerpf(a[4], b[4], k)
 	# (It's in our eyes the whole evening: a small sun, and not much of it off the water,
 	# or it burns a hole in the picture.)
-	_sun.light_specular = lerpf(0.05, 0.03, smoothstep(0.86, 1.0, clock))
+	_sun.light_specular = 0.02
 	_sun.light_volumetric_fog_energy = 0.45
+	_env.glow_hdr_luminance_cap = lerpf(1.5, 10.0, smoothstep(0.88, 0.97, clock))
 	_sky_mat.sun_angle_max = lerpf(7.0, 2.2, smoothstep(0.3, 0.7, clock))
 	_sky_mat.sun_curve = 0.30
 	var low: Color = (a[5] as Color).lerp(b[5], k)

@@ -1485,6 +1485,10 @@ func _apply_lighting(p: int, duration: float) -> void:
 		[_env, "fog_light_color", cfg["bg"]],
 		[_env, "ambient_light_color", cfg["amb"]],
 		[_env, "ambient_light_energy", cfg["amb_e"]],
+		# The sun's glint off the sea is hundreds of times brighter than white, and the glow
+		# made a hole in the picture of it: by day only so much of it counts. (By night the
+		# lamps and the fires want all of theirs.)
+		[_env, "glow_hdr_luminance_cap", 1.8 if p == Cycle.Phase.DAY else (3.0 if p != Cycle.Phase.NIGHT else 12.0)],
 		[_sun, "light_color", cfg["sun"]],
 		[_sun, "light_energy", cfg["sun_e"]],
 		[_env, "fog_density", cfg["fog"]],

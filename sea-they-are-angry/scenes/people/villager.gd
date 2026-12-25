@@ -56,6 +56,7 @@ func _ready() -> void:
 		add_child(rig)
 		# Their own clothes over the borrowed keeper's model.
 		Outfits.dress(rig, id)
+		rig.empty = true
 	# The name is small: who they are shows in what they wear.
 	_label = Label3D.new()
 	_label.text = String(w.get("name", id))
@@ -342,10 +343,10 @@ func _gesture(delta: float) -> void:
 static func hands(r: CharacterRig, t: float, k: float) -> void:
 	var a := sin(t * 2.3) * 0.5 + sin(t * 3.9 + 1.0) * 0.5
 	var b := sin(t * 1.7 + 2.0)
-	r.layer("upper_arm.R", Vector3(0.30 + a * 0.14, 0.0, -0.10) * k)
-	r.layer("forearm.R", Vector3(0.85 + a * 0.35, 0.0, 0.0) * k)
-	r.layer("upper_arm.L", Vector3(0.14 + b * 0.08, 0.0, 0.06) * k)
-	r.layer("forearm.L", Vector3(0.45 + b * 0.2, 0.0, 0.0) * k)
+	r.layer("upper_arm.R", Vector3(-0.24 - a * 0.14, 0.0, -0.10) * k)
+	r.layer("forearm.R", Vector3(-0.80 - a * 0.38, 0.0, 0.0) * k)
+	r.layer("upper_arm.L", Vector3(-0.10 - b * 0.08, 0.0, 0.06) * k)
+	r.layer("forearm.L", Vector3(-0.42 - b * 0.24, 0.0, 0.0) * k)
 	r.layer("head", Vector3(sin(t * 4.3) * 0.05, sin(t * 1.1) * 0.07, sin(t * 1.9) * 0.05) * k)
 
 var _talk_k := 0.0

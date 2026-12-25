@@ -72,13 +72,19 @@ func _ready() -> void:
 	_fast_btn.gui_input.connect(_on_fast_input)
 	_button(box, "Play on a network", _on_fast_lan).tooltip_text = "Up to four, each on a machine of their own."
 	_button(box, "The Story", func() -> void: _page(true))
+	_button(box, "An Evening's Fishing", _on_fishing).tooltip_text = "The end of the pier at Kirkhaven, the summer before. No guns. Mostly."
 	_logbook_btn = _button(box, "", _on_logbook)
 	_logbook_btn.tooltip_text = "What you've found and done, kept across every game."
 	_update_logbook()
-	_button(box, Strings.t("title.how"), _on_how)
-	_button(box, Strings.t("title.settings"), _on_settings)
-	_button(box, Strings.t("title.credits"), _on_credits)
-	_button(box, Strings.t("title.quit"), _on_quit)
+	# The rest of it small, on one line.
+	var gap2 := Control.new()
+	gap2.custom_minimum_size = Vector2(0, 6)
+	box.add_child(gap2)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 20)
+	box.add_child(row)
+	for r: Array in [["title.how", _on_how], ["title.settings", _on_settings], ["title.credits", _on_credits], ["title.quit", _on_quit]]:
+		_button(row, Strings.t(r[0]), r[1], 21)
 	_fast_note = _label(box, "", 16, Color(0.75, 0.8, 0.85))
 	_fast_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_main_box = box
@@ -198,6 +204,10 @@ func _update_fast() -> void:
 		lines[0] += ", or the gamepad"
 	_fast_note.text = "\n".join(lines)
 
+func _on_fishing() -> void:
+	HordeNet.leave()
+	FishingDay.start(get_tree())
+
 func _on_fast_lan() -> void:
 	var lan := preload("res://scenes/ui/lan_lobby.gd").new()
 	lan.fast = true
@@ -214,12 +224,12 @@ func _label(parent: Node, text: String, size: int, color: Color) -> Label:
 	parent.add_child(l)
 	return l
 
-func _button(parent: Node, text: String, cb: Callable) -> Button:
+func _button(parent: Node, text: String, cb: Callable, size: int = 29) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.flat = true
-	b.add_theme_font_size_override("font_size", 29)
+	b.add_theme_font_size_override("font_size", size)
 	Fonts.use_title(b)
 	b.add_theme_color_override("font_color", PALE)
 	b.add_theme_color_override("font_focus_color", GOLD)
