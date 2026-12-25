@@ -15,7 +15,9 @@ the same cells so the light and the paint agree.
     harl     whitewashed wet-dash roughcast                         1.6 m
     rubble   coursed rubble stonework with lime mortar              1 to 1.5 m (7 courses)
     ashlar   big dressed blocks: quay walls, copings, quoins        2 m (4 courses)
-    dressed  one face of droved sandstone: sills, copings, steps    1.4 m
+    dressed  one face of droved sandstone: sills, steps, skews      1.4 m
+    granite  one face of fine-picked grey and pink granite: the
+             quay's coping, the anchor's plinth                     1.2 m
     hullpaint  a painted plank hull, near white (the boats tint it)  1.4 m (10 planks)
     pantile  red clay pantiles                                      1.3 m (5 rolls, 4 courses)
     planks   weathered vertical boards                              1 m (6 boards)
@@ -37,7 +39,7 @@ the same cells so the light and the paint agree.
 
     python3 art/source/textures/build_textures.py art/textures camp   (only these)
     python3 art/source/textures/build_textures.py art/textures town   (only slate, harl,
-                                                 rubble, ashlar, dressed and pantile)
+                                                 rubble, ashlar, dressed, granite and pantile)
     python3 art/source/textures/build_textures.py art/textures held   (only grain and metal)
 
 terrain.json records each ground layer's mean colour: the terrain shader takes its
@@ -360,6 +362,26 @@ def dressed():
     return save("dressed", col, h, 0.008)
 
 
+def granite():
+    # Peterhead's, or near it: grey, with pink feldspar and black mica in it, and worked
+    # with the point of a pick, so the face is all small pits. Worn smooth in patches.
+    fine = fbm(0.3, 121, lo=60.0)
+    feld = fbm(1.6, 122, lo=24.0)
+    mica = fbm(0.25, 123, lo=64.0)
+    broad = fbm(2.3, 124, lo=2.0)
+    col = ramp(0.5 + broad * 0.7, (0.0, (0.32, 0.315, 0.305)), (0.5, (0.45, 0.44, 0.425)), (1.0, (0.56, 0.545, 0.52)))
+    pink = np.clip((feld - 0.10) / 0.22, 0, 1)[..., None]
+    col = col * (1 - pink * 0.55) + np.array([0.56, 0.445, 0.40]) * pink * 0.55
+    pale = np.clip((fine - 0.22) / 0.2, 0, 1)[..., None]
+    col = col * (1 - pale * 0.55) + np.array([0.70, 0.69, 0.66]) * pale * 0.55
+    dark = np.clip((mica - 0.24) / 0.12, 0, 1)[..., None]
+    col = col * (1 - dark * 0.8) + np.array([0.11, 0.11, 0.12]) * dark * 0.8
+    worn = np.clip(0.5 + fbm(2.6, 126, lo=2.0) * 1.3, 0, 1)
+    pick = np.clip((fbm(0.7, 125, lo=20.0) - 0.16) / 0.3, 0, 1) * (1 - 0.7 * worn)
+    h = broad * 0.30 - pick * 0.55 + fine * 0.05
+    return save("granite", col * (1 - 0.30 * pick)[..., None], h, 0.007)
+
+
 def hullpaint():
     # A painted wooden hull, near white so the boat's own colours tint it: carvel planks
     # with their seams showing through the paint, butts here and there, the paint
@@ -646,7 +668,7 @@ def metal():
 
 HELD = (grain, metal)
 CAMP = (corrugated, concrete, brick, tarfelt, rust, timber, hessian)
-TOWN = (slate, harl, rubble, ashlar, dressed, pantile, hullpaint)
+TOWN = (slate, harl, rubble, ashlar, dressed, granite, pantile, hullpaint)
 
 if __name__ == "__main__":
     if len(sys.argv) > 2 and sys.argv[2] == "camp":
@@ -666,7 +688,7 @@ if __name__ == "__main__":
         print("WROTE", os.path.abspath(OUT))
         sys.exit(0)
     means = {"grass": grass(), "dirt": dirt(), "shingle": shingle(), "rock": rock()}
-    for f in (slate, harl, rubble, ashlar, dressed, pantile, hullpaint, planks) + CAMP + HELD:
+    for f in (slate, harl, rubble, ashlar, dressed, granite, pantile, hullpaint, planks) + CAMP + HELD:
         f()
     with open(os.path.join(OUT, "terrain.json"), "w") as fh:
         json.dump(means, fh, indent=1)

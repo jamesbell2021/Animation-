@@ -28,6 +28,12 @@ uniform vec4 shore_rect_2 = vec4(9000.0, 9000.0, 1.0, 1.0);
 // its half length and half beam. The sea isn't drawn inside its hull, so it stays dry.
 uniform vec4 boat_at = vec4(0.0, 0.0, 1.0, 0.0);
 uniform vec2 boat_half = vec2(0.0, 0.0);
+// West of this x the shore is a quay's wall: the water's deep right up to it, black-green
+// and in the wall's shade.
+uniform float walled_to = -9000.0;
+// 1 for the sheet out to the horizon (Backdrop.far_sea): the same water, but not heaved
+// about, having no points between its corners to heave.
+instance uniform float level_sheet = 0.0;
 // 0 by day, 1 at night: faint bioluminescent specks in the swell.
 uniform float night_glow = 0.0;
 
@@ -61,24 +67,29 @@ float surf_height(vec2 p, float sd, float ph) {
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	still = w.xz;
-	float off = shore_dist(w.xz);
-	float shelter = shelter_at(w.xz);
-	vec2 slope;
-	// The open swell dies in the shallows and the surf takes over from it.
-	float open = smoothstep(-0.5, 6.0, off) * 0.88 + 0.12;
-	vec3 m = sea_swell(w.xz, slope) * open * mix(1.0, shelter, 0.7);
-	// (Not sideways by a shore: the water would pull away from it.)
-	VERTEX.xz += m.xz * smoothstep(1.0, 5.0, off);
-	float h = m.y;
-	if (off < 9.0) {
-		h += surf_height(w.xz, off, surf_phase(w.xz, off));
+	if (level_sheet > 0.5) {
+		lift = 0.0;
+		world_pos = w;
+	} else {
+		float off = shore_dist(w.xz);
+		float shelter = shelter_at(w.xz);
+		vec2 slope;
+		// The open swell dies in the shallows and the surf takes over from it.
+		float open = smoothstep(-0.5, 6.0, off) * 0.88 + 0.12;
+		vec3 m = sea_swell(w.xz, slope) * open * mix(1.0, shelter, 0.7);
+		// (Not sideways by a shore: the water would pull away from it.)
+		VERTEX.xz += m.xz * smoothstep(1.0, 5.0, off);
+		float h = m.y;
+		if (off < 9.0) {
+			h += surf_height(w.xz, off, surf_phase(w.xz, off));
+		}
+		lift = h;
+		VERTEX.y += h;
+		// Well up on the rock it's drawn down out of sight: a flat ledge lies so near the sea's
+		// level that the swell would show through it in scraps.
+		VERTEX.y -= smoothstep(-0.35, -1.3, off) * 0.7;
+		world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	}
-	lift = h;
-	VERTEX.y += h;
-	// Well up on the rock it's drawn down out of sight: a flat ledge lies so near the sea's
-	// level that the swell would show through it in scraps.
-	VERTEX.y -= smoothstep(-0.35, -1.3, off) * 0.7;
-	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
@@ -115,7 +126,9 @@ void fragment() {
 	vec4 r3 = texture(ripple_tex, still / 37.0 - wind * sea_t * 0.021 + 0.37);
 	// Cat's paws: the wind roughens the water in patches that run down it.
 	float paw = 0.55 + 0.9 * sea_noise(still * 0.09 - wind * sea_t * 0.22);
-	float rough = (0.13 + 0.16 * st) * paw * calm;
+	float walled = smoothstep(walled_to + 1.5, walled_to - 1.5, still.x);
+	// (Inside a harbour's walls it slops about, short and quick.)
+	float rough = (0.13 + 0.16 * st + 0.10 * walled) * paw * calm;
 	slope += ((r1.rg * 2.0 - 1.0) + (r2.rg * 2.0 - 1.0).yx * vec2(-1.0, 1.0) * 0.55 + (r3.rg * 2.0 - 1.0) * 0.8) * rough * mix(1.0, 0.4, smoothstep(30.0, 120.0, far));
 
 	// ---- the surf ----
@@ -166,7 +179,10 @@ void fragment() {
 
 	// ---- colour ----
 	float depth = smoothstep(0.0, 11.0, sd + (r3.b - 0.5) * 3.0);
+	depth = max(depth, walled);
 	vec3 col = mix(shallow_color, deep_color, depth) * (1.0 - st * 0.3);
+	// (Harbour water: no sky's blue in it, and darker under the wall.)
+	col *= mix(vec3(1.0), vec3(0.80, 0.84, 0.72) * mix(0.35, 1.0, smoothstep(0.0, 2.4, sd)), walled);
 	// Thin at the top, the light comes through it green.
 	face *= clamp(big * shelter * (0.45 + st), 0.0, 1.0);
 	float through = clamp(lift * (2.6 - 1.7 * min(st, 1.0)), 0.0, 1.0) * 0.45 + face * 0.55;
@@ -181,7 +197,7 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	// Far off, the ripples too small to see still scatter the light.
 	ROUGHNESS = mix(0.07 + 0.10 * paw * calm + 0.16 * smoothstep(15.0, 90.0, far), 0.9, foam);
-	SPECULAR = mix(0.5, 0.2, foam);
+	SPECULAR = mix(mix(0.5, 0.95, walled), 0.2, foam);
 	METALLIC = 0.0;
 	// Sparse, small, slowly pulsing specks; brightest in the wake of the swell.
 	float specks = smoothstep(0.955, 0.99, sea_noise(still * 9.0 + vec2(sea_t * 0.12, -sea_t * 0.09)));
@@ -190,4 +206,20 @@ void fragment() {
 	// Where a wave goes over at night, the same light in the break of it.
 	float stirred = amount * white * thick * 0.35;
 	EMISSION = vec3(0.15, 0.8, 0.7) * (specks * 0.9 + stirred * 0.5) * night_glow;
+}
+
+void light() {
+	float nl = max(dot(NORMAL, LIGHT), 0.0);
+	DIFFUSE_LIGHT += nl * ATTENUATION * LIGHT_COLOR / PI;
+	// The usual shine, with this difference: a lamp always lies broken in the water, from
+	// overhead too (where the game turns the lamps' shine down, for the wet street's sake).
+	vec3 h = normalize(LIGHT + VIEW);
+	float nh = max(dot(NORMAL, h), 0.0);
+	float a = ROUGHNESS * ROUGHNESS;
+	float d = nh * nh * (a * a - 1.0) + 1.0;
+	float ggx = a * a / (PI * d * d);
+	float vis = 0.5 / max(mix(2.0 * nl * max(dot(NORMAL, VIEW), 0.0), nl + max(dot(NORMAL, VIEW), 0.0), a), 0.001);
+	float f = 0.04 + 0.96 * pow(1.0 - max(dot(LIGHT, h), 0.0), 5.0);
+	float much = LIGHT_IS_DIRECTIONAL ? SPECULAR_AMOUNT : max(SPECULAR_AMOUNT, 1.0);
+	SPECULAR_LIGHT += min(ggx * vis * f * nl, 14.0) * ATTENUATION * LIGHT_COLOR * much * (1.0 - 0.9 * step(0.6, ROUGHNESS));
 }

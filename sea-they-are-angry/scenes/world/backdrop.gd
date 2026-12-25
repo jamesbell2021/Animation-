@@ -29,9 +29,10 @@ static func _n() -> FastNoiseLite:
 		_noise.fractal_octaves = 4
 	return _noise
 
-## The sea out to the horizon: one big still sheet just under the real, moving one,
-## dark and smooth enough to take the moon.
-static func far_sea(parent: Node3D, at: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+## The sea out to the horizon: one big still sheet just under the real, moving one. Given
+## that one's material (`water`) it's the same water, ripples and all, and nobody can see
+## where one ends and the other begins; without, dark and smooth enough to take the moon.
+static func far_sea(parent: Node3D, at: Vector3 = Vector3.ZERO, water: ShaderMaterial = null) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = "FarSea"
 	var pm := PlaneMesh.new()
@@ -41,7 +42,9 @@ static func far_sea(parent: Node3D, at: Vector3 = Vector3.ZERO) -> MeshInstance3
 	m.albedo_color = Color(0.035, 0.085, 0.105)
 	m.roughness = 0.2
 	m.metallic_specular = 0.55
-	mi.material_override = m
+	mi.material_override = m if water == null else water
+	if water != null:
+		mi.set_instance_shader_parameter("level_sheet", 1.0)
 	mi.position = Vector3(at.x, Terrain.SEA_LEVEL - SEA_DROP, at.z)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
@@ -72,7 +75,6 @@ static func harbour(parent: Node3D) -> void:
 	var root := Node3D.new()
 	root.name = "Backdrop"
 	parent.add_child(root)
-	far_sea(root, Vector3(0.0, 0.0, 40.0))
 	var r := HarbourMap.GRID
 	var step := Terrain.GRID_STEP
 	var edge := PackedVector2Array()

@@ -110,6 +110,7 @@ python3 art/source/textures/build_textures.py art/textures
 | harl | whitewashed roughcast render | 1.2 |
 | rubble | rubble stonework in lime mortar | 1.3 to 1.5 |
 | planks | weathered boards | 0.6 to 0.9 |
+| granite | grey and pink granite worked with a pick: the quay's coping, the anchor's plinth, the mooring rings' stones | 1.2 |
 
 How they're made:
 - Heights come from periodic noise (filtered white noise) and wrapped Voronoi cells.
@@ -119,6 +120,8 @@ How they're made:
 
 How the game uses them:
 - **The ground:** `shaders/terrain.gdshader` blends grass, dirt, shingle and rock by weights stored in the terrain mesh (`Terrain.layers_at`). The colour comes from the painted vertex colours, and the detail and relief from the textures. Rock is projected from three sides so the cliffs don't smear.
+- **The quay's coping:** `QuayWorks.Stones` builds each stone (rounded edges, a hollow top, a corner gone here and there); the granite is wet when the town is (`shaders/wet_stone.gdshader`).
+- **Slime:** `source/textures/build_slime.py` makes `textures/slime.png`, a sheet of eight shapes (pools, smears, spatter) with their thickness in the alpha, so `shaders/slime.gdshader` can spread a pool, light it and dry it. Hold the Town's stains and its tar trap.
 - **Buildings and props:** `Look.textured(kind, tint, tile)` projects a texture from three sides in the object's own space, so boxes and cylinders built in code need no UVs. `Look.wood()` and `Look.stone()` wrap it for a painted colour.
 
 ## What's held in the hand

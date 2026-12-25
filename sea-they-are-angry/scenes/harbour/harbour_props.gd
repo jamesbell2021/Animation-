@@ -209,6 +209,8 @@ static func mat_for(key: String) -> Material:
 			return rubble()
 		"dressed":
 			return dressed()
+		"granite":
+			return _tinted("granite", "granite", 1.9, 1.2, 0.5)
 		"net":
 			return net_mat()
 		"heap":
@@ -919,8 +921,19 @@ static func anchor() -> Node3D:
 	var root := _root("Anchor")
 	var b := Batch.new()
 	var plinth := 0.32
-	b.box("dressed", Vector3(3.0, plinth, 1.9), Vector3(0.0, plinth * 0.5, 0.0), Color(0.6, 0.58, 0.54))
-	b.box("dressed", Vector3(3.2, 0.1, 2.1), Vector3(0.0, 0.05, 0.0), Color(0.5, 0.49, 0.46))
+	# Six blocks of the quay's own granite on a footing.
+	var st := QuayWorks.Stones.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1852
+	for i in 3:
+		st.lay(-1.62 + 1.08 * i + 0.004, -0.54 + 1.08 * i - 0.004, -1.07, 1.07, func(_x: float, _z: float) -> float: return 0.1, 0.16, QuayWorks._granite_tone(rng).darkened(0.12), rng)
+		for j in 2:
+			st.lay(-1.5 + 1.0 * i + 0.004, -0.5 + 1.0 * i - 0.004, -0.95 + 0.95 * j + 0.004, 0.95 * j - 0.004, func(_x: float, _z: float) -> float: return plinth, plinth - 0.08, QuayWorks._granite_tone(rng), rng)
+	var stones := MeshInstance3D.new()
+	stones.name = "Plinth"
+	stones.mesh = st.mesh()
+	stones.material_override = QuayWorks.granite_mat()
+	root.add_child(stones)
 	b.box("iron", Vector3(0.5, 0.2, 0.02), Vector3(0.0, plinth * 0.55, 0.955), Color(0.5, 0.4, 0.18))
 	# She lies on her stock, one fluke dug in and the other in the air: the shank (the
 	# frame's Y) runs from the crown down to the ring, the arms are along the frame's X.

@@ -794,7 +794,7 @@ static func _ring(b: HarbourProps.Batch, x: float, z: float, rng: RandomNumberGe
 	var at := _at(Vector2(x, z), SETT_LIFT)
 	var rusty := HarbourProps.IRON.lerp(Look.RUST, 0.55)
 	var turn := Basis(Vector3.UP, rng.randf_range(-0.5, 0.5))
-	b.box("dressed", Vector3(0.56, 0.03, 0.56), at + Vector3(0.0, 0.004, 0.0), Color(0.56, 0.54, 0.5), turn)
+	b.box("granite", Vector3(0.56, 0.03, 0.56), at + Vector3(0.0, 0.004, 0.0), Color(0.36, 0.355, 0.35), turn)
 	b.box("iron", Vector3(0.1, 0.05, 0.05), at + Vector3(0.0, 0.04, 0.0), rusty, turn)
 	b.torus("iron", 0.13, 0.022, at + turn * Vector3(0.0, 0.045, 0.13), rusty, turn * Basis(Vector3.RIGHT, 0.1), 12, 5)
 

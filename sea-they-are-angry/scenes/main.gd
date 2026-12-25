@@ -1317,7 +1317,7 @@ func _build_sea() -> void:
 	add_child(sea)
 	# The sea beyond, out to the horizon; the mainland a low line to the north, and a
 	# skerry or two between (looks only).
-	Backdrop.far_sea(self, Vector3(24.0, 0.0, 0.0))
+	Backdrop.far_sea(self, Vector3(24.0, 0.0, 0.0), mat)
 	Backdrop.far_coast(self, Vector3(10.0, Terrain.SEA_LEVEL, -210.0), 0.08, 520.0, 20.0, 3)
 	Backdrop.far_coast(self, Vector3(-190.0, Terrain.SEA_LEVEL, -120.0), 1.1, 260.0, 12.0, 7)
 	Backdrop.far_coast(self, Vector3(150.0, Terrain.SEA_LEVEL, 130.0), -0.6, 60.0, 5.0, 11)

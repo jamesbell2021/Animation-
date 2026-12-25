@@ -174,7 +174,7 @@ func _build_harbour_ground() -> void:
 	Paving.lay(self)
 	_build_harbour_rocks()
 	_build_green()
-	# The land behind and the sea beyond, out to the horizon (looks only).
+	# The land behind, out to the horizon (looks only).
 	Backdrop.harbour(self)
 
 # Rocks along the arms and the strand's edges, and weed-dark boulders at the slips' feet.
@@ -237,10 +237,13 @@ func _build_harbour_sea() -> void:
 	# One shore map for the whole front. Behind the arms of rock and the pier the sea comes
 	# in small; past the light it's open.
 	SeaWaves.set_place(mat, [[Rect2(-58.0, -2.0, 118.0, 44.0), Terrain.height_at]], 0.5, Vector2(24.0, 46.0))
+	mat.set_shader_parameter("walled_to", HarbourMap.STRAND_X)
 	_sea_mat = mat
 	sea.position = Vector3(0.0, Terrain.SEA_LEVEL, 58.0)
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sea)
+	# And on out to the horizon.
+	Backdrop.far_sea(self, Vector3(0.0, 0.0, 40.0), mat)
 
 func _ground(x: float, z: float) -> Vector3:
 	return Vector3(x, Terrain.height_at(x, z), z)
