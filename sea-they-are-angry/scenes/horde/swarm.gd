@@ -73,6 +73,9 @@ var folk: HordeFolk
 const CARRY_PACE := 0.62
 ## True on a LAN client: the creatures are the host's, shown here.
 var puppet := false
+## What the next blow is, when it isn't out of a keeper's own hands ("trap", "fire"): set
+## just before hurt(), which takes it.
+var by_what := ""
 var mobs: Array[Mob] = []
 var alive := 0
 var kills := 0
@@ -387,6 +390,7 @@ func _step(m: Mob, delta: float) -> void:
 		if m.burn_acc >= 1.0 and m.state < Mob.DYING:
 			var n := int(m.burn_acc)
 			m.burn_acc -= float(n)
+			by_what = "fire"
 			hurt(m, n, Vector3.ZERO, m.burn_by, 0.0, true)
 			if m.state >= Mob.DYING:
 				return
@@ -633,6 +637,8 @@ func _land_blow(m: Mob, cfg: Dictionary) -> void:
 ## A blow on a creature: `dir` the way it's thrown (flat), `by` the keeper's slot (-1:
 ## no one's), `push` how hard it's shoved (1 a bullet's nudge; 5 a boathook's sweep).
 func hurt(m: Mob, dmg: int, dir: Vector3, by: int = -1, push: float = 1.0, quiet: bool = false) -> void:
+	var how := by_what
+	by_what = ""
 	if m.state >= Mob.DYING or m.state == Mob.EMERGE and m.t > EMERGE_TIME * 0.6:
 		return
 	var cfg: Dictionary = KINDS[m.kind]
@@ -641,6 +647,7 @@ func hurt(m: Mob, dmg: int, dir: Vector3, by: int = -1, push: float = 1.0, quiet
 	if not quiet:
 		m.flash = 1.0
 	m.last_by = by
+	m.how = how
 	var flat := Vector3(dir.x, 0.0, dir.z)
 	if flat.length_squared() > 0.0001 and m.state < Mob.FLYING:
 		m.knock += flat.normalized() * push * 2.2 / float(cfg["weight"])
@@ -677,6 +684,7 @@ func kick(m: Mob, dir: Vector3, by: int, power: float = 1.0) -> bool:
 		return false
 	_let_go(m)
 	m.last_by = by
+	m.how = ""
 	m.hp = maxi(1, m.hp - KICK_DMG)
 	m.flash = 1.0
 	m.state = Mob.FLYING
@@ -811,6 +819,8 @@ func _bowl(m: Mob, at: Vector3) -> void:
 		if o == m or o.state >= Mob.FLYING or m.bowled.has(o) or Geo.flat_dist(o.pos, at) > 0.9 + o.radius:
 			continue
 		m.bowled[o] = true
+		if m.bowled.size() == 5 and m.last_by >= 0:
+			Achievements.earn("SKITTLES")
 		hurt(o, BOWL_DMG, m.fly, m.last_by, 3.5)
 
 func _drop_rag(m: Mob) -> void:
@@ -848,6 +858,7 @@ func _sink(m: Mob, at: Vector3) -> void:
 	FX.plunge(get_parent(), Vector3(at.x, Terrain.SEA_LEVEL, at.z))
 	Audio.sfx("splash", at, 3.0, 0.2)
 	m.sunk = true
+	m.how = ""
 	m.state = Mob.DYING
 	m.hp = 0
 	m.pos = m.last_open

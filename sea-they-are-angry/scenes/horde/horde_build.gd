@@ -164,14 +164,14 @@ func destroy(b: Built) -> void:
 	if is_instance_valid(b.node):
 		b.node.queue_free()
 	if b.kind == "barrel":
-		blast(b.at, b.by)
+		blast(b.at, b.by, BLAST_RADIUS, BLAST_DMG, "trap")
 	else:
 		FX.splinters(get_parent(), b.at + Vector3(0.0, 0.6, 0.0))
 		Audio.sfx("thunk", b.at, 0.0, 0.15)
 	changed.emit()
 
 ## A petrol drum (or a bomb) going up.
-func blast(at: Vector3, by: int, radius: float = BLAST_RADIUS, dmg: int = BLAST_DMG) -> void:
+func blast(at: Vector3, by: int, radius: float = BLAST_RADIUS, dmg: int = BLAST_DMG, how: String = "fire") -> void:
 	Audio.sfx("shotgun", at, 4.0, 0.2)
 	Audio.sfx("ignite", at, 2.0, 0.1)
 	Feel.shake(0.6, at)
@@ -185,6 +185,7 @@ func blast(at: Vector3, by: int, radius: float = BLAST_RADIUS, dmg: int = BLAST_
 		return
 	for m: Mob in swarm.in_radius(at, radius):
 		var d := Geo.flat_dist(m.pos, at)
+		swarm.by_what = how
 		swarm.hurt(m, roundi(dmg * (1.0 - 0.5 * d / radius)), m.pos - at, by, 6.0, true)
 		swarm.set_alight(m, 3.0, by)
 	for f in get_tree().get_nodes_in_group("fighters"):
@@ -277,6 +278,7 @@ func _physics_process(delta: float) -> void:
 	_tick = 0.2
 	for f: Dictionary in fires:
 		for m: Mob in swarm.in_radius(f["at"], float(f["r"])):
+			swarm.by_what = "fire"
 			swarm.hurt(m, roundi(FIRE_DPS * 0.2), Vector3.ZERO, int(f["by"]), 0.0, true)
 			swarm.set_alight(m, 2.0, int(f["by"]))
 		for b: Built in built:
@@ -287,6 +289,7 @@ func _physics_process(delta: float) -> void:
 			"spikes":
 				var got := swarm.in_radius(b.at, 1.0)
 				for m: Mob in got:
+					swarm.by_what = "trap"
 					swarm.hurt(m, roundi(float(PIECES["spikes"]["dps"]) * 0.2), Vector3.ZERO, b.by, 0.0, true)
 					swarm.slow(m, 0.4)
 				if not got.is_empty():
@@ -298,6 +301,7 @@ func _physics_process(delta: float) -> void:
 						ignite(b, m.burn_by)
 			"lamp":
 				for m: Mob in swarm.in_radius(b.at, float(PIECES["lamp"]["radius"])):
+					swarm.by_what = "trap"
 					swarm.hurt(m, roundi(float(PIECES["lamp"]["dps"]) * 0.2), Vector3.ZERO, b.by, 0.0, true)
 					swarm.slow(m, 0.4)
 

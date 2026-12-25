@@ -984,6 +984,7 @@ func boarded(b: Boarder) -> void:
 ## Knocked back into the sea from her side (or over the rail).
 func knocked_off(_b: Boarder, overboard: bool) -> void:
 	_count("overboard" if overboard else "knocked")
+	Achievements.count("knocked")
 
 ## One of the seven taken (by a boarder, or a burst).
 func take_villager(v: Node, _by: Node = null) -> void:
@@ -1196,6 +1197,9 @@ func _arrive() -> void:
 		return
 	arrived = true
 	Run.active = false
+	Achievements.earn("CROSSING")
+	if float(hull) >= float(hull_max) * 0.75:
+		Achievements.earn("SOUND_HULL")
 	helm.release()
 	for b in get_tree().get_nodes_in_group("boarders"):
 		(b as Boarder).flee()

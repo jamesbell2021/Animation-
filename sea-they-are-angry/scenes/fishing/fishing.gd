@@ -64,7 +64,9 @@ func begin(body: Node3D, rig: CharacterRig, seaward: float, box_at: Vector3 = Ve
 	angler.seaward = seaward
 	angler.landed.connect(_on_landed)
 	angler.kept.connect(_on_kept)
-	angler.returned.connect(func(_w: Dictionary) -> void: let_back += 1)
+	angler.returned.connect(func(_w: Dictionary) -> void:
+		let_back += 1
+		Achievements.count("returned"))
 	cam = Camera3D.new()
 	cam.far = 900.0
 	add_child(cam)
@@ -318,8 +320,9 @@ func _boils(delta: float) -> void:
 
 # ---- the catch ----
 
-func _on_landed(_what: Dictionary) -> void:
+func _on_landed(what: Dictionary) -> void:
 	landed_n += 1
+	Achievements.fish_landed(what)
 
 func _on_kept(what: Dictionary) -> void:
 	var id := String(what["id"])

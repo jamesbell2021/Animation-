@@ -148,6 +148,7 @@ func _go() -> void:
 	p._aim = to.normalized()
 	p.facing = atan2(-p._aim.x, -p._aim.z)
 	var knocked0 := int(esc.run_tally.get("knocked", 0))
+	var ach_knocked: int = root.get_node("Achievements").so_far("knocked")
 	p._attack()
 	await _wait(2)
 	check(b.hp <= 0 and not b.is_in_group("enemies") and int(esc.run_tally.get("knocked", 0)) == knocked0 + 1, "a boathook blow knocks it back into the sea")
@@ -171,6 +172,7 @@ func _go() -> void:
 	arrow.dir = Vector3(1.0, -0.05, 0.0).normalized()
 	esc.add_child(arrow)
 	check(await _until(func(): return b3.hp <= 0, 60), "and an arrow knocks it off")
+	check(root.get_node("Achievements").so_far("knocked") >= ach_knocked + 3, "three more towards \"Not on this boat\"")
 	# One that gets aboard goes for the seven.
 	p.global_position = Vector3(-4.6, EscapeMap.DECK_Y + 0.05, 0.0)
 	var b4: Boarder = esc.spawn_boarder("drowned", 9)

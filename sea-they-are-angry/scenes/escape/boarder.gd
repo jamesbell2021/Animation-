@@ -486,6 +486,8 @@ func _knock_off(from_dir: Vector3, source: Node, amount: int, overboard: bool = 
 		FX.damage_number(get_parent(), global_position + Vector3(0.0, 1.8, 0.0), amount)
 	if last_hit == "":
 		last_hit = "hook"
+	if last_hit == "kick" and booted:
+		Achievements.count("sunk")
 	if escape != null:
 		escape.call("knocked_off", self, overboard)
 	Events.enemy_killed.emit(self)

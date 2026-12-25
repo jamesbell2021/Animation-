@@ -239,6 +239,7 @@ static func _three(a: Array) -> Array:
 
 func advance_night(structures_damaged: int) -> void:
 	Anger.on_dawn(structures_damaged)
+	Events.night_held.emit(night)
 	night += 1
 	SaveSys.save_run()
 

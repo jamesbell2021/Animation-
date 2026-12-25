@@ -1266,6 +1266,7 @@ func _kick() -> void:
 		n += 1
 		hit_kind = "kick"
 		hit_push = 2.0
+		e.booted = not ai
 		e.take_damage(KICK_DMG, dir, self)
 		hit_kind = "hook"
 		hit_push = 1.0
@@ -1274,6 +1275,7 @@ func _kick() -> void:
 		e.rig.max_speed = 22.0
 		e.knock_down((Vector3(dir.x, 0.0, dir.z).normalized() * 9.0 + Vector3(0.0, 4.0, 0.0)) * e.rig.mass * 10.0, 1.8)
 	if n > 0 and not ai:
+		Achievements.count("kicks", n)
 		Audio.sfx("thunk", global_position, 2.0, 0.15)
 		Feel.shake(0.3)
 		Feel.hitstop(0.05)

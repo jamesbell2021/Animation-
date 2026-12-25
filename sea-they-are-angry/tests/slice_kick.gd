@@ -54,9 +54,19 @@ func _go() -> void:
 	await _wait(8)
 	var hp0: int = b.hp
 	var from: Vector3 = b.global_position
+	var done = root.get_node("Achievements")
+	var k0: int = done.so_far("kicks")
 	p._kick()
 	check(b.hp < hp0, "the kick hurts (%d -> %d)" % [hp0, b.hp])
 	check(b.state == &"Ragdoll", "and takes a Bloated off its feet")
+	check(done.so_far("kicks") == k0 + 1, "one more towards the hundred")
+	p.ai = true
+	var aim0: Vector3 = p._aim
+	p._aim = dir
+	p._kick()
+	p._aim = aim0
+	p.ai = false
+	check(done.so_far("kicks") == k0 + 1, "but not a helper's")
 	await _wait(80)
 	var moved := 99.0
 	if is_instance_valid(b) and b.hp > 0:

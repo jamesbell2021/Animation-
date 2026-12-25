@@ -8,6 +8,8 @@ signal message(text: String)
 ## A page of the internees' notes picked up: its words, for the HUD to show.
 signal lore(text: String)
 signal run_ended(reason: String, night: int)
+## A night has been held and it's dawn (story: the town or the rock), on the machine that decides.
+signal night_held(night: int)
 ## A keeper did one of the things the first days' jobs teach ("gather", "repair", "eat",
 ## "generator", "sow", "lamp", "eggs"); see JobList.
 signal did(what: String, keeper: Node)

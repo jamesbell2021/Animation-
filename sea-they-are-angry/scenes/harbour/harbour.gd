@@ -701,6 +701,7 @@ func _on_bell() -> void:
 		if l.is_lit():
 			l.flare = BELL_FLARE
 	_count("bell")
+	Achievements.earn("KIRK_BELL")
 	hud.warn("The kirk bell! Every lamp in Kirkhaven burns white.")
 
 func _on_kirk_fallen() -> void:
@@ -722,9 +723,16 @@ func _on_structure_destroyed(s: Node) -> void:
 	elif s is Fence:
 		_count("fence")
 
+var _lit_look := 0.0
+
 func _alarms(delta: float) -> void:
 	if not Run.active:
 		return
+	_lit_look -= delta
+	if _lit_look <= 0.0:
+		_lit_look = 1.0
+		if not lamps.is_empty() and _lamps_lit() == lamps.size():
+			Achievements.earn("EVERY_LAMP")
 	var lamp := lighthouse.lamp
 	if lamp.state == Lamp.State.GUTTERING:
 		_gutter_horn_t -= delta
@@ -1084,6 +1092,9 @@ func _sail() -> void:
 func _after_town() -> void:
 	Run.active = false
 	Cycle.stop()
+	Achievements.earn("AWAY")
+	if Villagers.count() >= Villagers.all_ids().size():
+		Achievements.earn("ALL_ABOARD")
 	SaveSys.finish_chapter(2)
 	SaveSys.clear_run()
 	Run.carry = {"stock": Stock.all(), "arms": Run.arms.duplicate(true), "villagers": Run.villagers.duplicate(),

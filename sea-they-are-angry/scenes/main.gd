@@ -1754,6 +1754,8 @@ func night_measures() -> Dictionary:
 # The night's line, and its stars into the run's total.
 func _rate_night() -> String:
 	var m := night_measures()
+	if NightRating.stars(m) >= 3:
+		Achievements.earn("NOTHING_TO_REPORT")
 	Run.stars += NightRating.stars(m)
 	Run.star_nights += 1
 	return NightRating.line(m)

@@ -148,6 +148,8 @@ const SOUNDS := {
 	"fish_flap": ["_s_fish_flap", false],
 	# Finds (scenes/finds/): one taken, one close by, a set of six complete.
 	"find": ["_s_find", false],
+	# An achievement: the same bell-metal, two notes of it, and quiet.
+	"earned": ["_s_earned", false],
 	"find_near": ["_s_find_near", false],
 	"find_set": ["_s_find_set", false],
 	# Under the ground (HiddenRoom): a hinge nobody's oiled, and water finding its way in.
@@ -199,7 +201,7 @@ func _ensure_buses() -> void:
 # ---- playback ----
 
 ## Made on each machine and not sent, but near at hand: not the weather's.
-const CLOSE_BY := ["drip", "find", "find_near", "find_set"]
+const CLOSE_BY := ["drip", "find", "find_near", "find_set", "earned"]
 
 ## In a place under the ground (HiddenRoom): the sea and the wind come through the rock,
 ## and what's done in there rings.
@@ -2156,6 +2158,10 @@ func _chimes(notes: Array, every: float, ring: float, seed_value: int) -> Packed
 func _s_find() -> PackedFloat32Array:
 	var b := _chimes([587.3, 698.5, 880.0], 0.17, 1.9, 1)
 	return _mix(b, _env(_tone(_n(2.2), 146.8, 146.4), 0.03, 1.7), 0.22)
+
+func _s_earned() -> PackedFloat32Array:
+	var b := _chimes([440.0, 659.3], 0.13, 1.6, 4)
+	return _mix(b, _env(_tone(_n(1.6), 110.0, 109.7), 0.02, 2.2), 0.20)
 
 func _s_find_near() -> PackedFloat32Array:
 	# Hardly there: a wet finger on the rim of a glass.

@@ -175,6 +175,7 @@ func _hold() -> void:
 	put.call(store.global_position.x - 0.3, store.global_position.z - 1.5, Vector3(0.0, 0.0, 1.0))
 	check(await _until(func(): return F.has("bottle_hold"), 60), "and the bottle nobody wrote")
 	# Shots and a boot break it in as well.
+	check(root.get_node("Achievements").has("BOARDED_UP"), "and somewhere hidden is an achievement")
 	var KS = load("res://scenes/horde/keg_store.gd")
 	F.forget()
 	var two = KS.new()

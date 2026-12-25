@@ -1,6 +1,6 @@
 # Architecture
 
-Written from the code (v0.1.3, with v0.1.4's additions noted, Godot 4.3, GDScript, Forward Plus). Everything in the world, the HUD and the menus is built in code; the only scene file is `scenes/main.tscn`, which holds a node with `scenes/main.gd`. Where this file and `docs/DECISIONS.md` disagree, the code is right. Plan files in `docs/prompts/` describe things that were never built (see "Where the plans and the code differ" at the end).
+Written from the code (v0.1.3, with what has come since added as it came, Godot 4.3, GDScript, Forward Plus). Everything in the world, the HUD and the menus is built in code; the only scene file is `scenes/main.tscn`, which holds a node with `scenes/main.gd`. Where this file and `docs/DECISIONS.md` disagree, the code is right. Plan files in `docs/prompts/` describe things that were never built (see "Where the plans and the code differ" at the end).
 
 ## Autoloads
 
@@ -9,7 +9,7 @@ Order is as in `project.godot` `[autoload]`. `Settings._ready` reads the default
 | Autoload | File | Job |
 |---|---|---|
 | StudioSplash | `studio/splash.gd` | CanvasLayer (layer 128). The 3BL_Indie splash: fade in 0.7 s, hold 2.0 s, fade out 0.7 s, any key or button skips. Frees itself at once when headless or run with `--no-splash`. Credits screen is `studio/credits.gd`. |
-| Events | `autoload/events.gd` | Signal bus only: `structure_damaged(s)`, `structure_destroyed(s)`, `enemy_killed(e)`, `lamp_state_changed(state)`, `message(text)`, `lore(text)`, `run_ended(reason, night)`, `did(what, keeper)`. `did` ticks the first-days jobs (ids `gather repair eat generator sow lamp eggs`). |
+| Events | `autoload/events.gd` | Signal bus only: `structure_damaged(s)`, `structure_destroyed(s)`, `enemy_killed(e)`, `lamp_state_changed(state)`, `message(text)`, `lore(text)`, `run_ended(reason, night)`, `night_held(night)` (a dawn reached, from `Run.advance_night`), `did(what, keeper)`, `find_shown(id, first)`, `secret_found(key)`, `villager_heard_out(id)`. `did` ticks the first-days jobs (ids `gather repair eat generator sow lamp eggs`). |
 | Run | `autoload/run.gd` | The run's data, all of it saved: `night`, `endless`, `difficulty`/`next_difficulty`, `lamp_fuel`, `camp_fuel`, `camp_crops[4]`, `crops[5]`, `hunger[3]`, `warmth[3]`, `research`, `researching`, `notes_found`, `upgrades`, `max_hp_bonus[3]`, `flares[3]`, `arms[3]`, `flamer_rigged`, `flamer_fuel`, `barrels`, `weather_seed/for/kind`, `jobs`, `quick_start`. Functions: `start_new()`, `start_loaded(dict)`, `advance_night(structures_damaged)` (anger decay, `night += 1`, autosave), `end_run(reason)` (saves best night, deletes the run save, emits `Events.run_ended`). |
 | Cycle | `autoload/cycle.gd` | Phase clock. `Phase {DAY, DUSK, NIGHT, DAWN}`; signals `phase_changed(phase)`, `night_progress(t)` (0..1, night only). `start(p)`, `stop()`, `skip()` (DAY to DUSK, DAWN to DAY only), `duration_for(p)`, `progress()`, `phase_name()`. |
 | Stock | `autoload/stock.gd` | The shared store. `KINDS` = driftwood, scrap, seaweed, bio, food, oil, dirty_fuel, diesel, seeds, notes, arrows, shells, bombs, poison, eggs. Signal `changed`. `get_amount`, `set_amount`, `add`, `can_afford(cost)`, `spend(cost)`, `all`, `set_all`, `reset`; static `word(k)` ("seaweed" reads "kelp") and `cost_str`. |
@@ -19,8 +19,10 @@ Order is as in `project.godot` `[autoload]`. `Settings._ready` reads the default
 | Audio | `autoload/audio.gd` | All sound. 58 effects and loops are synthesised in code at 16 kHz mono (functions `_s_*`, table `SOUNDS`) and cached as PCM in `user://audio_cache_v5/`; a file `res://audio/<key>.ogg` would override one (none exists). Pools of 14 3D and 6 2D players on bus `SFX`. `sfx(key, at, db, jitter)`, `ambient_sfx` (not sent over LAN), `loop(key, on, db, fade)`, `loop_volume`, `horn(pattern, db)`, `start_ambience()`, `music(key, fade)`, `music_now()`. Music is `audio/music_{title,day,night,finale,chapter_end,game_over}.ogg`, crossfaded on two players on bus `Music`. It reacts to `Cycle.phase_changed` (dusk: horn and day music fades; night: sting, `night` or `finale` on the last night; dawn/day: `day`), lamp state and `run_ended`. |
 | Players | `autoload/players.gd` | Local keepers. `MAX = 3`, `wanted`, `helpers` (fill empty places with computer keepers), `devices`, `nodes`. `configure(n)` picks P2/P3 devices (a free pad, else the arrow keys), `bind_device(idx, device)`, static `action(idx, name)` ("p1_attack"), `count()`, `humans()` (people, at least 1: what creature counts scale with), `alive_count()`, `all_down()`, `device_label(idx)`. Names `Callum, Hamish, Mairi, Ewan`; only the first three can be in a run. |
 | Net | `autoload/net.gd` | LAN host/client (see "LAN"). |
+| HordeNet | `autoload/horde_net.gd` | The fast game on a network, over the connection `Net` makes: the host's snapshots of the horde and the keepers, and events either way (`docs/MULTIPLAYER.md`). |
 | Settings | `autoload/settings.gd` | `user://settings.cfg`: volumes (Master, Music, SFX), fullscreen, window size, graphics quality (Low/Medium/High), render scale, camera shake, keeper one's rebinds. Signal `changed`. `use_world(env, sun)` receives main's Environment, `key_name(action)` and `keys_in(text, idx)` rewrite "[E]" hints to the keys in use or the pad's buttons, `rebind`, `reset_controls`, `apply_*`. |
 | Telemetry | `autoload/telemetry.gd` | The optional local play log (`user://telemetry.jsonl`: run start, each night at dawn, upgrades, dirty fuel, run end; off unless `Settings.telemetry` or `--telemetry`) and the F12 snapshot to `user://feedback.txt`. Format in `docs/TELEMETRY.md`. |
+| Achievements | `autoload/achievements.gd` | What's been done, kept with the profile: `earn(id, slot)`, `count(stat, n)`, `has`, `progress`, `tally`; a LAN client only hears of them from the host (`docs/ACHIEVEMENTS.md`). |
 | Feel | `autoload/feel.gd` | Camera trauma shake (decay 1.7/s, offset is trauma squared, max 0.55 m lens shift), a kick toward a blow (`kick(dir, amount)`, up to 0.22 m, springs back at 16/s; follows the shake setting) and hit-stop (`Engine.time_scale` 0.04 for 0.055 to 0.11 real seconds, timed in real time; never stacks, 0.12 s between stops, skipped whenever the clock is not at 1.0). `shake(amount, at)` fades with distance to the nearest person's keeper (6 m full, 26 m none); `hitstop(s)`; `blow(killed, heavy, dir, amount)` (a person's blows only; under 15 damage no stop). All off headless unless `force_live` (tests stay frame-exact) and hit-stop is off on a LAN. |
 
 ## Scene and class map
@@ -118,11 +120,46 @@ One 45-degree camera framing a whole island from the south (offset 38 up, 26 bac
 | `shaders/escape_sea.gdshader` | the open sea, its pattern scrolled; her wake and wash |
 | `tools/playtest_escape.gd` | the balance bot: the computer's keepers sail it, per sea |
 
+## The fast game: Hold the Town (`scenes/horde/`, docs/HOLD_THE_TOWN.md)
+
+`horde.tscn` runs `HordeGame` (`horde.gd`): Kirkhaven built as `harbour.gd` builds it, and everything that moves made here. No creature has a script or a physics body of its own.
+
+| File | What |
+|---|---|
+| `horde.gd` | the scene and the rules: waves, breath, scrap, levels, the last night, the run for the boat |
+| `swarm.gd`, `mob.gd` | `Swarm` moves every creature; each is a `Mob`, a small record and a body to show it. Hits, kicks (ragdolls that fly), deaths. `by_what` says what a blow was when it wasn't out of a keeper's hands |
+| `horde_field.gd` | the ground as a one-metre grid and its flow fields, one toward the keepers and one toward the kirk |
+| `horde_folk.gd` | the seven: running for the kirk, being carried off, dropped, drowned |
+| `fighter.gd`, `horde_arms.gd`, `horde_perks.gd` | a keeper in this game; the guns, the sweep, the kick, the bombs; the knacks a level offers |
+| `horde_build.gd`, `horde_loot.gd` | what's built (barricade, spikes, drum, tar, lamp) and what burns; what's lying to be picked up |
+| `horde_light.gd` | the harbour light, charged by kills and turned on the horde |
+| `horde_cam.gd`, `horde_hud.gd`, `horde_icon.gd`, `horde_input.gd` | the view (overhead, third person, first), one or two to a screen; the HUD and its drawn icons; keys, mouse and pads by seat |
+| `horde_fx.gd`, `horde_gore.gd` | muzzle flash, casings, blasts; what's left of them |
+| `horde_talk.gd`, `keg_store.gd` | a word with the seven in the slack water; the boarded store behind The Creel |
+
+`tools/horde_bot.gd` plays it (`HordeBot.ctl` as the game's `pilot`), for tests, balance and films.
+
+## Fishing (`scenes/fishing/`, docs/FISHING.md)
+
+`Angler` is the rod, the line and the fish on it; `Fishing` is a spell of it (controls, camera, box, `FishingHud`). Two things use it: `FishingDay` (`fishing.tscn`, an evening on the pier, from the title) and `FishingSpot` (a rod left standing in the story, for food by day). `FishData` has the thirteen kinds, what each takes and where, and the records (profile keys `fish`, `fish_day`); `FishPicture` draws them for the logbook. `scenes/fx/boil.gd` is a shoal feeding at the top.
+
+## Things to find (`scenes/finds/`)
+
+`Finds` has the twenty-four (their words, sets, prizes) and keeps what's been found (profile keys `finds`, `finds_seen`); `FindPlaces` says where each lies; `FindModels` builds them; a `Find` is one of them lying in the world, and a `Cache` is something put by in a hidden place, opened once a run. `HiddenRoom` is a place under the ground, built far off the map with a `RoomDoor` at each end; `KegStore` is Hold the Town's. (`Feeler` is what's in the pool in one of them.) `FindCard` is the card at the right; `scenes/ui/logbook.gd` keeps them, the fish and the achievements. Finding is each machine's own on a network: the host says what's been taken (`"find"`, `"secret"`), and everyone marks it.
+
+## Talking to the seven (`scenes/people/talk.gd`, `talk_words.gd`, `scenes/ui/talk_strip.gd`)
+
+`Talk` is a conversation: what can be asked, what's said back, orders. `TalkWords` has every line. The place it happens in (the town, the camp, Hold the Town) answers `talk_orders`, `talk_order`, `talk_stage` and the rest (listed at the top of `talk.gd`). `Run.heard` keeps how much of each one's story has been told.
+
+## What lives there (`scenes/world/wildlife.gd`)
+
+`Wildlife` has the birds (`GullFlocks`), shoals (`Shoal`), seals (`Seal`), porpoises, a whale, jellies and shore crabs, on every map. `hold` is 1 to keep them, 0 to send them off, -1 to go by the clock and the wind; the fog coming in sends them all. `scenes/world/ambience.gd` has the sounds that go with it. Every machine has its own.
+
 The fog on both maps is `scenes/world/fog_bank.gd` (`FogBank`, owned by `Atmosphere`); the night's small events are `scenes/world/night_events.gd`.
 
 ## Tests
 
-`tests/slice_*.gd` (23 scripts, one per system) are `extends SceneTree` scripts, run one at a time:
+`tests/slice_*.gd` (one per system) are `extends SceneTree` scripts, run one at a time:
 
 ```
 godot --headless --editor --quit --path sea-they-are-angry          # once, after any new class_name script

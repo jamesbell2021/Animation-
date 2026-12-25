@@ -115,6 +115,10 @@ func ready_to_take() -> bool:
 func active() -> bool:
 	return left > 0.0
 
+## It's on this one now (so what kills it is the light, not that it's alight).
+func holds(m: Mob) -> bool:
+	return left > 0.0 and _lit.has(m)
+
 ## A kill charges it (not the light's own).
 func on_kill(crew: int) -> void:
 	if left <= 0.0:
@@ -246,6 +250,9 @@ func _pop(m: Mob, real: bool) -> void:
 	m.fade = 1.0
 	if not real:
 		return
+	Achievements.count("burned")
+	if pops == 20:
+		Achievements.earn("CORN_IN_A_PAN")
 	for o: Mob in swarm.in_radius(m.pos, POP_RADIUS):
 		if o != m and o.state < Mob.DYING:
 			swarm.hurt(o, mini(POP_DMG, mini(maxi(1, int(float(o.max_hp) * POP_SHARE)), maxi(0, o.hp - 1)) if _lit.has(o) else POP_DMG), o.pos - m.pos, by, 1.0, true)

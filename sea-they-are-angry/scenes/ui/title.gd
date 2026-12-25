@@ -335,6 +335,7 @@ func _on_credits() -> void:
 		"The sea, the wind, the gulls, the bells and other sounds: public-domain and CC0 recordings (Wikimedia Commons, OpenGameArt)",
 		"The credits' air is \"The Skye Boat Song\" (traditional)",
 	], Fonts.title())
+	c.add_to_group("hush")
 	c.closed.connect(func() -> void: _first.grab_focus())
 
 func _on_quit() -> void:

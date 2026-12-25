@@ -57,6 +57,7 @@ static func _make(p_main: Node, p_kraken: Node3D, p_story: Node, p_dying: bool) 
 
 func _ready() -> void:
 	layer = 35
+	add_to_group("hush")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_rng.seed = 1944
 	_build()

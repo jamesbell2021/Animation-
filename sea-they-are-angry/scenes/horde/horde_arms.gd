@@ -105,6 +105,7 @@ static func flame(f: Fighter, game: Node, real: bool, delta: float) -> void:
 		return
 	f.flame_acc -= float(n)
 	for m: Mob in swarm.in_cone(f.global_position, f.aim, reach, float(g["half"])):
+		swarm.by_what = "fire"
 		swarm.hurt(m, n, f.aim, f.slot, 0.15, true)
 		swarm.set_alight(m, float(g["burn"]), f.slot)
 	_boards(f, float(g["reach"]) * 0.6, float(g["half"]), float(n) * 0.6)
@@ -166,6 +167,7 @@ static func kick(f: Fighter, game: Node, real: bool) -> void:
 		d.y = 0.0
 		# Mostly the way the keeper faces, a little the way it stood.
 		swarm.kick(m, (f.aim * 2.0 + d.normalized()).normalized(), f.slot, f.mod("push"))
+		Achievements.count("kicks")
 		n += 1
 	if n > 0 and f.local:
 		Feel.shake(0.3)

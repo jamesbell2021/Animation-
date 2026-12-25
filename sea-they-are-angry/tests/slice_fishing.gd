@@ -370,6 +370,7 @@ func _ends() -> void:
 	check(_on(4.0, func() -> bool: return f.hud.order != "") and "cut the line" in _words(), "it says how to be rid of it")
 	check(_on(20.0, func() -> bool: return day.phase == "after") and lost.back() == "light" and a.state == A.READY, "it lets go when the light comes round")
 	check(_on(20.0, func() -> bool: return day.phase == "won"), "and that's the evening")
+	check(root.get_node("Achievements").has("NO_FISH") and root.get_node("Achievements").has("FOR_THE_PAN"), "the fish and the evening are both remembered (Achievements)")
 	var w := _words()
 	check("August, 1987" in w and "4 fish" in w and "Another evening" in _buttons_on() and "Back to the title" in _buttons_on(), "the card says what came of it")
 	check(absf(FD.best_day() - f.weight) < 0.01, "and it's the best evening yet")

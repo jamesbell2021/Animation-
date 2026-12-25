@@ -77,6 +77,8 @@ var score := 0
 var combo := 0
 var combo_t := 0.0
 var best_combo := 0
+## The keepers something has touched this wave, by slot.
+var _marked := {}
 var time := 0.0
 ## Each seat's knacks to choose from (empty: nothing to choose), and how long is left.
 var picks: Array = []
@@ -256,6 +258,7 @@ func _spawn_fighters() -> void:
 		if Run.has_prize("bottle"):
 			f.bombs += Finds.BOMBS
 		f.died.connect(_on_fighter_down)
+		f.hurt.connect(func(who: Fighter, _n: int) -> void: _marked[who.slot] = true)
 		fighters.append(f)
 		if HordeNet.online():
 			f.set_tag(HordeNet.name_of(i))
@@ -473,6 +476,11 @@ func _begin_wave() -> void:
 	_fog_to(1.0, 3.0)
 	_hunted = false
 	last_t = 0.0
+	_marked = {}
+	if wave == WAVES:
+		Achievements.earn("LAST_NIGHT")
+		if folk.living() == folk.all.size():
+			Achievements.earn("NOBODY_TAKEN")
 	Audio.sfx("wave_horn", Vector3.INF, -2.0, 0.0)
 	Audio.music("finale", 1.0)
 	announce("Wave %d" % wave if wave < WAVES else "The last night", _wave_line(wave))
@@ -538,6 +546,7 @@ func _end_wave() -> void:
 	phase = "breath"
 	phase_t = BREATH if not quick else 1.0
 	score += 100 * wave + 50 * folk.living()
+	_wave_held()
 	folk.let_out()
 	# It draws off, and what lives here comes back for a minute.
 	_fog_to(0.25, 4.0)
@@ -550,6 +559,19 @@ func _end_wave() -> void:
 	Audio.music("harbour_night", 2.5)
 	announce("Slack water", "All seven safe" if folk.living() == 7 else "%d of the seven left" % folk.living())
 	_wash_up_crate()
+
+# What holding it was worth remembering for (Achievements).
+func _wave_held() -> void:
+	if wave >= 4:
+		Achievements.earn("WAVE_4")
+	if wave >= 8:
+		Achievements.earn("WAVE_8")
+	if crew() >= 2:
+		Achievements.earn("BESIDE_YOU")
+	if wave >= 4:
+		for f in fighters:
+			if not f.down and not _marked.has(f.slot):
+				Achievements.earn("NOT_A_MARK", f.slot)
 
 # The bank off the quay, thinned to `share` of itself.
 func _fog_to(share: float, seconds: float) -> void:
@@ -615,6 +637,7 @@ func _on_grabbed(i: int) -> void:
 
 func _on_dropped(i: int) -> void:
 	score += 150
+	Achievements.count("freed")
 	alert("%s is free" % folk.all[i].title, false)
 
 func _on_drowned(i: int) -> void:
@@ -718,6 +741,7 @@ func _finish(won: bool) -> void:
 		f.firing = false
 		f.ctl = HordeInput.blank()
 	if won:
+		Achievements.earn("LAST_BOAT")
 		score += 1000
 		Audio.sfx("bell", Vector3.INF, 0.0, 0.0)
 	else:
@@ -764,6 +788,15 @@ func _on_killed(m: Mob, by: int) -> void:
 	combo += 1
 	combo_t = 2.5
 	best_combo = maxi(best_combo, combo)
+	Achievements.count("kills")
+	if m.sunk and by >= 0:
+		Achievements.count("sunk")
+	if m.how == "trap":
+		Achievements.count("trapped")
+	elif m.how == "fire" and not light.holds(m):
+		Achievements.count("fired")
+	if combo == 50:
+		Achievements.earn("DONT_STOP")
 	score += int(cfg["xp"]) * 10 * (1 + combo / 10)
 	if by >= 0 and by < fighters.size():
 		fighters[by].kills += 1
@@ -811,6 +844,8 @@ func add_xp(n: int) -> void:
 	while xp >= xp_needed():
 		xp -= xp_needed()
 		level += 1
+		if level == 12:
+			Achievements.earn("OLD_HANDS")
 		Audio.sfx("level_up", Vector3.INF, -4.0, 0.0)
 		for i in seats.size():
 			picks_owed[i] = int(picks_owed[i]) + 1

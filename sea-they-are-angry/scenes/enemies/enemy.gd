@@ -47,6 +47,8 @@ var attack_target: Structure
 var route: Array[Vector3] = []
 ## What last hurt it: "beam", "hook", "fall", or "reached" once it gets to the light.
 var last_hit := ""
+## The last kick it had was a person's (not a helper's).
+var booted := false
 ## Set by the lamp each frame its beam is on this creature; cleared after moving.
 var lit_this_frame := false
 ## Seconds left hidden inside a Squid's ink cloud (unless the beam is on it).
@@ -245,6 +247,8 @@ func _tick_Ragdoll(delta: float) -> void:
 	var c := rig.ragdoll_centre()
 	if c.y < Terrain.SEA_LEVEL - 0.6:
 		# Off the rocks and into the sea: gone.
+		if last_hit == "kick" and booted:
+			Achievements.count("sunk")
 		last_hit = "fall"
 		hp = 0
 		_die()

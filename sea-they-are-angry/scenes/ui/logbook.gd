@@ -2,7 +2,8 @@ extends Control
 ## The keepers' logbook, from the title and the pause menu: what's been found and done,
 ## kept across runs. Its first page is what the sea left (Finds): four sets of six, a
 ## column for each place, the ones still to be found only shapes with a hint; the next is
-## the fish (FishData). Tabs turn from one to another. Back or Esc closes it.
+## the fish (FishData), and the last is what's been done (Achievements). Tabs turn from
+## one to another. Back or Esc closes it.
 
 signal closed
 
@@ -70,6 +71,7 @@ func pages() -> Array:
 	return [
 		["What the sea left", "What the sea left", _build_finds],
 		["What came up the wall", "What came up the wall", _build_fish],
+		["What's been done", "What's been done", _build_done],
 	]
 
 func show_page(i: int) -> void:
@@ -309,6 +311,91 @@ func pick_fish(id: String) -> void:
 		_words(_side, String(a["hint"]), 15, FAINT)
 	else:
 		_words(_side, String(a["hint"]), 19, DIM)
+
+# ---- what's been done ----
+
+const DONE_CELL := Vector2(474, 88)
+const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+func _build_done() -> void:
+	_cells = {}
+	_tally.text = "%d of %d" % [Achievements.tally(), Achievements.ALL.size()]
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	_body.add_child(scroll)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 7)
+	scroll.add_child(col)
+	for g: String in Achievements.GROUPS:
+		var bar := HBoxContainer.new()
+		bar.add_theme_constant_override("separation", 14)
+		col.add_child(bar)
+		var grid := GridContainer.new()
+		grid.columns = 3
+		grid.add_theme_constant_override("h_separation", GAP)
+		grid.add_theme_constant_override("v_separation", GAP)
+		col.add_child(grid)
+		var of := 0
+		for a: Dictionary in Achievements.ALL:
+			if a["group"] == g:
+				of += 1
+				grid.add_child(_done_cell(a))
+		var n := Achievements.tally(g)
+		Fonts.use_title(_label(bar, String(Achievements.GROUPS[g]), 23, GOLD if n == of else PALE))
+		var t := _label(bar, "%d of %d" % [n, of], 14, GOLD if n == of else FAINT)
+		t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var gap := Control.new()
+		gap.custom_minimum_size.y = 6.0
+		col.add_child(gap)
+
+func _done_cell(a: Dictionary) -> Button:
+	var id := String(a["id"])
+	var got := Achievements.has(id)
+	var secret := bool(a.get("hidden", false)) and not got
+	var b := _plain_cell(DONE_CELL, got)
+	var badge := AchievementIcon.make(String(a["icon"]), 66.0, got, secret)
+	badge.position = Vector2(10.0, 11.0)
+	b.add_child(badge)
+	var wide := DONE_CELL.x - 88.0 - 14.0
+	var head := _label(b, "Not to be told yet" if secret else String(a["name"]), 20, GOLD if got else DIM)
+	Fonts.use_title(head)
+	head.position = Vector2(88.0, 6.0)
+	var t := _words(b, "You'll know when it's done." if secret else String(a["text"]), 14, PALE if got else FAINT)
+	t.position = Vector2(88.0, 32.0)
+	t.size = Vector2(wide, 38.0)
+	t.add_theme_constant_override("line_spacing", 0)
+	var far := Achievements.progress(id)
+	if got:
+		var on := _label(b, _day(Achievements.when(id)), 13, FAINT)
+		on.position = Vector2(DONE_CELL.x - 134.0, 10.0)
+		on.size.x = 120.0
+		on.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	elif not far.is_empty():
+		var line := ColorRect.new()
+		line.color = Color(1.0, 0.85, 0.6, 0.12)
+		line.position = Vector2(88.0, 76.0)
+		line.size = Vector2(wide - 92.0, 3.0)
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(line)
+		var done := ColorRect.new()
+		done.color = Color(GOLD, 0.8)
+		done.position = line.position
+		done.size = Vector2(line.size.x * float(far[0]) / float(far[1]), 3.0)
+		done.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(done)
+		var c := _label(b, "%d of %d" % far, 13, DIM)
+		c.position = Vector2(DONE_CELL.x - 104.0, 69.0)
+		c.size.x = 90.0
+		c.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_cells[id] = {"button": b}
+	return b
+
+# "25 Dec 2026", by this computer's own clock.
+func _day(unix: int) -> String:
+	var d := Time.get_date_dict_from_unix_time(unix + int(Time.get_time_zone_from_system()["bias"]) * 60)
+	return "%d %s %d" % [d["day"], MONTHS[int(d["month"]) - 1], d["year"]]
 
 func _words(parent: Node, text: String, size: int, color: Color) -> Label:
 	var l := _label(parent, text, size, color)

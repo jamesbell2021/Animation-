@@ -51,6 +51,8 @@ var shake: bool:
 var hitstop := true
 ## Numbers float up off what you hit and what hits you.
 var damage_numbers := true
+## The small note in the corner when an achievement's earned (they're kept either way).
+var achievement_notes := true
 ## Steady lights: no lamp flicker, no pulsing red edge, a softer lightning flash.
 var calm_lights := false
 ## The keepers' colours: 0 the usual, 1 amber, blue, white and green (easier to tell apart).
@@ -100,6 +102,7 @@ func _load() -> void:
 	shake_level = clampi(int(cf.get_value("access", "shake_level", 2 if bool(cf.get_value("display", "shake", true)) else 0)), 0, 2)
 	hitstop = bool(cf.get_value("access", "hitstop", hitstop))
 	damage_numbers = bool(cf.get_value("access", "damage_numbers", damage_numbers))
+	achievement_notes = bool(cf.get_value("access", "achievement_notes", achievement_notes))
 	calm_lights = bool(cf.get_value("access", "calm_lights", calm_lights))
 	palette = clampi(int(cf.get_value("access", "palette", palette)), 0, PALETTES.size() - 1)
 	ui_scale_idx = clampi(int(cf.get_value("access", "ui_scale", ui_scale_idx)), 0, UI_SCALES.size() - 1)
@@ -122,6 +125,7 @@ func save() -> void:
 	cf.set_value("access", "shake_level", shake_level)
 	cf.set_value("access", "hitstop", hitstop)
 	cf.set_value("access", "damage_numbers", damage_numbers)
+	cf.set_value("access", "achievement_notes", achievement_notes)
 	cf.set_value("access", "calm_lights", calm_lights)
 	cf.set_value("access", "palette", palette)
 	cf.set_value("access", "ui_scale", ui_scale_idx)

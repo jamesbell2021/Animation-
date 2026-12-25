@@ -87,6 +87,10 @@ func _ready() -> void:
 	_cycler(Strings.t("settings.numbers"), func() -> String: return _on_off(Settings.damage_numbers),
 		func(_d: int) -> void:
 			Settings.damage_numbers = not Settings.damage_numbers)
+	_cycler(Strings.t("settings.achievements"), func() -> String: return _on_off(Settings.achievement_notes),
+		func(_d: int) -> void:
+			Settings.achievement_notes = not Settings.achievement_notes)
+	_label(_box, Strings.t("settings.achievements_note"), 16, DIM)
 	_cycler(Strings.t("settings.calm"), func() -> String: return _on_off(Settings.calm_lights),
 		func(_d: int) -> void:
 			Settings.calm_lights = not Settings.calm_lights)

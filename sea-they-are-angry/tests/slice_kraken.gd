@@ -375,6 +375,7 @@ func _go() -> void:
 	check(not kr.is_blind(), "nor can it be blinded up there")
 
 	# Its death.
+	root.get_node("Achievements").forget()
 	kr._hurt(kr.hp)
 	check(kr.phase == "dying", "its strength gone, it dies")
 	Engine.time_scale = 6.0
@@ -385,6 +386,8 @@ func _go() -> void:
 	Engine.time_scale = 1.0
 	check(story.done and not run.active and _ended == "" and root.get_node("SaveSys").chapter_done(1), "the story is finished")
 	check(main._lighting[0]["bg"] == StoryRock.CLEAR_DAY["bg"], "and the sky is clearing blue")
+	var done = root.get_node("Achievements")
+	check(done.has("KRAKEN") and done.has("ALL_HOME") == (run.villagers.size() == 7) and done.has("RAGING") == (run.difficulty >= 2), "the end is remembered, with who lived to see it (%d) and how angry the sea was" % run.villagers.size())
 	story._end_t = 0.05
 	await _wait(10)
 	check(main.get_node_or_null("StoryEnd") != null, "the end card comes up")

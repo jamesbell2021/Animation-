@@ -804,6 +804,11 @@ func relay_find(id: String) -> void:
 	if playing() and is_host():
 		_event.rpc("find", [id])
 
+## Host: something the crew has done (Achievements): every machine keeps its own.
+func relay_earned(what: Array) -> void:
+	if playing() and is_host():
+		_event.rpc("earned", [what])
+
 @rpc("authority", "reliable")
 func _event(kind: String, args: Array) -> void:
 	if not is_client() or _main == null or not is_instance_valid(_main):
@@ -838,6 +843,8 @@ func _event(kind: String, args: Array) -> void:
 			Finds.got(String(args[0]))
 		"secret":
 			HiddenRoom.heard_secret(String(args[0]))
+		"earned":
+			Achievements.heard(args[0])
 
 func _show_shot(kind: String, a: Array) -> void:
 	match kind:

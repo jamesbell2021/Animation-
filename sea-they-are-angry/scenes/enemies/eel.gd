@@ -486,6 +486,7 @@ func take_damage(amount: int, from_dir: Vector3 = Vector3.ZERO, source: Node = n
 func _die() -> void:
 	# Driven off: it lets go early, and the sea calms a little.
 	released_early = true
+	Achievements.earn("EEL")
 	Anger.add(-1)
 	# What it was carrying washes up at the lighthouse's foot.
 	var foot: Vector3 = lighthouse.global_position + Vector3(0.0, 0.0, 3.2) if lighthouse != null else global_position

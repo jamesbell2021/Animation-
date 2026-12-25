@@ -425,6 +425,8 @@ static func open(parent: Node, p_pages: Array, p_music: String = "") -> StoryPag
 
 func _ready() -> void:
 	layer = 40
+	# (Nothing slides in over what's being told: AchievementNote.)
+	add_to_group("hush")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_mouse_before = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

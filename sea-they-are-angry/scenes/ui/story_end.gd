@@ -44,6 +44,7 @@ var _gull_in := 5.0
 var _settled := false
 
 func _ready() -> void:
+	add_to_group("hush")
 	layer = 30
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_shade = ColorRect.new()

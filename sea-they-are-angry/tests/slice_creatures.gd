@@ -280,6 +280,7 @@ func _run() -> void:
 			lamp.yaw = atan2(-hp_.x, -hp_.z)
 		return not is_instance_valid(eel) or eel.state == &"Release", 900)
 	check(is_instance_valid(eel) == false or eel.released_early, "the focused beam on its head drives it off early")
+	check(root.get_node("Achievements").has("EEL"), "and that's an achievement")
 	var left := 0
 	for n in get_nodes_in_group("salvage"):
 		if n.kind == "bio" and Geo.flat_dist(n.global_position, main.lighthouse.global_position) < 6.0:
@@ -329,6 +330,7 @@ func _run() -> void:
 	# Dead: freed, or lying as a ragdoll corpse.
 	await wait_until(func(): return not is_instance_valid(sm) or sm.hp <= 0, 300)
 	check(not is_instance_valid(sm) or (sm.hp <= 0 and not sm.is_in_group("enemies")), "the thrown boathook knocks it off the lantern, and the fall kills it")
+	check(root.get_node("Achievements").has("OFF_THE_TOWER"), "and that's another")
 	var hooks := get_nodes_in_group("harpoons")
 	await wait_until(func(): return not hooks.is_empty() and is_instance_valid(hooks[0]) and hooks[0].is_lying(), 200)
 	check(not hooks.is_empty() and hooks[0].is_lying() and Terrain.walkable(hooks[0].global_position.x, hooks[0].global_position.z), "it lies on walkable ground below where it struck")

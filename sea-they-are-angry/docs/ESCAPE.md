@@ -172,6 +172,10 @@ none, now and then most of them (a surge that two keepers can't reach in time); 
 at the wheel sinks her on any sea but the calm one. The helpers fight better than they
 steer: what costs her hull is mostly the arms, and the bloated bursting on her deck.
 
+## What's to be found out there
+
+Four of the things to find are on this crossing (`scenes/escape/sea_finds.gd`, `ghost_boat.gd`). Three are adrift, and go by once: a carved seal, an oilskin hat and a bottle. Bring her close enough and somebody at the rail can hook one aboard. The fourth is a boat's bell, heard before it's seen: the *Guiding Star*, lost sixteen years ago with Morag Duthie's husband aboard, afloat again in the fog. Nothing comes at the *Mary Ann* while the two are side by side. Take the bell, and she's taken back down. [STORY.md](STORY.md) has whose she was.
+
 ## Not done
 
 - Nobody has played it. The numbers were set against the computer's keepers.

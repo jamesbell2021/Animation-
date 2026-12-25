@@ -40,6 +40,8 @@ var attack_cd := 0.0
 var target: Object
 var target_at := Vector3.ZERO
 var last_by := -1
+## What the last blow was, when it wasn't out of a keeper's own hands: "trap", "fire".
+var how := ""
 ## How far cooked it looks (0 to 1), how near to bursting in the light, and its size before it swelled.
 var heat := 0.0
 var shown_heat := 0.0

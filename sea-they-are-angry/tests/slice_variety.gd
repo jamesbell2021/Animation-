@@ -228,6 +228,7 @@ func _go() -> void:
 			grieved = true
 	check(report.contains("Lost in the night: Morag Duthie") and grieved, "the dawn after: a grief line for Morag Duthie")
 	check(report.contains(NightRating.FULL) or report.contains(NightRating.EMPTY), "the dawn's log rates the night")
+	check(root.get_node("Achievements").has("ROCK_NIGHT"), "and a night held is remembered")
 	var rated := ""
 	for l in report.split("\n"):
 		if l.contains(NightRating.EMPTY) or l.contains(NightRating.FULL):

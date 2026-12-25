@@ -317,6 +317,11 @@ func _on_kraken_dead() -> void:
 	Run.active = false
 	SaveSys.finish_chapter(1)
 	SaveSys.clear_run()
+	Achievements.earn("KRAKEN")
+	if Villagers.count() >= Villagers.all_ids().size():
+		Achievements.earn("ALL_HOME")
+	if Run.difficulty >= 2:
+		Achievements.earn("RAGING")
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if e.has_method("on_dawn"):
 			e.on_dawn()

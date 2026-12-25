@@ -227,9 +227,11 @@ func _let_go_of_lamp() -> void:
 
 ## Struck by a keeper's thrown boathook: it lets go of the stone and drops. From the
 ## lantern the fall kills it; from low down it gets up and tries again.
-func harpooned(_by: Node) -> void:
+func harpooned(by: Node) -> void:
 	if not is_on_tower():
 		return
+	if Achievements.person(by):
+		Achievements.earn("OFF_THE_TOWER")
 	Events.message.emit("Harpooned! It loses its grip!")
 	Audio.sfx("hit", global_position, 2.0, 0.1)
 	Audio.sfx("groan", global_position, 0.0, 0.1)

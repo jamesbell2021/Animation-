@@ -80,6 +80,7 @@ var _peter_look := 0.0
 var _peter_next := 0.0
 var _said := {}
 var _dusk_t := 0.0
+var _fish_n := 0
 var _sky_step := 0
 var _lamp_t := 0.0
 var _lit_n := 0
@@ -436,6 +437,7 @@ func _after(delta: float) -> void:
 func _finish() -> void:
 	phase = "won"
 	clock = 1.0
+	Achievements.earn("NO_FISH")
 	fishing.still = true
 	fishing.grab_mouse(false)
 	var f := fishing
@@ -536,6 +538,10 @@ func _on_lost(why: String) -> void:
 func _on_landed(what: Dictionary) -> void:
 	_peter_look = 5.0
 	var id := String(what["id"])
+	if FishData.is_fish(id):
+		_fish_n += 1
+		if _fish_n >= 10:
+			Achievements.earn("FISH_SUPPER")
 	if PETER_SAYS.has(id):
 		_says(id)
 	elif float(what["kg"]) > 5.0:

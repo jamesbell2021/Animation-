@@ -137,6 +137,19 @@ func _go() -> void:
 	check(lamp.interact_prompt().contains("Mend") and lamp.interact(p) and lamp.hp == lamp.max_hp, "one scrap mends it")
 	await _wait(5)
 	check(lamp.is_lit(), "and it burns again without being switched in twice")
+	# Every one of them burning is an achievement (Achievements).
+	var done = root.get_node("Achievements")
+	done.forget()
+	await _wait(70)
+	var others: Array = main.lamps.filter(func(l) -> bool: return not l.on)
+	var not_yet: bool = not done.has("EVERY_LAMP")
+	for l in others:
+		l.on = true
+	await _wait(80)
+	check(not_yet and done.has("EVERY_LAMP"), "all %d burning at once is remembered, and not before" % main.lamps.size())
+	for l in others:
+		l.on = false
+	await _wait(5)
 
 	# The kirk and its bell.
 	var kirk = main.kirk
@@ -152,6 +165,7 @@ func _go() -> void:
 	kirk.alt_use(p)
 	await _wait(3)
 	check(lamp.flare > 0.0 and main.lamps[5].flare == 0.0 and not kirk.can_ring(), "rung, every burning lamp flares; once a night")
+	check(done.has("KIRK_BELL"), "which is remembered too")
 	var b2 := Bloated.new()
 	b2.lighthouse = main.lighthouse
 	b2.position = lamp.global_position + Vector3(4.0, 0.0, -3.0)
@@ -302,6 +316,7 @@ func _go() -> void:
 	check(rock != main and Terrain.chapter == 1 and run.chapter == 1 and root.get_node("SaveSys").chapter_done(2), "she sails, and the rock is next")
 	check(run.active and run.story and run.night == 1 and run.villagers.size() == aboard, "Act Two begins with those who were saved (%d)" % run.villagers.size())
 	check(rock.story != null and rock.story.people.size() == aboard, "and they are in the old camp")
+	check(done.has("AWAY") and done.has("ALL_ABOARD") == (aboard == 7) and done.has("CROSSING") and done.has("SOUND_HULL"), "away from the town and in to the rock, both remembered")
 	check(stock.get_amount("scrap") >= 3 and run.arms[0].has("shotgun"), "what the keepers carried came with them")
 	print("ALL PASS" if fails == 0 else "FAILED: %d" % fails)
 	Terrain.chapter = 1

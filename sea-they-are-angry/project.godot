@@ -27,6 +27,7 @@ HordeNet="*res://autoload/horde_net.gd"
 Settings="*res://autoload/settings.gd"
 Feel="*res://autoload/feel.gd"
 Telemetry="*res://autoload/telemetry.gd"
+Achievements="*res://autoload/achievements.gd"
 
 [display]
 

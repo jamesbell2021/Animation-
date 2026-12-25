@@ -52,6 +52,8 @@ const EN := {
 	"settings.shake": "Screen shake",
 	"settings.hitstop": "Pause on a heavy blow",
 	"settings.numbers": "Damage numbers",
+	"settings.achievements": "Achievement notes",
+	"settings.achievements_note": "The small note in the corner when you earn one. They're kept in the logbook either way.",
 	"settings.calm": "Reduce flashing",
 	"settings.calm_note": "Steady lamp, no pulsing red edge, a soft lightning glow, no hit flashes.",
 	"settings.palette": "Keeper colours",
