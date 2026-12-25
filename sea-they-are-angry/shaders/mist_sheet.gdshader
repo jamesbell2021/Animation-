@@ -55,5 +55,8 @@ void fragment() {
 	float edge = 1.0 - smoothstep(reach * 0.7, reach, length(world.xz));
 	ALBEDO = tint;
 	ROUGHNESS = 1.0;
-	ALPHA = clamp(wisps * density * behind * edge, 0.0, 1.0);
+	// Seen edge on it would be a line ruled across the view: it thins away as the eye comes
+	// up to its own level.
+	float over = smoothstep(0.04, 1.1, abs(CAMERA_POSITION_WORLD.y - world.y));
+	ALPHA = clamp(wisps * density * behind * edge * over, 0.0, 1.0);
 }

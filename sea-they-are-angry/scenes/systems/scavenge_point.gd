@@ -51,33 +51,91 @@ func _ready() -> void:
 	rotation.y = randf() * TAU
 	Cycle.phase_changed.connect(_on_phase_changed)
 
-# A limb the sea has had for a year: crooked, tapering, worn smooth and grey, its
-# branches broken off short.
+# A limb the sea has had for a year: crooked, fluted along its grain, worn smooth and
+# silver, its ends broken and its branches snapped off short.
 func _log(k: MeshKit, length: float, radius: float, pos: Vector3, yaw: float, seed_value: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var turn := Basis(Vector3.UP, yaw)
-	var tint := Color(0.56, 0.5, 0.42).darkened(0.12 * rng.randf())
-	var last := pos + turn * Vector3(-length * 0.5, 0.0, 0.0)
-	var parts := 6
-	for i in parts:
-		var t := float(i + 1) / float(parts)
+	var tint := Color(0.60, 0.575, 0.53).darkened(0.14 * rng.randf())
+	var path := PackedVector3Array()
+	for i in 15:
+		var t := float(i) / 14.0
 		var bend := Vector3(0.0, sin(t * 5.0 + float(seed_value)) * 0.025, sin(t * 3.4 + float(seed_value) * 2.0) * 0.08) * length
-		var next := pos + turn * (Vector3((t - 0.5) * length, 0.0, 0.0) + bend)
-		var r0 := radius * lerpf(1.0, 0.45, float(i) / float(parts)) * (1.0 + 0.12 * sin(float(i) * 2.3))
-		var r1 := radius * lerpf(1.0, 0.45, t) * (1.0 + 0.12 * sin(float(i + 1) * 2.3))
-		var d := (next - last).normalized()
-		var across := d.cross(Vector3.UP).normalized()
-		k.cyl("timber", r0, r1, last.distance_to(next) + 0.01, (last + next) * 0.5, tint, 9, Basis(across, d, across.cross(d)), 0.0, TAU, true)
-		if i == 1 or i == 3:
-			var a := rng.randf_range(0.2, 2.6)
-			var out := (across * cos(a) + across.cross(d) * -sin(a) * signf((across.cross(d)).y) * -1.0 + d * 0.8).normalized()
-			k.cyl("timber", r1 * 0.5, r1 * 0.22, radius * 2.6, next + out * radius * 1.3, tint.darkened(0.08), 6, _along(out), 0.0, TAU, true)
-		last = next
+		path.append(pos + turn * (Vector3((t - 0.5) * length, 0.0, 0.0) + bend))
+	_limb(k, path, radius, radius * 0.5, tint, 13, rng)
+	for i: int in [4, 9]:
+		var d := (path[i + 1] - path[i - 1]).normalized()
+		var side := d.cross(Vector3.UP).normalized()
+		var a := rng.randf_range(0.2, 2.6)
+		var out := (side * cos(a) + Vector3.UP * sin(a) + d * 0.75).normalized()
+		var stub := PackedVector3Array()
+		var l := radius * rng.randf_range(1.9, 3.4)
+		for j in 5:
+			var t := float(j) / 4.0
+			stub.append(path[i] + out * (radius * 0.25 + l * t) + d * l * 0.22 * t * t)
+		_limb(k, stub, radius * 0.50, radius * 0.22, tint.darkened(0.06), 8, rng)
 
-static func _along(d: Vector3) -> Basis:
-	var across := d.cross(Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT).normalized()
-	return Basis(across, d, across.cross(d))
+func _limb(k: MeshKit, path: PackedVector3Array, r0: float, r1: float, tint: Color, segs: int, rng: RandomNumberGenerator) -> void:
+	var n := path.size()
+	var ph := rng.randf() * TAU
+	var across := (path[1] - path[0]).cross(Vector3(0.13, 1.0, 0.07)).normalized()
+	var pts: Array[PackedVector3Array] = []
+	var tones: Array[PackedFloat32Array] = []
+	var gone := PackedFloat32Array([0.0])
+	for i in n:
+		var d := (path[mini(i + 1, n - 1)] - path[maxi(i - 1, 0)]).normalized()
+		across = (across - d * across.dot(d)).normalized()
+		var up := across.cross(d)
+		var t := float(i) / float(n - 1)
+		var r := lerpf(r0, r1, t) * (1.0 + 0.09 * sin(t * 13.0 + ph))
+		if i > 0:
+			gone.append(gone[i - 1] + path[i].distance_to(path[i - 1]))
+		var ring := PackedVector3Array()
+		var tone := PackedFloat32Array()
+		for j in segs:
+			var a := TAU * float(j) / float(segs)
+			# The grain winds round it as it grew.
+			var w := a + t * 1.5
+			var f := 0.55 * sin(w * 3.0 + ph) + 0.45 * sin(w * 5.0 - ph * 2.0 + t * 3.0)
+			var jag := 0.0
+			if i == 0 or i == n - 1:
+				jag = r * rng.randf_range(-0.55, 0.25) * (1.0 if i > 0 else -1.0)
+			ring.append(path[i] + (across * cos(a) + up * sin(a)) * r * (1.0 + 0.12 * f) + d * jag)
+			tone.append(0.90 + 0.20 * f)
+		pts.append(ring)
+		tones.append(tone)
+	var normals: Array[PackedVector3Array] = []
+	for i in n:
+		var row := PackedVector3Array()
+		for j in segs:
+			var u := pts[i][(j + 1) % segs] - pts[i][(j + segs - 1) % segs]
+			var v := pts[mini(i + 1, n - 1)][j] - pts[maxi(i - 1, 0)][j]
+			var nn := u.cross(v).normalized()
+			row.append(nn if nn.dot(pts[i][j] - path[i]) > 0.0 else -nn)
+		normals.append(row)
+	var st: SurfaceTool = k._tool("beam")
+	var girth := (r0 + r1) * 0.5
+	for i in n - 1:
+		var along := (path[i + 1] - path[i]).normalized()
+		for j in segs:
+			var at := [[i, j + 1], [i, j], [i + 1, j], [i + 1, j + 1]]
+			for c: int in [0, 2, 1, 0, 3, 2]:
+				var ri: int = at[c][0]
+				var rj: int = at[c][1]
+				var nn := normals[ri][rj % segs]
+				# Bleached above, dark with the wet beneath.
+				k._corner(st, pts[ri][rj % segs], nn, along, Vector2(TAU * float(rj) / float(segs) * girth, gone[ri]), tint * tones[ri][rj % segs] * lerpf(0.66, 1.08, nn.y * 0.5 + 0.5))
+	for end: int in [0, n - 1]:
+		var inward := (path[1] - path[0]) if end == 0 else (path[n - 2] - path[n - 1])
+		var mid := path[end] + inward.normalized() * lerpf(r0, r1, float(end) / float(n - 1)) * 0.22
+		for j in segs:
+			var p := pts[end][j]
+			var q := pts[end][(j + 1) % segs]
+			if end == 0:
+				k.tri("beam", mid, p, q, tint.darkened(0.2))
+			else:
+				k.tri("beam", mid, q, p, tint.darkened(0.2))
 
 func _build_driftwood() -> void:
 	var k := MeshKit.new()
@@ -110,35 +168,49 @@ func _build_scrap() -> void:
 		k.torus("rust", 0.032, 0.011, q, Color(0.5, 0.42, 0.38), Basis(Vector3.UP, float(i) * 0.7) * Basis(Vector3.RIGHT, 0.2 if i % 2 == 0 else 1.3), 8, 4)
 	k.finish(_mesh)
 
-# A heap of wet kelp: straps of weed and their stalks slumped over a rock.
+# A heap of wet kelp: straps of weed, frilled at their edges, and their stalks slumped
+# over a rock.
 func _build_seaweed() -> void:
 	Look.rock(_mesh, 61, Vector3(0.6, 0.3, 0.5), Vector3(0.0, 0.05, 0.0), Look.STONE, 0.2)
 	var k := MeshKit.new()
-	var dark := Color(0.12, 0.14, 0.05)
-	for i in 26:
+	for i in 30:
 		var a := float(i) * 2.4
 		var h := fposmod(sin(float(i) * 12.99) * 43758.5, 1.0)
 		var dir := Vector3(cos(a), 0.0, sin(a))
-		var side := Vector3(-dir.z, 0.0, dir.x)
-		var w := 0.045 + 0.04 * h
-		var l := 0.35 + 0.35 * h
-		var col := dark.lerp(Color(0.32, 0.26, 0.08), h * 0.7)
-		var prev := Vector3(0.0, 0.2 + 0.05 * h, 0.0) + dir * 0.03
-		var parts := 5
+		_strap(k, dir, 0.36 + 0.36 * h, 0.030 + 0.030 * h, a, 0.21 + 0.05 * h, Color(0.13, 0.13, 0.045).lerp(Color(0.33, 0.24, 0.07), h * 0.8))
+	for i in 7:
+		var a := float(i) * 0.93 + 0.5
+		k.hang("wet", Vector3(cos(a) * 0.05, 0.235, sin(a) * 0.05), Vector3(cos(a) * 0.44, 0.025, sin(a) * 0.44), -0.05, 0.011, Color(0.28, 0.20, 0.07), 7, 6)
+	k.finish(_mesh, {"wet": Look.vertex_mat(0.22)})
+
+func _strap(k: MeshKit, dir: Vector3, l: float, w: float, phase: float, top: float, col: Color) -> void:
+	var side := Vector3(-dir.z, 0.0, dir.x)
+	var parts := 10
+	var rows: Array[PackedVector3Array] = []
+	for j in parts + 1:
+		var t := float(j) / float(parts)
+		var mid := dir * (0.02 + l * t) + side * 0.075 * sin(t * 4.6 + phase) + Vector3(0.0, maxf(0.016, top - 0.30 * t * t + 0.015 * sin(t * 11.0 + phase)), 0.0)
+		var half := w * smoothstep(-0.1, 0.25, t) * (1.0 - 0.9 * smoothstep(0.72, 1.0, t))
+		var row := PackedVector3Array()
+		for e: float in [-1.0, -0.45, 0.45, 1.0]:
+			var frill := 0.011 * sin(t * 34.0 + phase * 3.0 + e * 1.7) * (1.0 if absf(e) > 0.9 else -0.15)
+			row.append(mid + side * half * e * (1.0 + 0.10 * sin(t * 27.0 + phase + e)) + Vector3(0.0, maxf(0.004 - mid.y, frill - 0.006 * absf(e)), 0.0))
+		rows.append(row)
+	var st: SurfaceTool = k._tool("wet")
+	for face: float in [1.0, -1.0]:
 		for j in parts:
-			var t := float(j + 1) / float(parts)
-			var next := dir * (0.03 + l * t) + side * 0.07 * sin(t * 5.0 + a) + Vector3(0.0, maxf(0.015, 0.22 + 0.05 * h - 0.3 * t * t + 0.02 * sin(t * 14.0 + a)), 0.0)
-			var w0 := w * (1.0 if j > 0 else 0.4)
-			var w1 := w * (1.0 - 0.75 * float(j == parts - 1))
-			var q := [prev - side * w0, prev + side * w0, next + side * w1, next - side * w1]
-			var c := col.lightened(0.12 * float(j % 2))
-			k.quad("wet", q[0], q[1], q[2], q[3], c)
-			k.quad("wet", q[1], q[0], q[3], q[2], c.darkened(0.2))
-			prev = next
-	for i in 5:
-		var a := float(i) * 1.26 + 0.5
-		k.hang("wet", Vector3(0.0, 0.24, 0.0), Vector3(cos(a) * 0.42, 0.03, sin(a) * 0.42), -0.05, 0.016, Color(0.3, 0.22, 0.08), 4, 5)
-	k.finish(_mesh, {"wet": Look.vertex_mat(0.25)})
+			for e in 3:
+				var at := [[j, e], [j + 1, e], [j + 1, e + 1], [j, e + 1]]
+				var order := [0, 1, 2, 0, 2, 3] if face > 0.0 else [0, 2, 1, 0, 3, 2]
+				for c: int in order:
+					var r: int = at[c][0]
+					var q: int = at[c][1]
+					var u := rows[mini(r + 1, parts)][q] - rows[maxi(r - 1, 0)][q]
+					var v := rows[r][mini(q + 1, 3)] - rows[r][maxi(q - 1, 0)]
+					var n := u.cross(v).normalized()
+					n = (n if n.y > 0.0 else -n) * face
+					# Its edges are thin, and the light comes through them.
+					k._corner(st, rows[r][q], n, dir, Vector2.ZERO, col.lightened(0.16) if q == 0 or q == 3 else col.darkened(0.12))
 
 # A rusted oil drum on its side in the shingle, with a rainbow-black slick round it.
 func _build_oil() -> void:

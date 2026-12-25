@@ -281,7 +281,7 @@ func _settle(g: Gull) -> void:
 	if best >= 0 and randf() < 0.12 and not fishing.is_empty():
 		# Or down on the water for a while.
 		var w: Vector2 = fishing[randi() % fishing.size()]
-		g.land_at(Vector3(w.x + randf_range(-3.0, 3.0), Terrain.SEA_LEVEL - float(Gull.SPECIES[g.species]["sink"]), w.y + randf_range(-3.0, 3.0)), randf() * TAU, -1, true)
+		g.land_at(Vector3(w.x + randf_range(-3.0, 3.0), Terrain.SEA_LEVEL, w.y + randf_range(-3.0, 3.0)), randf() * TAU, -1, true)
 		return
 	if best < 0:
 		# Nowhere quiet: keep circling a while longer.

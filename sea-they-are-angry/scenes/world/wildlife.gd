@@ -116,6 +116,26 @@ func _ring_waters(c: Vector2, from: float, to: float, off: float, out: Array) ->
 		if _deep(p.x, p.y) and _deep(p.x + 1.4, p.y) and _deep(p.x - 1.4, p.y) and _deep(p.x, p.y + 1.4) and _deep(p.x, p.y - 1.4):
 			out.append(p)
 
+# Everything lying about near the water's level (driftwood, boulders, a jetty's posts), so
+# that no seal is put down inside it. Gathered once.
+var _clutter: Array[AABB] = []
+
+func _clear_ground(p: Vector3) -> bool:
+	if _clutter.is_empty():
+		for m: MeshInstance3D in get_parent().find_children("*", "MeshInstance3D", true, false):
+			# (Hidden or not: driftwood that hasn't come ashore yet will.)
+			if m.mesh == null:
+				continue
+			var b := m.global_transform * m.get_aabb()
+			if maxf(b.size.x, b.size.z) < 7.0 and b.end.y > SEA and b.position.y < SEA + 1.6:
+				_clutter.append(b)
+		_clutter.append(AABB(Vector3(0.0, -900.0, 0.0), Vector3.ZERO))
+	var lying := AABB(p + Vector3(-0.75, 0.10, -0.75), Vector3(1.5, 0.6, 1.5))
+	for b in _clutter:
+		if b.intersects(lying):
+			return false
+	return true
+
 func _bed_near(points: Array) -> void:
 	# The place among these nearest the water's edge, but out of it.
 	var best := INF
@@ -123,7 +143,7 @@ func _bed_near(points: Array) -> void:
 	for p: Vector3 in points:
 		# Just up from the water, and flat enough to lie on.
 		var k := absf(p.y - (SEA + 0.35)) + 1.2 * maxf(0.0, Terrain.slope_at(p.x, p.z) - 0.25)
-		if k < best and p.y > SEA + 0.12:
+		if k < best and p.y > SEA + 0.12 and _clear_ground(p):
 			best = k
 			at = p
 	if best < 0.45:
@@ -144,7 +164,7 @@ func _rock() -> void:
 			shingle.append(p)
 	_bed_near(range(24).map(func(i: int) -> Vector3: return Terrain.islet_slip_point(float(i) / 24.0, 1.5)))
 	for b in Terrain.BEACHES.size():
-		_bed_near(range(24).map(func(i: int) -> Vector3: return Terrain.beach_point(b, float(i) / 24.0, 2.4)))
+		_bed_near(range(120).map(func(i: int) -> Vector3: return Terrain.beach_point(b, float(i % 24) / 24.0, [2.4, -2.4, 3.4, -3.4, 0.6][i / 24])))
 		for i in 5:
 			shingle.append(Terrain.beach_point(b, 0.25 + 0.1 * float(i), _rng.randf_range(-1.8, 1.8)))
 	lane_c = Vector2(4.0, -4.0)
@@ -160,9 +180,10 @@ func _harbour() -> void:
 		for z: float in [24.0, 28.0]:
 			if _deep(x, z):
 				offing.append(Vector2(x, z))
-	for x: float in [28.2, 31.0, 34.2]:
-		_bed_near(range(24).map(func(i: int) -> Vector3:
-			var z := 6.0 + 0.5 * float(i)
+	for from: float in [27.4, 30.2, 33.0, 35.4]:
+		_bed_near(range(96).map(func(i: int) -> Vector3:
+			var x := from + 0.6 * float(i / 24)
+			var z := 6.0 + 0.5 * float(i % 24)
 			return Vector3(x, Terrain.height_at(x, z), z)))
 	for i in 14:
 		var x := _rng.randf_range(27.5, 36.5)

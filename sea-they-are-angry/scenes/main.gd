@@ -154,6 +154,7 @@ func _ready() -> void:
 	FindPlaces.rock(self)
 	FindPlaces.camp(self, camp)
 	_build_scavenge()
+	_build_wildlife()
 	_build_trap_slots()
 	_build_campfire()
 	_build_camera()
@@ -1111,6 +1112,9 @@ func _build_islet() -> void:
 			gulls.add_perch(Vector3(p.x, h, p.y), rng.randf() * TAU, 3)
 		elif _count_perches(4) < 8 and h > Terrain.SEA_LEVEL + 0.12 and h < Terrain.SEA_LEVEL + 0.7:
 			gulls.add_perch(Vector3(p.x, h, p.y), into_wind, 4)
+
+# Last of all that's on the shore, so the seals can see what's lying there already.
+func _build_wildlife() -> void:
 	wildlife = Wildlife.new()
 	add_child(wildlife)
 	wildlife.birds = gulls

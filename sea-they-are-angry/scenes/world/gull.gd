@@ -10,12 +10,12 @@ enum Mode { GONE, FLY, PERCH, UNDER }
 
 ## speed: m/s; flap: beats a second; soar: how much of the time it needn't; wrist and
 ## shoulder: the wing's joints on the model; dry: where the shoulders are when it stands
-## with its wings out; sink: how deep it sits in the water; voice: its calls.
+## with its wings out; voice: its calls.
 const SPECIES := {
-	"gull": {"speed": 6.5, "flap": 3.6, "soar": true, "wrist": 0.32, "shoulder": Vector3(0.04, 0.045, -0.02), "sink": 0.11, "voice": ["gull_call", "gull_laugh"]},
-	"gannet": {"speed": 9.5, "flap": 2.8, "soar": true, "wrist": 0.42, "shoulder": Vector3(0.05, 0.045, -0.02), "sink": 0.16, "voice": ["gannet"]},
-	"puffin": {"speed": 9.0, "flap": 9.0, "soar": false, "wrist": 0.11, "shoulder": Vector3(0.03, 0.022, -0.01), "sink": 0.05, "voice": ["puffin"]},
-	"shag": {"speed": 8.0, "flap": 5.0, "soar": false, "wrist": 0.24, "shoulder": Vector3(0.04, 0.035, -0.02), "dry": Vector3(0.05, 0.33, -0.01), "sink": 0.10, "voice": []},
+	"gull": {"speed": 6.5, "flap": 3.6, "soar": true, "wrist": 0.32, "shoulder": Vector3(0.04, 0.045, -0.02), "voice": ["gull_call", "gull_laugh"]},
+	"gannet": {"speed": 9.5, "flap": 2.8, "soar": true, "wrist": 0.42, "shoulder": Vector3(0.05, 0.045, -0.02), "voice": ["gannet"]},
+	"puffin": {"speed": 9.0, "flap": 9.0, "soar": false, "wrist": 0.11, "shoulder": Vector3(0.03, 0.022, -0.01), "voice": ["puffin"]},
+	"shag": {"speed": 8.0, "flap": 5.0, "soar": false, "wrist": 0.24, "shoulder": Vector3(0.04, 0.035, -0.02), "dry": Vector3(0.05, 0.33, -0.01), "voice": []},
 }
 
 const ACCEL := 9.0
@@ -60,6 +60,7 @@ var _wing_in: Array[Node3D] = []
 var _wing_out: Array[Node3D] = []
 var _fly: MeshInstance3D
 var _stand_mesh: MeshInstance3D
+var _swim: MeshInstance3D
 var _fold: MeshInstance3D
 var _wings_node: Node3D
 var _k: Dictionary
@@ -305,7 +306,7 @@ func _stand(delta: float) -> void:
 		rotation.z = 0.05 * sin(_bob * 1.1 + perch.z)
 	match _pose:
 		"call":
-			_body.rotation.x = lerpf(_body.rotation.x, 0.32, minf(1.0, delta * 8.0))
+			_body.rotation.x = lerpf(_body.rotation.x, 0.14 if afloat else 0.32, minf(1.0, delta * 8.0))
 		"peck":
 			_body.rotation.x = lerpf(_body.rotation.x, -0.42 * absf(sin(_pose_t * 6.0)), minf(1.0, delta * 14.0))
 		"dry":
@@ -326,7 +327,7 @@ func _under(delta: float) -> void:
 	if timer > 0.0:
 		return
 	afloat = true
-	perch = Vector3(global_position.x + randf_range(-1.0, 1.0), Terrain.SEA_LEVEL - float(_k["sink"]), global_position.z + randf_range(-1.0, 1.0))
+	perch = Vector3(global_position.x + randf_range(-1.0, 1.0), Terrain.SEA_LEVEL, global_position.z + randf_range(-1.0, 1.0))
 	perch_id = -1
 	visible = true
 	_land()
@@ -340,9 +341,10 @@ func _splash(size: float) -> void:
 func _show_flying(on: bool) -> void:
 	_fly.visible = on
 	_wings_node.visible = on
-	_stand_mesh.visible = not on
+	_stand_mesh.visible = not on and not afloat
+	_swim.visible = not on and afloat
 	if _fold != null:
-		_fold.visible = not on
+		_fold.visible = not on and not afloat
 	var at: Vector3 = _k["shoulder"]
 	for i in 2:
 		_wing_in[i].position = Vector3((1.0 if i == 0 else -1.0) * at.x, at.y, at.z)
@@ -356,6 +358,7 @@ func _build() -> void:
 	add_child(_body)
 	_fly = _mi(_body, parts, "fly")
 	_stand_mesh = _mi(_body, parts, "stand")
+	_swim = _mi(_body, parts, "swim")
 	_fold = _mi(_body, parts, "fold") if parts.has("fold") else null
 	_wings_node = Node3D.new()
 	_body.add_child(_wings_node)

@@ -29,6 +29,8 @@ const SURFACES := {
 	"cloth": ["", 1.0, 1.0, 0.98, 0.0, 0.0],
 	"iron": ["", 1.0, 1.0, 0.5, 0.45, 0.0],
 	"wire": ["", 1.0, 1.0, 0.55, 0.55, 0.0],
+	"brass": ["", 1.0, 1.0, 0.38, 0.72, 0.0],
+	"glass": ["", 1.0, 1.0, 0.08, 0.0, 0.0],
 	"rope": ["", 1.0, 1.0, 0.95, 0.0, 0.0],
 }
 ## Laid level whichever way a wall runs, not along the longest side.
@@ -73,7 +75,7 @@ static func surface(key: String) -> StandardMaterial3D:
 		m.vertex_color_use_as_albedo = true
 		m.vertex_color_is_srgb = true
 	m.metallic = float(d[4])
-	m.metallic_specular = 0.35
+	m.metallic_specular = 0.75 if key == "glass" else 0.35
 	if key == "beam":
 		# The timber texture's grain lies across it: stood up, to run the way the rest do.
 		if _turned == null and DisplayServer.get_name() != "headless":
