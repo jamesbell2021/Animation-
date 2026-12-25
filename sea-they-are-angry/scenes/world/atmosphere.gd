@@ -205,11 +205,21 @@ func _build_buoy() -> void:
 func apply(p: int, duration: float) -> void:
 	_phase = p
 	var m: Dictionary = MOOD[p].duplicate()
-	# A clear night: thinner fog and a lighter vignette.
-	if Weather.tonight() == Weather.Kind.CLEAR and (p == Cycle.Phase.DUSK or p == Cycle.Phase.NIGHT):
+	# A clear night: thinner fog and a lighter vignette. A storm's wind tears the mist off the
+	# ground (and off the sea, where it was a blue veil over the kraken).
+	var dark := p == Cycle.Phase.DUSK or p == Cycle.Phase.NIGHT
+	var clear := dark and Weather.tonight() == Weather.Kind.CLEAR
+	var gale := dark and Weather.tonight() == Weather.Kind.STORM
+	var squalls := dark and not clear and not gale
+	if clear:
 		m["bank"] = float(m["bank"]) * 0.5
 		m["mist"] = float(m["mist"]) * 0.6
 		m["vig"] = float(m["vig"]) * 0.75
+	elif gale:
+		m["bank"] = float(m["bank"]) * 0.7
+		m["mist"] = float(m["mist"]) * 0.45
+	elif squalls:
+		m["mist"] = float(m["mist"]) * 0.7
 	if duration <= 0.0:
 		_bank_mat.density = m["bank"]
 		_mist_mat.density = m["mist"]
@@ -230,8 +240,8 @@ func apply(p: int, duration: float) -> void:
 		tw.tween_property(_bank_mat, "emission", m["fog_e"], duration)
 		tw.tween_property(_mist_mat, "emission", Color(m["fog_e"]) * 0.6, duration)
 	var sheet: float = SHEETS[p]
-	if Weather.tonight() == Weather.Kind.CLEAR and (p == Cycle.Phase.DUSK or p == Cycle.Phase.NIGHT):
-		sheet *= 0.6
+	if dark:
+		sheet *= 0.8 if squalls else 0.6
 	if fog != null:
 		# The bank comes every night; a clear night's is a little thinner, a storm's thicker.
 		var thick := 0.85 if Weather.tonight() == Weather.Kind.CLEAR else (1.1 if Weather.tonight() == Weather.Kind.STORM else 1.0)

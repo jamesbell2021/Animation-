@@ -81,8 +81,8 @@ const CAMPFIRE_AT := [-22.0, 10.4]
 # How each kind of night shifts dusk and night: ambient and moon energy, fog.
 const WEATHER_LIGHT := [
 	{"amb": 1.12, "sun": 1.35, "fog": 0.55, "bg": Color(0.03, 0.06, 0.11), "moon": Color(0.70, 0.82, 1.0)},
-	{"amb": 1.0, "sun": 1.0, "fog": 1.0, "bg": Color(0.0, 0.0, 0.0)},
-	{"amb": 1.1, "sun": 0.95, "fog": 0.9, "bg": Color(0.0, 0.0, 0.0)},
+	{"amb": 1.12, "sun": 1.25, "fog": 0.7, "bg": Color(0.028, 0.046, 0.072), "moon": Color(0.66, 0.78, 0.97)},
+	{"amb": 1.1, "sun": 1.1, "fog": 0.6, "bg": Color(0.026, 0.040, 0.060), "moon": Color(0.64, 0.75, 0.94)},
 ]
 
 var _lighting := [
@@ -1509,7 +1509,8 @@ func _apply_lighting(p: int, duration: float) -> void:
 		cfg["vfog"] = float(cfg["vfog"]) * float(w["fog"])
 		if p == Cycle.Phase.NIGHT and w["bg"] != Color(0.0, 0.0, 0.0):
 			cfg["bg"] = w["bg"]
-		# A clear night is moonlit: silver light that throws real shadows.
+		# A clear night is moonlit: silver light that throws real shadows. (The others have
+		# some of it too, through the cloud: without it they were all one navy blue.)
 		if p == Cycle.Phase.NIGHT and w.has("moon"):
 			cfg["sun"] = w["moon"]
 	# The town's stones: damp by day, soaked by night (shaders/wet_stone.gdshader).

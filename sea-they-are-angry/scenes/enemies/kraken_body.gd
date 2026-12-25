@@ -88,7 +88,7 @@ const SLAM_TIME := 0.25
 const SLAM_LIE := 1.2
 const SEVER_THRASH := 1.1
 const SEVER_WITHDRAW := 0.9
-const FLASH_TIME := 0.12
+const FLASH_TIME := 0.16
 const TURN_RATE := 1.3
 const EYE_GLOW := 0.8
 const MILKY := Color(0.60, 0.64, 0.66)
@@ -759,7 +759,8 @@ func _step_head(delta: float) -> void:
 		m.set_shader_parameter("pale", pale)
 		m.set_shader_parameter("wet", maxf(streaming, _rear))
 		m.set_shader_parameter("clock", _t)
-		m.set_shader_parameter("flash", 1.0 if _flash_t > 0.0 else 0.0)
+		# (A thing that size all white for a moment looked like a ghost of it: a flinch of light.)
+		m.set_shader_parameter("flash", 0.42 * _flash_t / FLASH_TIME)
 	for a in _arms:
 		a.mat.set_shader_parameter("pale", pale)
 	for m in _web_mats:

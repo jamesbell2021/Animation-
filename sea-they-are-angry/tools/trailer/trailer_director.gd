@@ -284,6 +284,9 @@ func phase(p: int, storm: float = 0.0) -> void:
 	for tw in get_processed_tweens():
 		tw.kill()
 	run.active = true
+	# (The sky and the light go by the kind of night it is, the rain by how hard it's blowing.)
+	run.weather_for = run.night
+	run.weather_kind = 0 if storm < 0.3 else (1 if storm < 0.75 else 2)
 	if main.has_method("_apply_lighting"):
 		main._apply_lighting(p, 0.0)
 	if main.get("atmosphere") != null:

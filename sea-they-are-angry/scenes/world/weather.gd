@@ -77,8 +77,13 @@ static func tonight() -> int:
 		return Kind.STORM
 	if Run.weather_for != Run.night:
 		Run.weather_for = Run.night
-		Run.weather_kind = roll(Run.weather_seed, Run.night, Anger.value)
+		# (The kraken brings its own weather: there's no calm night for that one.)
+		Run.weather_kind = Kind.STORM if krakens_night() else roll(Run.weather_seed, Run.night, Anger.value)
 	return Run.weather_kind
+
+## Whether tonight's the story's last on the rock.
+static func krakens_night() -> bool:
+	return Run.story and Run.chapter == 1 and Rescue.is_last_night()
 
 static func roll(seed_value: int, night: int, anger: int) -> int:
 	if night <= 1:

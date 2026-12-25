@@ -253,6 +253,7 @@ func _go() -> void:
 	cyc.time_left = cyc._duration * (1.0 - StoryRock.KRAKEN_AT - 0.02)
 	await _wait(5)
 	check(story.kraken != null, "night %d: the kraken rises" % run.night)
+	check(Weather.tonight() == Weather.Kind.STORM, "and in a storm, whatever the glass would have said")
 
 	# An unlock for finishing on an angry sea, and more on a raging one.
 	run.story = true

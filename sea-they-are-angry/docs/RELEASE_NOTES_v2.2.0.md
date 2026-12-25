@@ -31,6 +31,11 @@ harbour light is worth waiting for, too.
   too.
 - **The fog bank** runs out to the horizon, and a breaking wave has a torn edge of foam.
 - **Rain** falls in fine streaks that shine under a lamp and in the flash of a gun.
+- **The kraken comes in a storm**, always. Its night had the weather of any other, and could
+  be a calm one. The storm's low cloud is over the whole of it now, lit from inside by the
+  lightning.
+- **Squall and storm nights on the rock can be seen into**: slate and silver, with the mist
+  torn off the ground, where they were one dark navy blue.
 
 ## Hold the Town
 
