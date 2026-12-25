@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
-"""Cuts the itch.io trailer from the takes tools/trailer/trailer_director.gd recorded.
+"""Cuts the films from the takes tools/trailer/play_director.gd recorded.
 
-    python3 tools/trailer/assemble.py <work_dir> [output.mp4]
+    python3 tools/trailer/assemble.py <work_dir> gameplay|promo|trailer [output.mp4]
 
-<work_dir> holds <shot>.avi and <shot>.log for every shot in EDL (the log says where
-the usable footage starts: "REC <seconds>"). The output defaults to
-itch/trailer/SeaTheyAreAngry-trailer.mp4; a poster frame is written beside it.
-Intermediates go in <work_dir>/edit. Needs ffmpeg, ffprobe and Pillow.
+    gameplay  the gameplay video: how it plays, through the game's own cameras (1280x720)
+    promo     the vertical one, for TikTok, Shorts and Reels (1080x1920)
+    trailer   the short trailer (1280x720)
 
-The edit is the EDL table below: text cards (made here, in the game's own fonts) and
-shots (which take, where in it to start, how long). The second half is cut to the beat
-of the game's finale music (126 beats a minute), so its lengths are given in bars.
-The sound is the game's own: two of its music pieces, the takes' recorded audio, a
-bell and the foghorn. It is brought to -14 LUFS with peaks under -1 dBTP.
+<work_dir> holds <shot>.avi and <shot>.log for every shot used (the log says where the
+usable footage starts: "REC <seconds>"). The output defaults to itch/trailer/, and a
+poster frame is written beside it. Intermediates go in <work_dir>/edit_<name>. Needs
+ffmpeg, ffprobe and Pillow.
+
+An edit is a list of rows (EDITS, below). A row is footage ("shot") or lettering on the
+dark ("card", "title"), and how long it lasts: seconds, or bars of the music it's cut to
+("2b"). Lettering is made here, in the game's own fonts. The sound is the game's own: its
+music, the takes' recorded audio, a bell and the foghorn, brought to -14 LUFS with peaks
+under -1 dBTP.
 """
 import json
 import re
@@ -24,7 +28,6 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
 FPS = 30
-W, H = 1280, 720
 NIGHT = (11, 16, 24)        # #0b1018
 GOLD = (240, 196, 110)      # #f0c46e
 PAPER = (232, 226, 210)     # #e8e2d2
@@ -33,37 +36,114 @@ TEXT_FONT = ROOT / "fonts/SpecialElite.ttf"
 AUDIO = ROOT / "audio"
 
 BAR = 4 * 60.0 / 126.0      # one bar of music_finale.ogg (s)
-FINALE_FROM_BAR = 8         # where in the finale the action starts (its third phrase)
 
-# ---- the edit ----
-# ("card", lines, seconds)            lines: [(text, "title" | "text", size), ...]
-# ("shot", take, start, seconds, {...})  start: seconds after the take's REC mark.
-#   options: "over": [(text, kind, size)] a line of text over the footage (lower left),
-#            "gain": dB on the take's own sound, "tail": seconds its sound runs on under
-#            what follows, "eq": an ffmpeg eq= string to lift a dark take,
-#            "fade_in"/"fade_out": seconds from/to black.
-# A length given as "2b" is in bars of the finale; the first shot with one starts it.
-EDL = [
-    ("shot", "dusk", 0.3, 3.0, {"over": [("Kirkhaven, October 1987.", "text", 34)], "fade_in": 0.6, "gain": 4.0}),
-    ("card", [("The Board put the harbour light on a clock.", "text", 40)], 1.9),
-    ("shot", "fog", 1.7, 2.6, {"gain": 4.0}),
-    ("card", [("The clock stuck.", "title", 76)], 1.3),
-    ("shot", "hook", 0.35, "1b", {}),
-    ("shot", "shotgun", 0.55, "1b", {}),
-    ("shot", "fire", 0.4, "1b", {}),
-    ("shot", "pier", 0.2, "1b", {}),
-    ("shot", "boat", 0.5, "1b", {}),
-    ("shot", "arm", 0.6, "1.5b", {}),
-    ("shot", "beam", 0.3, "1.5b", {}),
-    ("card", [("It cannot abide the light.", "title", 64)], "1b"),
-    ("shot", "rise", 1.2, "1.5b", {}),
-    ("shot", "camp", 0.5, "1b", {}),
-    ("shot", "blind", 1.0, "1b", {}),
-    ("shot", "rear", 0.2, "1.5b", {"tail": 2.5}),
-    ("title", None, "2b+0.7"),
-]
-# The poster: this take, this many seconds after its REC mark, under the title.
-POSTER = ("blind", 0.6)
+# ---- the edits ----
+# A row: {"shot": take, "in": seconds after its REC mark, "len": how long, ...}, or
+# {"card": [(text, "title" | "text", size), ...], "len": ...}, or {"title": True, "len": ...}.
+# On a shot:
+#   "over": [(text, kind, size), ...] lettering over the picture; "where": "low" (lower
+#       left), "chip" (a small name, top left) or "high" (centred, a fifth of the way down)
+#   "over_in", "over_out": when it comes and goes (s into the shot; the default is its length)
+#   "gain": dB on the take's own sound; "tail": seconds its sound runs on under what follows
+#   "fade_in", "fade_out": seconds from and to black; "mix": seconds dissolved into it from
+#       the shot before; "eq": an ffmpeg eq= string; "speed": 0.5 is half speed (no sound)
+#   "zoom": 1.1 crops in by a tenth, "zoom_at": (x, y) on what, as fractions
+# "mark": a name for the moment a row starts, for the music.
+#
+# "music": (file, seconds into it, from mark[+s], to mark[+s], dB, fade in, fade out)
+# "hits":  (file, at mark[+s], dB)
+EDITS = {}
+
+EDITS["trailer"] = {
+    "size": (1280, 720), "out": "SeaTheyAreAngry-trailer.mp4", "poster": ("blind", 0.6), "tag": "One to four keepers · Windows and Linux",
+    "rows": [
+        {"shot": "dusk", "in": 0.3, "len": 3.0, "over": [("Kirkhaven, October 1987.", "text", 34)], "fade_in": 0.6, "gain": 4.0, "mark": "open"},
+        {"card": [("The Board put the harbour light on a clock.", "text", 40)], "len": 1.9},
+        {"shot": "fog", "in": 1.7, "len": 2.6, "gain": 4.0},
+        {"card": [("The clock stuck.", "title", 76)], "len": 1.3, "mark": "stuck"},
+        {"shot": "hook", "in": 0.35, "len": "1b", "mark": "go"},
+        {"shot": "shotgun", "in": 0.55, "len": "1b"},
+        {"shot": "fire", "in": 0.4, "len": "1b"},
+        {"shot": "pier", "in": 0.2, "len": "1b"},
+        {"shot": "boat", "in": 0.5, "len": "1b"},
+        {"shot": "arm", "in": 0.6, "len": "1.5b"},
+        {"shot": "beam", "in": 0.3, "len": "1.5b"},
+        {"card": [("It cannot abide the light.", "title", 64)], "len": "1b"},
+        {"shot": "rise", "in": 1.2, "len": "1.5b"},
+        {"shot": "camp", "in": 0.5, "len": "1b"},
+        {"shot": "blind", "in": 1.0, "len": "1b"},
+        {"shot": "rear", "in": 0.2, "len": "1.5b", "tail": 2.5},
+        {"title": True, "len": "2b+0.7", "mark": "title"},
+    ],
+    "music": [("music_harbour_night.ogg", 12.0, "open", "stuck+0.25", -3.0, 1.2, 0.5),
+              ("music_finale.ogg", 8 * BAR, "go", "title+3.6", -1.5, 0.02, 2.4)],
+    "hits": [("bell.ogg", "stuck+0.1", -1.0), ("foghorn.ogg", "title+0.25", 0.0)],
+}
+
+NAME = 30
+EDITS["gameplay"] = {
+    "size": (1280, 720), "out": "SeaTheyAreAngry-gameplay.mp4", "poster": ("light", 1.6), "tag": "One to four keepers · Windows and Linux",
+    "rows": [
+        # Straight in: four blows, a bar each, and the name.
+        {"shot": "shotgun", "in": 0.55, "len": "1b", "mark": "open", "fade_in": 0.1},
+        {"shot": "fire", "in": 0.4, "len": "1b"},
+        {"shot": "arm", "in": 1.0, "len": "1b"},
+        {"shot": "blind", "in": 1.0, "len": "1b", "tail": 1.0},
+        {"title": True, "len": "1b", "short": True},
+        # Hold the Town.
+        {"shot": "over", "in": 0.2, "len": 8.0, "over": [("Hold the Town", "title", NAME)], "where": "chip", "over_out": 3.4, "mark": "hold"},
+        {"shot": "third", "in": 0.3, "len": 7.0, "over": [("Over the shoulder", "text", 24)], "where": "chip", "over_out": 2.6},
+        {"shot": "first", "in": 0.2, "len": 6.0, "over": [("Or through their eyes", "text", 24)], "where": "chip", "over_out": 2.6},
+        {"shot": "build", "in": 0.0, "len": 9.0, "over": [("Build what they'll have to break", "text", 24)], "where": "chip", "over_out": 3.0},
+        {"shot": "crab", "in": 0.6, "len": 4.4},
+        {"shot": "rescue", "in": 0.0, "len": 3.0, "over": [("Seven people to keep alive", "text", 24)], "where": "chip", "over_out": 2.6},
+        {"shot": "light", "in": 0.4, "len": 3.6, "over": [("And the harbour light", "text", 24)], "where": "chip", "over_out": 2.6},
+        {"shot": "knack", "in": 0.3, "len": 2.6},
+        {"shot": "split", "in": 0.4, "len": 5.0, "over": [("Two on one screen, four on a LAN", "text", 24)], "where": "chip", "over_out": 3.2, "tail": 0.6},
+        # The story.
+        {"shot": "s_talk", "in": 0.6, "len": 6.6, "over": [("The story", "title", NAME)], "where": "chip", "over_out": 3.4, "mark": "story", "mix": 0.5},
+        {"shot": "s_town", "in": 0.3, "len": 5.4},
+        {"shot": "s_boat", "in": 0.6, "len": 6.4},
+        {"shot": "s_room", "in": 0.2, "len": 4.8},
+        {"shot": "s_lamp", "in": 0.2, "len": 5.0},
+        {"shot": "s_camp", "in": 0.3, "len": 4.4},
+        {"shot": "s_kraken", "in": 0.2, "len": 7.6, "tail": 1.2, "mark": "kraken"},
+        # And an evening off.
+        {"shot": "f_cast", "in": 0.3, "len": 3.0, "over": [("An evening's fishing", "title", NAME)], "where": "chip", "over_out": 2.8, "mark": "fish", "mix": 0.8},
+        {"shot": "f_fight", "in": 0.4, "len": 3.6},
+        {"shot": "f_land", "in": 0.4, "len": 3.2, "tail": 0.8},
+        {"title": True, "len": 4.6, "mark": "title"},
+    ],
+    "music": [("music_finale.ogg", 8 * BAR, "open", "hold+0.2", -1.5, 0.02, 0.3),
+              ("music_finale.ogg", 0.0, "hold", "story+0.6", -9.0, 0.6, 1.2),
+              ("music_harbour_night.ogg", 12.0, "story", "kraken+0.3", -7.0, 1.0, 1.0),
+              ("music_finale.ogg", 8 * BAR, "kraken", "fish+0.5", -6.0, 0.3, 1.0),
+              ("music_harbour_day.ogg", 4.0, "fish", "title+0.5", -8.0, 0.8, 1.0)],
+    "hits": [("foghorn.ogg", "title+0.2", -2.0)],
+}
+
+EDITS["promo"] = {
+    # (TikTok's own lettering and buttons cover the bottom third or so, and the right-hand
+    # edge: everything to read is kept high, and in from the sides.)
+    "size": (1080, 1920), "out": "SeaTheyAreAngry-tiktok.mp4", "poster": ("t_light", 1.0), "tag": "Windows and Linux",
+    "rows": [
+        {"shot": "t_climb", "in": 0.8, "len": "1b", "over": [("October 1987.", "title", 84), ("Something is coming", "text", 52), ("out of the North Sea.", "text", 52)], "where": "high", "mark": "open", "gain": 3.0},
+        {"shot": "t_gun", "in": 0.0, "len": "1b"},
+        {"shot": "t_kick", "in": 0.0, "len": "0.5b", "over": [("Kick it back in.", "title", 84)], "where": "high"},
+        {"shot": "t_drum", "in": 0.3, "len": "1b", "over": [("Blow it up.", "title", 84)], "where": "high"},
+        {"shot": "t_light", "in": 0.2, "len": "1.5b", "over": [("It cannot abide", "title", 84), ("the light.", "title", 84)], "where": "high"},
+        {"shot": "t_crab", "in": 0.4, "len": "1b"},
+        {"shot": "t_taken", "in": 0.2, "len": "1b", "over": [("Don't let it take them.", "title", 76)], "where": "high"},
+        {"shot": "t_arm", "in": 0.4, "len": "1b"},
+        {"shot": "t_rise", "in": 2.4, "len": "1b"},
+        {"shot": "t_blind", "in": 0.4, "len": "1.5b", "tail": 1.6},
+        {"title": True, "len": "1.5b+0.6", "mark": "title"},
+    ],
+    "music": [("music_finale.ogg", 8 * BAR, "open", "title+2.6", -1.0, 0.02, 2.0)],
+    "hits": [("foghorn.ogg", "title+0.1", 0.0)],
+}
+
+W, H = 1280, 720
 
 
 def run(cmd, **kw):
@@ -74,17 +154,15 @@ def font(kind: str, size: int) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(str(TITLE_FONT if kind == "title" else TEXT_FONT), size)
 
 
-def draw_lines(img: Image.Image, lines, centre_y: float, gap: float = 1.35, anchor_x=None) -> None:
-    """Lines of text centred on centre_y (or left-aligned at anchor_x)."""
+def draw_lines(img: Image.Image, lines, centre_y: float, gap: float = 1.35) -> None:
+    """Lines of text centred on centre_y."""
     d = ImageDraw.Draw(img)
     heights = [size * gap for _, _, size in lines]
     y = centre_y - sum(heights) / 2.0
     for (text, kind, size), h in zip(lines, heights):
         f = font(kind, size)
-        colour = GOLD if kind == "title" else PAPER
         box = d.textbbox((0, 0), text, font=f)
-        x = (W - (box[2] - box[0])) / 2.0 - box[0] if anchor_x is None else anchor_x
-        d.text((x, y + (h - size) / 2.0), text, font=f, fill=colour)
+        d.text(((W - (box[2] - box[0])) / 2.0 - box[0], y + (h - size) / 2.0), text, font=f, fill=GOLD if kind == "title" else PAPER)
         y += h
 
 
@@ -94,43 +172,66 @@ def card_png(lines, path: Path) -> None:
     img.save(path)
 
 
-def title_png(path: Path, alpha: bool = False) -> None:
-    """The title card. With alpha: only the lettering (for the poster), on a soft shade."""
-    lines_top = [("SEA THEY ARE ANGRY", "title", 104)]
-    lines_low = [("Keep the light burning.", "text", 34), ("", "text", 14), ("1 to 3 keepers · Windows and Linux", "text", 28)]
-    if not alpha:
-        img = Image.new("RGB", (W, H), NIGHT)
-        draw_lines(img, lines_top, H * 0.42)
-        d = ImageDraw.Draw(img)
+def title_png(path: Path, tag: str, short: bool = False) -> None:
+    """The title card: the name, and (but on a short one) what goes under it."""
+    img = Image.new("RGB", (W, H), NIGHT)
+    d = ImageDraw.Draw(img)
+    if H > W:
+        draw_lines(img, [("Sea They", "title", 190), ("Are Angry", "title", 190)], H * 0.36, 1.05)
+        d.line([(W / 2 - 170, H * 0.485), (W / 2 + 170, H * 0.485)], fill=(120, 98, 55), width=3)
+        draw_lines(img, [("Keep the light burning.", "text", 56), ("", "text", 20), (tag, "text", 40)], H * 0.555)
+    elif short:
+        draw_lines(img, [("SEA THEY ARE ANGRY", "title", 104)], H * 0.49)
+    else:
+        draw_lines(img, [("SEA THEY ARE ANGRY", "title", 104)], H * 0.42)
         d.line([(W / 2 - 150, H * 0.545), (W / 2 + 150, H * 0.545)], fill=(120, 98, 55), width=2)
-        draw_lines(img, lines_low, H * 0.68)
-        img.save(path)
-        return
-    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    shade = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(shade).rectangle([0, H * 0.62, W, H], fill=150)
-    shade = shade.filter(ImageFilter.GaussianBlur(60))
-    img.paste(Image.new("RGBA", (W, H), NIGHT + (255,)), (0, 0), shade)
-    draw_lines(img, [("SEA THEY ARE ANGRY", "title", 96)], H * 0.83)
+        draw_lines(img, [("Keep the light burning.", "text", 34), ("", "text", 14), (tag, "text", 28)], H * 0.68)
     img.save(path)
 
 
-def over_png(lines, path: Path) -> None:
-    """A line over footage, lower left, with a soft dark edge so it reads on anything."""
+def poster_png(path: Path) -> None:
+    """The name alone, on a soft shade, to lie over the poster's frame."""
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    y = H - 96
-    for dx, dy in [(0, 0), (2, 2), (-2, 2), (2, -2), (-2, -2)]:
-        tmp = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        dd = ImageDraw.Draw(tmp)
-        for text, kind, size in lines:
-            dd.text((64 + dx, y + dy), text, font=font(kind, size), fill=(0, 0, 0, 200))
-        shadow = Image.alpha_composite(shadow, tmp)
-    shadow = shadow.filter(ImageFilter.GaussianBlur(3))
-    img = Image.alpha_composite(img, shadow)
+    shade = Image.new("L", (W, H), 0)
+    tall = H > W
+    ImageDraw.Draw(shade).rectangle([0, 0, W, H * 0.30] if tall else [0, H * 0.62, W, H], fill=150)
+    shade = shade.filter(ImageFilter.GaussianBlur(60))
+    img.paste(Image.new("RGBA", (W, H), NIGHT + (255,)), (0, 0), shade)
+    if tall:
+        draw_lines(img, [("Sea They", "title", 170), ("Are Angry", "title", 170)], H * 0.17, 1.05)
+    else:
+        draw_lines(img, [("SEA THEY ARE ANGRY", "title", 96)], H * 0.83)
+    img.save(path)
+
+
+def over_png(lines, where: str, path: Path) -> None:
+    """Lettering over footage, with a soft dark edge so it reads on anything."""
+    k = H / 1920.0 if H > W else 1.0
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    for text, kind, size in lines:
-        d.text((64, y), text, font=font(kind, size), fill=(GOLD if kind == "title" else PAPER) + (255,))
+    spots = []
+    if where == "high":
+        y = H * 0.185
+        for text, kind, size in lines:
+            f = font(kind, size)
+            box = d.textbbox((0, 0), text, font=f)
+            spots.append(((W - (box[2] - box[0])) / 2.0 - box[0], y))
+            y += size * 1.16
+    else:
+        x, y = (40, 34) if where == "chip" else (64, H - 96)
+        for text, kind, size in lines:
+            spots.append((x, y))
+            y += size * 1.3
+    for spread, blur, dark in ((5 if where == "high" else 2, 10 if where == "high" else 3, 235), (2, 2, 200)):
+        under = Image.new("L", (W, H), 0)
+        ud = ImageDraw.Draw(under)
+        for (text, kind, size), (x, y) in zip(lines, spots):
+            ud.text((x, y), text, font=font(kind, size), fill=dark, stroke_width=spread, stroke_fill=dark)
+        under = under.filter(ImageFilter.GaussianBlur(blur))
+        img = Image.alpha_composite(img, Image.merge("RGBA", [Image.new("L", (W, H), c) for c in (4, 6, 10)] + [under]))
+    d = ImageDraw.Draw(img)
+    for (text, kind, size), (x, y) in zip(lines, spots):
+        d.text((x, y), text, font=font(kind, size), fill=(GOLD if kind == "title" else PAPER) + (255,))
     img.save(path)
 
 
@@ -142,16 +243,16 @@ def rec_mark(work: Path, take: str) -> float:
     return float(m.group(1))
 
 
-def seconds(spec, t_now: float, grid0):
-    """A segment's end time. Bars are counted on the finale's grid so cuts never drift."""
+def end_of(spec, now: float, grid):
+    """When a row ends. Bars are counted on the music's own grid, so cuts never drift; the
+    grid starts again after anything given in seconds."""
     if isinstance(spec, (int, float)):
-        return t_now + float(spec), grid0
+        return now + float(spec), None
     m = re.fullmatch(r"([0-9.]+)b(?:\+([0-9.]+))?", spec)
-    if grid0 is None:
-        grid0 = t_now
-    bars_done = round((t_now - grid0) / BAR * 4) / 4.0
-    end = grid0 + (bars_done + float(m.group(1))) * BAR + float(m.group(2) or 0.0)
-    return end, grid0
+    if grid is None:
+        grid = now
+    done = round((now - grid) / BAR * 4) / 4.0
+    return grid + (done + float(m.group(1))) * BAR + float(m.group(2) or 0.0), grid
 
 
 def loudness(path: Path) -> dict:
@@ -163,113 +264,150 @@ def loudness(path: Path) -> dict:
             "TP": float(re.search(r"Peak:\s+(-?[0-9.]+) dBFS", tail).group(1))}
 
 
+def picture(work: Path, edit: Path, i: int, s: dict, tag: str) -> Path:
+    """One row's footage, `lead` frames longer at its head if it dissolves in."""
+    seg = edit / f"seg_{i:02d}.mp4"
+    o = s["row"]
+    n = s["frames"] + s["lead"]
+    dur = n / FPS
+    enc = ["-frames:v", n, "-r", FPS, "-c:v", "libx264", "-preset", "fast", "-crf", "12", "-pix_fmt", "yuv420p", "-an", seg]
+    if "shot" not in o:
+        png = edit / f"card_{i:02d}.png"
+        if "title" in o:
+            title_png(png, tag, bool(o.get("short")))
+        else:
+            card_png(o["card"], png)
+        slow = "title" in o and not o.get("short")
+        fades = f"fade=t=in:d={0.5 if slow else 0.15},fade=t=out:st={dur - (0.9 if slow else 0.2):.3f}:d={0.9 if slow else 0.2}"
+        run(["ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-framerate", FPS, "-i", png, "-vf", f"{fades},format=yuv420p"] + enc)
+        return seg
+    speed = float(o.get("speed", 1.0))
+    start = rec_mark(work, o["shot"]) + float(o.get("in", 0.0)) - s["lead"] / FPS * speed
+    vf = [f"setpts=PTS/{speed}"] if speed != 1.0 else []
+    vf.append(f"fps={FPS}")
+    if "zoom" in o:
+        z = float(o["zoom"])
+        x, y = o.get("zoom_at", (0.5, 0.5))
+        vf.append(f"crop=iw/{z}:ih/{z}:(iw-iw/{z})*{x}:(ih-ih/{z})*{y}")
+    vf += [f"scale={W}:{H}:flags=lanczos", "setsar=1"]
+    if "eq" in o:
+        vf.append("eq=" + o["eq"])
+    if "fade_in" in o:
+        vf.append(f"fade=t=in:d={o['fade_in']}")
+    if "fade_out" in o:
+        vf.append(f"fade=t=out:st={dur - o['fade_out']:.3f}:d={o['fade_out']}")
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{start:.3f}", "-i", work / f"{o['shot']}.avi"]
+    if "over" in o:
+        png = edit / f"over_{i:02d}.png"
+        where = o.get("where", "low")
+        over_png(o["over"], where, png)
+        quick = 0.12 if where == "high" else 0.4
+        come = float(o.get("over_in", 0.05 if where == "high" else 0.4)) + s["lead"] / FPS
+        go = float(o.get("over_out", dur - 0.1)) + s["lead"] / FPS
+        cmd += ["-loop", "1", "-framerate", FPS, "-i", png, "-filter_complex",
+                f"[0:v]{','.join(vf)}[v];[1:v]fade=t=in:st={come:.3f}:d={quick}:alpha=1,fade=t=out:st={go - quick:.3f}:d={quick}:alpha=1[t];[v][t]overlay=format=auto,format=yuv420p[o]",
+                "-map", "[o]"]
+    else:
+        cmd += ["-vf", ",".join(vf) + ",format=yuv420p"]
+    run(cmd + enc)
+    return seg
+
+
 def main() -> None:
-    if len(sys.argv) < 2:
+    global W, H
+    if len(sys.argv) < 3 or sys.argv[2] not in EDITS:
         sys.exit(__doc__)
     work = Path(sys.argv[1]).resolve()
-    out = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else ROOT / "itch/trailer/SeaTheyAreAngry-trailer.mp4"
-    edit = work / "edit"
+    name = sys.argv[2]
+    e = EDITS[name]
+    W, H = e["size"]
+    out = Path(sys.argv[3]).resolve() if len(sys.argv) > 3 else ROOT / "itch/trailer" / e["out"]
+    edit = work / f"edit_{name}"
     edit.mkdir(parents=True, exist_ok=True)
     out.parent.mkdir(parents=True, exist_ok=True)
 
     # ---- timings (whole frames) ----
-    segs = []
-    t, grid0 = 0.0, None
-    for row in EDL:
-        kind, what = row[0], row[1]
-        length = row[3] if kind == "shot" else row[2]
-        opts = row[4] if kind == "shot" else {}
-        end, grid0 = seconds(length, t, grid0)
+    segs, marks = [], {}
+    t, grid = 0.0, None
+    for row in e["rows"]:
+        end, grid = end_of(row["len"], t, grid)
         f0, f1 = round(t * FPS), round(end * FPS)
-        segs.append({"kind": kind, "what": what, "start": f0 / FPS, "frames": f1 - f0, "opts": opts,
-                     "in": float(row[2]) if kind == "shot" else 0.0})
+        if "mark" in row:
+            marks[row["mark"]] = f0 / FPS
+        segs.append({"row": row, "start": f0 / FPS, "frames": f1 - f0, "lead": round(float(row.get("mix", 0.0)) * FPS)})
         t = end
-    total_frames = round(t * FPS)
-    total = total_frames / FPS
-    finale_at = grid0
+    total = round(t * FPS) / FPS
+
+    def when(spec: str) -> float:
+        m = re.fullmatch(r"([a-z]+)([+-][0-9.]+)?", spec)
+        return marks[m.group(1)] + float(m.group(2) or 0.0)
 
     # ---- pictures ----
-    listing = []
-    for i, s in enumerate(segs):
-        seg = edit / f"seg_{i:02d}.mp4"
-        n, dur = s["frames"], s["frames"] / FPS
-        enc = ["-frames:v", n, "-r", FPS, "-c:v", "libx264", "-preset", "fast", "-crf", "12", "-pix_fmt", "yuv420p", "-an", seg]
-        if s["kind"] in ("card", "title"):
-            png = edit / f"card_{i:02d}.png"
-            if s["kind"] == "title":
-                title_png(png)
-                fades = f"fade=t=in:d=0.5,fade=t=out:st={dur - 0.9:.3f}:d=0.9"
-            else:
-                card_png(s["what"], png)
-                fades = f"fade=t=in:d=0.2,fade=t=out:st={dur - 0.2:.3f}:d=0.2"
-            run(["ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-framerate", FPS, "-i", png,
-                 "-vf", f"{fades},format=yuv420p"] + enc)
+    # Rows run together end to end; one that dissolves in is made that much longer at its
+    # head, which lies over the end of what came before it.
+    pieces = [picture(work, edit, i, s, e["tag"]) for i, s in enumerate(segs)]
+    groups = [[0]]
+    for i in range(1, len(segs)):
+        if segs[i]["lead"] > 0:
+            groups.append([i])
         else:
-            o = s["opts"]
-            start = rec_mark(work, s["what"]) + s["in"]
-            vf = ["fps=30", f"scale={W}:{H}:flags=lanczos", "setsar=1"]
-            if "eq" in o:
-                vf.append("eq=" + o["eq"])
-            if "fade_in" in o:
-                vf.append(f"fade=t=in:d={o['fade_in']}")
-            if "fade_out" in o:
-                vf.append(f"fade=t=out:st={dur - o['fade_out']:.3f}:d={o['fade_out']}")
-            cmd = ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{start:.3f}", "-i", work / f"{s['what']}.avi"]
-            if "over" in o:
-                png = edit / f"over_{i:02d}.png"
-                over_png(o["over"], png)
-                cmd += ["-loop", "1", "-framerate", FPS, "-i", png, "-filter_complex",
-                        f"[0:v]{','.join(vf)}[v];[1:v]fade=t=in:st=0.5:d=0.5:alpha=1,fade=t=out:st={dur - 0.5:.3f}:d=0.4:alpha=1[t];[v][t]overlay=format=auto,format=yuv420p[o]",
-                        "-map", "[o]"]
-            else:
-                cmd += ["-vf", ",".join(vf) + ",format=yuv420p"]
-            run(cmd + enc)
-        listing.append(f"file '{seg}'")
-    (edit / "list.txt").write_text("\n".join(listing) + "\n")
+            groups[-1].append(i)
+    joined = []
+    for k, g in enumerate(groups):
+        listing = edit / f"list_{k}.txt"
+        listing.write_text("".join(f"file '{pieces[i]}'\n" for i in g))
+        part = edit / f"part_{k}.mp4"
+        run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", listing, "-c", "copy", part])
+        joined.append(part)
     silent = edit / "picture.mp4"
-    run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", edit / "list.txt", "-c", "copy", silent])
+    if len(joined) == 1:
+        joined[0].replace(silent)
+    else:
+        ins, graph, last = [], [], "[0:v]"
+        for p in joined:
+            ins += ["-i", p]
+        for k in range(1, len(joined)):
+            s = segs[groups[k][0]]
+            d = s["lead"] / FPS
+            graph.append(f"{last}[{k}:v]xfade=transition=fade:duration={d:.4f}:offset={s['start'] - d:.4f}[x{k}]")
+            last = f"[x{k}]"
+        run(["ffmpeg", "-y", "-loglevel", "error"] + ins + ["-filter_complex", ";".join(graph), "-map", last, "-r", FPS,
+             "-c:v", "libx264", "-preset", "fast", "-crf", "12", "-pix_fmt", "yuv420p", silent])
 
     # ---- sound ----
-    # The bed: the town's night music under the opening, out on the bell; the finale,
-    # hard in, from the first action cut to the title, where it falls away.
-    title_at = next(s["start"] for s in segs if s["kind"] == "title")
-    stuck_at = next(s["start"] for s in segs if s["kind"] == "card" and s["what"][0][0] == "The clock stuck.")
     inputs, chains, mix = [], [], []
 
     def add(path, chain: str, at: float) -> None:
         n = len(inputs) // 2
         inputs.extend(["-i", str(path)])
-        ms = max(0, round(at * 1000))
-        chains.append(f"[{n}:a]{chain},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,adelay={ms}:all=1[a{n}]")
+        chains.append(f"[{n}:a]{chain},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,adelay={max(0, round(at * 1000))}:all=1[a{n}]")
         mix.append(f"[a{n}]")
 
-    open_len = stuck_at + 0.25
-    add(AUDIO / "music_harbour_night.ogg",
-        f"atrim=start=12.0:duration={open_len:.3f},asetpts=PTS-STARTPTS,volume=-3dB,afade=t=in:d=1.2,afade=t=out:st={open_len - 0.5:.3f}:d=0.5", 0.0)
-    add(AUDIO / "bell.ogg", "volume=-1dB,afade=t=out:st=1.6:d=1.2", stuck_at + 0.1)
-    fin_len = total - finale_at
-    fin_out = title_at - finale_at + 1.2
-    add(AUDIO / "music_finale.ogg",
-        f"atrim=start={FINALE_FROM_BAR * BAR:.4f}:duration={fin_len:.3f},asetpts=PTS-STARTPTS,volume=-1.5dB,afade=t=in:d=0.02,afade=t=out:st={fin_out:.3f}:d=2.4", finale_at)
-    add(AUDIO / "foghorn.ogg", "volume=0dB", title_at + 0.25)
-    for i, s in enumerate(segs):
-        if s["kind"] != "shot":
+    for f, src, a, b, db, fin, fout in e["music"]:
+        t0, t1 = when(a), min(when(b), total)
+        add(AUDIO / f, f"aloop=loop=-1:size=2e9,atrim=start={src:.4f}:duration={t1 - t0:.3f},asetpts=PTS-STARTPTS,volume={db}dB,"
+            f"afade=t=in:d={fin},afade=t=out:st={t1 - t0 - fout:.3f}:d={fout}", t0)
+    for f, a, db in e["hits"]:
+        add(AUDIO / f, f"volume={db}dB", when(a))
+    for s in segs:
+        o = s["row"]
+        if "shot" not in o or float(o.get("speed", 1.0)) != 1.0:
             continue
-        o = s["opts"]
-        start = rec_mark(work, s["what"]) + s["in"]
-        dur = s["frames"] / FPS + float(o.get("tail", 0.0))
-        fade_out = max(0.05, float(o.get("tail", 0.0)))
-        add(work / f"{s['what']}.avi",
-            f"atrim=start={start:.3f}:duration={dur:.3f},asetpts=PTS-STARTPTS,volume={float(o.get('gain', 0.0)):.1f}dB,afade=t=in:d=0.04,afade=t=out:st={dur - fade_out:.3f}:d={fade_out:.3f}",
-            s["start"])
+        lead = s["lead"] / FPS
+        start = rec_mark(work, o["shot"]) + float(o.get("in", 0.0)) - lead
+        dur = s["frames"] / FPS + lead + float(o.get("tail", 0.0))
+        fout = max(0.05, float(o.get("tail", 0.0)))
+        add(work / f"{o['shot']}.avi",
+            f"atrim=start={start:.3f}:duration={dur:.3f},asetpts=PTS-STARTPTS,volume={float(o.get('gain', 0.0)):.1f}dB,"
+            f"afade=t=in:d={max(0.04, lead):.3f},afade=t=out:st={dur - fout:.3f}:d={fout:.3f}", s["start"] - lead)
     raw = edit / "mix_raw.wav"
     graph = ";".join(chains) + ";" + "".join(mix) + f"amix=inputs={len(mix)}:normalize=0:duration=longest,apad,atrim=duration={total:.3f},afade=t=out:st={total - 1.2:.3f}:d=1.2[out]"
     run(["ffmpeg", "-y", "-loglevel", "error"] + inputs + ["-filter_complex", graph, "-map", "[out]", "-ar", "48000", "-c:a", "pcm_s24le", raw])
-    # To -14 LUFS: a plain gain, then a limiter holding the peaks under -1 dBTP, twice
-    # over (the limiter takes a little loudness off, so the gain is measured again).
+    # To -14 LUFS: a plain gain, then a limiter holding the peaks under -1 dBTP, and again
+    # (the limiter takes a little loudness off, so the gain is measured again).
     mixed = edit / "mix.wav"
     gain = -14.0 - loudness(raw)["I"]
-    for _ in range(3):
+    for _ in range(4):
         run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw, "-af",
              f"volume={gain:.2f}dB,alimiter=limit=-2.0dB:level=false:attack=3:release=60,aresample=48000", "-c:a", "pcm_s24le", mixed])
         got = loudness(mixed)
@@ -279,27 +417,26 @@ def main() -> None:
 
     # ---- together ----
     run(["ffmpeg", "-y", "-loglevel", "error", "-i", silent, "-i", mixed, "-map", "0:v", "-map", "1:a",
-         "-c:v", "libx264", "-preset", "slow", "-crf", "21", "-pix_fmt", "yuv420p", "-profile:v", "high", "-r", FPS,
+         "-c:v", "libx264", "-preset", "slow", "-crf", "20", "-pix_fmt", "yuv420p", "-profile:v", "high", "-r", FPS,
          "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-t", f"{total:.3f}", "-movflags", "+faststart", out])
     final = loudness(out)
 
     # ---- the poster ----
-    poster = out.parent / "poster.png"
-    frame = edit / "poster_frame.png"
-    letters = edit / "poster_title.png"
-    title_png(letters, alpha=True)
-    run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{rec_mark(work, POSTER[0]) + POSTER[1]:.3f}", "-i", work / f"{POSTER[0]}.avi",
+    poster = out.with_name(out.stem + "-poster.jpg")
+    frame, letters = edit / "poster_frame.png", edit / "poster_title.png"
+    poster_png(letters)
+    take, at = e["poster"]
+    run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{rec_mark(work, take) + at:.3f}", "-i", work / f"{take}.avi",
          "-frames:v", "1", "-vf", f"scale={W}:{H}:flags=lanczos", frame])
-    base = Image.open(frame).convert("RGBA")
-    Image.alpha_composite(base, Image.open(letters)).convert("RGB").save(poster, optimize=True)
+    Image.alpha_composite(Image.open(frame).convert("RGBA"), Image.open(letters)).convert("RGB").save(poster, quality=90, optimize=True)
 
-    print(f"{out}: {total:.2f} s, {total_frames} frames, {out.stat().st_size / 1e6:.1f} MB")
+    print(f"{out}: {total:.2f} s, {out.stat().st_size / 1e6:.1f} MB")
     print(f"sound: {final['I']:.1f} LUFS integrated, range {final['LRA']:.1f} LU, true peak {final['TP']:.1f} dBTP")
-    print("cut list:")
     for s in segs:
-        name = s["what"] if s["kind"] == "shot" else ("TITLE" if s["kind"] == "title" else "card: " + " / ".join(l[0] for l in s["what"]))
-        print(f"  {s['start']:6.2f}  {s['frames'] / FPS:5.2f} s  {name}")
-    print(json.dumps({"finale_from": round(finale_at, 3), "title_at": round(title_at, 3)}))
+        o = s["row"]
+        what = o.get("shot") or ("TITLE" if "title" in o else "card: " + " / ".join(l[0] for l in o["card"]))
+        print(f"  {s['start']:6.2f}  {s['frames'] / FPS:5.2f} s  {what}")
+    print(json.dumps({k: round(v, 3) for k, v in marks.items()}))
 
 
 if __name__ == "__main__":

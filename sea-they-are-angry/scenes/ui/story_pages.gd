@@ -117,7 +117,8 @@ void fragment() {
 	float g = abs(dx) / unit;
 	paper *= 1.0 - exp(-g / 46.0) * 0.6;
 	paper *= 1.0 - (1.0 - smoothstep(0.0, 2.5, g)) * 0.5;
-	paper *= 1.0 + exp(-pow((dx / unit - 120.0) / 70.0, 2.0)) * 0.025;
+	float rise = (dx / unit - 120.0) / 70.0;
+	paper *= 1.0 + exp(-rise * rise) * 0.025;
 	paper *= mix(0.9, 1.0, on_page);
 	// Edges gone brown with handling.
 	vec2 e = min(px, size - px) / unit;
@@ -128,7 +129,8 @@ void fragment() {
 	// A page turning: its shadow sweeps from the right edge to the fold.
 	if (turn > 0.0 && turn < 1.0) {
 		float at = mix(size.x + 200.0 * unit, spine - 200.0 * unit, turn);
-		float band = exp(-pow((px.x - at) / (150.0 * unit), 2.0));
+		float off = (px.x - at) / (150.0 * unit);
+		float band = exp(-off * off);
 		paper *= 1.0 - band * 0.42 * sin(turn * 3.14159);
 	}
 	COLOR = vec4(paper, 1.0);
@@ -356,7 +358,8 @@ void fragment() {
 	}
 	// The beam passing over.
 	if (sweep > -0.5) {
-		float band = exp(-pow((UV.x + UV.y * 0.3 - sweep) / 0.11, 2.0));
+		float off = (UV.x + UV.y * 0.3 - sweep) / 0.11;
+		float band = exp(-off * off);
 		m = mix(m, vec3(1.0, 0.985, 0.93), band * 0.9);
 	}
 	COLOR = vec4(m, 1.0);

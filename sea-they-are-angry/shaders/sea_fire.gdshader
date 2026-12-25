@@ -22,7 +22,8 @@ void fragment() {
 	float swirl = noise(q * 4.0 + vec2(TIME * 0.35, -TIME * 0.25)) * 0.6 + noise(q * 9.0 - vec2(TIME * 0.5, TIME * 0.2)) * 0.4;
 	float body = exp(-r * r * 5.0) * 0.55;
 	float wave = fract(TIME * 0.32);
-	float ring = exp(-pow((r - 0.18 - wave * 0.62) / 0.07, 2.0)) * (1.0 - wave);
+	float off = (r - 0.18 - wave * 0.62) / 0.07;
+	float ring = exp(-off * off) * (1.0 - wave);
 	float sparks = smoothstep(0.90, 0.99, noise(q * 26.0 + vec2(TIME * 0.6, -TIME * 0.4))) * exp(-r * r * 3.0) * 2.2;
 	float edge = 1.0 - smoothstep(0.7, 1.0, r);
 	// (Not over what's floating in the middle of it.)

@@ -5,11 +5,13 @@
     sky_night.png  2048 x 1024  stars, the Milky Way, the moon with its halo, and
                                 moonlit cloud low round the horizon
     sky_day.png    1024 x 512   broken cloud, for day, dusk and dawn
+    sky_storm.png  2048 x 1024  low torn cloud from edge to edge with the moon behind it,
+                                for a night of squalls or storm
 
 Both are equirectangular panoramas (as Godot's ProceduralSkyMaterial.sky_cover wants:
 u = atan2(x, -z) / 2 pi + 0.5, v = acos(y) / pi) and are ADDED to the sky, so black is
-clear sky. Everything is made from noise on the sphere, so there is no seam and no
-pinching at the zenith. The moon is painted where the game's night light comes from
+clear sky. Everything is made from noise on the sphere (the storm's on a flat ceiling
+over it), so there is no seam and no pinching at the zenith. The moon is painted where the game's night light comes from
 (scenes/main.gd: the sun's rotation of -42, 35 degrees), so shadows fall away from it.
 """
 import os
@@ -141,6 +143,86 @@ def day():
     save("sky_day", img)
 
 
+def noise2(p, seed, size=64):
+    """The same on a flat lattice: 0..1."""
+    lat = np.random.default_rng(seed).random((size, size))
+    q = p % size
+    i = np.floor(q).astype(int)
+    f = q - i
+    f = f * f * f * (f * (f * 6 - 15) + 10)
+    x0, y0 = i[..., 0], i[..., 1]
+    x1, y1 = (x0 + 1) % size, (y0 + 1) % size
+    top = lat[x0, y0] * (1 - f[..., 0]) + lat[x1, y0] * f[..., 0]
+    low = lat[x0, y1] * (1 - f[..., 0]) + lat[x1, y1] * f[..., 0]
+    return top * (1 - f[..., 1]) + low * f[..., 1]
+
+
+def fbm2(p, seed, octaves, coarse):
+    """Octaves of it, each turned a little; one too fine to draw out where `coarse` (how
+    much of the ceiling a pixel covers) is left at its average."""
+    c, s = np.cos(0.6), np.sin(0.6)
+    out, total, amp, f = 0.0, 0.0, 0.5, 1.0
+    q = p + 11.3
+    for o in range(octaves):
+        keep = np.clip(1.6 - f * coarse * 3.2, 0, 1)
+        out = out + (0.5 + (noise2(q * f, seed + o) - 0.5) * keep) * amp
+        total += amp
+        amp *= 0.52
+        f *= 2.03
+        q = np.stack([q[..., 0] * c - q[..., 1] * s, q[..., 0] * s + q[..., 1] * c], axis=-1)
+    return out / total
+
+
+def storm():
+    w, h = 2048, 1024
+    d = dirs(w, h)
+    up = np.clip(d[..., 1], 0.03, 1)
+    # A flat ceiling of cloud, so it runs away to the horizon as a real one does.
+    p = np.stack([d[..., 0] / up, d[..., 2] / up], axis=-1)
+    coarse = np.pi / h / up ** 2
+
+    def heap(at, seed, k):
+        """How thick it is: heaped up in billows, the small ones on the big."""
+        big = fbm2(at * k * np.array([0.8, 1.15]), seed, 3, coarse * k)
+        lumps = 0.0
+        amp, total, f = 0.5, 0.0, 1.7
+        for o in range(5):
+            n = noise2(at * k * f + 3.7 * o, seed + 40 + o)
+            keep = np.clip(1.6 - f * k * coarse * 3.2, 0, 1)
+            lumps = lumps + (0.62 + (1.0 - np.abs(2.0 * n - 1.0) - 0.5 - 0.12) * keep) * amp
+            total += amp
+            amp *= 0.55
+            f *= 2.07
+        return big * 0.60 + lumps / total * 0.40
+
+    bend = np.stack([fbm2(p * 1.3, 200, 4, coarse * 1.3), fbm2(p * 1.3 + 31.7, 210, 4, coarse * 1.3)], axis=-1) - 0.5
+    q = p + bend * 0.55
+    thick = heap(q, 220, 1.5)
+    # The side of each heap toward the moon is the lit one.
+    to_moon = np.array([MOON[0], MOON[2]]) / MOON[1]
+    way = to_moon - p
+    way = way / np.maximum(np.linalg.norm(way, axis=-1, keepdims=True), 0.3)
+    lit = np.clip((thick - heap(q + way * 0.10, 220, 1.5)) / 0.10, -1, 1)
+    lo, hi = np.percentile(thick[:h // 2], 8), np.percentile(thick[:h // 2], 92)
+    deep = np.clip((thick - lo) / (hi - lo), 0, 1)
+    near = np.clip((d @ MOON + 1.0) * 0.5, 0, 1)
+    through = 0.5 + 1.6 * near ** 6 + 5.5 * near ** 40
+    # Black where it's thickest, grey where it's thin, and the moon through the thinnest.
+    img = 0.030 * (1.0 - deep) ** 1.4 * through + 0.007
+    img = img + np.clip(lit, 0, 1) * 0.022 * (0.35 + 0.65 * deep) * (0.6 + 0.5 * through)
+    img = img * (1.0 + np.clip(lit, -1, 0) * 0.35)
+    # Scud: torn rags of darker stuff going by underneath.
+    rag = fbm2(p * np.array([1.6, 3.0]) + bend * 1.6 + 57.0, 260, 6, coarse * 3.0)
+    img = img * (1.0 - 0.55 * np.clip((rag - 0.545) / 0.09, 0, 1))
+    # The rain it's dropping hides the far end of it, and it's paler down there.
+    far = np.exp(-np.clip(d[..., 1], 0, 1) / 0.06)
+    img = img * (1 - far) + 0.026 * far
+    col = np.clip(img, 0.002, 1)[..., None] * np.array([0.74, 0.86, 1.0])
+    # (Nobody sees it from above.)
+    col[h // 2 + 8:] = np.array([0.74, 0.86, 1.0]) * 0.026
+    save("sky_storm", col)
+
+
 def save(name, img):
     os.makedirs(OUT, exist_ok=True)
     a = (np.clip(img, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)
@@ -151,3 +233,4 @@ def save(name, img):
 if __name__ == "__main__":
     night()
     day()
+    storm()

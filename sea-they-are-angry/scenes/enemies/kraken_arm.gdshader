@@ -106,7 +106,8 @@ void fragment() {
 		vec2 off = vec2(skin.x / clamp(thick * 2.1, 0.4, 1.1), skin.y / (thick * 0.72));
 		float torn = length(off) + (skin.z < 0.0 ? 2.0 : 0.0) + (grain(skin.xy * 6.0) - 0.5) * 0.7 + (grain(skin.xy * 21.0) - 0.5) * 0.22;
 		float open = 1.0 - smoothstep(0.80, 0.92, torn);
-		float lips = exp(-pow((torn - 1.04) / 0.2, 2.0));
+		float lip = (torn - 1.04) / 0.2;
+		float lips = exp(-lip * lip);
 		float high = (0.05 * lips - 0.05 * open) * raw;
 		vec3 dx = dFdx(VERTEX), dy = dFdy(VERTEX);
 		vec3 r1 = cross(dy, NORMAL), r2 = cross(NORMAL, dx);

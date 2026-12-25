@@ -46,7 +46,8 @@ vec2 pops(vec2 p, float size, float rate, float odds, float seed) {
 			float d = length(off) * (0.55 + 0.95 * sea_noise(off * 7.0 + h * 40.0));
 			float white = smoothstep(0.32 * (1.0 - a) + 0.02, 0.02, d) * (1.0 - a);
 			float r = 0.12 + 0.62 * a;
-			float ring = exp(-pow((d - r) / (0.05 + 0.06 * a), 2.0)) * (1.0 - a) * (1.0 - a);
+			float by = (d - r) / (0.05 + 0.06 * a);
+			float ring = exp(-by * by) * (1.0 - a) * (1.0 - a);
 			best = max(best, vec2(white, ring));
 		}
 	}

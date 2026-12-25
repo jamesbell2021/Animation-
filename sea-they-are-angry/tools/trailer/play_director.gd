@@ -56,6 +56,8 @@ func _common() -> void:
 	load("res://scenes/world/camera_director.gd")._told = true
 	if fishing():
 		main.fishing.pilot = func() -> Dictionary: return _rod
+		# (He's said good evening.)
+		main._said["start"] = 9
 		return
 	cyc.running = false
 	for k in ["events", "jobs", "spawner"]:
@@ -67,9 +69,15 @@ func _common() -> void:
 func _quiet() -> void:
 	if holding() or not playing():
 		super._quiet()
+		if tall() and not holding():
+			# The kraken's coming has bars and a line of its own, made for a wide picture.
+			for n in root.find_children("*", "KrakenCine", true, false):
+				n.visible = false
 		return
 	if fishing():
-		_rod["hit"] = false
+		# (A press lasts a frame, and the game has to have had that frame.)
+		if frame > _hit_at:
+			_rod["hit"] = false
 		return
 	main.hud.visible = true
 	if main.hud.get("_report_t") != null:
@@ -188,10 +196,14 @@ func _direct_s_talk(t: float) -> void:
 	if strip == null or not is_instance_valid(strip):
 		return
 	var since: float = t - float(_a["said"])
-	if since > 1.6 and strip.choices().is_empty() and not _done.has("asked"):
-		if frame % 4 == 0:
+	if strip.choices().is_empty():
+		if since > 1.6 and not _done.has("asked") and frame % 4 == 0:
 			strip.confirm()
-	if since > 2.6 and not strip.choices().is_empty() and at(0.0, t, "asked"):
+		return
+	# (Long enough to read what might be said.)
+	if not _a.has("list_at"):
+		_a["list_at"] = t
+	if t > float(_a["list_at"]) + 2.2 and at(0.0, t, "asked"):
 		strip.pick(1)
 
 # The town at night, held with the boathook and the shotgun.
@@ -237,7 +249,7 @@ func _direct_s_boat(t: float) -> void:
 
 # In at the cottage door, and the roof comes off it.
 func _setup_s_room() -> void:
-	phase(DUSK)
+	rock_night(0.0)
 	for i in [1, 2]:
 		away(i)
 	var cot: Cottage = null
@@ -247,8 +259,8 @@ func _setup_s_room() -> void:
 	_a["cot"] = cot
 	var out := cot.to_global(Vector3(Cottage.DOOR_X, 0.0, -Cottage.DEPTH * 0.5 - 1.7))
 	stand(0, ground(out.x, out.z, 0.2), cot.global_position)
-	main.director.zoom_target = 0.4
-	main.director.zoom = 0.4
+	main.director.zoom_target = 0.36
+	main.director.zoom = 0.36
 func _direct_s_room(t: float) -> void:
 	var cot: Cottage = _a["cot"]
 	if t < 0.2:
@@ -352,9 +364,12 @@ func evening(k: float) -> void:
 	main._hour()
 	main.fishing._boil_t = 999.0
 
+var _hit_at := 0
+
 func press() -> void:
 	_rod["fire"] = true
 	_rod["hit"] = true
+	_hit_at = frame
 
 # A cast, out over the pier's end, and the float going under.
 func _setup_f_cast() -> void:
@@ -373,6 +388,8 @@ func _direct_f_cast(t: float) -> void:
 		a._take()
 	if at(5.3, t, "strike"):
 		press()
+	if at(5.45, t, "let it run"):
+		_rod["fire"] = false
 
 # Something heavy on: the rod bent, the line singing.
 func _setup_f_fight() -> void:
@@ -408,16 +425,17 @@ func _direct_f_land(t: float) -> void:
 
 # ---- the story's tall ones ----
 
+# Down the length of the boat from over her stern: the arm goes up ahead, and comes down.
 func _setup_t_arm() -> void:
 	escape_common()
-	stand(0, deck(3.4, -0.6), Vector3(10.0, 0.0, 2.0))
-	stand(2, deck(-4.4, 0.9), Vector3(10.0, 0.0, 2.0))
+	stand(0, deck(3.0, -0.7), Vector3(12.0, 0.0, 1.0))
+	stand(2, deck(1.4, 0.8), Vector3(12.0, 0.0, 2.0))
 func _direct_t_arm(t: float) -> void:
 	if at(-0.15, t, "arm"):
-		var arm: SeaArm = main._spawn_arm(main.travelled + 14.0)
+		var arm: SeaArm = main._spawn_arm(main.travelled + 15.0)
 		arm.side = 1.0
 	var k := t / 4.0
-	shoot(mix(Vector3(-1.6, 2.5, 3.4), Vector3(-1.0, 2.2, 3.0), k), mix(Vector3(7.0, 5.6, 1.6), Vector3(6.4, 4.4, 1.4), k), 74.0)
+	shoot(mix(Vector3(-7.6, 7.2, -1.8), Vector3(-6.8, 6.6, -1.4), k), mix(Vector3(7.0, 2.2, 1.0), Vector3(6.0, 1.6, 0.8), k), 62.0)
 
 func _setup_t_rise() -> void:
 	_setup_rise()

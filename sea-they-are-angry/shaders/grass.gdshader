@@ -30,7 +30,7 @@ void vertex() {
 
 void fragment() {
 	// Vertex colours are sRGB; convert to linear like a vertex_color_is_srgb material.
-	vec3 c = pow(COLOR.rgb, vec3(2.2));
+	vec3 c = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));
 	ALBEDO = mix(c, c * 1.35 + vec3(0.012, 0.016, 0.010), pale * 0.75);
 	ROUGHNESS = mix(0.95, 0.7, pale);
 	SPECULAR = 0.2;

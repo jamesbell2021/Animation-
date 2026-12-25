@@ -25,7 +25,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 wood = texture(planks, UV).rgb * lift * pow(COLOR.rgb, vec3(2.2));
+	vec3 wood = texture(planks, UV).rgb * lift * pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));
 	// Pools stretched fore and aft along the planks, deeper toward the scuppers.
 	float pool = noise(vec2(at.x * 0.9, at.z * 2.6)) * 0.6 + noise(vec2(at.x * 2.3 + 4.0, at.z * 6.5)) * 0.3 + noise(at.xz * 11.0) * 0.1;
 	pool += 0.16 * smoothstep(0.35, 1.1, abs(at.z));

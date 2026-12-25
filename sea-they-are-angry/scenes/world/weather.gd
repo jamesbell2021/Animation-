@@ -28,7 +28,9 @@ const RAIN_AMOUNT := 5000
 const RAIN_BOX := Vector3(34.0, 1.0, 30.0)
 const RAIN_HEIGHT := 26.0
 const RAIN_FROM := 0.35
-const WATCHERS := 70
+const WATCHER_BODIES := ["drowned", "drowned_b", "drowned_c"]
+# How many of each.
+const WATCHERS := 22
 const WATCHER_CHANCE := 0.4
 const ROD_CHANCE := 0.16
 
@@ -47,8 +49,8 @@ var _rain_pm: ParticleProcessMaterial
 var _flash_layer: CanvasLayer
 var _flash: ColorRect
 var _lightning: DirectionalLight3D
-var _watchers: MultiMeshInstance3D
-var _watcher_eyes: MultiMeshInstance3D
+var _watchers: Node3D
+var _still: Array[StillBody] = []
 var _strike_t := 20.0
 var _gust_t := 6.0
 var _gust := 0.0
@@ -59,7 +61,6 @@ func _ready() -> void:
 	_build_rain()
 	_build_flash()
 	_build_lightning()
-	_build_watchers()
 	_apply_storm()
 
 ## Tonight's weather. Rolled once per night from the run's weather seed, so a
@@ -161,39 +162,35 @@ func _build_lightning() -> void:
 
 # The drowned, standing in the sea round the island: pale, hunched, eyes lit.
 # Only shown while lightning is in the sky.
-func _build_watchers() -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var body := CylinderMesh.new()
-	body.top_radius = 0.22
-	body.bottom_radius = 0.3
-	body.height = 1.4
-	body.radial_segments = 6
-	st.append_from(body, 0, Transform3D(Basis(), Vector3(0.0, 0.7, 0.0)))
-	var head := SphereMesh.new()
-	head.radius = 0.2
-	head.height = 0.42
-	head.radial_segments = 6
-	head.rings = 3
-	st.append_from(head, 0, Transform3D(Basis(Vector3.RIGHT, 0.35), Vector3(0.0, 1.55, -0.12)))
-	for side in [-1.0, 1.0]:
-		var arm := BoxMesh.new()
-		arm.size = Vector3(0.08, 1.1, 0.08)
-		st.append_from(arm, 0, Transform3D(Basis(Vector3.FORWARD, side * 0.12), Vector3(side * 0.32, 0.75, 0.0)))
-	var mesh := st.commit()
-	var mat := Look.flat_mat(Color(0.6, 0.66, 0.66), 0.4)
-	_watchers = _multimesh(mesh, mat)
+# Those standing in the sea: the drowned themselves, each held still in a pose of its own.
+# (Got ready, on another thread, the first time it looks like storm.)
+func _ready_watchers() -> void:
+	if _still.is_empty():
+		for i in WATCHER_BODIES.size():
+			_still.append(StillBody.begin(WATCHER_BODIES[i], "idle", 0.35 + 0.6 * float(i)))
+		return
+	for b in _still:
+		if not b.done():
+			return
+	_watchers = Node3D.new()
+	_watchers.visible = false
+	add_child(_watchers)
 	var eye := SphereMesh.new()
-	eye.radius = 0.05
-	eye.height = 0.1
-	eye.radial_segments = 4
-	eye.rings = 2
-	var est := SurfaceTool.new()
-	est.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for side in [-1.0, 1.0]:
-		est.append_from(eye, 0, Transform3D(Basis(), Vector3(side * 0.08, 1.58, -0.3)))
-	_watcher_eyes = _multimesh(est.commit(), Look.eye_mat(Color(0.8, 1.0, 0.4), 12.0))
-	_place_watchers()
+	eye.radius = 0.034
+	eye.height = 0.068
+	eye.radial_segments = 6
+	eye.rings = 3
+	var glow := Look.eye_mat(Color(0.8, 1.0, 0.4), 8.0)
+	for b in _still:
+		var crowd := _multimesh(b.take(), null)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for k in ["eye.L", "eye.R"]:
+			if b.marks.has(k):
+				st.append_from(eye, 0, Transform3D(Basis(), b.marks[k]))
+		crowd.add_child(_multimesh(st.commit(), glow))
+		_watchers.add_child(crowd)
+	_still.clear()
 
 func _multimesh(mesh: Mesh, mat: Material) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
@@ -204,20 +201,28 @@ func _multimesh(mesh: Mesh, mat: Material) -> MultiMeshInstance3D:
 	mmi.multimesh = mm
 	mmi.material_override = mat
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.visible = false
-	add_child(mmi)
 	return mmi
 
 func _place_watchers() -> void:
-	for i in WATCHERS:
-		var a := randf() * TAU
-		var r := randf_range(18.5, 30.0)
-		var p := Vector3(sin(a) * r, Terrain.SEA_LEVEL - randf_range(0.4, 0.8), cos(a) * r)
-		# Every one of them facing the light.
-		var b := Basis(Vector3.UP, atan2(p.x, p.z)).scaled(Vector3.ONE * randf_range(1.5, 2.2))
-		var xf := Transform3D(b, p)
-		_watchers.multimesh.set_instance_transform(i, xf)
-		_watcher_eyes.multimesh.set_instance_transform(i, xf)
+	var town := Terrain.chapter == 2
+	for crowd: MultiMeshInstance3D in _watchers.get_children():
+		for i in WATCHERS:
+			var p := Vector3.ZERO
+			for tries in 10:
+				if town:
+					p = Vector3(randf_range(-34.0, 42.0), 0.0, randf_range(15.0, 48.0))
+				else:
+					p = Vector3(0.0, 0.0, randf_range(18.5, 32.0)).rotated(Vector3.UP, randf() * TAU)
+				# (Not on land, nor in the boats tied up along the pier.)
+				if Terrain.height_at(p.x, p.z) < Terrain.SEA_LEVEL - 0.7 and not (town and absf(p.x) < 9.0 and p.z < 34.0):
+					break
+			# Every one of them facing the light, or the town.
+			var from := p - Vector3(p.x * 0.4 if town else 0.0, 0.0, 0.0)
+			var big := randf_range(1.3, 1.7)
+			p.y = Terrain.SEA_LEVEL + SeaWaves.height(p.x, p.z) - big * randf_range(0.42, 0.85)
+			var xf := Transform3D(Basis(Vector3.UP, atan2(from.x, from.z) + randf_range(-0.12, 0.12)).scaled(Vector3.ONE * big), p)
+			crowd.multimesh.set_instance_transform(i, xf)
+			(crowd.get_child(0) as MultiMeshInstance3D).multimesh.set_instance_transform(i, xf)
 
 # ---- running ----
 
@@ -236,6 +241,8 @@ func _process(delta: float) -> void:
 	var breathe := 1.0 + 0.35 * sin(_wind_t * 0.23) * (0.6 + 0.4 * sin(_wind_t * 0.071 + 0.5))
 	wind_now = WIND_DIR.rotated(Vector3.UP, veer) * ((0.7 + storm * 5.0) * breathe + _gust * 3.5)
 	_apply_storm()
+	if _watchers == null and maxf(storm, _target) > 0.3 and DisplayServer.get_name() != "headless":
+		_ready_watchers()
 	if storm < 0.05:
 		return
 	_breakers(delta)
@@ -366,6 +373,18 @@ func strike(on_rod: bool = false, show_watchers: bool = false) -> void:
 		tw.tween_property(_lightning, "light_energy", 0.3, 0.07)
 		tw.tween_property(_lightning, "light_energy", 2.4, 0.04)
 		tw.tween_property(_lightning, "light_energy", 0.0, 0.4)
+	# The cloud's lit from inside: the whole sky goes up with it, and everything wet.
+	var sky: Environment = get_parent().get("env")
+	if sky != null:
+		var st := create_tween()
+		if calm:
+			st.tween_property(sky, "background_energy_multiplier", 2.4, 0.25)
+			st.tween_property(sky, "background_energy_multiplier", 1.0, 0.6)
+		else:
+			st.tween_property(sky, "background_energy_multiplier", 9.0, 0.03)
+			st.tween_property(sky, "background_energy_multiplier", 1.8, 0.07)
+			st.tween_property(sky, "background_energy_multiplier", 6.5, 0.04)
+			st.tween_property(sky, "background_energy_multiplier", 1.0, 0.5)
 	var ft := create_tween()
 	if calm:
 		ft.tween_property(_flash, "color:a", 0.08, 0.25)
@@ -375,15 +394,12 @@ func strike(on_rod: bool = false, show_watchers: bool = false) -> void:
 		ft.tween_property(_flash, "color:a", 0.05, 0.07)
 		ft.tween_property(_flash, "color:a", 0.28 if close else 0.16, 0.04)
 		ft.tween_property(_flash, "color:a", 0.0, 0.45)
-	if show_watchers or (not close and randf() < WATCHER_CHANCE):
+	if _watchers != null and (show_watchers or (not close and randf() < WATCHER_CHANCE)):
 		_place_watchers()
 		_watchers.visible = true
-		_watcher_eyes.visible = true
 		var wt := create_tween()
 		wt.tween_interval(0.5)
-		wt.tween_callback(func() -> void:
-			_watchers.visible = false
-			_watcher_eyes.visible = false)
+		wt.tween_callback(_watchers.hide)
 	var delay := 0.15 if close else randf_range(0.8, 2.2)
 	get_tree().create_timer(delay).timeout.connect(func() -> void: Audio.sfx("thunder", Vector3.INF, 2.0 if close else -3.0, 0.12))
 

@@ -17,6 +17,10 @@ instance uniform float clears = 1.0;
 // 1: thin smoke off a fire or a chimney, its lumps run together; 0: a blast's billows.
 instance uniform float wisp = 0.0;
 
+// How much of the sun or the moon a thin wisp takes (main.gd): by moonlight a chimney's
+// smoke is a grey thing, not a white one.
+global uniform float smoke_lit;
+varying float moonlit;
 varying flat vec2 cell;
 varying flat vec2 turn;
 varying float age;
@@ -31,6 +35,7 @@ void vertex() {
 	float k = floor(fract(sin(float(INSTANCE_ID) * 12.9898) * 43758.5453) * 3.999);
 	cell = vec2(mod(k, 2.0), floor(k * 0.5));
 	age = INSTANCE_CUSTOM.y;
+	moonlit = mix(1.0, smoke_lit, wisp);
 }
 
 void fragment() {
@@ -56,5 +61,5 @@ void fragment() {
 void light() {
 	// Light gets a good way round a puff, and through it.
 	float d = clamp((dot(NORMAL, LIGHT) + 0.55) / 1.55, 0.0, 1.0);
-	DIFFUSE_LIGHT += d * d * ATTENUATION * LIGHT_COLOR / PI * 1.5;
+	DIFFUSE_LIGHT += d * d * ATTENUATION * LIGHT_COLOR / PI * 1.5 * (LIGHT_IS_DIRECTIONAL ? moonlit : 1.0);
 }

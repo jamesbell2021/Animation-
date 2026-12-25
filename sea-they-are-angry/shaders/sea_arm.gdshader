@@ -59,7 +59,7 @@ void fragment() {
 	float big = noise(skin_at * vec3(1.3, 0.9, 1.3)) * 0.7 + noise(skin_at * vec3(3.1, 2.4, 3.1) + 3.0) * 0.3;
 	float fine = noise(skin_at * vec3(3.5, 4.5, 3.5));
 	float wart = smoothstep(0.66, 0.9, noise(skin_at * vec3(5.0, 6.0, 5.0) + 5.0));
-	vec3 base = pow(COLOR.rgb, vec3(2.2));
+	vec3 base = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));
 	// Blotches of rust and violet over the slate, darkest down its spine, fading out on the
 	// belly; pale rings round some of them.
 	float dark = 1.0 - smoothstep(0.03, 0.3, base.r);

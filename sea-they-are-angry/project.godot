@@ -48,6 +48,11 @@ reflections/reflection_atlas/reflection_count=16
 
 [shader_globals]
 
+smoke_lit={
+"type": "float",
+"value": 1.0
+}
+
 storm={
 "type": "float",
 "value": 0.0

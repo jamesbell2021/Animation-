@@ -756,7 +756,7 @@ func _direct_camp(t: float) -> void:
 	if at(2.6, t, "flash"):
 		weather().strike(false, false)
 	var k := t / 4.4
-	shoot(mix(Vector3(c.x - 8.2, 3.6, c.y + 8.2), Vector3(c.x - 7.0, 3.1, c.y + 7.4), k), mix(Vector3(c.x + 12.0, 5.5, c.y - 0.5), Vector3(c.x + 12.0, 6.2, c.y - 0.5), k), 58.0)
+	shoot(mix(Vector3(c.x - 8.6, 2.5, c.y + 6.4), Vector3(c.x - 7.4, 2.2, c.y + 5.8), k), mix(Vector3(c.x + 12.0, 5.3, c.y - 0.5), Vector3(c.x + 12.0, 6.0, c.y - 0.5), k), 60.0)
 
 func eyes_mid(kr: Kraken) -> Vector3:
 	var eyes: Array = kr.body.eye_points()

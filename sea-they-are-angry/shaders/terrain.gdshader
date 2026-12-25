@@ -122,7 +122,7 @@ void fragment() {
 
 	vec3 det = ga * w_grass + da * w_dirt + sa * w_shingle + ra * w_rock;
 	det = mix(vec3(1.0), det, detail);
-	vec3 paint = pow(COLOR.rgb, vec3(2.2));
+	vec3 paint = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));
 	float wet = clamp(UV2.y, 0.0, 1.0);
 	if (strata > 0.5) {
 		float steep = 1.0 - smoothstep(0.55, 0.9, n.y);

@@ -215,6 +215,11 @@ func _along(game, f) -> Dictionary:
 	# Off the wall: with a house at your elbow there's nothing to see.
 	if here.z < 2.0:
 		c["move"] = ((c["move"] as Vector2) + Vector2(0.0, 0.8)).limit_length(1.0)
+	if shot == "first":
+		# Standing their ground, more or less: it's no picture of a fight from down the street.
+		c["move"] = (c["move"] as Vector2) * 0.45
+		if here.x < 2.2 and (c["move"] as Vector2).x < 0.0:
+			c["move"].x = 0.0
 	_keep_apart(game, f, c)
 	c["aim"] = v.forward()
 	c["point"] = here + v.forward() * game.cam.reach(f.seat)
@@ -254,10 +259,11 @@ func _keys(t: float, rows: Array, i: int = 0) -> void:
 func at_quay(x: float, z: float, up: float = 0.0) -> Vector3:
 	return Vector3(x, g.field.height(x, z) + up, z)
 
-## The seven all in the kirk, out of the picture and out of harm's way (but those named).
+## The seven all in the kirk, out of the picture and out of harm's way (but those named,
+## by number or by name).
 func indoors(but: Array = []) -> void:
 	for i in g.folk.all.size():
-		if not but.has(i):
+		if not but.has(i) and not but.has(g.folk.all[i].id):
 			g.folk.all[i].state = g.folk.INSIDE
 
 ## Stand a keeper somewhere in the fast game, facing a point.
@@ -313,7 +319,7 @@ func _direct_third(_t: float) -> void:
 # Through the keeper's own eyes, with a score of them coming up the quay.
 func _setup_first() -> void:
 	indoors()
-	post(0, 2.4, 3.2, Vector3(9.0, 0.0, 3.2))
+	post(0, 3.4, 3.2, Vector3(9.0, 0.0, 3.2))
 	g.pilot = _play
 	# (No bombs: they'd never get near enough to look at.)
 	g.fighters[0].bombs = 0
@@ -342,6 +348,7 @@ func _direct_knack(t: float) -> void:
 # Building: a petrol drum out in front, two barricades across the quay behind it, and what
 # comes to break them.
 func _setup_build() -> void:
+	indoors(["duthie", "rennie"])
 	g.scrap = 60
 	post(0, -6.6, 2.8, Vector3(-9.8, 0.0, 3.0))
 func _direct_build(t: float) -> void:

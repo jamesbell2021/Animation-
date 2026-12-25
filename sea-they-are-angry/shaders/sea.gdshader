@@ -247,7 +247,9 @@ void light() {
 	float d = nh * nh * (a * a - 1.0) + 1.0;
 	float ggx = a * a / (PI * d * d);
 	float vis = 0.5 / max(mix(2.0 * nl * max(dot(NORMAL, VIEW), 0.0), nl + max(dot(NORMAL, VIEW), 0.0), a), 0.001);
-	float f = 0.04 + 0.96 * pow(1.0 - max(dot(LIGHT, h), 0.0), 5.0);
+	// (Clamped both ways: looking right along the light, one less this can round to a hair
+	// under nothing, and a power of that isn't a number: a white ball on the water.)
+	float f = 0.04 + 0.96 * pow(clamp(1.0 - dot(LIGHT, h), 0.0, 1.0), 5.0);
 	float dull = 1.0 - 0.9 * step(0.6, ROUGHNESS);
 	float shine = min(ggx * vis * f * nl, 14.0);
 	if (LIGHT_IS_DIRECTIONAL) {

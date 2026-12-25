@@ -683,9 +683,14 @@ func _build_environment() -> void:
 	_sky_mat = ProceduralSkyMaterial.new()
 	_sky_mat.sun_angle_max = 20.0
 	_sky_mat.sky_curve = 0.12
+	# Past the end of the far sea there's a sliver of what's under the sky, all along the
+	# horizon. It has to be the sky's own colour, or it's a black line drawn round the
+	# night: so it darkens slowly, a long way down.
+	_sky_mat.ground_curve = 0.35
 	# Stars, the moon and cloud are painted over the gradient (art/source/textures/
 	# build_sky.py); _apply_lighting brings them up and down with the day.
 	_sky_cover = [_load_tex(SKY_DAY), _load_tex(SKY_DAY), _load_tex(SKY_NIGHT), _load_tex(SKY_DAY)]
+	_storm_cover = _load_tex(SKY_STORM)
 	_sky_mat.sky_cover = _sky_cover[0]
 	_sky_mat.sky_cover_modulate = Color(0, 0, 0)
 	var sky := Sky.new()
@@ -734,13 +739,20 @@ func _build_environment() -> void:
 func _load_tex(path: String) -> Texture2D:
 	return load(path) as Texture2D if ResourceLoader.exists(path) else null
 
-# What the sky's cover (cloud by day; stars, moon and cloud by night) is multiplied by
-# in each phase, and under an overcast night.
+# What the sky's cover (cloud by day; stars, moon and cloud by night, or one low roof of
+# torn cloud if it's blowing) is multiplied by in each phase.
 const SKY_DAY := "res://art/textures/sky_day.png"
 const SKY_NIGHT := "res://art/textures/sky_night.png"
+const SKY_STORM := "res://art/textures/sky_storm.png"
 const SKY_COVER := [Color(1.0, 1.0, 1.0), Color(0.95, 0.62, 0.5), Color(1.0, 1.0, 1.0), Color(0.95, 0.78, 0.72)]
-const SKY_OVERCAST := Color(0.16, 0.18, 0.22)
+# The light along the horizon in the night sky's picture, and in the storm's, on average.
+# What's under the sky there has to match (_apply_lighting): a sliver of it shows past the
+# end of the far sea.
+const NIGHT_HAZE := Color(0.041, 0.048, 0.058)
+const SKY_STORM_COVER := Color(1.2, 1.2, 1.2)
+const STORM_HAZE := Color(0.027, 0.031, 0.036)
 var _sky_cover: Array = []
+var _storm_cover: Texture2D
 var _sky_tween: Tween
 
 # Bring the sky's cover to phase p's: straight over if its picture is the same one,
@@ -748,8 +760,8 @@ var _sky_tween: Tween
 func _apply_sky(p: int, duration: float, overcast: bool) -> void:
 	if _sky_cover.is_empty():
 		return
-	var to: Color = SKY_OVERCAST if overcast else SKY_COVER[p]
-	var tex: Texture2D = _sky_cover[p]
+	var to: Color = SKY_STORM_COVER if overcast else SKY_COVER[p]
+	var tex: Texture2D = _storm_cover if overcast else _sky_cover[p]
 	if _sky_tween and _sky_tween.is_valid():
 		_sky_tween.kill()
 	if duration <= 0.0:
@@ -1502,15 +1514,20 @@ func _apply_lighting(p: int, duration: float) -> void:
 			cfg["sun"] = w["moon"]
 	# The town's stones: damp by day, soaked by night (shaders/wet_stone.gdshader).
 	RenderingServer.global_shader_parameter_set("wet", [0.35, 0.7, 1.0, 0.8][p])
-	_apply_sky(p, duration, p == Cycle.Phase.NIGHT and Run.active and Weather.tonight() != Weather.Kind.CLEAR)
+	RenderingServer.global_shader_parameter_set("smoke_lit", [1.0, 0.6, 0.22, 0.7][p])
+	var overcast := p == Cycle.Phase.NIGHT and Run.active and Weather.tonight() != Weather.Kind.CLEAR
+	_apply_sky(p, duration, overcast)
 	if _tween and _tween.is_valid():
 		_tween.kill()
 	var tint: Color = cfg["tint"]
 	var bg: Color = cfg["bg"]
+	var under := bg.darkened(0.2)
+	if p == Cycle.Phase.NIGHT:
+		under = (bg.srgb_to_linear() + (STORM_HAZE if overcast else NIGHT_HAZE)).linear_to_srgb()
 	var targets := [
 		[_sky_mat, "sky_top_color", bg.darkened(0.35)],
 		[_sky_mat, "sky_horizon_color", bg],
-		[_sky_mat, "ground_horizon_color", bg.darkened(0.2)],
+		[_sky_mat, "ground_horizon_color", under],
 		[_sky_mat, "ground_bottom_color", bg.darkened(0.7)],
 		[_sky_mat, "sun_angle_max", 20.0 if p == Cycle.Phase.DAY else 8.0],
 		[_env, "background_color", cfg["bg"]],

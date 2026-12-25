@@ -434,7 +434,7 @@ func _wants_repair() -> bool:
 func interact_prompt() -> String:
 	if _wants_repair():
 		return super.interact_prompt()
-	return "[E] Go in: eat, flares, dirty fuel, upgrades"
+	return "[E] The cottage: eat, flares, dirty fuel, upgrades"
 
 func work_kind() -> String:
 	return super.work_kind() if _wants_repair() else ""

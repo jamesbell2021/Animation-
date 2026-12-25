@@ -12,7 +12,8 @@ varying float turn;
 void vertex() {
 	float own = fract(NODE_POSITION_WORLD.x * 0.731 + NODE_POSITION_WORLD.z * 0.417);
 	float t = fract(TIME * 0.42 + own);
-	flash = exp(-pow((t - 0.5) / 0.055, 2.0));
+	float off = (t - 0.5) / 0.055;
+	flash = exp(-off * off);
 	turn = (t - 0.5) * 3.0 + own;
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
 	MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);

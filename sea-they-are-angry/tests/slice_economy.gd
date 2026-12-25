@@ -108,7 +108,7 @@ func _run() -> void:
 	var door := cottage.to_global(Vector3(0.0, 0.0, -Cottage.DEPTH * 0.5 - 0.8))
 	player.global_position = Vector3(door.x, Terrain.height_at(door.x, door.z) + 0.1, door.z)
 	await frames(3)
-	check(player.interact_prompt().contains("Go in"), "at the cottage: " + player.interact_prompt())
+	check(player.interact_prompt().contains("The cottage"), "at the cottage: " + player.interact_prompt())
 	Stock.set_all({"food": 1, "scrap": 7, "bio": 2, "oil": 1, "driftwood": 11, "seaweed": 3})
 	Run.flares[0] = 1
 	player.hp = 40
