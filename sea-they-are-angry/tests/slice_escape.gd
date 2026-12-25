@@ -139,6 +139,12 @@ func _go() -> void:
 	check(b.state == &"Swim" and b.clinging() and b.is_in_group("enemies"), "a drowned one swims up alongside")
 	check(await _until(func(): return b.state == &"Climb", 300), "and starts up her side")
 	await _wait(40)
+	var mark: Sprite3D = b.get("_mark")
+	check(mark != null and mark.visible and mark.modulate.r > 0.9 and mark.modulate.b < 0.4 and mark.scale.x * mark.pixel_size < 0.001, "a small pointer over the rail says where, amber going red")
+	var named := 0
+	for v in esc.villagers:
+		named += 1 if (v.get("_label") as Label3D).visible else 0
+	check(named == 0, "and there are no names over the huddle in the well (%d)" % named)
 	var rail: Vector3 = b.rail_point()
 	p.global_position = rail + Vector3(0.0, 0.05, 0.0)
 	p._attack_cd = 0.0

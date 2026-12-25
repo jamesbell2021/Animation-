@@ -584,6 +584,7 @@ func _spawn_villagers() -> void:
 		# Nothing's prey the way it is in the town's streets: what comes aboard takes them
 		# (Boarder), and the Escape keeps the count.
 		v.fighting = true
+		v.huddled = true
 		v.set("_yaw", PI * 0.5 if seat.z <= 0.0 else -PI * 0.5)
 		v.taken.connect(_on_villager_taken)
 		_sit(v)

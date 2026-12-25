@@ -28,7 +28,6 @@ var _visual: Node3D
 var _body_mat: StandardMaterial3D
 var _dot_mat: StandardMaterial3D
 var _tentacles: Array[Node3D] = []
-var _squeal: Label3D
 var _dashing := true
 var _phase_t := 0.0
 var _ink_t := 4.0
@@ -37,7 +36,6 @@ var _burn_acc := 0.0
 var _lit_t := 0.0
 var _burn_t := 0.0
 var _steam_t := 0.0
-var _squeal_t := 0.0
 var _back_dir := Vector3.ZERO
 var _struck := false
 const PHYS := {
@@ -95,7 +93,6 @@ func _build() -> void:
 				dots.material_override = _dot_mat
 				dots.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				rig.attach("arm%d.%s" % [i, seg], dots)
-		_build_squeal()
 		Geo.cyl_shape(self, 0.45, 0.6, Vector3(0.0, 0.35, 0.0))
 		return
 	var body := MeshInstance3D.new()
@@ -126,22 +123,7 @@ func _build() -> void:
 			var dot := Geo.sphere(arm, 0.035, Color.WHITE, Vector3(0.0, 0.05, -0.35 - 0.25 * float(k)))
 			dot.material_override = _dot_mat
 		_tentacles.append(arm)
-	_build_squeal()
 	Geo.cyl_shape(self, 0.45, 0.6, Vector3(0.0, 0.35, 0.0))
-
-func _build_squeal() -> void:
-	_squeal = Label3D.new()
-	_squeal.text = "!"
-	_squeal.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_squeal.no_depth_test = true
-	_squeal.fixed_size = true
-	_squeal.pixel_size = 0.002
-	_squeal.font_size = 40
-	_squeal.outline_size = 8
-	_squeal.modulate = Color(1.0, 0.6, 0.3)
-	_squeal.position.y = 1.3
-	_squeal.visible = false
-	add_child(_squeal)
 
 func light_probe_points() -> Array:
 	return [global_position + Vector3(0.0, 0.2, 0.0), global_position + Vector3(0.0, 0.5, 0.0)]
@@ -320,7 +302,6 @@ func _physics_process(delta: float) -> void:
 		c = c.lerp(LIT_TINT, 0.5)
 	if _burn_t > 0.0:
 		c = c.lerp(BURN_TINT, 0.6 + 0.3 * sin(state_t * 40.0))
-	_squeal.visible = _burn_t > 0.0 and visible
 	# Tentacles ripple, faster when dashing.
 	var rate := 14.0 if velocity.length() > 1.0 else 4.0
 	if rig != null:

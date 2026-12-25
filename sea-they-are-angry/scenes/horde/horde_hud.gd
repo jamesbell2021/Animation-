@@ -112,16 +112,17 @@ func _ready() -> void:
 	_combo.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_combo.position = Vector2(190.0, 28.0)
 	_root.add_child(_combo)
-	_banner = _label(54, PALE)
+	# (High up, clear of the fight, and no bigger than it needs to be.)
+	_banner = _label(40, PALE)
 	_banner.set_anchors_preset(Control.PRESET_CENTER)
 	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_banner.position.y = -170.0
+	_banner.position.y = -272.0
 	_banner.modulate.a = 0.0
 	_root.add_child(_banner)
-	_banner_sub = _label(22, GOLD)
+	_banner_sub = _label(20, GOLD)
 	_banner_sub.set_anchors_preset(Control.PRESET_CENTER)
 	_banner_sub.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_banner_sub.position.y = -104.0
+	_banner_sub.position.y = -222.0
 	_banner_sub.modulate.a = 0.0
 	_root.add_child(_banner_sub)
 	_hint = _label(17, DIM)

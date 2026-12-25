@@ -232,6 +232,7 @@ func _go() -> void:
 	await process_frame
 	await process_frame
 	check(paused and hud.mouse_free() and light_mark.visible and light_mark.text == hud.FOLD_OPEN, "paused: the headings show they fold (%s)" % light_mark.text)
+	check(hud._fold_hint.visible, "and a line under the card says how")
 	var open_h: float = hud._light_card.size.y
 	await _click(light_head.get_global_rect().get_center())
 	await process_frame
@@ -249,6 +250,11 @@ func _go() -> void:
 	pm.toggle()
 	await process_frame
 	check(not paused and not hud.mouse_free(), "resumed: the mouse is the keeper's again")
+	main.player.in_menu = true
+	await process_frame
+	await process_frame
+	check(hud.mouse_free() and not hud._fold_hint.visible, "at the wheel, the oars or the lamp that line stays away")
+	main.player.in_menu = false
 
 	# A new game, with the computer's helpers; what was folded by hand stays folded.
 	var old_id: int = main.get_instance_id()

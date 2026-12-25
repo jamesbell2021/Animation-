@@ -143,6 +143,32 @@ const GLOWS := {
 }
 static var _held := {}
 
+static var _point: ImageTexture
+
+## A small pointer in the air, down at what's under it, the same size on the screen from
+## anywhere: something's coming up here. White; the sprite's `modulate` colours it.
+static func pointer() -> Sprite3D:
+	if _point == null:
+		var n := 48
+		var img := Image.create(n, n, true, Image.FORMAT_RGBA8)
+		for y in n:
+			for x in n:
+				# How far inside the triangle (its apex at the bottom), in parts of the picture.
+				var p := (Vector2(x, y) + Vector2(0.5, 0.5)) / float(n) - Vector2(0.5, 0.18)
+				var side := (0.62 - p.y - absf(p.x) * 1.75) * 0.5
+				var d := minf(p.y, side)
+				img.set_pixel(x, y, Color(1.0, 1.0, 1.0, 1.0) * smoothstep(0.0, 0.03, d) + Color(0.0, 0.0, 0.0, 0.75) * (1.0 - smoothstep(0.0, 0.03, d)) * smoothstep(-0.075, -0.035, d))
+		img.generate_mipmaps()
+		_point = ImageTexture.create_from_image(img)
+	var s := Sprite3D.new()
+	s.texture = _point
+	s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	s.no_depth_test = true
+	s.fixed_size = true
+	s.pixel_size = 0.0006
+	s.shaded = false
+	return s
+
 ## Set a light's strength, and take it out of the scene altogether while it has none: at
 ## nothing it still costs as much to draw as at its brightest (its shadows above all).
 static func shine(light: Light3D, energy: float) -> void:

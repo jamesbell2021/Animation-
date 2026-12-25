@@ -19,15 +19,16 @@ const POP_DMG := 26
 ## But no more of it than this, and never two at the same moment: a crowd goes off like
 ## corn in a pan, one after another.
 const POP_SHARE := 0.1
-const POP_GAP := Vector2(0.05, 0.13)
-## One outside the light that a burst has done for goes up itself this much later: so it
-## runs out through a crowd from the edge of the light, instead of all in one frame.
-const FUSE := Vector2(0.09, 0.3)
+const POP_GAP := Vector2(0.04, 0.11)
+## One outside the light that a burst has done for waits its turn, and they go one after
+## another too: so it runs out through a crowd from the edge of the light.
+const FUSE := 0.12
+const FUSE_GAP := Vector2(0.03, 0.09)
 ## Kills to fill it, for one keeper (more with a bigger crew).
 const KILLS_TO_FILL := 42.0
 const SWING := 9.0
 const COLOR := Color(1.0, 0.86, 0.6)
-const STRENGTH := 8.0
+const STRENGTH := 5.0
 
 var game: Node
 var swarm: Swarm
@@ -52,7 +53,8 @@ var _pop_t := 0.0
 var _sizzle_t := 0.0
 var _shriek_t := 0.0
 var _lit := {}
-var _fuse := {}
+var _fuse: Array = []
+var _fuse_t := 0.0
 
 func _ready() -> void:
 	name = "HordeLight"
@@ -175,6 +177,9 @@ func _physics_process(delta: float) -> void:
 		swarm.slow(m, 0.3)
 		m.burning = maxf(m.burning, 1.2)
 		m.burn_by = by
+		# (It's the light that kills them, each in its turn: being alight took the last point
+		# of all of them on the same tick.)
+		m.burn_acc = 0.0
 		if not _lit.has(m):
 			# Caught: it stops dead and throws its arms up.
 			if not swarm._play(m, "burn", 1.4, 0.08):
@@ -205,13 +210,7 @@ func _physics_process(delta: float) -> void:
 				_pop_t = randf_range(POP_GAP.x, POP_GAP.y)
 			swarm.hurt(m, n, Vector3.ZERO, by, 0.0, true)
 	_lit = now
-	for m: Mob in _fuse.keys():
-		_fuse[m] -= delta
-		if m.state >= Mob.DYING:
-			_fuse.erase(m)
-		elif _fuse[m] <= 0.0:
-			_fuse.erase(m)
-			swarm.hurt(m, m.hp, Vector3.ZERO, by, 0.0, true)
+	_burn_down(delta)
 	_sizzle_t -= delta
 	if _sizzle_t <= 0.0 and not under.is_empty():
 		_sizzle_t = randf_range(0.07, 0.14)
@@ -227,6 +226,22 @@ func _physics_process(delta: float) -> void:
 		var m: Mob = under[randi() % under.size()]
 		Audio.sfx("shriek", m.pos, 0.0, 0.3)
 	Look.shine(_glow, 0.8 + randf_range(-0.2, 0.2) + 0.03 * float(mini(under.size(), 10)))
+
+# The ones a burst has done for, shaking and swelling till it's their turn.
+func _burn_down(delta: float) -> void:
+	_fuse_t -= delta
+	for i in range(_fuse.size() - 1, -1, -1):
+		var m: Mob = _fuse[i]
+		if m.state >= Mob.DYING:
+			_fuse.remove_at(i)
+			continue
+		m.swell = 1.0
+		m.burning = maxf(m.burning, 0.5)
+		m.burn_acc = 0.0
+	if _fuse_t <= 0.0 and not _fuse.is_empty():
+		_fuse_t = randf_range(FUSE_GAP.x, FUSE_GAP.y)
+		var m: Mob = _fuse.pop_front()
+		swarm.hurt(m, m.hp, Vector3.ZERO, by, 0.0, true)
 
 ## Anything that dies in the light (or at its edge, scalded by a burst) bursts.
 func on_mob_killed(m: Mob, _by: int) -> void:
@@ -261,11 +276,14 @@ func _pop(m: Mob, real: bool) -> void:
 			continue
 		var dmg := POP_DMG
 		if _lit.has(o):
-			dmg = mini(POP_DMG, maxi(1, int(float(o.max_hp) * POP_SHARE)))
-		elif o.hp <= POP_DMG and not _fuse.has(o):
-			_fuse[o] = randf_range(FUSE.x, FUSE.y)
-			o.swell = maxf(o.swell, 0.7)
-		swarm.hurt(o, mini(dmg, maxi(0, o.hp - 1)), o.pos - m.pos, by, 1.0, true)
+			dmg = mini(maxi(1, int(float(o.max_hp) * POP_SHARE)), maxi(0, o.hp - 1))
+		elif o.hp <= POP_DMG:
+			dmg = 0
+			if not _fuse.has(o):
+				if _fuse.is_empty():
+					_fuse_t = FUSE
+				_fuse.append(o)
+		swarm.hurt(o, dmg, o.pos - m.pos, by, 1.0, true)
 		swarm.set_alight(o, 1.5, by)
 
 func _place() -> void:

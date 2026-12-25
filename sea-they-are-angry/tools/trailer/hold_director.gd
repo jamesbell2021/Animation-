@@ -406,6 +406,10 @@ func _direct_split(t: float) -> void:
 	if at(-1.6, t, "more"):
 		crowd(14, 6.0, 11.0, -1, 0)
 		crowd(14, 6.0, 11.0, 1, 1)
+	for w: float in [0.6, 1.8, 3.0, 4.2]:
+		if at(w, t, "again %.1f" % w):
+			crowd(9, 8.0, 12.0, -1, 0)
+			crowd(9, 8.0, 12.0, 1, 1)
 
 # A crew level in the thick of it: three knacks to choose from.
 func _setup_knack() -> void:
@@ -421,45 +425,53 @@ func _direct_knack(t: float) -> void:
 	if at(1.7, t, "pick"):
 		g.choose(0, 2)
 
-# Building: a petrol drum out in front, two barricades across the quay behind it, and what
-# comes to break them.
+# Building: a petrol drum out in front, spikes, two barricades across the quay behind them,
+# and what comes to break it all.
 func _setup_build() -> void:
-	indoors(["duthie", "rennie"])
+	indoors()
 	g.scrap = 60
-	post(0, -6.6, 2.8, Vector3(-9.8, 0.0, 3.0))
+	post(0, 3.8, 3.0, Vector3(8.4, 0.0, 3.0))
 func _direct_build(t: float) -> void:
-	_keys(t, [[0.10, {"build": true}], [0.35, {"next": true}], [0.55, {"next": true}],
-		[0.95, {"fire": true}], [1.15, {"move": Vector2(1.0, 0.0), "prev": true}], [1.35, {"prev": true}], [1.55, {"swap": true}],
-		[1.70, {"move": Vector2.ZERO}], [2.15, {"fire": true}], [2.85, {"fire": true}], [3.15, {"build": true}],
-		[3.2, {"move": Vector2(0.6, 0.0)}], [3.7, {"move": Vector2.ZERO}]])
-	if t < 1.1:
-		point_at(0, at_quay(-9.8, 3.0))
-	elif t < 2.2:
-		point_at(0, at_quay(-7.4, 1.7))
-	elif t < 3.1:
-		point_at(0, at_quay(-7.4, 4.7))
-	if at(2.5, t, "come"):
-		for k in 18:
-			bring("drowned", -17.5 + randf() * 3.5, 1.2 + randf() * 4.2, true)
-	if at(3.0, t, "soft"):
-		# (Knocked together out of fish boxes: they won't hold long.)
+	_keys(t, [[0.10, {"build": true}], [0.28, {"next": true}], [0.44, {"next": true}], [0.80, {"fire": true}],
+		[0.95, {"prev": true}], [1.35, {"fire": true}], [1.50, {"prev": true}], [1.60, {"swap": true}],
+		[1.95, {"fire": true}], [2.45, {"fire": true}], [2.70, {"build": true}],
+		[5.9, {"move": Vector2(-0.7, 0.0)}], [7.4, {"move": Vector2.ZERO}]])
+	if t < 0.9:
+		point_at(0, at_quay(8.3, 3.2))
+	elif t < 1.45:
+		point_at(0, at_quay(7.7, 1.5))
+	elif t < 2.05:
+		point_at(0, at_quay(6.0, 1.7))
+	elif t < 2.65:
+		point_at(0, at_quay(6.0, 4.7))
+	if at(1.7, t, "come"):
+		for k in 30:
+			var m = bring("drowned", 15.0 + 0.16 * float(k) + randf_range(-0.2, 0.2), 1.0 + 4.4 * fposmod(float(k) * 0.618, 1.0), true)
+			m.hp *= 1.8
+		bring("crab", 16.0, 3.2, true)
+	if at(2.8, t, "soft"):
+		# (Knocked together out of fish boxes: they won't hold long. And only these come.)
+		g._plan = ["drowned"]
+		g._spawn_t = 1.0e6
 		for b in g.build.built:
 			if b.kind == "barricade":
-				b.hp = minf(b.hp, 120.0)
+				b.hp = minf(b.hp, 130.0)
+	if at(4.6, t, "more"):
+		crowd(18, 9.0, 13.0, 1, 0, 1.6)
 	var drum = null
 	for b in g.build.built:
 		if b.kind == "barrel":
 			drum = b
-	if t > 3.2:
+	if t > 2.9:
 		var m = nearest_up(g.swarm.mobs)
-		if t > 7.3 and drum != null:
+		if t > 6.9 and drum != null:
 			point_at(0, drum.node.global_position)
 			hands[0]["fire"] = true
-			if t > 7.7:
+			if t > 7.15:
 				g.build.destroy(drum)
 		elif m != null:
 			point_at(0, m.pos)
-			hands[0]["fire"] = t > 8.4 and fmod(t, 0.5) < 0.2
+			hands[0]["fire"] = (t > 4.4 and t < 6.9 and fmod(t, 0.8) < 0.2) or t > 7.8
 
 # The harbour light, taken when it's ready and swung through a crowd.
 func _setup_light() -> void:
@@ -472,6 +484,10 @@ func _direct_light(t: float) -> void:
 	if at(0.0, t, "go"):
 		let_go()
 	_keys(t, [[0.9, {"light": true}], [4.0, {"move": Vector2(0.5, 0.0)}], [4.8, {"move": Vector2.ZERO}]])
+	# And no end of them behind those, for it to go on through.
+	for w: Array in [[1.5, 16, -1], [2.6, 16, -1], [3.6, 14, -1], [4.4, 14, 1], [5.4, 14, -1]]:
+		if at(float(w[0]), t, "more %.1f" % float(w[0])):
+			crowd(int(w[1]), 9.0, 14.0, int(w[2]))
 	# Slowly along them and back, as somebody would who was enjoying it.
 	var m = nearest_up(g.swarm.mobs)
 	var to := at_quay(-3.5, 3.2)
@@ -481,35 +497,41 @@ func _direct_light(t: float) -> void:
 	_a["to"] = was.lerp(to + Vector3(1.6 * sin(t * 1.9), 0.0, 0.8 * cos(t * 1.4)), 0.08)
 	point_at(0, _a["to"])
 
-# The great crab through a barricade and into the flames, from overhead.
+# The great crab through a barricade and into the flames, from over the shoulder.
 func _setup_crab() -> void:
 	indoors()
-	post(0, 2.6, 3.0, Vector3(9.0, 0.0, 3.0))
+	post(0, 3.1, 3.3, Vector3(9.0, 0.0, 3.1))
+	g.cam.views[0].go(1, Vector3(1.0, 0.0, 0.0))
 	var b = g.build
 	b.place("barricade", b.cells_for("barricade", Vector3(5.6, 0.0, 3.0), true), true, 0)
 	b.built[-1].hp *= 0.4
 	_a["m"] = bring("crab", 8.6, 3.0)
 	_a["m"].hp *= 3.0
-	for s in [[9.6, 1.4], [10.2, 4.4], [11.0, 2.6], [11.8, 3.8], [12.6, 1.8], [13.2, 3.2]]:
+	for s in [[10.6, 1.4], [11.0, 4.6], [12.0, 2.6], [12.8, 3.9], [13.6, 1.8], [14.2, 3.2], [15.0, 4.4], [15.6, 2.2]]:
 		bring("drowned", s[0], s[1])
 func _direct_crab(t: float) -> void:
 	if at(-0.3, t, "go"):
 		let_go()
+	if at(2.2, t, "more"):
+		crowd(12, 10.0, 15.0, 1)
 	var m = _a["m"] if living(_a["m"]) else nearest_up(g.swarm.mobs)
+	var h: Dictionary = hands[0]
 	if m != null:
-		point_at(0, m.pos)
-	hands[0]["fire"] = t > 1.6 and m != null
-	hands[0]["move"] = Vector2(-0.5, 0.0) if t > 2.2 and t < 4.0 else Vector2.ZERO
+		h["look"] = m.pos
+	h["fire"] = t > 1.7 and m != null
+	# Backing off from it, round to the side: it's bigger than they are.
+	h["move"] = Vector2(-0.42, 0.0) if t > 1.5 and t < 4.6 else Vector2.ZERO
 
 # One of the seven being carried off, and somebody getting to them in time.
 func _setup_rescue() -> void:
 	indoors([1])
 	post(0, -2.4, 2.6, Vector3(6.0, 0.0, 3.0))
 	g.cam.views[0].go(1, Vector3(1.0, 0.0, 0.06))
-	_a["m"] = bring("drowned", 5.6, 3.5)
+	_a["m"] = bring("drowned", 5.6, 3.6)
 	_a["m"].hp *= 6.0
-	_a["way"] = [bring("drowned", 1.6, 2.6), bring("drowned", 2.6, 3.7)]
-	for s in [[8.8, 4.3], [9.6, 2.0], [10.8, 3.2], [11.6, 4.6]]:
+	# (Well to the left of them, so what's fired at these doesn't set the other free.)
+	_a["way"] = [bring("drowned", 0.9, 0.9), bring("drowned", 1.6, 1.3)]
+	for s in [[15.0, 4.0], [15.8, 2.0], [16.6, 3.2], [17.4, 4.4], [18.0, 2.4]]:
 		bring("drowned", s[0], s[1])
 func _direct_rescue(t: float) -> void:
 	var m = _a["m"]
@@ -518,7 +540,7 @@ func _direct_rescue(t: float) -> void:
 		g.folk.grab(1, m)
 	if at(0.0, t, "go"):
 		let_go()
-		m.speed *= 0.34
+		m.speed *= 0.25
 	var h: Dictionary = hands[0]
 	h["fire"] = false
 	# Whatever's in the way first, then whoever has hold of them.
@@ -707,7 +729,7 @@ func bring_as(model: String, kind: String, x: float, z: float) -> Object:
 # The cover: a keeper at the head of the pier, what's coming down it, and the light.
 func _setup_a_cover() -> void:
 	indoors()
-	post(0, 0.9, 5.2, Vector3(0.0, 0.0, 14.0))
+	post(0, -0.55, 6.2, Vector3(0.0, 0.0, 14.0))
 	_a["list"] = []
 	for i in 30:
 		var m = bring("drowned", 2.1 * sin(float(i) * 2.4), 8.4 + 0.42 * float(i))
@@ -723,30 +745,25 @@ func _direct_a_cover(t: float) -> void:
 		hands[0]["light"] = true
 	point_at(0, at_quay(0.2, 13.0))
 	hands[0]["fire"] = t > 0.5
-	shoot(at_quay(-0.9, 2.6, 1.25), at_quay(0.1, 13.0, 3.2), 50.0)
+	shoot(at_quay(0.4, 3.5, 1.2), at_quay(-0.1, 13.0, 3.55), 46.0)
 
-# The banner: the whole quay's edge of them, coming up over it, with the light behind.
+# The banner: the same night, from the other side of the keeper: the pier and the light to
+# the right of them, and dark water to the left for the name.
 func _setup_a_banner() -> void:
-	indoors()
-	post(0, -14.0, 1.0, Vector3(-5.0, 0.0, 4.0))
-	for i in 15:
-		bring("drowned", 3.4 + 0.72 * float(i) + randf_range(-0.2, 0.2), 4.9 + 0.7 * sin(float(i) * 2.1))
-	bring_as("drowned_b", "drowned", 5.9, 3.6)
-	bring("smotherer", 8.3, 3.9)
-	bring("bloated", 11.0, 4.2)
-	bring("crab", 14.2, 4.6)
+	_setup_a_cover()
+	post(0, 2.3, 6.2, Vector3(0.0, 0.0, 14.0))
 func _direct_a_banner(t: float) -> void:
-	if at(0.6, t, "go"):
-		let_go()
-	shoot(at_quay(7.0, 0.7, 0.55), at_quay(6.4, 8.0, 2.0), 38.0)
+	_direct_a_cover(t)
+	var up: float = g.field.height(0.0, 3.0)
+	shoot(Vector3(1.2, up + 1.15, 3.4), Vector3(4.5, up + 3.1, 13.0), 40.0)
 
-# The icon: one of them close to, still in his sou'wester.
+# The icon: one of them close to, still in his sou'wester, the dark behind him.
 func _setup_a_icon() -> void:
 	indoors()
 	post(0, -14.0, 1.0, Vector3(-5.0, 0.0, 4.0))
-	_a["m"] = bring_as("drowned_b", "drowned", 6.0, 3.0)
+	_a["m"] = bring_as("drowned_b", "drowned", 6.0, 4.4)
 	_a["m"].yaw = 0.0
-	for l: Array in [[Vector3(7.5, 2.6, 4.1), Color(1.0, 0.80, 0.50), 5.0], [Vector3(4.3, 2.3, 1.7), Color(0.40, 0.72, 0.95), 4.5]]:
+	for l: Array in [[Vector3(7.3, 2.5, 3.0), Color(1.0, 0.80, 0.50), 2.6], [Vector3(4.7, 2.6, 5.6), Color(0.35, 0.75, 0.95), 6.0]]:
 		var lamp := OmniLight3D.new()
 		lamp.light_color = l[1]
 		lamp.light_energy = l[2]
@@ -755,6 +772,10 @@ func _setup_a_icon() -> void:
 		lamp.global_position = l[0]
 func _direct_a_icon(_t: float) -> void:
 	var m = _a["m"]
-	var on := Vector3(sin(m.yaw), 0.0, cos(m.yaw))
-	var head: Vector3 = m.pos + Vector3(0.0, 1.62, 0.0) + on * 0.12
-	shoot(head + on * 1.15 + Vector3(on.z, 0.0, -on.x) * 0.34 + Vector3(0.0, -0.16, 0.0), head + Vector3(0.0, 0.02, 0.0), 30.0)
+	var on := Vector3(-sin(m.yaw), 0.0, -cos(m.yaw))
+	var head: Vector3 = m.pos + Vector3(0.0, 1.45, 0.0) + on * 0.12
+	for sk: Skeleton3D in m.body.find_children("*", "Skeleton3D", true, false):
+		var b := sk.find_bone("head")
+		if b >= 0:
+			head = sk.global_transform * sk.get_bone_global_pose(b).origin
+	shoot(head + on * 1.02 + Vector3(on.z, 0.0, -on.x) * 0.24 + Vector3(0.0, -0.02, 0.0), head + Vector3(0.0, 0.07, 0.0), 31.0)

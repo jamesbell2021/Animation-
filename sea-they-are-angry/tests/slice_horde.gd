@@ -10,6 +10,8 @@ extends SceneTree
 
 var fails := 0
 var _aim := Vector3(1.0, 0.0, 0.0)
+## Keys pressed for one frame.
+var _press := []
 
 # The controls while the test runs: aim where the test says, touch nothing else (so the
 # mouse, wherever it is, doesn't).
@@ -17,6 +19,9 @@ func _pilot(_g: Node, f: Node) -> Dictionary:
 	var c: Dictionary = load("res://scenes/horde/horde_input.gd").blank()
 	c["aim"] = _aim
 	c["point"] = f.global_position + _aim * 6.0
+	for k: String in _press:
+		c[k] = true
+	_press.clear()
 	return c
 
 func check(c: bool, w: String) -> void:
@@ -189,6 +194,21 @@ func _go() -> void:
 	check(wall.courses[2].visible, "mended, it has it back")
 	build.damage(wall, 9999.0)
 	check(build.built.is_empty() and field.built_at(at.x, at.z) == null, "and when it's gone the way is open")
+	# Building, the key that swaps guns turns the piece instead.
+	g.swarm.clear()
+	f.give_gun("shotgun")
+	_press = ["build"]
+	await _wait(4)
+	var way: bool = bool(g._build_turn[0])
+	_press = ["swap"]
+	await _wait(4)
+	check(f.building and bool(g._build_turn[0]) != way and f.gun == "shotgun", "building, Tab turns the piece and the gun in hand stays (%s)" % f.gun)
+	_press = ["build"]
+	await _wait(4)
+	_press = ["swap"]
+	await _wait(4)
+	check(not f.building and f.gun == "revolver", "done building, it's the guns again (%s)" % f.gun)
+	f.found = ""
 	# A petrol drum.
 	g.swarm.clear()
 	g.scrap = 20
@@ -237,6 +257,28 @@ func _go() -> void:
 	check(popped == 6 and light.pops >= 4, "what it falls on burns and bursts (%d of 6, %d burst)" % [popped, light.pops])
 	await _wait(400)
 	check(not light.active() and light.charge < 0.5, "and it goes out, to be charged again")
+	# A crowd packed close, half in the light and half beside it: they go off one after
+	# another, out through the ones that aren't in it.
+	g.swarm.clear()
+	light.charge = 1.0
+	for i in 24:
+		var c = g.swarm.spawn("drowned", f.global_position + Vector3(6.0 + 0.55 * float(i % 12), 0.0, 1.2 * float(i / 12)))
+		c.state = 1
+		c.speed = 0.0
+	var before: int = g.swarm.kills
+	check(light.take(f), "it's taken again")
+	var most := 0
+	var last := before
+	var took := 0
+	while took < 300 and g.swarm.kills < before + 24:
+		await physics_frame
+		took += 1
+		most = maxi(most, g.swarm.kills - last)
+		last = g.swarm.kills
+	check(g.swarm.kills >= before + 24, "a crowd half in the light all go (%d of 24, %.1f s)" % [g.swarm.kills - before, float(took) / 60.0])
+	check(most <= 3 and took > 60, "one after another, not all at once (at most %d in a frame)" % most)
+	light.left = 0.0
+	await _wait(4)
 	# A wave.
 	g.swarm.clear()
 	build.clear()

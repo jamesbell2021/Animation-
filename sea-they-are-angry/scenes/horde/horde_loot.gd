@@ -94,7 +94,7 @@ func drop(kind: String, at: Vector3, value: int = 1, gun: String = "", id: int =
 		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		tag.no_depth_test = true
 		tag.fixed_size = true
-		tag.pixel_size = 0.001
+		tag.pixel_size = 0.00075
 		tag.font_size = 26
 		tag.outline_size = 8
 		tag.position.y = 1.0

@@ -53,7 +53,7 @@ var _struck := false
 var _splash_t := 0.0
 var _off := false
 var _prey: Node3D = null
-var _mark: Label3D
+var _mark: Sprite3D
 
 ## Set before it is added: its kind and the slot it makes for.
 func setup(p_kind: String, p_slot: int, p_climb: float) -> void:
@@ -129,21 +129,11 @@ func _wet() -> void:
 	m.rim = 0.9
 	m.rim_tint = 0.3
 
-# A mark over the gunwale where it clings: half of them come up her far side, where the
-# hull hides them from the camera. Pale while it swims, reddening as it climbs.
+# A small pointer over the gunwale where it clings: half of them come up her far side, where
+# the hull hides them from the camera. Pale while it swims, amber once it's on her side,
+# red as it comes over.
 func _build_mark() -> void:
-	_mark = Label3D.new()
-	_mark.text = "!"
-	_mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_mark.no_depth_test = true
-	_mark.fixed_size = true
-	_mark.pixel_size = 0.0022
-	_mark.font_size = 44
-	_mark.outline_size = 10
-	_mark.outline_modulate = Color(0.0, 0.0, 0.0, 0.8)
-	var f := Fonts.title()
-	if f != null:
-		_mark.font = f
+	_mark = Look.pointer()
 	add_child(_mark)
 
 func _show_mark() -> void:
@@ -153,9 +143,9 @@ func _show_mark() -> void:
 	if not _mark.visible:
 		return
 	var k := _climb if state != &"Swim" else 0.0
-	_mark.modulate = Color(0.85, 0.95, 0.95, 0.55).lerp(Color(1.0, 0.3, 0.22, 1.0), k)
+	_mark.modulate = Color(1.0, 0.72, 0.28).lerp(Color(1.0, 0.16, 0.1), k) if k > 0.0 else Color(0.85, 0.95, 0.95, 0.45)
 	_mark.position = Vector3(0.0, EscapeMap.DECK_Y + 1.1 - global_position.y, 0.0)
-	_mark.scale = Vector3.ONE * (1.0 + 0.25 * k * absf(sin(state_t * 8.0)))
+	_mark.scale = Vector3.ONE * (0.7 + 0.3 * k + 0.2 * k * absf(sin(state_t * 8.0)))
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)

@@ -185,7 +185,7 @@ func _build_marks() -> void:
 	_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_tag.no_depth_test = true
 	_tag.fixed_size = true
-	_tag.pixel_size = 0.0011
+	_tag.pixel_size = 0.0008
 	_tag.font_size = 30
 	_tag.outline_size = 8
 	_tag.modulate = Players.color_of(slot)
@@ -342,7 +342,8 @@ func _fight(delta: float) -> void:
 	_fire_t = maxf(0.0, _fire_t - delta)
 	if mine:
 		firing = bool(ctl["fire"]) and can_act() and not building and _sweep_t <= 0.0
-		if ctl["swap"] and found != "":
+		# (Building, the same key turns the piece.)
+		if ctl["swap"] and found != "" and not building:
 			gun = "revolver" if gun != "revolver" else found
 			Audio.sfx("creak", global_position, -10.0, 0.2)
 		if ctl["sweep"] and _sweep_cd <= 0.0 and can_act() and not building:

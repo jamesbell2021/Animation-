@@ -889,6 +889,14 @@ func click_at(at: Vector2) -> bool:
 			return true
 	return false
 
+## The pause menu itself is up, with nothing over it.
+func pause_up() -> bool:
+	var pl := _pause_layer()
+	if pl == null or pl.get_child_count() > 1:
+		return false
+	var menu: Control = pl.get("_panel")
+	return menu != null and menu.visible
+
 ## In play, with the mouse (not a pad): a heading can be clicked without the pause menu.
 func clicks_in_play() -> bool:
 	return visible and Run.active and not _over.visible and not get_tree().paused and not InputSetup.pad_active
@@ -983,10 +991,12 @@ func _layout() -> void:
 		_keys_label.visible = keys_up
 		if keys_up:
 			_keys_label.text = _keys_text()
-	# What there is to read goes under the light's card, and under the hint there while the
-	# mouse is free.
+	# What there is to read goes under the light's card, and under the hint there if it's up.
 	var under := (_light_card.position.y + _light_card.size.y + 10.0) if _light_card.visible else 14.0
-	if free:
+	# (The hint's for the pause menu: the wheel, the oars and the lamp free the mouse as well,
+	# and it would hang there all the way across.)
+	var hint := free and pause_up()
+	if hint:
 		under += 26.0
 	_report_card.offset_top = under
 	_report_card.offset_bottom = under
@@ -999,8 +1009,8 @@ func _layout() -> void:
 		if mark != null and is_instance_valid(mark):
 			mark.visible = (free or clicks_in_play()) and _can_fold(id)
 			mark.text = FOLD_SHUT if folded(id) else FOLD_OPEN
-	_fold_hint.visible = free
-	if free:
+	_fold_hint.visible = hint
+	if hint:
 		_fold_hint.position.y = (_light_card.position.y + _light_card.size.y + 6.0) if _light_card.visible else 14.0
 		var key := Settings.key_name("hud_mode")
 		_fold_hint.text = "[%s] brings the HUD back" % key if m == OFF else "Click a heading to fold it or open it · [%s] shows less, held shows everything" % key

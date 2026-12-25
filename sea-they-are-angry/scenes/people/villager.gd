@@ -28,6 +28,12 @@ var _label: Label3D
 var _yaw := 0.0
 ## Standing with the keepers on the last night: in the open, but nothing's prey.
 var fighting := false
+## Sitting in a huddle with the rest of them (the Escape): no name over them, they'd be a heap.
+var huddled := false:
+	set(on):
+		huddled = on
+		if _label != null:
+			_label.visible = not on
 ## What a keeper has told them to do (TalkWords.ORDERS): "follow" keeps them at `leader`'s
 ## shoulder until they're told otherwise; anything else they go and do.
 var order := ""

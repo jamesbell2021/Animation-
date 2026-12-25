@@ -381,7 +381,7 @@ func _build_marker() -> void:
 	_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_tag.no_depth_test = true
 	_tag.fixed_size = true
-	_tag.pixel_size = 0.0011
+	_tag.pixel_size = 0.00075
 	_tag.font_size = 26
 	var tag_font := Fonts.title()
 	if tag_font:
