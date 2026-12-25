@@ -6,9 +6,10 @@ extends Node3D
 
 const RADIUS := 4.0
 const LIFE := 5.0
-const COLOR := Color(0.012, 0.020, 0.028, 0.98)
+## Black, but with enough in it for a lamp to find the shape of it.
+const COLOR := Color(0.028, 0.027, 0.034, 0.98)
 ## How far off the ground the thick of it rolls (m).
-const DEEP := 1.05
+const DEEP := 0.9
 ## How long before it stops hiding anything the last of it is let out (s).
 const THIN := 1.5
 
@@ -24,24 +25,32 @@ func _blow() -> void:
 	if not is_inside_tree():
 		return
 	var at := global_position + Vector3(0.0, DEEP, 0.0)
-	# Out of it, all round, at once.
-	var out := FX.smoke(get_parent(), at - Vector3(0.0, 0.4, 0.0), COLOR, 22, 1.5, Vector3.UP, 84.0, 3.4, 7.6, -0.5, 1.9, 3.0, true)
+	# Out of it all round, at once, and low: thrown up as well, it was black balls in the sky.
+	var out := FX.smoke(get_parent(), at - Vector3(0.0, 0.4, 0.0), COLOR, 26, 1.4, Vector3.FORWARD, 180.0, 2.2, 6.2, 0.0, 1.1, 2.0, true)
 	if out != null:
 		out.one_shot = true
 		out.explosiveness = 0.94
 		out.finished.connect(out.queue_free)
 		_black(out)
 		var om := out.process_material as ParticleProcessMaterial
-		om.damping_min = 3.0
+		om.flatness = 0.92
+		om.damping_min = 3.5
 		om.damping_max = 5.0
+	# Strings of it flung after. (Each machine on a network throws its own.)
+	var was := FX.ambient
+	FX.ambient = true
+	for k in 6:
+		var a := TAU * (float(k) + randf()) / 6.0
+		FX.spray(get_parent(), at, Vector3(cos(a) * 1.3, 0.5, sin(a) * 1.3), Color(0.05, 0.05, 0.08))
+	FX.ambient = was
 	# And then the bank of it, turning over.
-	_roll = FX.smoke(self, at, COLOR, 42, 2.4, Vector3.UP, 90.0, 0.1, 0.7, 0.05, 2.5, 3.9, true)
+	_roll = FX.smoke(self, at, COLOR, 48, 2.4, Vector3.UP, 90.0, 0.1, 0.5, 0.0, 1.7, 2.7, true)
 	if _roll != null:
 		_black(_roll)
 		var pm := _roll.process_material as ParticleProcessMaterial
 		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-		pm.emission_sphere_radius = RADIUS * 0.7
-		pm.emission_shape_scale = Vector3(1.0, 0.2, 1.0)
+		pm.emission_sphere_radius = RADIUS * 0.75
+		pm.emission_shape_scale = Vector3(1.0, 0.18, 1.0)
 	# Wet on the stone.
 	var q := QuadMesh.new()
 	q.size = Vector2(5.4, 5.4)
@@ -61,6 +70,8 @@ func _blow() -> void:
 # Ink's no smoke: it stays black through and through till the last of it goes.
 func _black(p: GPUParticles3D) -> void:
 	p.set_instance_shader_parameter("clears", 0.0)
+	# (Its lumps run together: each on its own had an edge like a ball's.)
+	p.set_instance_shader_parameter("wisp", 0.45)
 	var g := Gradient.new()
 	g.set_color(0, Color(COLOR.r, COLOR.g, COLOR.b, 0.0))
 	g.set_color(1, Color(COLOR.r, COLOR.g, COLOR.b, 0.0))

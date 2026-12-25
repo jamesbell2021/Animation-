@@ -61,8 +61,9 @@ void fragment() {
 	// to, where there's all the rest of it to see.
 	float rim = pow(edge, rim_power) * smoothstep(-0.30, -0.02, toward) * mix(0.35, 1.0, smoothstep(3.0, 11.0, -VERTEX.z));
 	// A blow landing lights it from overhead, so it reads in a crowd, with its own skin still
-	// showing (it was a white cut-out); from the ground only its edges catch.
-	float hit = flash * mix(0.12 + 0.8 * edge * edge, 0.30 + 0.70 * edge, from_above);
+	// showing (it was a white cut-out). From the ground there's the shot, the slime and the
+	// stagger to see, and lit up like that it's a ghost: only its very edges catch.
+	float hit = flash * mix(0.02 + 0.22 * edge * edge * edge, 0.13 + 0.60 * edge, from_above);
 	ALBEDO = mix(c * lift + vec3(0.006, 0.01, 0.014), vec3(1.0), hit * 0.45);
 	ROUGHNESS = texture(rough_tex, UV).g * rough_most;
 	NORMAL_MAP = texture(normal_tex, UV).rgb;

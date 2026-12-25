@@ -1,66 +1,92 @@
-# The itch.io trailer and GIFs
+# The films, the GIFs and the store stills
 
-Three scripts make `itch/trailer/SeaTheyAreAngry-trailer.mp4`, `itch/trailer/poster.png`
-and the six GIFs in `itch/gifs/`:
+What makes the itch.io page's pictures, all of it from the game itself:
 
-- `trailer_director.gd` records one shot (a "take") of the game with Godot's Movie Maker.
-- `assemble.py` cuts the takes into the trailer, with text cards and the sound.
+| | what | how long, what size |
+|---|---|---|
+| `itch/trailer/SeaTheyAreAngry-gameplay.mp4` | the gameplay film: the game through its own cameras, HUD and all | about two minutes, 1280x720 |
+| `itch/trailer/SeaTheyAreAngry-tiktok.mp4` | the vertical one, for TikTok, Shorts and Reels | about 25 seconds, 1080x1920 |
+| `itch/trailer/SeaTheyAreAngry-trailer.mp4` | the short trailer | about 40 seconds, 1280x720 |
+| `itch/trailer/*-poster.jpg` | a thumbnail for each | |
+| `itch/gifs/` | the page's small animated GIFs | each under 2.3 MB |
+
+The scripts:
+
+- `trailer_director.gd`, `hold_director.gd`, `play_director.gd` record one shot (a "take")
+  of the game with Godot's Movie Maker. Each builds on the one before it, and
+  `play_director.gd` knows every shot: always run that one.
+- `assemble.py` cuts the takes into a film, with its lettering and its sound.
 - `make_gifs.py` cuts the GIFs from the same takes.
 
 Needs Godot 4.3, ffmpeg, Python 3 with Pillow, and `xvfb-run` on a machine with no
-display. The takes are big and are not kept in git: put them in a work folder outside
-the repository (below, `$WORK`).
+display. The takes are big (a few gigabytes in all) and are not kept in git: put them in a
+work folder outside the repository (below, `$WORK`).
 
 ## Record a take
 
 ```
-WORK=/tmp/trailer_takes; mkdir -p $WORK
-shot=fog
-xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --resolution 1280x720 \
+WORK=/tmp/takes; mkdir -p $WORK
+shot=over; size=1280x720          # the tall ones, t_*: size=1080x1920 or 720x1280
+xvfb-run -a -s "-screen 0 ${size}x24" godot --path . --resolution $size \
     --write-movie $WORK/$shot.avi --fixed-fps 30 \
-    -s res://tools/trailer/trailer_director.gd -- shot=$shot > $WORK/$shot.log 2>&1
+    -s res://tools/trailer/play_director.gd -- shot=$shot > $WORK/$shot.log 2>&1
 ```
 
-(On a PC with a screen, leave out the `xvfb-run ...` part.) The shots are `dusk fog hook
-shotgun fire pier` (Kirkhaven), `boat arm` (the Escape) and `beam rise camp blind rear`
-(the rock and the kraken). Keep the `.log`: its `REC` line says where the usable footage
-starts, and the other two scripts read it. The "Compile Error: Identifier not found"
-lines at the top of a log are harmless (the script is read before the autoloads exist).
+(On a PC with a screen, leave out the `xvfb-run ...` part.) The shots:
 
-With no graphics card a frame takes a second or two, so a take is three to five minutes.
-To check a shot's staging first, ask for stills: only the frames named are drawn.
+- **Hold the Town** (`hold_director.gd`): `over third first build light crab rescue split
+  knack`, played by the bot in `tools/horde_bot.gd` in the wave the table names.
+- **The story and the fishing, as played** (`play_director.gd`): `s_talk s_town s_boat
+  s_room s_lamp s_camp s_kraken f_cast f_fight f_land`.
+- **The story, filmed** (`trailer_director.gd`, and `eel`): `dusk fog hook shotgun fire
+  pier` (Kirkhaven), `boat arm` (the Escape), `beam rise camp blind rear eel` (the rock).
+- **Tall**, for the vertical film: `t_climb t_gun t_kick t_drum t_light t_crab t_taken
+  t_eel t_arm t_rise t_blind`.
+
+Keep the `.log`: its `REC` line says where the usable footage starts, and the other two
+scripts read it. The "Compile Error: Identifier not found" lines at the top of a log are
+harmless (the script is read before the autoloads exist).
+
+With no graphics card a frame takes a second or two, so a take is three to eight minutes;
+two at once is as many as four cores will stand. To check a shot's staging first, ask for
+stills: only the frames named are drawn, and the `lead` before each.
 
 ```
 xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --resolution 1280x720 --fixed-fps 30 \
-    -s res://tools/trailer/trailer_director.gd -- shot=fog stills=0.5,2.0,4.0 out=$WORK
+    -s res://tools/trailer/play_director.gd -- shot=fog stills=0.5,2.0,4.0 lead=6 out=$WORK
 ```
 
-Each shot is two functions in `trailer_director.gd`: `_setup_<name>` (time of day, who
-stands where, what is in the scene) and `_direct_<name>(t)` (what happens at each moment,
-and the camera). Its length and scene are in the `SHOTS` table at the top. The director
-hides the HUD, damage numbers and name tags, mutes the game's music (the edit lays its
-own), and backs up and restores `user://run.json` and `user://profile.json`. If a take is
-killed part-way, the save is not put back: don't kill one.
+(Smoke, fire and slime only move on frames that are drawn, so with a short lead they hang
+in heaps they never would in the game.)
 
-## Cut the trailer
+Each shot is two functions: `_setup_<name>` (time of day, who stands where, what is in the
+scene) and `_direct_<name>(t)` (what happens at each moment, and the camera). Its length
+and scene are in the table at the top of its file; `"play": true` keeps the game's own
+camera and HUD. The director hides damage numbers, name tags and cut-scene bars, mutes the
+game's music (the edit lays its own), and backs up and restores `user://run.json` and
+`user://profile.json`. If a take is killed part-way the save is not put back: don't kill
+one, or give it a data folder of its own (`XDG_DATA_HOME=...`).
+
+## Cut a film
 
 ```
-python3 tools/trailer/assemble.py $WORK
+python3 tools/trailer/assemble.py $WORK gameplay
+python3 tools/trailer/assemble.py $WORK promo
+python3 tools/trailer/assemble.py $WORK trailer
 ```
 
-The edit is the `EDL` table at the top of `assemble.py`: cards, and for each shot which
-take, where in it to start (seconds after its `REC` mark) and how long. From the first
-action shot on, lengths are in bars of `audio/music_finale.ogg` (126 beats a minute), so
-the cuts fall on the beat. The sound is all the game's own: `music_harbour_night` under
-the opening, the bell on "The clock stuck.", the finale from its third phrase, each
-take's recorded sound, and the foghorn on the title. It is brought to -14 LUFS with
-peaks under -1 dBTP, and the script prints what it measured and the cut list.
+The cuts are the `EDITS` table at the top of `assemble.py` (what a row can say is written
+above it): cards, and for each shot which take, where in it to start (seconds after its
+`REC` mark) and how long, in seconds or in bars of `audio/music_finale.ogg` (126 beats a
+minute), so that the cuts fall on the beat. The sound is all the game's own: its music,
+each take's recorded sound, the bell and the foghorn, brought to -14 LUFS with peaks under
+-1 dBTP. The script prints what it measured and the cut list.
 
 ## Make the GIFs
 
 ```
-python3 tools/trailer/make_gifs.py $WORK            # all six
-python3 tools/trailer/make_gifs.py $WORK 03_fire    # one
+python3 tools/trailer/make_gifs.py $WORK              # all of them
+python3 tools/trailer/make_gifs.py $WORK 03_the_light # one
 ```
 
 The `GIFS` table says which take each comes from, where it starts, its length, width and

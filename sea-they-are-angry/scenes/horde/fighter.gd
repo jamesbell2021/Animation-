@@ -540,6 +540,8 @@ func _see_through(delta: float) -> void:
 func _show(delta: float, speed: float) -> void:
 	_see_through(delta)
 	_tag.modulate.a = 1.0
+	# (Nobody needs their own name over their head when there's nobody else.)
+	_tag.visible = down or game == null or game.fighters.size() > 1
 	_ring.visible = not down
 	if down:
 		return

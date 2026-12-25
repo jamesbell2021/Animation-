@@ -1,8 +1,8 @@
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_back, shadows_disabled;
 // A blow landing: the body flashes for a moment (Enemy.flash, Player._flash_hurt). From
-// overhead, all of it, so a hit reads in a crowd; from the ground only its edges catch, or
-// it would be a white dummy standing there.
+// overhead, all of it, so a hit reads in a crowd; from the ground only its very edges catch,
+// or it would be a white dummy standing there.
 
 uniform vec3 color : source_color = vec3(1.0, 0.95, 0.85);
 uniform float strength = 0.7;
@@ -15,5 +15,5 @@ void vertex() {
 
 void fragment() {
 	float edge = 1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
-	ALBEDO = color * strength * mix(0.10 + 0.85 * edge * edge, 1.0, from_above);
+	ALBEDO = color * strength * mix(0.02 + 0.28 * edge * edge * edge, 0.35 + 0.65 * edge, from_above);
 }

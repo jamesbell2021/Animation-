@@ -214,14 +214,20 @@ func _direct_s_talk(t: float) -> void:
 # The town at night, held with the boathook and the shotgun.
 func _setup_s_town() -> void:
 	town_night(0.24, [1, 2, 3, 4, 5, 6])
-	stand(0, ground(6.0, 3.0), Vector3(12.0, 0.0, 3.0))
-	stand(1, ground(3.0, 2.0), Vector3(12.0, 0.0, 3.0))
-	stand(2, ground(8.4, 1.2), Vector3(12.0, 0.0, 3.0))
+	run.arms[0] = ["bow", "shotgun"]
+	run.barrels = 2
+	root.get_node("Stock").set_amount("shells", 24)
+	player.arsenal.select("shotgun")
+	stand(0, ground(6.0, 3.0), Vector3(13.0, 0.0, 3.6))
+	stand(1, ground(4.0, 1.4), Vector3(13.0, 0.0, 3.0))
+	stand(2, ground(7.6, 0.9), Vector3(13.0, 0.0, 3.0))
 	view(1, Vector3(14.0, 0.0, 4.0))
-	for spot in [[Bloated, 13.0, 3.4], [Squid, 14.6, 5.2], [Bloated, 15.0, 7.0], [Bloated, 11.8, 5.0], [Squid, 15.6, 9.5], [Bloated, 14.4, 10.0], [Bloated, 15.4, 12.0]]:
+	for spot in [[Bloated, 11.6, 3.6], [Squid, 13.0, 1.9], [Smotherer, 13.6, 4.2], [Bloated, 14.6, 2.6], [Squid, 14.6, 5.2], [Bloated, 15.0, 7.0], [Smotherer, 16.2, 3.4], [Bloated, 15.6, 9.5], [Bloated, 16.8, 2.2]]:
 		hold(spawn(spot[0], ground(spot[1], spot[2]), Vector3(6.0, 0.0, 3.0)))
 func _direct_s_town(t: float) -> void:
-	fight(t, false)
+	# (Both barrels while there's room; the butt end of the boathook's for what gets by.)
+	var e := nearest_foe()
+	fight(t, e != null and Geo.flat_dist(e.global_position, player.global_position) > 1.8)
 
 # The Mary Ann, steered between the rocks with something rising off her bow.
 func _setup_s_boat() -> void:

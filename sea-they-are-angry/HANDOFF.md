@@ -1,8 +1,18 @@
 # Handoff: Sea They Are Angry
 
-**v2.0.0 is the current build: Hold the Town**, a fast twin-stick horde game on Kirkhaven, first on the title (`docs/RELEASE_NOTES_v2.0.0.md`, `docs/HOLD_THE_TOWN.md`, `docs/MULTIPLAYER.md`; code in `scenes/horde/` and `autoload/horde_net.gd`). It was made on 2026-12-24 because the owner said the game "isn't fun to play at present": they asked for fast combat in the manner of horde-survivor and arena shooters, split screen for two, up to four on a LAN or Steam, traps and obstacles the horde destroys, an exciting light to control, more gore, an overhead/third-person switch, models like the concept art, a graphics pass on every level and better cut scenes. Nobody has played it yet: what it most needs is the owner's hands on it. Steam needs an app id and GodotSteam from the owner (`docs/MULTIPLAYER.md`). The story below is unchanged in how it plays.
+**v2.2.0 is the current build** (`docs/RELEASE_NOTES_v2.2.0.md`: the eight creatures sculpted anew; `docs/RELEASE_NOTES_v2.1.0.md`: Hold the Town about its seven people, everybody and everything modelled again, three views, storms, fishing, things to find, achievements). The title has three games on it:
 
-**v1.3.3 (the seven walk forwards; the flamer's nozzle and a proper shotgun; solid boats and furniture; hits that land, keepers' knacks, the rock's days and nights, the seven's requests, a kraken in three stages, stars and unlocks) is the current build** (`docs/RELEASE_NOTES_v1.3.3.md`; earlier notes are v1.3.2, v1.3.1, v1.3.0, v1.2.1, v1.2.0, v1.1.2, v1.1.1, v1.1.0, v1.0.0, v0.1.4 and v0.1.0). The cloud session can't push tags: make `sea-v2.0.0`, or a release, on GitHub's Releases page. Read this first, then `docs/STORY.md` (the story, which everything written for players must agree with), `docs/DESIGN.md` (the rock), `docs/KIRKHAVEN.md` (the town), `docs/DECISIONS.md` (why, newest last) and `git log`. Brought up to date 2026-11-10.
+- **Hold the Town**, the fast one: a twin-stick horde game on Kirkhaven for one to four (`docs/HOLD_THE_TOWN.md`, `docs/MULTIPLAYER.md`; code in `scenes/horde/` and `autoload/horde_net.gd`). Made on 2026-12-24 because the owner said the game "isn't fun to play at present".
+- **The Story**, the slower one: described below, and in `docs/STORY.md`, which everything written for players must agree with.
+- **An Evening's Fishing** (`scenes/fishing/`, `docs/FISHING.md`).
+
+What they need most is the owner's hands on them, on a real graphics card: every picture and film so far was drawn by a machine without one, and the Windows build has never been run on Windows. Steam needs an app id and GodotSteam from the owner (`docs/MULTIPLAYER.md`).
+
+**The owner's standing wishes**, in their words where it matters: no cel shading ("No I don't like it in this game"); no big pop-ups or crowded menus; realistic, textured, atmospheric; more mess and bigger explosions; a light that is exciting to control; the villagers are who it's about.
+
+**Pushing:** GitHub has refused pushes since 2026-12-25 because the account's Git LFS allowance is spent (everything up to `79c80ee` is there). The owner has to raise it in GitHub's billing settings; then `git push` from this branch sends the rest.
+
+Read this first, then `docs/STORY.md`, `docs/DESIGN.md` (the rock), `docs/KIRKHAVEN.md` (the town), `docs/ART_DIRECTION.md` (how the people, creatures and places are made), `docs/DECISIONS.md` (why, newest last), `tools/trailer/README.md` (the films) and `git log`. The cloud session can't push tags: make them, or a release, on GitHub's Releases page.
 
 ## Where things stand
 

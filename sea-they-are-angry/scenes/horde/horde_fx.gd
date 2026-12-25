@@ -34,6 +34,8 @@ var field: HordeField
 var _arcs: Array = []
 var _rings: Array = []
 static var _shock: ShaderMaterial
+static var _swing: ShaderMaterial
+static var _noise: NoiseTexture2D
 static var _card: QuadMesh
 
 func _ready() -> void:
@@ -263,33 +265,34 @@ func arc(at: Vector3, dir: Vector3, reach: float, half_deg: float) -> void:
 			st.add_vertex(p[k])
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat.vertex_color_use_as_albedo = true
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.albedo_color = Color(0.85, 0.95, 1.0, 0.75)
-	mi.material_override = mat
+	if _swing == null:
+		_swing = ShaderMaterial.new()
+		_swing.shader = load("res://shaders/swing_arc.gdshader")
+	mi.material_override = _swing
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	mi.global_position = at
 	_arcs.append([mi, 0.16])
+
+## Soft, even noise, for what's drawn on the ground.
+static func noise() -> NoiseTexture2D:
+	if _noise == null:
+		var n := FastNoiseLite.new()
+		n.seed = 5
+		n.frequency = 0.03
+		_noise = NoiseTexture2D.new()
+		_noise.width = 128
+		_noise.height = 128
+		_noise.seamless = true
+		_noise.noise = n
+	return _noise
 
 ## A shock spreading over the ground (a burst, a bomb): shaders/shock.gdshader.
 func ring(at: Vector3, radius: float, color: Color, life: float = 0.35) -> void:
 	if _shock == null:
 		_shock = ShaderMaterial.new()
 		_shock.shader = load("res://shaders/shock.gdshader")
-		var n := FastNoiseLite.new()
-		n.seed = 5
-		n.frequency = 0.03
-		var tex := NoiseTexture2D.new()
-		tex.width = 128
-		tex.height = 128
-		tex.seamless = true
-		tex.noise = n
-		_shock.set_shader_parameter("noise", tex)
+		_shock.set_shader_parameter("noise", noise())
 		_card = QuadMesh.new()
 		_card.size = Vector2(2.0, 2.0)
 		_card.orientation = PlaneMesh.FACE_Y
@@ -328,7 +331,7 @@ func _process(delta: float) -> void:
 	for a: Array in _arcs.duplicate():
 		a[1] = float(a[1]) - delta
 		var mi: MeshInstance3D = a[0]
-		(mi.material_override as StandardMaterial3D).albedo_color.a = clampf(float(a[1]) / 0.16, 0.0, 1.0) * 0.75
+		mi.set_instance_shader_parameter("left", clampf(float(a[1]) / 0.16, 0.0, 1.0))
 		if float(a[1]) <= 0.0:
 			mi.queue_free()
 			_arcs.erase(a)

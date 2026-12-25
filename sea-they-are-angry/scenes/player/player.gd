@@ -425,6 +425,12 @@ func _needs(delta: float) -> void:
 	else:
 		_need_hurt_t = 0.0
 
+# What to press, or why not: for whoever's at the controls. (A helper taking the lamp used
+# to put its own instructions on your screen.)
+func _tell(text: String) -> void:
+	if not ai:
+		Events.message.emit(text)
+
 func _warn_need(key: String, v: float, text: String) -> void:
 	if v < LOW_NEED and not _need_warned.get(key, false):
 		_need_warned[key] = true
@@ -1169,7 +1175,7 @@ func _switch_weapon() -> void:
 func _attack() -> void:
 	if not has_hook:
 		_attack_cd = 0.5
-		Events.message.emit("Your boathook is lying by the tower: walk over it to take it back.")
+		_tell("Your boathook is lying by the tower: walk over it to take it back.")
 		return
 	var climber := _climber_in_reach()
 	if climber != null:
@@ -1386,7 +1392,7 @@ func _toggle_operate() -> void:
 			_come_out()
 		return
 	if Geo.flat_dist(global_position, lamp.lighthouse.global_position) > OPERATE_RANGE:
-		Events.message.emit("Get closer to the lighthouse to operate the lamp.")
+		_tell("Get closer to the lighthouse to operate the lamp.")
 		return
 	if lamp.operator != null and lamp.operator != self and is_instance_valid(lamp.operator):
 		# A helper stands aside for a person; another person keeps it.
@@ -1404,9 +1410,9 @@ func _toggle_operate() -> void:
 	if lamp.is_lit():
 		Events.did.emit("lamp", self)
 	if lamp.is_lit():
-		Events.message.emit("On the lamp.  Mouse aims, [Q] beam, [R] leave")
+		_tell("On the lamp.  Mouse aims, [Q] beam, [R] leave")
 	else:
-		Events.message.emit("The lamp is lit at dusk.  [R] leave")
+		_tell("The lamp is lit at dusk.  [R] leave")
 
 ## Take a tower's searchlight: the keeper stands at it and aims it.
 func man(light: Searchlight) -> void:
@@ -1417,7 +1423,7 @@ func man(light: Searchlight) -> void:
 	manning = light
 	light.set_operator(self)
 	velocity = Vector3.ZERO
-	Events.message.emit("On the searchlight.  Aim it, [Q] beam, [E] or [R] leave")
+	_tell("On the searchlight.  Aim it, [Q] beam, [E] or [R] leave")
 
 ## A helper stands aside for a person who wants what it is working: off the lamp (and
 ## out of the door) or off a searchlight.
@@ -1618,7 +1624,7 @@ func flare_point() -> Vector3:
 func _fire_flare() -> void:
 	var free := Difficulty.free_ammo()
 	if flares() <= 0 and not free:
-		Events.message.emit("No flares left: load them at the cottage (1 scrap each).")
+		_tell("No flares left: load them at the cottage (1 scrap each).")
 		return
 	var to := flare_point()
 	if not free:
@@ -1648,7 +1654,7 @@ func _pour_dirty() -> void:
 	if absf(lh.global_position.y - global_position.y) > REACH_HEIGHT or lh.surface_distance(global_position) > INTERACT_RANGE:
 		return
 	if Stock.get_amount("dirty_fuel") <= 0:
-		Events.message.emit("No dirty fuel: mix oil and driftwood at the cottage.")
+		_tell("No dirty fuel: mix oil and driftwood at the cottage.")
 		return
 	Telemetry.record("dirty_fuel", {"night": Run.night, "phase": Cycle.phase_name()})
 	_start_job("can", lh, "use_dirty")

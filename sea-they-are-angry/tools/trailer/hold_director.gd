@@ -27,6 +27,10 @@ const HOLD := {
 	"t_light": {"scene": "hold", "len": 4.4, "warm": 75, "draw": 20, "wave": 0},
 	"t_crab": {"scene": "hold", "len": 3.4, "warm": 75, "draw": 20, "wave": 0, "gun": "flamer"},
 	"t_taken": {"scene": "hold", "len": 3.4, "warm": 75, "draw": 20, "wave": 0},
+	# ---- the page's cover, banner and icon (make_art.py: stills only) ----
+	"a_cover": {"scene": "hold", "len": 3.4, "warm": 75, "draw": 20, "wave": 0, "gun": "shotgun"},
+	"a_banner": {"scene": "hold", "len": 3.4, "warm": 75, "draw": 20, "wave": 0},
+	"a_icon": {"scene": "hold", "len": 2.4, "warm": 75, "draw": 20, "wave": 0},
 }
 
 ## The fast game, when that's the scene.
@@ -38,6 +42,7 @@ var _still := []
 var _look := {}
 ## For the staged shots: what the keepers' hands do next ({} is nothing).
 var hands := [{}, {}]
+var _roll_now := false
 
 func shots() -> Dictionary:
 	if _all.is_empty():
@@ -212,9 +217,22 @@ func _along(game, f) -> Dictionary:
 		c["kick"] = far < 1.9 and absf(angle_difference(v.yaw, want)) < 0.6
 		c["sweep"] = game.swarm.in_radius(here, 2.4).size() >= 3
 	c["roll"] = false
-	# Off the wall: with a house at your elbow there's nothing to see.
+	if shot != "first":
+		# On their toes, as anyone would be: side to side, back from what's close, on when
+		# there's room, and a roll when they're nearly on them.
+		var far := 9.0 if best == null else Vector2(best.pos.x - here.x, best.pos.z - here.z).length()
+		var on: Vector3 = v.forward()
+		var side := Vector3(-on.z, 0.0, on.x) * sin(float(frame) / FPS * 2.1 + 1.7 * float(f.slot)) * 0.85
+		var go := side - on * clampf((5.5 - far) / 2.5, 0.0, 1.0) + on * clampf((far - 7.0) / 3.0, 0.0, 1.0) * 0.8
+		c["move"] = Vector2(go.x, go.z).limit_length(1.0)
+		if _roll_now:
+			_roll_now = false
+			c["roll"] = true
+	# Off the wall: with a house at your elbow there's nothing to see. And off the edge.
 	if here.z < 2.0:
 		c["move"] = ((c["move"] as Vector2) + Vector2(0.0, 0.8)).limit_length(1.0)
+	elif here.z > 5.0:
+		c["move"] = ((c["move"] as Vector2) + Vector2(0.0, -0.9)).limit_length(1.0)
 	if shot == "first":
 		# Standing their ground, more or less: it's no picture of a fight from down the street.
 		c["move"] = (c["move"] as Vector2) * 0.45
@@ -325,26 +343,34 @@ func _setup_over() -> void:
 	pass
 func _direct_over(t: float) -> void:
 	if at(-1.6, t, "more"):
-		crowd(30, 6.0, 13.0)
+		crowd(32, 6.0, 13.0)
 		var x: float = g.fighters[0].global_position.x
 		bring("crab", clampf(x + 12.0, -18.0, 18.0), 3.2, true)
 		bring("bloated", clampf(x - 10.0, -18.0, 18.0), 2.4, true)
 		bring("bloated", clampf(x + 9.0, -18.0, 18.0), 4.4, true)
-	if at(2.6, t, "again"):
-		crowd(22, 9.0, 14.0)
-	if at(5.4, t, "and again"):
-		crowd(20, 9.0, 14.0)
+	if at(1.6, t, "again"):
+		crowd(26, 9.0, 14.0, 0, 0, 2.0)
+	if at(3.4, t, "and again"):
+		crowd(28, 9.0, 14.0, 0, 0, 2.2)
+		bring("bloated", clampf(g.fighters[0].global_position.x + 8.0, -18.0, 18.0), 3.4, true)
+	if at(5.4, t, "and the rest"):
+		crowd(30, 8.0, 14.0, 0, 0, 2.4)
 func _setup_third() -> void:
 	pass
 func _direct_third(t: float) -> void:
 	if at(-1.6, t, "more"):
 		var f = g.fighters[0]
-		f.global_position = at_quay(-9.0, 3.4)
-		crowd(26, 7.0, 19.0, 1)
-		bring("bloated", 2.5, 3.0, true)
-		bring("crab", 8.0, 3.2, true)
-	if at(3.0, t, "again"):
-		crowd(16, 10.0, 18.0, 1)
+		f.global_position = at_quay(-5.4, 3.4)
+		crowd(28, 6.0, 17.0, 1)
+		bring("bloated", 4.5, 3.0, true)
+		bring("crab", 9.0, 3.2, true)
+	if at(1.8, t, "again"):
+		crowd(18, 11.0, 18.0, 1, 0, 2.0)
+	if at(3.6, t, "roll"):
+		_roll_now = true
+	if at(4.0, t, "and again"):
+		crowd(20, 11.0, 18.0, 1, 0, 2.2)
+		bring("bloated", 6.0, 3.6, true)
 # Through the keeper's own eyes, with a score of them coming up the quay.
 func _setup_first() -> void:
 	indoors()
@@ -360,6 +386,20 @@ func _setup_first() -> void:
 func _direct_first(t: float) -> void:
 	if at(0.1, t, "go"):
 		let_go()
+	# And more behind them: out of the dark up the quay, and up over the edge of it close by.
+	for w: Array in [[0.7, 12, 9.0], [1.9, 12, 8.6], [3.0, 13, 8.8], [4.1, 13, 8.6], [5.2, 12, 8.6]]:
+		if at(float(w[0]), t, "more %.1f" % float(w[0])):
+			var x: float = g.fighters[0].global_position.x
+			for i in int(w[1]):
+				var m = bring("drowned", x + float(w[2]) - 2.6 + 0.42 * float(i) + randf_range(-0.3, 0.3), 1.4 + 3.6 * fposmod(float(i) * 0.618, 1.0), true)
+				m.hp *= 1.45
+	for w: Array in [[1.5, 3], [2.6, 4], [3.6, 5], [4.6, 5], [5.5, 4]]:
+		if at(float(w[0]), t, "over %.1f" % float(w[0])):
+			var x: float = g.fighters[0].global_position.x
+			for i in int(w[1]):
+				bring("drowned", x + 3.2 + 0.9 * float(i), 5.3 + randf_range(-0.2, 0.3), true)
+	if at(3.4, t, "bloated"):
+		bring("bloated", g.fighters[0].global_position.x + 7.5, 2.6, true)
 func _setup_split() -> void:
 	pass
 func _direct_split(t: float) -> void:
@@ -464,11 +504,13 @@ func _direct_crab(t: float) -> void:
 # One of the seven being carried off, and somebody getting to them in time.
 func _setup_rescue() -> void:
 	indoors([1])
-	post(0, -3.4, 1.4, Vector3(6.0, 0.0, 3.0))
-	_a["m"] = bring("drowned", 6.2, 3.4)
-	bring("drowned", 7.6, 4.4)
-	bring("drowned", 7.4, 2.2)
-	bring("drowned", 1.2, 2.4)
+	post(0, -2.4, 2.6, Vector3(6.0, 0.0, 3.0))
+	g.cam.views[0].go(1, Vector3(1.0, 0.0, 0.06))
+	_a["m"] = bring("drowned", 5.6, 3.5)
+	_a["m"].hp *= 6.0
+	_a["way"] = [bring("drowned", 1.6, 2.6), bring("drowned", 2.6, 3.7)]
+	for s in [[8.8, 4.3], [9.6, 2.0], [10.8, 3.2], [11.6, 4.6]]:
+		bring("drowned", s[0], s[1])
 func _direct_rescue(t: float) -> void:
 	var m = _a["m"]
 	var f = g.fighters[0]
@@ -476,25 +518,37 @@ func _direct_rescue(t: float) -> void:
 		g.folk.grab(1, m)
 	if at(0.0, t, "go"):
 		let_go()
-		m.speed *= 0.4
+		m.speed *= 0.34
+	var h: Dictionary = hands[0]
+	h["fire"] = false
+	# Whatever's in the way first, then whoever has hold of them.
+	var first = nearest_up(_a["way"])
+	if first != null and living(m):
+		h["look"] = first.pos
+		h["move"] = Vector2(0.75, 0.0) if t > 0.0 else Vector2.ZERO
+		h["fire"] = t > 0.35 and fmod(t, 0.2) < 0.1
+		return
 	if living(m):
 		# In between it and the houses, so the boot sends it into the harbour.
-		var to: Vector3 = m.pos + Vector3(-0.35, 0.0, -1.55)
+		var to: Vector3 = m.pos + Vector3(-0.35, 0.0, -1.5)
 		var d: Vector3 = to - f.global_position
 		d.y = 0.0
-		hands[0]["move"] = Vector2(d.x, d.z).limit_length(1.0) if t > 0.0 else Vector2.ZERO
-		point_at(0, m.pos)
+		h["look"] = m.pos
+		h["move"] = Vector2(d.x, d.z).limit_length(1.0)
 		var near: Vector3 = m.pos - f.global_position
 		near.y = 0.0
-		if near.length() < 1.95 and near.normalized().z > 0.7 and not _done.has("boot"):
+		if near.length() < 1.9 and near.normalized().z > 0.62 and absf(angle_difference(g.cam.views[0].yaw, atan2(-near.x, -near.z))) < 0.35 and not _done.has("boot"):
 			_done["boot"] = true
-			hands[0]["kick"] = true
-	else:
-		hands[0]["move"] = Vector2.ZERO
-		var o = nearest_up(g.swarm.mobs)
-		if o != null:
-			point_at(0, o.pos)
-			hands[0]["fire"] = true
+			h["kick"] = true
+		return
+	h["move"] = Vector2.ZERO
+	var o = nearest_up(g.swarm.mobs)
+	if o != null and not _done.has("since"):
+		_done["since"] = true
+		_a["since"] = t
+	if o != null and t > float(_a.get("since", t)) + 0.55:
+		h["look"] = o.pos
+		h["fire"] = t > float(_a["since"]) + 1.0
 
 # ---- tall ----
 # (All on the clear stretch of quay east of the pier: x 3 to 10, the houses at z 0, the
@@ -636,3 +690,71 @@ func _direct_t_taken(t: float) -> void:
 	_a["on"] = on.lerp(p, 0.12)
 	var c: Vector3 = _a["on"]
 	shoot(at_quay(c.x + 0.5, minf(c.z + 2.6, 6.9), 0.62), c + Vector3(0.0, 1.15, 0.0), 58.0)
+
+# ---- the page's cover, banner and icon ----
+
+## A creature in one particular skin (each comes up in whichever of its kind's it likes).
+func bring_as(model: String, kind: String, x: float, z: float) -> Object:
+	for i in 60:
+		var m = bring(kind, x, z)
+		if String(m.body.get_meta("model")) == model:
+			return m
+		_still.pop_back()
+		g.swarm.alive -= 1
+		g.swarm._remove(m)
+	return bring(kind, x, z)
+
+# The cover: a keeper at the head of the pier, what's coming down it, and the light.
+func _setup_a_cover() -> void:
+	indoors()
+	post(0, 0.9, 5.2, Vector3(0.0, 0.0, 14.0))
+	_a["list"] = []
+	for i in 30:
+		var m = bring("drowned", 2.1 * sin(float(i) * 2.4), 8.4 + 0.42 * float(i))
+		m.hp *= 5.0
+		_a["list"].append(m)
+	_a["list"].append(bring_as("drowned_b", "drowned", -0.7, 8.0))
+	_a["list"][-1].hp *= 5.0
+func _direct_a_cover(t: float) -> void:
+	if at(-0.3, t, "go"):
+		let_go()
+	if at(0.0, t, "light"):
+		g.light.charge = 1.0
+		hands[0]["light"] = true
+	point_at(0, at_quay(0.2, 13.0))
+	hands[0]["fire"] = t > 0.5
+	shoot(at_quay(-0.9, 2.6, 1.25), at_quay(0.1, 13.0, 3.2), 50.0)
+
+# The banner: the whole quay's edge of them, coming up over it, with the light behind.
+func _setup_a_banner() -> void:
+	indoors()
+	post(0, -14.0, 1.0, Vector3(-5.0, 0.0, 4.0))
+	for i in 15:
+		bring("drowned", 3.4 + 0.72 * float(i) + randf_range(-0.2, 0.2), 4.9 + 0.7 * sin(float(i) * 2.1))
+	bring_as("drowned_b", "drowned", 5.9, 3.6)
+	bring("smotherer", 8.3, 3.9)
+	bring("bloated", 11.0, 4.2)
+	bring("crab", 14.2, 4.6)
+func _direct_a_banner(t: float) -> void:
+	if at(0.6, t, "go"):
+		let_go()
+	shoot(at_quay(7.0, 0.7, 0.55), at_quay(6.4, 8.0, 2.0), 38.0)
+
+# The icon: one of them close to, still in his sou'wester.
+func _setup_a_icon() -> void:
+	indoors()
+	post(0, -14.0, 1.0, Vector3(-5.0, 0.0, 4.0))
+	_a["m"] = bring_as("drowned_b", "drowned", 6.0, 3.0)
+	_a["m"].yaw = 0.0
+	for l: Array in [[Vector3(7.5, 2.6, 4.1), Color(1.0, 0.80, 0.50), 5.0], [Vector3(4.3, 2.3, 1.7), Color(0.40, 0.72, 0.95), 4.5]]:
+		var lamp := OmniLight3D.new()
+		lamp.light_color = l[1]
+		lamp.light_energy = l[2]
+		lamp.omni_range = 4.0
+		g.add_child(lamp)
+		lamp.global_position = l[0]
+func _direct_a_icon(_t: float) -> void:
+	var m = _a["m"]
+	var on := Vector3(sin(m.yaw), 0.0, cos(m.yaw))
+	var head: Vector3 = m.pos + Vector3(0.0, 1.62, 0.0) + on * 0.12
+	shoot(head + on * 1.15 + Vector3(on.z, 0.0, -on.x) * 0.34 + Vector3(0.0, -0.16, 0.0), head + Vector3(0.0, 0.02, 0.0), 30.0)

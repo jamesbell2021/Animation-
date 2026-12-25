@@ -1188,3 +1188,19 @@ Beside people in real clothes the creatures looked like toys. All eight were mad
 - **The Eel is one line it runs along.** Up the beach, round the tower and out along its neck, every part of it follows the way the head went, and it leaves the same way backwards, instead of a tube that jumped from one pose to the next. Its body is drawn in the vertex shader from nineteen points, in a skin that tiles.
 - **Dark things are lifted a little in the dark.** The crab is drawn 1.7 times lighter than it's painted (`CharacterRig.lift`): true to its picture it was a black shape at night, and it is the one creature with a weak side to find.
 - **The old builders are gone** from `build_characters.py`; it holds only what the three builders share.
+
+## 2026-12-25: light on things, not over them
+
+Filming the game showed up effects that were laid over the picture instead of happening in it.
+
+- **Lightning lights the sky and what's under it.** The kraken's coming was lit by a grey veil across the screen. `Weather.flash_on` puts the light on the cloud and the sea and `KrakenCine` puts it on the kraken; the veil that's left is a tenth of what it was. The cut scenes keep to Reduced flashing now, as the rest did.
+- **A blow lights what it hits by how hard it was to it** (`Swarm.lit_by`), with the skin still showing. Under a Sten a crab was a flat white cut-out from end to end, and stayed one all through the choice of a knack.
+- **Burnt skin is plates with fire in the splits** (`burnt.gdshaderinc`, for the story's creatures and the horde alike), not bright lines along the noise.
+- **Fog has no edge.** Each sheet of the bank runs 1800 m, evens out far off, and fades when it is seen edge-on, where it drew a dark ruled line along the horizon.
+- **A petrol bomb in the story is a fireball** (`FX.fireball`): flame that burns down to smoke, scraps, a light that goes out. It was a burst of see-through balls.
+- **A soft dark along the top of Hold the Town's screen**: the wave and the seven were lost against the shops' white signs.
+
+## 2026-12-25: the films
+
+- **Everything on the store page is the game, filmed by script** (`tools/trailer/README.md`): a gameplay film through the game's own cameras, a vertical one for TikTok and the like, the short trailer, the GIFs and the stills all come from the same staged shots, so they can be made again whenever the game's looks change.
+- **The takes are staged; what happens in them isn't.** The fights are played by the bot that tests the balance, in waves the game would send, with a crowd brought nearer than a wave might happen to have it at that moment. Nothing is shown that a player can't do or see.

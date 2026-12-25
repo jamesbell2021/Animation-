@@ -20,10 +20,14 @@ const POP_DMG := 26
 ## corn in a pan, one after another.
 const POP_SHARE := 0.1
 const POP_GAP := Vector2(0.05, 0.13)
+## One outside the light that a burst has done for goes up itself this much later: so it
+## runs out through a crowd from the edge of the light, instead of all in one frame.
+const FUSE := Vector2(0.09, 0.3)
 ## Kills to fill it, for one keeper (more with a bigger crew).
 const KILLS_TO_FILL := 42.0
 const SWING := 9.0
 const COLOR := Color(1.0, 0.86, 0.6)
+const STRENGTH := 8.0
 
 var game: Node
 var swarm: Swarm
@@ -34,18 +38,21 @@ var left := 0.0
 var by := -1
 var point := Vector3.ZERO
 var pops := 0
+var _ring_t := 0.0
 
 var _cone: MeshInstance3D
 var _cone_mat: ShaderMaterial
 var _star: MeshInstance3D
 var _spot: SpotLight3D
 var _pool: MeshInstance3D
+var _pool_mat: ShaderMaterial
 var _glow: OmniLight3D
 var _hum: AudioStreamPlayer
 var _pop_t := 0.0
 var _sizzle_t := 0.0
 var _shriek_t := 0.0
 var _lit := {}
+var _fuse := {}
 
 func _ready() -> void:
 	name = "HordeLight"
@@ -61,21 +68,23 @@ func _ready() -> void:
 	Look.shine(_spot, 0.0)
 	_spot.spot_range = 90.0
 	_spot.spot_angle = 6.0
+	# A lens throws it whole: as strong on the quay as it leaves the lamp. (With the usual
+	# falling off, a street lamp was seven times as bright as the harbour light.)
+	_spot.spot_attenuation = 0.0
+	_spot.spot_angle_attenuation = 0.45
 	_spot.shadow_enabled = true
 	add_child(_spot)
-	# The pool of light on the ground: a hot disc, so its edge is plain to see.
+	# The pool of light on the ground (shaders/light_pool.gdshader).
 	_pool = MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2(RADIUS * 2.2, RADIUS * 2.2)
 	q.orientation = PlaneMesh.FACE_Y
 	_pool.mesh = q
-	var pm := StandardMaterial3D.new()
-	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	pm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	pm.albedo_texture = _disc()
-	pm.albedo_color = Color(1.0, 0.85, 0.55, 0.28)
-	_pool.material_override = pm
+	_pool_mat = ShaderMaterial.new()
+	_pool_mat.shader = load("res://shaders/light_pool.gdshader")
+	_pool_mat.set_shader_parameter("color", COLOR)
+	_pool_mat.set_shader_parameter("noise", HordeFx.noise())
+	_pool.material_override = _pool_mat
 	_pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_pool.visible = false
 	add_child(_pool)
@@ -89,16 +98,6 @@ func _ready() -> void:
 	_hum.bus = "SFX"
 	_hum.volume_db = -5.0
 	add_child(_hum)
-
-static func _disc() -> ImageTexture:
-	var n := 96
-	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	for y in n:
-		for x in n:
-			var r := (Vector2(x, y) + Vector2(0.5, 0.5)).distance_to(Vector2(n, n) * 0.5) / (float(n) * 0.5)
-			var a := (1.0 - smoothstep(0.86, 0.93, r)) * (0.06 + 0.94 * smoothstep(0.7, 0.9, r))
-			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, clampf(a, 0.0, 1.0)))
-	return ImageTexture.create_from_image(img)
 
 func ready_to_take() -> bool:
 	return charge >= 1.0 and left <= 0.0
@@ -134,6 +133,7 @@ func begin(slot: int, at: Vector3) -> void:
 	point = at
 	pops = 0
 	_lit.clear()
+	_fuse.clear()
 	Audio.sfx("foghorn_short", Vector3.INF, -3.0, 0.0)
 	Audio.sfx("ignite", Vector3.INF, 0.0, 0.0)
 	Feel.shake(0.35)
@@ -152,6 +152,7 @@ func _physics_process(delta: float) -> void:
 			for m: Mob in _lit:
 				m.burning = minf(m.burning, 0.5)
 			_lit.clear()
+			_fuse.clear()
 		return
 	left -= delta
 	var real: bool = game == null or game.authority()
@@ -166,6 +167,7 @@ func _physics_process(delta: float) -> void:
 		return
 	# What it falls on.
 	_pop_t -= delta
+	_ring_t -= delta
 	var under := swarm.in_radius(point, RADIUS)
 	var now := {}
 	for m: Mob in under:
@@ -203,6 +205,13 @@ func _physics_process(delta: float) -> void:
 				_pop_t = randf_range(POP_GAP.x, POP_GAP.y)
 			swarm.hurt(m, n, Vector3.ZERO, by, 0.0, true)
 	_lit = now
+	for m: Mob in _fuse.keys():
+		_fuse[m] -= delta
+		if m.state >= Mob.DYING:
+			_fuse.erase(m)
+		elif _fuse[m] <= 0.0:
+			_fuse.erase(m)
+			swarm.hurt(m, m.hp, Vector3.ZERO, by, 0.0, true)
 	_sizzle_t -= delta
 	if _sizzle_t <= 0.0 and not under.is_empty():
 		_sizzle_t = randf_range(0.07, 0.14)
@@ -231,8 +240,10 @@ func _pop(m: Mob, real: bool) -> void:
 	FX.steam_burst(get_parent(), at, true)
 	Audio.sfx("pop", m.pos, 3.0, 0.3)
 	Audio.sfx("burn_hiss", m.pos, -2.0, 0.2)
-	if game != null:
-		game.fx.ring(m.pos, POP_RADIUS, Color(1.0, 0.8, 0.5), 0.25)
+	# (One shock for a clutch of them: a dozen at once were a dozen hoops.)
+	if game != null and _ring_t <= 0.0:
+		_ring_t = 0.17
+		game.fx.ring(m.pos, POP_RADIUS * 1.15, Color(1.0, 0.8, 0.5), 0.3)
 	Feel.shake(0.1, m.pos)
 	if pops % 6 == 0:
 		Feel.hitstop(0.03)
@@ -246,9 +257,16 @@ func _pop(m: Mob, real: bool) -> void:
 	if pops == 20:
 		Achievements.earn("CORN_IN_A_PAN")
 	for o: Mob in swarm.in_radius(m.pos, POP_RADIUS):
-		if o != m and o.state < Mob.DYING:
-			swarm.hurt(o, mini(POP_DMG, mini(maxi(1, int(float(o.max_hp) * POP_SHARE)), maxi(0, o.hp - 1)) if _lit.has(o) else POP_DMG), o.pos - m.pos, by, 1.0, true)
-			swarm.set_alight(o, 1.5, by)
+		if o == m or o.state >= Mob.DYING:
+			continue
+		var dmg := POP_DMG
+		if _lit.has(o):
+			dmg = mini(POP_DMG, maxi(1, int(float(o.max_hp) * POP_SHARE)))
+		elif o.hp <= POP_DMG and not _fuse.has(o):
+			_fuse[o] = randf_range(FUSE.x, FUSE.y)
+			o.swell = maxf(o.swell, 0.7)
+		swarm.hurt(o, mini(dmg, maxi(0, o.hp - 1)), o.pos - m.pos, by, 1.0, true)
+		swarm.set_alight(o, 1.5, by)
 
 func _place() -> void:
 	var d := point - lamp_at
@@ -273,7 +291,9 @@ func _place() -> void:
 	_spot.global_position = lamp_at
 	_spot.look_at(point, Vector3.UP)
 	_spot.spot_angle = rad_to_deg(atan(RADIUS / l)) * 1.15
-	Look.shine(_spot, 4.5 * clampf(left / 0.4, 0.0, 1.0))
+	var on := clampf(left / 0.4, 0.0, 1.0)
+	Look.shine(_spot, STRENGTH * on * (1.0 + 0.06 * sin(left * 40.0)))
+	_pool_mat.set_shader_parameter("level", on)
 	_pool.global_position = point + Vector3(0.0, 0.12, 0.0)
 	_pool.visible = true
 	_glow.global_position = point + Vector3(0.0, 1.5, 0.0)

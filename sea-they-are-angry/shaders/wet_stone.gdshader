@@ -56,7 +56,7 @@ void fragment() {
 	float damp = wet * mix(0.75, 1.0, n);
 	ALBEDO = base * mix(1.0, 0.5, damp) * mix(1.0, 0.42, pool);
 	// (Not a mirror: any smoother and a lamp's image in it is a white hole in the street.)
-	ROUGHNESS = mix(mix(dry_rough, 0.34, damp), 0.09, pool);
+	ROUGHNESS = mix(mix(dry_rough, 0.34, damp), 0.17, pool);
 	SPECULAR = mix(0.4, 0.62, damp);
 	// Down the slips, the sea.
 	if (wp.y < sea_y + 1.3) {
