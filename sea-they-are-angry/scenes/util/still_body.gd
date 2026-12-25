@@ -2,7 +2,8 @@ class_name StillBody
 extends RefCounted
 ## A rigged model held in one pose and turned into plain triangles, for drawing a crowd of
 ## them at once (a MultiMesh can't bend its bodies). The model's own size, facing -Z. The
-## sums are done on a worker thread: begin(), look at done() now and then, take() the mesh.
+## sums are done on a worker thread: begin(), look at done() now and then, take() the mesh
+## (or finish(), if it's not wanted after all: it can't be let go of half done).
 
 ## Where things marked on the model (the .json beside it) are in the pose.
 var marks := {}
@@ -12,27 +13,33 @@ var _bones: Array[Transform3D] = []
 var _mat: Material
 var _task := -1
 
-static func begin(model: String, clip: String, at: float) -> StillBody:
+static func path(model: String) -> String:
+	return "res://art/characters/%s.glb" % model
+
+static func begin(model: String, scene: PackedScene, clip: String, at: float) -> StillBody:
 	var b := StillBody.new()
-	b._pose(model, clip, at)
+	b._pose(model, scene, clip, at)
 	b._task = WorkerThreadPool.add_task(b._run, false, "still body")
 	return b
 
 func done() -> bool:
 	return _task >= 0 and WorkerThreadPool.is_task_completed(_task)
 
+func finish() -> void:
+	if _task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+
 ## The mesh, with the model's own material on it.
 func take() -> ArrayMesh:
-	WorkerThreadPool.wait_for_task_completion(_task)
-	_task = -1
+	finish()
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _arrays)
 	mesh.surface_set_material(0, _mat)
 	return mesh
 
-func _pose(model: String, clip: String, at: float) -> void:
-	var path := "res://art/characters/%s.glb" % model
-	var inst := (load(path) as PackedScene).instantiate() as Node3D
+func _pose(model: String, scene: PackedScene, clip: String, at: float) -> void:
+	var inst := scene.instantiate() as Node3D
 	var mi: MeshInstance3D = inst.find_children("*", "MeshInstance3D", true, false)[0]
 	var sk: Skeleton3D = inst.find_children("*", "Skeleton3D", true, false)[0]
 	var anim: Animation = (inst.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer).get_animation(clip)
@@ -62,7 +69,7 @@ func _pose(model: String, clip: String, at: float) -> void:
 		_bones.append(out * sk.get_bone_global_pose(bone) * mi.skin.get_bind_pose(k))
 	_arrays = mi.mesh.surface_get_arrays(0)
 	_mat = mi.mesh.surface_get_material(0)
-	var file := path.get_basename() + ".json"
+	var file := path(model).get_basename() + ".json"
 	var head := sk.find_bone("head")
 	if head >= 0 and FileAccess.file_exists(file):
 		var data = JSON.parse_string(FileAccess.get_file_as_string(file))

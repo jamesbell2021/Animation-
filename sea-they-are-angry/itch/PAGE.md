@@ -1,10 +1,10 @@
 # Sea They Are Angry: the itch.io page
 
 Everything to fill in on itch.io's "Create new project" form, in the form's order, for
-version 1.3.3. The description itself is in `description.html` (open it in a browser,
+version 2.1.0. The description itself is in `description.html` (open it in a browser,
 select all, copy, and paste into itch's description box: the formatting comes with it).
 How to upload the builds is in `UPLOAD.md`. The art is in `art/`, the screenshots in
-`screenshots/`, the trailer in `trailer/` and the animated GIFs in `gifs/`.
+`screenshots/`, the videos in `trailer/` and the animated GIFs in `gifs/`.
 
 ---
 
@@ -15,7 +15,7 @@ Sea They Are Angry
 `sea-they-are-angry` (so the page is `https://<your-itch-name>.itch.io/sea-they-are-angry`)
 
 ## Short description or tagline
-Keep the light burning. A North Sea fog-horror survival game for one to three keepers, 1987.
+Hold a Scottish fishing town against what comes up out of the sea. Fast North Sea horror for one to four, 1987.
 
 ## Classification
 Games
@@ -24,16 +24,16 @@ Games
 Downloadable
 
 ## Release status
-Released (or "In development" if you want to signal that more is coming; the game is
+Released (or "In development" if you want to signal that more is coming; both games are
 complete from start to end card)
 
 ## Pricing
-Your call. Pay-what-you-want with a suggested price, or free with donations, both suit a
-first release. itch lets you change it later.
+Your call. itch lets you set a price, take what people choose to pay, or both (a minimum
+and a suggested price), and change it later.
 
 ## Uploads
-- `SeaTheyAreAngry-1.3.3-windows.zip`: tick **Windows** ("This file will be played on")
-- `SeaTheyAreAngry-1.3.3-linux.zip`: tick **Linux**
+- `SeaTheyAreAngry-2.1.0-windows.zip`: tick **Windows** ("This file will be played on")
+- `SeaTheyAreAngry-2.1.0-linux.zip`: tick **Linux**
 
 (Or push them with butler: see `UPLOAD.md`. butler is better: players get small patches
 for updates and the itch app installs it cleanly.)
@@ -42,11 +42,12 @@ for updates and the itch app installs it cleanly.)
 Paste from `description.html`.
 
 ## Genre
-Survival
+Action
 
 ## Tags (itch allows up to 10)
-horror, survival, lighthouse, local-co-op, atmospheric, top-down, 3d, story-rich,
-boss-battle, retro (or: fog, 1980s, scotland, if you'd rather)
+horror, twin-stick-shooter, survival-horror, co-op, split-screen, local-multiplayer,
+monsters, atmospheric, 3d, 1980s (or, for any you'd swap: tower-defense, lighthouse,
+story-rich, fishing, scotland)
 
 ## AI generation disclosure
 itch asks whether the project uses generative AI. Answer it honestly for how the game was
@@ -70,18 +71,19 @@ Start as **Draft** to check the page, then **Public**.
 
 - **Platforms:** Windows, Linux
 - **Inputs:** Keyboard, Mouse, Gamepad (any)
-- **Accessibility:** Configurable controls, Colour-blind friendly, Adjustable difficulty,
-  Interactive tutorial (the first days' jobs list), Subtitles (captions for the night
-  sounds and the wireless)
-- **Multiplayer:** Local multiplayer (1 to 3 players, shared and split screen), Local area
-  network (LAN) (the rock alone, one keeper per machine)
-- **Player count:** 1 to 3
+- **Accessibility:** Configurable controls (the story's), Colour-blind friendly, Adjustable
+  difficulty, Interactive tutorial (the story's jobs list), Subtitles (captions for the
+  night sounds and the wireless)
+- **Multiplayer:** Local multiplayer (Hold the Town: two, split screen; the story: up to
+  three), Local area network (Hold the Town: up to four; the rock: up to three)
+- **Player count:** 1 to 4
 - **Languages:** English
-- **Average session:** About an hour (a full story is 45 to 70 minutes)
+- **Average session:** About a half-hour (a night of Hold the Town is a quarter of an hour,
+  the full story 45 to 70 minutes)
 - **Made with:** Godot, Blender
-- **Content warnings / mature content:** none of itch's mature categories apply. It is a
-  horror game with creatures that are fought and burned, and people of the town who can be
-  taken; there is no gore beyond that. Mention "horror themes" in the description (it does).
+- **Content warnings / mature content:** none of itch's mature categories is meant for this,
+  but it is a messy horror game: creatures burst, burn and leave slime, and the people of
+  the town can be carried off into the sea. The description doesn't hide it.
 
 ## The images
 

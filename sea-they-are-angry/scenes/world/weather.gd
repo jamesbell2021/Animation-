@@ -51,6 +51,8 @@ var _flash: ColorRect
 var _lightning: DirectionalLight3D
 var _watchers: Node3D
 var _still: Array[StillBody] = []
+var _still_t := 0.0
+var _bodies: Array[String] = []
 var _strike_t := 20.0
 var _gust_t := 6.0
 var _gust := 0.0
@@ -163,11 +165,23 @@ func _build_lightning() -> void:
 # The drowned, standing in the sea round the island: pale, hunched, eyes lit.
 # Only shown while lightning is in the sky.
 # Those standing in the sea: the drowned themselves, each held still in a pose of its own.
-# (Got ready, on another thread, the first time it looks like storm.)
-func _ready_watchers() -> void:
-	if _still.is_empty():
-		for i in WATCHER_BODIES.size():
-			_still.append(StillBody.begin(WATCHER_BODIES[i], "idle", 0.35 + 0.6 * float(i)))
+# (Got ready the first time it looks like storm, and a bit at a time, so nothing waits on
+# it: the models fetched on another thread, then one begun every so often, each bent into
+# its pose on another thread too.)
+func _ready_watchers(delta: float) -> void:
+	_still_t -= delta
+	if _still_t > 0.0:
+		return
+	_still_t = 0.35
+	if _bodies.is_empty():
+		for m: String in WATCHER_BODIES:
+			_bodies.append(StillBody.path(m))
+			ResourceLoader.load_threaded_request(_bodies[-1])
+		return
+	if _still.size() < _bodies.size():
+		var path := _bodies[_still.size()]
+		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_LOADED:
+			_still.append(StillBody.begin(WATCHER_BODIES[_still.size()], ResourceLoader.load_threaded_get(path), "idle", 0.35 + 0.6 * float(_still.size())))
 		return
 	for b in _still:
 		if not b.done():
@@ -190,6 +204,11 @@ func _ready_watchers() -> void:
 				st.append_from(eye, 0, Transform3D(Basis(), b.marks[k]))
 		crowd.add_child(_multimesh(st.commit(), glow))
 		_watchers.add_child(crowd)
+	_still.clear()
+
+func _exit_tree() -> void:
+	for b in _still:
+		b.finish()
 	_still.clear()
 
 func _multimesh(mesh: Mesh, mat: Material) -> MultiMeshInstance3D:
@@ -242,7 +261,7 @@ func _process(delta: float) -> void:
 	wind_now = WIND_DIR.rotated(Vector3.UP, veer) * ((0.7 + storm * 5.0) * breathe + _gust * 3.5)
 	_apply_storm()
 	if _watchers == null and maxf(storm, _target) > 0.3 and DisplayServer.get_name() != "headless":
-		_ready_watchers()
+		_ready_watchers(delta)
 	if storm < 0.05:
 		return
 	_breakers(delta)
