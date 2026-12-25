@@ -31,9 +31,7 @@ static func _meshes() -> void:
 	th.radial_segments = 6
 	th.rings = 3
 	_thread_mesh = th
-	var c := BoxMesh.new()
-	c.size = Vector3(0.1, 0.06, 0.08)
-	_chunk_mesh = c
+	_chunk_mesh = lump(0.62)
 	# A sliver of wood: long, thin and pointed.
 	var sl := PrismMesh.new()
 	sl.size = Vector3(0.030, 0.19, 0.012)
@@ -62,6 +60,54 @@ static func flying(kind: String, thick: float, longer: float, far_off: float) ->
 		q.material = m
 		_cards[key] = q
 	return _cards[key]
+
+## A lump of something torn off: no two sides of it alike. Its material is scrap().
+static func lump(size: float) -> ArrayMesh:
+	var ball := SphereMesh.new()
+	ball.radius = 0.11 * size
+	ball.height = 0.2 * size
+	ball.radial_segments = 11
+	ball.rings = 6
+	var a := ball.get_mesh_arrays()
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var noise := FastNoiseLite.new()
+	noise.seed = 23
+	noise.frequency = 9.0 / size
+	for i in v.size():
+		var p := v[i]
+		var k := 1.0 + 0.75 * noise.get_noise_3dv(p)
+		v[i] = Vector3(p.x * 1.35 * k, maxf(p.y, -0.05 * size) * 0.7 * k, p.z * k)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in v.size():
+		st.set_smooth_group(0)
+		st.add_vertex(v[i])
+	for i: int in a[Mesh.ARRAY_INDEX]:
+		st.add_index(i)
+	st.generate_normals()
+	return st.commit()
+
+static var _scrap_mat: ShaderMaterial
+
+## Torn scraps, in the air and on the ground (shaders/gob.gdshader).
+static func scrap() -> ShaderMaterial:
+	if _scrap_mat == null:
+		_scrap_mat = ShaderMaterial.new()
+		_scrap_mat.shader = load("res://shaders/gob.gdshader")
+	return _scrap_mat
+
+static var _gone_t: CurveTexture
+
+## The size of something solid in the air: it can't fade, so it goes to nothing at the last.
+static func gone() -> CurveTexture:
+	if _gone_t == null:
+		var c := Curve.new()
+		c.add_point(Vector2(0.0, 1.0))
+		c.add_point(Vector2(0.74, 1.0))
+		c.add_point(Vector2(1.0, 0.0))
+		_gone_t = CurveTexture.new()
+		_gone_t.curve = c
+	return _gone_t
 
 static var _soft_mesh: QuadMesh
 static var _soft_tex: ImageTexture
@@ -249,6 +295,9 @@ static func emitter(parent: Node, at: Vector3, mesh: Mesh, color: Color, amount:
 		pm.particle_flag_align_y = true
 		pm.angular_velocity_min = 0.0
 		pm.angular_velocity_max = 0.0
+	elif mesh == _chunk_mesh:
+		p.material_override = scrap()
+		pm.scale_curve = gone()
 	else:
 		p.material_override = _mat(emissive, emissive > 0.0)
 	p.amount = amount
@@ -403,12 +452,12 @@ static func burst(parent: Node, at: Vector3) -> void:
 		return
 	Feel.shake(0.45, at)
 	_meshes()
-	emitter(parent, at, _chunk_mesh, Color(0.45, 0.55, 0.28, 1.0), 40, 1.1, Vector3.UP, 75.0, 3.0, 7.0, 12.0, 0.8, 2.2)
+	emitter(parent, at, _chunk_mesh, Color(0.36, 0.40, 0.20, 1.0), 34, 1.1, Vector3.UP, 75.0, 3.0, 7.5, 12.0, 0.5, 1.5)
 	_threads(parent, at, Color(0.7, 0.85, 0.35, 0.95), 70, 0.9, Vector3.UP, 85.0, 2.0, 7.0, 9.0, 0.8, 2.0)
 	_mist(parent, at, Color(0.6, 0.75, 0.4, 0.55), 14, 1.8, 90.0, 0.8, 2.2, -0.3, 1.6, 3.2)
 	var flash := OmniLight3D.new()
 	flash.light_color = Color(0.7, 1.0, 0.45)
-	flash.light_energy = 6.0
+	flash.light_energy = 3.0
 	flash.omni_range = 7.0
 	parent.add_child(flash)
 	flash.global_position = at + Vector3(0.0, 0.5, 0.0)

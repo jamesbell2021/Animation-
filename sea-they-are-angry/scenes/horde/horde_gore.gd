@@ -49,7 +49,7 @@ func _ready() -> void:
 	name = "HordeGore"
 	# Slime flies in drops and strings, along the way they're thrown; meat as torn lumps.
 	var drop := FX.flying("slime", 0.0055, 0.105, 0.0008)
-	var chunk := _lump(0.62)
+	var chunk := FX.lump(0.62)
 	var puff := FX.soft_puff()
 	for i in SPRAYS:
 		var spray := _emitter(drop, 120, 0.8, 15.0, 0.4, 1.6, false)
@@ -157,8 +157,8 @@ func _emitter(mesh: Mesh, amount: int, life: float, gravity: float, s0: float, s
 		mat.albedo_texture = FX._soft_tex
 	else:
 		# (Solid, so it can't fade: it goes to nothing in its last quarter.)
-		pm.scale_curve = _gone()
-	p.material_override = mat if soft else _gob()
+		pm.scale_curve = FX.gone()
+	p.material_override = mat if soft else FX.scrap()
 	p.amount = amount
 	p.lifetime = life
 	p.one_shot = true
@@ -168,27 +168,6 @@ func _emitter(mesh: Mesh, amount: int, life: float, gravity: float, s0: float, s
 	p.visibility_aabb = AABB(Vector3(-9, -3, -9), Vector3(18, 16, 18))
 	add_child(p)
 	return p
-
-# Torn scraps, in the air and on the ground.
-static var _gob_mat: ShaderMaterial
-
-static func _gob() -> ShaderMaterial:
-	if _gob_mat == null:
-		_gob_mat = ShaderMaterial.new()
-		_gob_mat.shader = load("res://shaders/gob.gdshader")
-	return _gob_mat
-
-static var _gone_t: CurveTexture
-
-static func _gone() -> CurveTexture:
-	if _gone_t == null:
-		var c := Curve.new()
-		c.add_point(Vector2(0.0, 1.0))
-		c.add_point(Vector2(0.74, 1.0))
-		c.add_point(Vector2(1.0, 0.0))
-		_gone_t = CurveTexture.new()
-		_gone_t.curve = c
-	return _gone_t
 
 # The dust and wet a blast drives out along the stones, all round, low.
 func _skirt() -> GPUParticles3D:
@@ -389,38 +368,12 @@ func streak(at: Vector3, dir: Vector3, colour: Color, length: float) -> void:
 	var x := Vector3.UP.cross(z).normalized()
 	_lay(4 + randi() % 2, Basis(x * length * 0.42 * (1.0 if randf() < 0.5 else -1.0), Vector3.UP, z * length), at, colour, 0.95)
 
-# A torn lump of something: a squashed ball pushed in and out, smooth and wet.
-static func _lump(size: float) -> ArrayMesh:
-	var ball := SphereMesh.new()
-	ball.radius = 0.11 * size
-	ball.height = 0.2 * size
-	ball.radial_segments = 11
-	ball.rings = 6
-	var a := ball.get_mesh_arrays()
-	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-	var noise := FastNoiseLite.new()
-	noise.seed = 23
-	noise.frequency = 9.0 / size
-	for i in v.size():
-		var p := v[i]
-		var k := 1.0 + 0.75 * noise.get_noise_3dv(p)
-		v[i] = Vector3(p.x * 1.35 * k, maxf(p.y, -0.05 * size) * 0.7 * k, p.z * k)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in v.size():
-		st.set_smooth_group(0)
-		st.add_vertex(v[i])
-	for i: int in a[Mesh.ARRAY_INDEX]:
-		st.add_index(i)
-	st.generate_normals()
-	return st.commit()
-
 func _build_litter() -> void:
 	_litter = MultiMesh.new()
 	_litter.transform_format = MultiMesh.TRANSFORM_3D
 	_litter.use_colors = true
-	var mesh := _lump(0.75)
-	mesh.surface_set_material(0, _gob())
+	var mesh := FX.lump(0.75)
+	mesh.surface_set_material(0, FX.scrap())
 	_litter.mesh = mesh
 	_litter.instance_count = LITTER
 	for i in LITTER:

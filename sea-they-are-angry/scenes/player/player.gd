@@ -724,18 +724,17 @@ func outlined() -> bool:
 	return _outlined
 
 ## A keeper who's hit flashes red for a moment (not with reduced flashing).
-static var _hurt_mat: StandardMaterial3D
+static var _hurt_mat: ShaderMaterial
 var _hurt_t := 0.0
 
 func _flash_hurt() -> void:
 	if Settings.calm_lights or rig == null:
 		return
 	if _hurt_mat == null:
-		_hurt_mat = StandardMaterial3D.new()
-		_hurt_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_hurt_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_hurt_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		_hurt_mat.albedo_color = Color(1.0, 0.15, 0.1, 0.55)
+		_hurt_mat = ShaderMaterial.new()
+		_hurt_mat.shader = load("res://shaders/struck.gdshader")
+		_hurt_mat.set_shader_parameter("color", Color(1.0, 0.15, 0.1))
+		_hurt_mat.set_shader_parameter("strength", 0.55)
 	var first := _hurt_t <= 0.0
 	_hurt_t = 0.12
 	if not first:

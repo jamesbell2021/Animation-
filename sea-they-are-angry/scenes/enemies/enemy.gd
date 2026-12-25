@@ -1004,7 +1004,7 @@ func _corpse_impulse() -> Vector3:
 
 ## A blow landing: the creature flashes pale for a moment, so the hit reads.
 const FLASH_TIME := 0.09
-static var _flash_mat: StandardMaterial3D
+static var _flash_mat: ShaderMaterial
 var _flash_meshes: Array = []
 var _flash_t := 0.0
 
@@ -1012,11 +1012,8 @@ func flash(time: float = FLASH_TIME) -> void:
 	if Settings.calm_lights:
 		return
 	if _flash_mat == null:
-		_flash_mat = StandardMaterial3D.new()
-		_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_flash_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		_flash_mat.albedo_color = Color(1.0, 0.95, 0.85, 0.7)
+		_flash_mat = ShaderMaterial.new()
+		_flash_mat.shader = load("res://shaders/struck.gdshader")
 	if _flash_meshes.is_empty():
 		for m in find_children("*", "MeshInstance3D", true, false):
 			# The body, not its eyes, glints or the pixel fire on it.

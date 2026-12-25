@@ -24,6 +24,12 @@ float noise(vec2 p) {
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
+varying float from_above;
+
+void vertex() {
+	from_above = smoothstep(0.52, 0.70, INV_VIEW_MATRIX[2].y);
+}
+
 void fragment() {
 	vec3 c = texture(albedo_tex, UV).rgb * tint;
 	// Burning, it chars in patches, and the fire shows in the cracks between them.
@@ -35,10 +41,14 @@ void fragment() {
 		crack *= 0.75 + 0.25 * sin(TIME * 23.0 + n * 40.0);
 	}
 	// Lifted a little: they are dark things on dark ground, and must be seen.
-	ALBEDO = mix(c * 1.12 + vec3(0.006, 0.01, 0.014), vec3(1.0), flash * 0.6);
+	float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float rim = pow(edge, rim_power);
+	// A blow landing lights all of it from overhead, so it reads in a crowd; from the ground
+	// only its edges catch.
+	float hit = flash * mix(0.12 + 0.8 * edge * edge, 1.0, from_above);
+	ALBEDO = mix(c * 1.12 + vec3(0.006, 0.01, 0.014), vec3(1.0), hit * 0.6);
 	ROUGHNESS = 0.8;
-	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), rim_power);
-	EMISSION = rim_color * rim * rim_energy + vec3(1.0, 0.95, 0.85) * flash * 1.6 + vec3(1.0, 0.35, 0.08) * burn * rim * 1.4 + mix(vec3(1.0, 0.14, 0.01), vec3(1.0, 0.45, 0.1), crack) * crack * 3.0;
+	EMISSION = rim_color * rim * rim_energy + vec3(1.0, 0.95, 0.85) * hit * 1.6 + vec3(1.0, 0.35, 0.08) * burn * rim * 1.4 + mix(vec3(1.0, 0.14, 0.01), vec3(1.0, 0.45, 0.1), crack) * crack * 3.0;
 	if (fade > 0.0) {
 		// Going: eaten away in patches, burnt through at their edges if it's alight, and
 		// melting if it isn't.
