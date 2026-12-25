@@ -109,6 +109,8 @@ func _process(_delta: float) -> bool:
 		var splash := root.get_node_or_null("StudioSplash")
 		if splash:
 			splash.free()
+		# The game's settings have had their say about the window: a film is the screen's size.
+		root.size = DisplayServer.screen_get_size()
 		_open()
 		return false
 	if _ready_at < 0:

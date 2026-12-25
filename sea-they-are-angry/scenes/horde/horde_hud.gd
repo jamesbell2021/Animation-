@@ -43,6 +43,9 @@ func _ready() -> void:
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
+	# A soft dark along the top, for the wave and the seven to be read against: the sky and
+	# the slates are dark enough, the shops' white signs aren't.
+	_root.add_child(_dusk(118.0, 0.62))
 	_xp = _bar(Color(0.35, 0.95, 0.85), Color(0.0, 0.0, 0.0, 0.35))
 	_xp.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	_xp.custom_minimum_size.y = 5.0
@@ -245,6 +248,24 @@ func _arrow(at: Vector2, dir: Vector2, s: float, c: Color) -> void:
 	var back := PackedVector2Array([at + dir * s * 1.35, at - dir * s * 0.72 + n * s * 1.08, at - dir * s * 0.72 - n * s * 1.08])
 	_arrows.draw_colored_polygon(back, Color(0.0, 0.0, 0.0, 0.7 * c.a))
 	_arrows.draw_colored_polygon(pts, c)
+
+func _dusk(height: float, dark: float) -> TextureRect:
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	ramp.colors = PackedColorArray([Color(0.01, 0.02, 0.04, dark), Color(0.01, 0.02, 0.04, dark * 0.62), Color(0.01, 0.02, 0.04, 0.0)])
+	var tex := GradientTexture2D.new()
+	tex.gradient = ramp
+	tex.width = 4
+	tex.height = 64
+	tex.fill_from = Vector2(0.0, 0.0)
+	tex.fill_to = Vector2(0.0, 1.0)
+	var t := TextureRect.new()
+	t.texture = tex
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	t.offset_bottom = height
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t
 
 func _label(size: int, color: Color) -> Label:
 	var l := Label.new()

@@ -402,6 +402,14 @@ func _nearest_fighter(p: Vector3) -> Node3D:
 			best = f
 	return best
 
+## The night's about to stand still (somebody's choosing): nobody's left lit by a blow.
+func unlit() -> void:
+	for m in mobs:
+		if m.shown_flash > 0.0 and m.mesh != null and is_instance_valid(m.mesh):
+			m.flash = 0.0
+			m.shown_flash = 0.0
+			m.mesh.set_instance_shader_parameter("flash", 0.0)
+
 func _step(m: Mob, delta: float) -> void:
 	var cfg: Dictionary = KINDS[m.kind]
 	m.flash = maxf(0.0, m.flash - delta * 7.0)
@@ -655,6 +663,10 @@ func _land_blow(m: Mob, cfg: Dictionary) -> void:
 
 # ---- being hit ----
 
+## How brightly a blow that took this share of its health lights it.
+static func lit_by(share: float) -> float:
+	return clampf(0.25 + 3.0 * share, 0.25, 1.0)
+
 ## A blow on a creature: `dir` the way it's thrown (flat), `by` the keeper's slot (-1:
 ## no one's), `push` how hard it's shoved (1 a bullet's nudge; 5 a boathook's sweep).
 func hurt(m: Mob, dmg: int, dir: Vector3, by: int = -1, push: float = 1.0, quiet: bool = false) -> void:
@@ -664,9 +676,10 @@ func hurt(m: Mob, dmg: int, dir: Vector3, by: int = -1, push: float = 1.0, quiet
 		return
 	var cfg: Dictionary = KINDS[m.kind]
 	m.hp -= dmg
-	# (Not for what burns it, many times a second: it would be white from end to end.)
+	# As hard as the blow was to it: a Sten's bullets kept a crab lit from end to end. (And
+	# not at all for what burns it, many times a second.)
 	if not quiet:
-		m.flash = 1.0
+		m.flash = maxf(m.flash, lit_by(float(dmg) / float(maxi(1, m.max_hp))))
 	m.last_by = by
 	m.how = how
 	var flat := Vector3(dir.x, 0.0, dir.z)
@@ -1160,7 +1173,7 @@ func apply_snap(data: PackedByteArray) -> void:
 		m.blown = st & 0x20 != 0
 		var hp8 := kb >> 4
 		if hp8 < m.net_hp:
-			m.flash = 1.0
+			m.flash = maxf(m.flash, lit_by(float(m.net_hp - hp8) / 15.0))
 		m.net_hp = hp8
 		if state != m.state:
 			_puppet_state(m, state)

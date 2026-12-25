@@ -371,9 +371,14 @@ func _direct_split(t: float) -> void:
 func _setup_knack() -> void:
 	pass
 func _direct_knack(t: float) -> void:
-	if at(0.7, t, "level"):
+	if at(-1.6, t, "more"):
+		crowd(26, 5.0, 11.0)
+		bring("bloated", clampf(g.fighters[0].global_position.x + 7.0, -18.0, 18.0), 3.0, true)
+	if at(1.9, t, "again"):
+		crowd(18, 8.0, 13.0)
+	if at(0.6, t, "level"):
 		g.add_xp(g.xp_needed() - g.xp)
-	if at(2.7, t, "pick"):
+	if at(1.7, t, "pick"):
 		g.choose(0, 2)
 
 # Building: a petrol drum out in front, two barricades across the quay behind it, and what

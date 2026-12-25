@@ -60,13 +60,13 @@ void fragment() {
 	// Not on what faces away altogether (the underside of a hat's brim), and less of it near
 	// to, where there's all the rest of it to see.
 	float rim = pow(edge, rim_power) * smoothstep(-0.30, -0.02, toward) * mix(0.35, 1.0, smoothstep(3.0, 11.0, -VERTEX.z));
-	// A blow landing lights all of it from overhead, so it reads in a crowd; from the ground
-	// only its edges catch.
-	float hit = flash * mix(0.12 + 0.8 * edge * edge, 1.0, from_above);
-	ALBEDO = mix(c * lift + vec3(0.006, 0.01, 0.014), vec3(1.0), hit * 0.6);
+	// A blow landing lights it from overhead, so it reads in a crowd, with its own skin still
+	// showing (it was a white cut-out); from the ground only its edges catch.
+	float hit = flash * mix(0.12 + 0.8 * edge * edge, 0.30 + 0.70 * edge, from_above);
+	ALBEDO = mix(c * lift + vec3(0.006, 0.01, 0.014), vec3(1.0), hit * 0.45);
 	ROUGHNESS = texture(rough_tex, UV).g * rough_most;
 	NORMAL_MAP = texture(normal_tex, UV).rgb;
-	EMISSION = rim_color * rim * rim_energy + vec3(1.0, 0.95, 0.85) * hit * 1.6 + vec3(1.0, 0.22, 0.03) * burn * rim * 0.8 + fire;
+	EMISSION = rim_color * rim * rim_energy + (c * 2.2 + vec3(0.42, 0.38, 0.32)) * hit * 1.3 + vec3(1.0, 0.22, 0.03) * burn * rim * 0.8 + fire;
 	if (swell > 0.0) {
 		float vein;
 		vec3 inside = swollen_light(at, UV, core, 1.0 - edge, swell, clamp(burn * 3.0, 0.0, 1.0), from_above, vein);

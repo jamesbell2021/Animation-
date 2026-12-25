@@ -887,6 +887,7 @@ func _pick_step(delta: float) -> void:
 					hordehud.show_picks(i, picks[i])
 				# Alone, the fight waits while they choose; with others it doesn't.
 				if _solo() and not quick:
+					swarm.unlit()
 					get_tree().paused = true
 			continue
 		pick_t[i] = float(pick_t[i]) - delta
