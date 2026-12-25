@@ -285,6 +285,9 @@ func _bend(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
 	_mat.set_shader_parameter("toward", toward)
 	_mat.set_shader_parameter("sway", _sway)
 	_mat.set_shader_parameter("glow", _rise)
+	# (The sea heaps up on it: escape_sea.gdshader's height.)
+	var heap := 0.16 + (float(escape.call("sea_height", global_position.x, global_position.z)) if escape != null else 0.0)
+	_mat.set_shader_parameter("water", Terrain.SEA_LEVEL + heap)
 	_glow.position = _bez(a, b, c, d, 0.7) + Vector3(0.0, 0.5, 0.0)
 
 static var _arm: ArrayMesh

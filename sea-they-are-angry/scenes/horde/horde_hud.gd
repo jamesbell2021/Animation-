@@ -144,7 +144,8 @@ func _ready() -> void:
 		blot.visible = false
 		var mat := ShaderMaterial.new()
 		mat.shader = load("res://shaders/lens_slime.gdshader")
-		mat.set_shader_parameter("sheet", load("res://art/textures/lens_splats.png"))
+		mat.set_shader_parameter("sheet", Look.mipped("res://art/textures/lens_splats.png"))
+		mat.set_shader_parameter("noise", HordeFx.noise())
 		blot.material = mat
 		glass.add_child(blot)
 	_root.add_child(glass)

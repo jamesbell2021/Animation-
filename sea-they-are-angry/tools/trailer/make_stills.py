@@ -33,12 +33,13 @@ STILLS = {
     "05_the_eel": ("eel", 4.6, 40),
     "06_what_they_have_to_break": ("build", 7.4, 45),
     "07_the_kraken_rises": ("rise", 3.6, 40),
-    "08_the_escape": ("arm", 2.0, 30),
+    "08_the_escape": ("arm", 2.45, 40),
     "09_the_storm": ("rear", 2.6, 40),
     "10_it_cannot_abide_the_light": ("blind", 1.6, 30),
     "11_the_seven_of_kirkhaven": ("s_talk", 3.6, 20),
     "12_the_camp": ("s_camp", 1.5, 30),
     "13_an_evenings_fishing": ("f_land", 2.0, 20),
+    "14_keep_the_light": ("s_lamp", 3.0, 40),
 }
 
 

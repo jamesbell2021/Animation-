@@ -85,6 +85,8 @@ var _storeys := 1
 var _pitch := 0.0
 var _ridge := 0.0
 var _roof_tint := Color.WHITE
+var _sign: Node3D
+var _sign_t := 0.0
 
 func _ready() -> void:
 	add_to_group("houses")
@@ -552,11 +554,47 @@ func _pub_front(b: HarbourProps.Batch, rng: RandomNumberGenerator) -> void:
 	b.rod("paint", Vector3(x, y, 0.0), Vector3(x, y, 1.1), 0.028, BLACK, 5)
 	if _storeys == 2:
 		b.rod("paint", Vector3(x, y + 0.5, 0.0), Vector3(x, y, 0.75), 0.02, BLACK, 4)
-	for z: float in [0.48, 0.92]:
-		b.rod("paint", Vector3(x, y, z), Vector3(x, y - 0.12, z), 0.012, BLACK, 3)
-	b.box("paint", Vector3(0.05, 0.74, 0.6), Vector3(x, y - 0.49, 0.7), BLACK)
-	b.box("paint", Vector3(0.07, 0.62, 0.48), Vector3(x, y - 0.49, 0.7), paint.lightened(0.1))
-	b.box("paint", Vector3(0.08, 0.2, 0.26), Vector3(x, y - 0.44, 0.7), GILT)
+	_hang_sign(b.xf * Vector3(x, y, 0.7))
+
+# The inn's painted board, both sides the same, on two hooks under the bracket (which runs
+# out from the wall): it swings in the wind (_process).
+func _hang_sign(at: Vector3) -> void:
+	_sign = Node3D.new()
+	_sign.position = at
+	add_child(_sign)
+	var b := HarbourProps.Batch.new()
+	for z: float in [-0.22, 0.22]:
+		b.rod("iron", Vector3(0.0, 0.03, z), Vector3(0.0, -0.13, z), 0.012, BLACK, 4)
+	b.box("paint", Vector3(0.035, 0.62, 0.48), Vector3(0.0, -0.49, 0.0), BLACK)
+	for s: float in [-1.0, 1.0]:
+		b.box("paint", Vector3(0.062, 0.055, 0.59), Vector3(0.0, -0.49 + s * 0.3375, 0.0), BLACK)
+		b.box("paint", Vector3(0.062, 0.62, 0.055), Vector3(0.0, -0.49, s * 0.2675), BLACK)
+	b.build(_sign)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = Look.mipped("res://art/textures/inn_sign.png")
+	mat.roughness = 0.6
+	mat.metallic_specular = 0.3
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	for s: float in [-1.0, 1.0]:
+		var face := MeshInstance3D.new()
+		var quad := QuadMesh.new()
+		quad.size = Vector2(0.48, 0.62)
+		face.mesh = quad
+		face.material_override = mat
+		face.position = Vector3(s * 0.0185, -0.49, 0.0)
+		face.rotation.y = s * PI * 0.5
+		_sign.add_child(face)
+
+# Hung square to the wall, it's the wind along the street that catches it.
+func _process(delta: float) -> void:
+	if _sign == null:
+		set_process(false)
+		return
+	_sign_t += delta
+	var wind := Weather.wind_now.x
+	var gust := 0.5 + 0.5 * sin(_sign_t * 0.37) * sin(_sign_t * 0.83 + 1.0)
+	var lean := clampf(wind * 0.018, -0.3, 0.3) * (0.4 + 0.6 * gust)
+	_sign.rotation.z = lean + (0.015 + minf(absf(wind) * 0.012, 0.16)) * gust * sin(_sign_t * 3.7)
 
 # A fish shed or ice house: wide boarded double doors on strap hinges, a concrete
 # apron, a lamp on the wall, a board over the doors if it has a name.

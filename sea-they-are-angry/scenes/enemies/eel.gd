@@ -268,10 +268,36 @@ func _draw_body() -> void:
 		pts.append(s.global_position)
 	pts.append(_head.global_position)
 	_body_mat.set_shader_parameter("pts", pts)
+	_body_mat.set_shader_parameter("ups", _ups(pts))
 	var box := AABB(pts[0], Vector3.ZERO)
 	for p in pts:
 		box = box.expand(p)
 	_tube.custom_aabb = box.grow(2.0)
+
+# Which way its back is at each of these. It's carried along from one to the next, and only
+# eased toward the sky where it runs level: straight from the sky, its skin wrung itself
+# round wherever it turned through the vertical (the neck, bending back on the lamp).
+func _ups(pts: PackedVector3Array) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var up := Vector3.UP
+	var was := Vector3.ZERO
+	for i in pts.size():
+		var fwd := pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]
+		fwd = fwd.normalized() if fwd.length() > 0.001 else (was if was != Vector3.ZERO else Vector3.FORWARD)
+		if was != Vector3.ZERO and was.dot(fwd) > -0.98:
+			up = Quaternion(was, fwd) * up
+		up -= fwd * up.dot(fwd)
+		var sky := Vector3.UP - fwd * fwd.y
+		if up.length() < 0.05:
+			up = sky if sky.length() > 0.05 else fwd.cross(Vector3.RIGHT)
+		up = up.normalized()
+		var level := sky.length()
+		if level > 0.1:
+			var by := up.signed_angle_to(sky / level, fwd)
+			up = up.rotated(fwd, by * 0.6 * level * (0.5 + 0.5 * cos(by)))
+		out.append(up)
+		was = fwd
+	return out
 
 # ---- the line it goes along ----
 

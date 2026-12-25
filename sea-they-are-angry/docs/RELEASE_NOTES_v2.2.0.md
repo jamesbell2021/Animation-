@@ -49,7 +49,8 @@ harbour light is worth waiting for, too.
   on its way. It was a flat hoop.
 - **And when it lands, the sea stands up**: a wall of white water all along it, a column out
   of the middle, and then it rains back down. It used to land without a splash. Every other
-  big splash in the game is made of the same water.
+  big splash in the game is made of the same water. Where the arm stands up out of the sea it
+  breaks white round it, and what it brought up with it runs back down its skin.
 
 ## Hold the Town
 
@@ -62,6 +63,8 @@ harbour light is worth waiting for, too.
 - **The ring round your feet shows on anything**, slime included, and has a point on it the
   way you're aiming. Being hit no longer turns a keeper black and red from head to foot.
 - **Slime stops at the edge of the quay.** It used to hang out over the harbour.
+- **What hits the glass is slime**: thick, wet and out of focus, bending the street behind it,
+  with the light gathering in every drip. It was flat green stars.
 - **The boathook's swing leaves a bright arc** as wide as its reach, over the shoulder and
   through your keeper's own eyes too.
 - **Someone being carried off hangs over its shoulder**, kicking and beating on its back.
@@ -85,6 +88,9 @@ harbour light is worth waiting for, too.
 ## And
 
 - The game has an icon: a face you'll get to know.
+- The Creel has its sign up, a lobster and the pot he's just walked out of, and it swings in
+  the wind. It was a blank board. The street lamps have proper hoods, and their moths have
+  wings.
 
 ## Known
 

@@ -108,6 +108,7 @@ Start as **Draft** to check the page, then **Public**.
   11. `screenshots/11_the_seven_of_kirkhaven.jpg`: talking to one of the seven
   12. `screenshots/12_the_camp.jpg`: the old camp at night
   13. `screenshots/13_an_evenings_fishing.jpg`: a fish out of the water, off the pier
+  14. `screenshots/14_keep_the_light.jpg`: the rock on a squally night, the lamp on a landing
 
 ## The films
 

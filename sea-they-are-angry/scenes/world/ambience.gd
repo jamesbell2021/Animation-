@@ -105,7 +105,7 @@ func _far(delta: float) -> void:
 func _duck(db: float) -> void:
 	Audio.ambient_duck = db
 
-# Moths in a lamp's light: a dozen pale specks going round it.
+# Moths in a lamp's light: a handful of them going round it.
 func _swarm_of_moths(at: Vector3) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
 	p.amount = 9
@@ -138,15 +138,9 @@ func _swarm_of_moths(at: Vector3) -> GPUParticles3D:
 	pm.color_ramp = gt
 	p.process_material = pm
 	var q := QuadMesh.new()
-	q.size = Vector2(0.035, 0.028)
-	var m := StandardMaterial3D.new()
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.vertex_color_use_as_albedo = true
-	m.albedo_color = Color(0.95, 0.88, 0.72)
-	m.emission_enabled = true
-	m.emission = Color(0.9, 0.75, 0.5)
-	m.emission_energy_multiplier = 0.5
+	q.size = Vector2(0.065, 0.065)
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/moth.gdshader")
 	q.material = m
 	p.draw_pass_1 = q
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

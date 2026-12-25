@@ -15,9 +15,14 @@ uniform float tip = 0.12;
 uniform float sway = 0.0;
 uniform float glow = 1.0;
 uniform vec3 glow_color : source_color = vec3(0.35, 1.0, 0.9);
+// How high the water stands at its foot (world y): it breaks white round it there, and
+// what the arm has brought up with it runs back down.
+uniform float water = -0.35;
+uniform float froth = 1.0;
 
 varying vec3 skin_at;
 varying float cup;
+varying float above;
 
 float hash(vec3 p) {
 	return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
@@ -52,7 +57,11 @@ void vertex() {
 	at += side * sin(t * 7.0 - sway * 2.1) * 0.35 * t * t;
 	float curl = smoothstep(0.78, 1.0, t);
 	at += (-belly * 0.9 - along * 0.5) * curl * curl;
-	VERTEX = at + (side * VERTEX.x + belly * VERTEX.z + along * UV2.x) * r;
+	vec3 across = (side * VERTEX.x + belly * VERTEX.z) * r;
+	VERTEX = at + across + along * UV2.x * r;
+	above = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y - water;
+	// The froth stands off its skin.
+	VERTEX += across * froth * 0.24 * exp(-max(above, 0.0) * 4.5) * step(-1.5, above);
 	NORMAL = normalize(side * NORMAL.x + belly * NORMAL.z + along * NORMAL.y);
 	skin_at = vec3(UV.x, t * 11.0, UV.y);
 	cup = UV2.y;
@@ -74,6 +83,18 @@ void fragment() {
 	col = mix(col, vec3(0.1, 0.11, 0.1), wart * 0.4 * dark);
 	// In the folds either side of the belly, no light gets.
 	col *= 1.0 - 0.55 * smoothstep(0.2, 0.0, abs(skin_at.z - 0.5)) * (1.0 - cup) * step(length(skin_at.xz), 1.001);
+	// White where it breaks the water, with a torn top edge that climbs and falls back,
+	// and runs of it coming down from higher up.
+	vec3 round_ = vec3(skin_at.x, skin_at.z, 0.0);
+	float lap = noise(round_ * 2.4 + vec3(3.0, 1.0, sway * 1.5));
+	float torn = noise(round_ * 8.0 + vec3(0.0, above * 5.0 + sway * 1.2, sway * 2.6));
+	float reach = 0.04 + 0.62 * lap * lap + 0.34 * torn;
+	float bubbles = noise(vec3(round_.xy * 15.0, above * 9.0 + sway * 3.4));
+	float white = froth * smoothstep(-0.12, 0.16, reach - above + (bubbles - 0.5) * 0.16);
+	float run = noise(round_ * 11.0 + vec3(0.0, 0.0, above * 0.8 + sway * 2.4));
+	run = froth * smoothstep(0.64, 0.86, run) * exp(-max(above - reach, 0.0) * 0.85) * 0.5;
+	white = max(white, run) * (1.0 - cup);
+	col = mix(col, vec3(0.66, 0.71, 0.70) * (0.62 + 0.42 * bubbles), white);
 	ALBEDO = col;
 	// Bumped by its own skin.
 	float bump = (fine * 0.35 + wart * 0.35) * (1.0 - cup) * 0.035;
@@ -84,7 +105,9 @@ void fragment() {
 	float det = dot(dx, rx);
 	vec3 slope = sign(det) * (dFdx(bump) * rx + dFdy(bump) * ry);
 	NORMAL = normalize(abs(det) * NORMAL - slope);
-	ROUGHNESS = mix(0.14, 0.34, fine);
+	// (A heap of froth takes the light from above, as the foam about it does.)
+	NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, min(white * 1.1, 0.8)));
+	ROUGHNESS = mix(mix(0.14, 0.34, fine), 0.9, white);
 	SPECULAR = 0.6;
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	// The light's down in the cups, no two the same, and it runs along the arm in waves.

@@ -381,7 +381,7 @@ func _show(v: Folk, delta: float) -> void:
 		# Arms up and running for their lives.
 		v.rig.layer("upper_arm.L", Vector3(-0.5, 0.0, 0.35))
 		v.rig.layer("upper_arm.R", Vector3(-0.5, 0.0, -0.35))
-	v.tag.position = v.seen + Vector3(0.0, 2.2, 0.0)
+	v.tag.position = v.seen + Vector3(0.0, 2.0, 0.0)
 	v.tag.text = "%s: %s" % [v.title, DEEDS.get(v.id, "")] if v.say_t > 0.0 else v.title
 	if v.facing == null and v.say_t <= 0.0:
 		for i in game.seats.size():

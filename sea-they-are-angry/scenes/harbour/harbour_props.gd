@@ -143,6 +143,31 @@ class Batch:
 		var x := y.cross(ref).normalized()
 		cyl(key, r, r if r_end < 0.0 else r_end, length, (a + b) * 0.5, col, segs, Basis(x, y, x.cross(y)))
 
+	## A pipe through `pts`, as thick at each as `radii` says: one skin, so it bends without
+	## coming open at the joints.
+	func tube(key: String, pts: PackedVector3Array, radii: PackedFloat32Array, col: Color = Color.WHITE, segs: int = 8) -> void:
+		var side := Vector3.RIGHT
+		var rows: Array[PackedVector3Array] = []
+		var outs: Array[PackedVector3Array] = []
+		for i in pts.size():
+			var along := (pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]).normalized()
+			side = side - along * side.dot(along)
+			side = side.normalized() if side.length() > 0.01 else along.cross(Vector3.FORWARD).normalized()
+			var up := side.cross(along)
+			var row := PackedVector3Array()
+			var out := PackedVector3Array()
+			for j in segs + 1:
+				var a := TAU * float(j) / float(segs)
+				var n := side * cos(a) + up * sin(a)
+				out.append(n)
+				row.append(pts[i] + n * radii[i])
+			rows.append(row)
+			outs.append(out)
+		for i in pts.size() - 1:
+			for j in segs:
+				smooth_quad(key, rows[i][j + 1], rows[i][j], rows[i + 1][j], rows[i + 1][j + 1],
+					outs[i][j + 1], outs[i][j], outs[i + 1][j], outs[i + 1][j + 1], col)
+
 	## A ball, or with three different radii a pebble or a dome.
 	func ball(key: String, radius: Vector3, pos: Vector3, col: Color = Color.WHITE, segs: int = 8, rings: int = 5) -> void:
 		for j in rings:
@@ -649,21 +674,23 @@ static func lamp_post(height: float = 4.6) -> Node3D:
 	b.box("iron", Vector3(0.02, 0.03, 0.012), Vector3(0.03, 0.62, 0.112), IRON)
 	b.cyl("iron", 0.1, 0.07, 0.08, Vector3(0.0, 1.19, 0.0), steel, 10)
 	var neck := height - 0.4
-	b.rod("iron", Vector3(0.0, 1.23, 0.0), Vector3(0.0, neck, 0.0), 0.07, steel, 8, 0.048)
-	# The swan neck: a quarter turn over to the arm.
+	# Up, and the swan neck: a quarter turn over to the arm.
 	var bend := 0.45
-	var prev := Vector3(0.0, neck, 0.0)
-	for i in 4:
-		var a := deg_to_rad(80.0) * float(i + 1) / 4.0
-		var p := Vector3(0.0, neck + sin(a) * bend, (1.0 - cos(a)) * bend)
-		b.rod("iron", prev, p, 0.047, steel, 6, 0.045)
-		prev = p
-	var tip := Vector3(0.0, prev.y + 0.04, reach - 0.25)
-	b.rod("iron", prev, tip, 0.045, steel, 6, 0.04)
-	# The lantern: a thin canopy with the bowl slung under it.
+	var way := PackedVector3Array([Vector3(0.0, 1.21, 0.0), Vector3(0.0, 1.9, 0.0), Vector3(0.0, neck, 0.0)])
+	var thick := PackedFloat32Array([0.07, 0.065, 0.048])
+	for i in 7:
+		var a := deg_to_rad(80.0) * float(i + 1) / 7.0
+		way.append(Vector3(0.0, neck + sin(a) * bend, (1.0 - cos(a)) * bend))
+		thick.append(0.046)
+	var tip := Vector3(0.0, way[-1].y + 0.04, reach - 0.25)
+	way.append(tip)
+	thick.append(0.04)
+	b.tube("iron", way, thick, steel, 10)
+	b.cyl("iron", 0.058, 0.058, 0.05, Vector3(0.0, neck - 0.02, 0.0), steel.darkened(0.15), 10)
+	# The lantern: a pressed hood with the bowl slung under it.
 	var head := Vector3(0.0, tip.y, reach + 0.1)
-	b.box("iron", Vector3(0.25, 0.05, 0.74), head + Vector3(0.0, 0.03, 0.0), steel.lightened(0.1))
-	b.box("iron", Vector3(0.16, 0.1, 0.16), head + Vector3(0.0, 0.0, -0.3), steel)
+	_lamp_hood(b, head)
+	b.cyl("iron", 0.06, 0.075, 0.17, head + Vector3(0.0, 0.035, -0.42), steel, 8, Basis(Vector3.RIGHT, PI * 0.5))
 	b.build(root)
 	var lens := MeshInstance3D.new()
 	lens.name = "Lens"
@@ -690,6 +717,54 @@ static func lamp_post(height: float = 4.6) -> Node3D:
 	bulb.position = lens.position + Vector3(0.0, -0.08, 0.0)
 	root.add_child(bulb)
 	return root
+
+# The hood of a street lamp, seen from overhead more than any other part of it: vaulted and
+# round at its ends, a rolled rim, two catches, a cowl over the works at the back. The paint's
+# chalky, the rim's rusting, and the gulls have been.
+static func _lamp_hood(b: Batch, at: Vector3) -> void:
+	const LONG := 10
+	const ROUND := 8
+	var half := 0.40
+	var paint_ := Color(0.40, 0.375, 0.33)
+	var rust := Color(0.23, 0.125, 0.075)
+	var white := Color(0.74, 0.72, 0.66)
+	var pts := []
+	var ns := []
+	var cs := []
+	for i in LONG + 1:
+		# (Closer together at the ends, where it rounds off.)
+		var z := -cos(PI * float(i) / LONG) * half
+		var k := sqrt(maxf(0.0, 1.0 - pow(absf(z) / half, 3.6)))
+		var row := PackedVector3Array()
+		var nrow := PackedVector3Array()
+		var crow := PackedColorArray()
+		for j in ROUND + 1:
+			var a := PI * float(j) / ROUND
+			var out := Vector3(cos(a) * 0.155 * (0.12 + 0.88 * k), sin(a) * 0.092 * (0.1 + 0.9 * k), z)
+			row.append(at + out)
+			nrow.append(Vector3(cos(a) / 0.155, sin(a) / 0.092, signf(z) * pow(absf(z) / half, 5.0) * 14.0).normalized())
+			var c := paint_.lightened(0.10 * sin(a)) if j > 0 and j < ROUND else paint_.lerp(rust, 0.65)
+			var grime := sin(z * 41.0 + float(j) * 2.7) * sin(z * 17.0 - float(j) * 1.3)
+			c = c.lerp(rust, 0.45 * maxf(0.0, grime - 0.45)) if grime > 0.0 else c.darkened(0.16 * -grime)
+			if j in [3, 4] and i in [3, 4, 7]:
+				c = c.lerp(white, 0.75)
+			crow.append(c)
+		pts.append(row)
+		ns.append(nrow)
+		cs.append(crow)
+	for i in LONG:
+		for j in ROUND:
+			var st := b._tool("paint")
+			for v: Array in [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]]:
+				var n: Vector3 = ns[v[0]][v[1]]
+				b._corner(st, pts[v[0]][v[1]], n, Vector3.BACK, Vector2.ZERO, cs[v[0]][v[1]])
+	# The rim, a pressed seam down the middle, the catches, the cowl.
+	for s: float in [-1.0, 1.0]:
+		b.box("paint", Vector3(0.014, 0.024, 0.40), at + Vector3(s * 0.151, -0.004, 0.0), paint_.lerp(rust, 0.55))
+		b.box("paint", Vector3(0.022, 0.034, 0.05), at + Vector3(s * 0.158, 0.012, 0.10), IRON.lightened(0.2))
+	b.box("paint", Vector3(0.012, 0.012, 0.52), at + Vector3(0.0, 0.092, 0.02), paint_.darkened(0.22))
+	b.box("paint", Vector3(0.12, 0.05, 0.15), at + Vector3(0.0, 0.082, -0.23), paint_.darkened(0.12))
+	b.box("paint", Vector3(0.13, 0.012, 0.16), at + Vector3(0.0, 0.112, -0.23), paint_.lightened(0.06))
 
 ## A red telephone kiosk, glazed on three sides, its door toward +Z. The OmniLight3D
 ## "Light" inside starts at energy 0: turn it up and the glass shows the lit inside.
@@ -733,9 +808,11 @@ static func phone_box() -> Node3D:
 	pane.roughness = 0.1
 	pane.cull_mode = BaseMaterial3D.CULL_DISABLED
 	b.build(root, {"glass": pane})
-	var plate := lettering("TELEPHONE", 0.56, 0.1, Color(0.08, 0.08, 0.08), false)
-	plate.position = Vector3(0.0, 2.17, h + 0.014)
-	root.add_child(plate)
+	for face in 4:
+		var turn := Basis(Vector3.UP, PI * 0.5 * float(face))
+		var plate := lettering("TELEPHONE", 0.56, 0.1, Color(0.08, 0.08, 0.08), false)
+		plate.transform = Transform3D(turn, turn * Vector3(0.0, 2.17, h + 0.014))
+		root.add_child(plate)
 	var light := OmniLight3D.new()
 	light.name = "Light"
 	light.light_color = Color(1.0, 0.9, 0.68)

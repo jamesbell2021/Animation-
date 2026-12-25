@@ -67,7 +67,7 @@ EDITS["trailer"] = {
         {"shot": "fog", "in": 1.7, "len": 2.6, "gain": 4.0},
         {"card": [("The clock stuck.", "title", 76)], "len": 1.3, "mark": "stuck"},
         {"shot": "first", "in": 1.4, "len": "1b", "mark": "go"},
-        {"shot": "shotgun", "in": 0.55, "len": "1b"},
+        {"shot": "shotgun", "in": 0.82, "len": "1b"},
         {"shot": "rescue", "in": 0.9, "len": "1b"},
         {"shot": "fire", "in": 0.4, "len": "1b"},
         {"shot": "build", "in": 6.5, "len": "1b"},
@@ -91,7 +91,7 @@ EDITS["gameplay"] = {
     "size": (1280, 720), "out": "SeaTheyAreAngry-gameplay.mp4", "poster": ("light", 3.4), "tag": "One to four keepers · Windows and Linux",
     "rows": [
         # Straight in: four blows, a bar each, and the name.
-        {"shot": "shotgun", "in": 0.55, "len": "1b", "mark": "open", "fade_in": 0.1},
+        {"shot": "shotgun", "in": 0.82, "len": "1b", "mark": "open", "fade_in": 0.1},
         {"shot": "fire", "in": 0.4, "len": "1b"},
         {"shot": "arm", "in": 1.75, "len": "1b"},
         {"shot": "blind", "in": 1.0, "len": "1b", "tail": 1.0},
@@ -139,13 +139,13 @@ EDITS["promo"] = {
         {"shot": "t_kick", "in": 0.0, "len": "0.5b", "over": [("Kick it back in.", "title", 84)], "where": "high"},
         {"shot": "t_drum", "in": 0.3, "len": "1b", "over": [("Blow it up.", "title", 84)], "where": "high"},
         {"shot": "t_light", "in": 0.2, "len": "1.5b", "over": [("It cannot abide", "title", 84), ("the light.", "title", 84)], "where": "high"},
-        {"shot": "t_crab", "in": 0.4, "len": "1b"},
+        {"shot": "t_crab", "in": 0.2, "len": "1b"},
         {"shot": "t_taken", "in": 0.2, "len": "1b", "over": [("Don't let it take them.", "title", 76)], "where": "high"},
         {"shot": "t_eel", "in": 0.6, "len": "1b"},
         {"shot": "t_eel", "in": 4.6, "len": "0.5b"},
-        {"shot": "t_arm", "in": 1.75, "len": "1b"},
-        {"shot": "t_rise", "in": 2.4, "len": "1b"},
-        {"shot": "t_blind", "in": 0.4, "len": "1.5b", "tail": 1.6},
+        {"shot": "t_arm", "in": 1.95, "len": "1b"},
+        {"shot": "t_rise", "in": 1.55, "len": "1.5b"},
+        {"shot": "t_blind", "in": 0.4, "len": "1b", "tail": 1.6},
         {"title": True, "shot": "t_end", "in": 0.30, "speed": SLOW, "len": "2b", "mark": "title"},
     ],
     "music": [("music_finale.ogg", 8 * BAR, "open", "title+2.6", -1.0, 0.02, 2.0)],
@@ -241,7 +241,8 @@ def over_png(lines, where: str, path: Path) -> None:
         for text, kind, size in lines:
             spots.append((x, y))
             y += size * 1.3
-    for spread, blur, dark in ((5 if where == "high" else 2, 10 if where == "high" else 3, 235), (2, 2, 200)):
+    # (High up and big, a wide soft shade first: there may be a white wall behind it.)
+    for spread, blur, dark in ([(24, 46, 170), (5, 10, 235)] if where == "high" else [(2, 3, 235)]) + [(2, 2, 200)]:
         under = Image.new("L", (W, H), 0)
         ud = ImageDraw.Draw(under)
         for (text, kind, size), (x, y) in zip(lines, spots):
