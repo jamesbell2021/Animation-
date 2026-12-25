@@ -30,7 +30,8 @@ const BOOST_MULT := 1.3
 const WIDE_ENERGY := 1.2
 const FOCUS_ENERGY := 3.4
 ## The pool it makes where it lands, drawn in: how bright, and how deep a slab it's thrown on
-## (m either side of the ground, along the beam).
+## (m either side of the ground, along the beam) at the least. The flatter the beam comes in,
+## the longer the pool lies, and the deeper the slab.
 const POOL := 1.5
 const POOL_DEEP := Vector2(3.4, 2.2)
 const GUTTER_ENERGY := 0.35
@@ -93,8 +94,8 @@ func _ready() -> void:
 	_pool.texture_emission = rings()
 	_pool.modulate = Color(1.0, 0.84, 0.56)
 	_pool.emission_energy = 0.0
-	_pool.upper_fade = 0.5
-	_pool.lower_fade = 0.5
+	_pool.upper_fade = 0.2
+	_pool.lower_fade = 0.2
 	_pool.cull_mask = 0xFFFFF & ~Enemy.LAYER
 	_pool.visible = false
 	_light.add_child(_pool)
@@ -325,9 +326,13 @@ func _throw_pool(delta: float, base: float) -> void:
 	_pool_far = _pool_want if _pool_far <= 0.0 else lerpf(_pool_far, _pool_want, 1.0 - exp(-delta * 14.0))
 	# (Drawn in or spread again, it comes and goes at the one size.)
 	var across := 2.0 * _pool_far * tan(deg_to_rad(FOCUS_ANGLE)) * 1.05
-	_pool.size = Vector3(across, POOL_DEEP.x + POOL_DEEP.y, across)
+	var down := clampf(_light.global_basis.z.y, 0.12, 0.99)
+	var lies := minf(0.55 * across * sqrt(1.0 - down * down) / down, 0.7 * _pool_far)
+	var near := maxf(POOL_DEEP.x, lies)
+	var past := maxf(POOL_DEEP.y, lies)
+	_pool.size = Vector3(across, near + past, across)
 	# Its -Y runs down the beam, and it turns a little all the while.
-	_pool.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5) * Basis(Vector3.UP, _flicker_t * 0.13), Vector3(0.0, 0.0, -_pool_far + 0.5 * (POOL_DEEP.x - POOL_DEEP.y)))
+	_pool.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5) * Basis(Vector3.UP, _flicker_t * 0.13), Vector3(0.0, 0.0, -_pool_far + 0.5 * (near - past)))
 	_pool.emission_energy = POOL * base * _pool_on * (1.0 + 0.05 * sin(_flicker_t * 31.0))
 
 # How far along the beam the ground is, or the sea (0: further than it goes).

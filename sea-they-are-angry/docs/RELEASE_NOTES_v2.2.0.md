@@ -40,9 +40,9 @@ harbour light is worth waiting for, too.
   the thing come for it in one picture, and its skin can be made out from up there: slate and
   rust, wet, with weed and barnacles on it. What comes out of it when it's hurt is ropes and
   gobbets. (It bled pale plastic balls.)
-- **The rock's own lamp lands.** Where the beam comes down there's a blazing pool of it, and
-  what's in it stands out dark and smoking against the light. It was weaker on the ground
-  than the moon.
+- **The story's lamps land.** Where the beam comes down there's a blazing pool of it, as big
+  as the patch it burns, and what's in it stands out dark and smoking against the light. It
+  was weaker on the ground than the moon.
 - **So can the Escape be seen into**: the *Mary Ann* crosses under low cloud with the moon
   behind it, trailing her smoke. Where a great arm means to come down the water winds itself
   into a whirlpool as wide as the blow, foam round a dark throat, that glows red once it's

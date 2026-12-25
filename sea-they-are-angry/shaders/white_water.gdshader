@@ -54,7 +54,9 @@ void fragment() {
 }
 
 void light() {
-	// Through it as well as off it.
+	// Through it as well as off it. (Spray is white: it takes less of a light's colour than
+	// of its strength, or by a blue moon it's blue.)
 	float d = 0.5 + 0.5 * dot(NORMAL, LIGHT);
-	DIFFUSE_LIGHT += mix(0.42, 1.0, d) * ATTENUATION * LIGHT_COLOR / PI * (LIGHT_IS_DIRECTIONAL ? 1.25 * smoke_lit : 0.32);
+	vec3 lit = mix(vec3(dot(LIGHT_COLOR, vec3(0.2126, 0.7152, 0.0722))), LIGHT_COLOR, 0.5);
+	DIFFUSE_LIGHT += mix(0.42, 1.0, d) * ATTENUATION * lit / PI * (LIGHT_IS_DIRECTIONAL ? 1.25 * smoke_lit : 0.32);
 }

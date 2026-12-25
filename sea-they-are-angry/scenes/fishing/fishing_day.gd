@@ -90,6 +90,7 @@ var _eyes_at := Vector3.ZERO
 var _eyes_open := 0.0
 var _arm_mat: ShaderMaterial
 var _arm_up := 0.0
+var _foot_t := 0.0
 var _after_t := 0.0
 var _step := 0
 var _time := 0.0
@@ -474,7 +475,7 @@ func _open_eyes() -> void:
 	_arm_mat = ShaderMaterial.new()
 	_arm_mat.shader = load("res://shaders/sea_arm.gdshader")
 	_arm_mat.set_shader_parameter("thick", 0.78)
-	_arm_mat.set_shader_parameter("tip", 0.10)
+	_arm_mat.set_shader_parameter("tip", 0.06)
 	_arm_mat.set_shader_parameter("glow_color", SeaArm.GLOW)
 	_arm_mat.set_shader_parameter("glow", 0.5)
 	var arm := MeshInstance3D.new()
@@ -482,6 +483,7 @@ func _open_eyes() -> void:
 	arm.material_override = _arm_mat
 	arm.custom_aabb = AABB(Vector3(-40.0, -12.0, -40.0), Vector3(80.0, 40.0, 80.0))
 	arm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	arm.layers = Enemy.LAYER
 	add_child(arm)
 
 func _draw_it() -> void:
@@ -495,18 +497,23 @@ func _draw_it() -> void:
 		var m := _eyes[i].material_override as ShaderMaterial
 		m.set_shader_parameter("open", _eyes_open)
 		m.set_shader_parameter("seen", _eyes_open)
-	# One arm, up out of the water to their left, and leaning in over the pier.
+	# One arm, up out of the water to their left, and leaning in over the pier: part way
+	# across the view, so that its hook shows.
 	var k := smoothstep(0.0, 1.0, _arm_up)
 	var foot := _eyes_at - across * 7.5 - out.normalized() * 1.5
 	var s := _time * 0.8
 	var sink := (1.0 - k) * -9.5
 	var toward := (_body.global_position - foot) * Vector3(1.0, 0.0, 1.0)
-	var lean := toward.normalized()
+	var lean := (toward.normalized() * 0.55 + across * 0.85).normalized()
 	var pts := [foot + Vector3(0.0, -4.0 + sink, 0.0), foot + Vector3(0.0, 6.2 + sink, 0.0) - lean * 1.6,
 		foot + lean * (2.4 + 0.6 * sin(s)) + Vector3(0.0, 8.2 + sink, 0.0), foot + lean * (5.4 + 0.8 * sin(s + 0.6)) + Vector3(0.0, 4.4 + 0.5 * cos(s) + sink, 0.0)]
 	for j in 4:
 		_arm_mat.set_shader_parameter("p%d" % j, pts[j])
 	_arm_mat.set_shader_parameter("toward", lean)
+	# The sea working round the foot of it.
+	if k > 0.15 and _time > _foot_t:
+		_foot_t = _time + 0.55
+		FX.ripple(self, Vector3(foot.x, Terrain.SEA_LEVEL, foot.z), 1.5)
 
 # ---- Peter Main ----
 

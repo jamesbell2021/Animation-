@@ -109,7 +109,7 @@ EDITS["gameplay"] = {
         # The story.
         {"shot": "s_talk", "in": 1.2, "len": 5.2, "over": [("The story", "title", NAME)], "where": "chip", "over_out": 3.4, "mark": "story", "mix": 0.5},
         {"shot": "s_town", "in": 1.4, "len": 4.0},
-        {"shot": "s_boat", "in": 0.8, "len": 6.2},
+        {"shot": "s_boat", "in": 2.3, "len": 6.4},
         {"shot": "s_room", "in": 0.3, "len": 3.6},
         {"shot": "s_lamp", "in": 0.2, "len": 5.0},
         {"shot": "s_camp", "in": 0.3, "len": 4.4},

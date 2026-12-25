@@ -714,7 +714,8 @@ func _direct_t_taken(t: float) -> void:
 	var on: Vector3 = _a.get("on", p)
 	_a["on"] = on.lerp(p, 0.12)
 	var c: Vector3 = _a["on"]
-	shoot(at_quay(c.x + 0.5, minf(c.z + 2.6, 6.9), 0.62), c + Vector3(0.0, 1.15, 0.0), 58.0)
+	# (From her own side of it, and ahead: who it is, and where she's going.)
+	shoot(at_quay(c.x - 0.55, minf(c.z + 2.75, 6.9), 0.95), c + Vector3(-0.22, 1.28, 0.0), 62.0)
 
 # ---- the page's cover, banner and icon ----
 
