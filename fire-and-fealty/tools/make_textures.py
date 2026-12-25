@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Paints every texture in textures/, small and in few colours, the size a PlayStation could hold.
+"""Paints the small textures: sprites, dice, heraldry and the window frame. The board is painted by make_scenery.py, the
+room by make_room.py and the figures by tools/miniatures.
 
     python3 tools/make_textures.py
 
-board.png  256x256, 4x4 tiles of 64: ground, walls, roofs, table
-paint.png  256x256, 8x8 cells of 32: figure paint (top two rows) and heraldry (the rest)
-sprites.png 128x128, 4x4 cells of 32: flames, smoke, stars, sparks
+paint.png  256x256, 8x8 cells of 32: swatches for small props (top two rows) and heraldry (the rest)
+sprites.webp 1024x1024, 4x4 cells of 256: flames, smoke, stars, sparks
 props.png  128x128, 2x2 cells of 64: rulebook pages, box lid, tin label
 dice.png   256x256, 4x4 cells of 64: the ten numbers of the die
 panel.png  window frame for the interface, a 9-slice
@@ -14,6 +14,7 @@ Paint over any of them by hand and keep your version: nothing regenerates them f
 import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+from scipy import ndimage
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "textures")
 rng = np.random.default_rng(1481)
@@ -48,105 +49,6 @@ def ramp(v, colours):
     d = np.tile(BAYER, (n // 4, v.shape[1] // 4))
     i = np.clip(np.floor(v * (len(pal) - 1) + 0.5 + d * 0.8), 0, len(pal) - 1).astype(int)
     return pal[i].astype(np.uint8)
-
-
-def speck(img, count, colours, size=1):
-    n = img.shape[0]
-    for _ in range(count):
-        x, y = rng.integers(0, n, 2)
-        c = colours[rng.integers(len(colours))]
-        img[y:y + size, x:x + size] = [int(c[i:i + 2], 16) for i in (0, 2, 4)]
-    return img
-
-
-def bricks(n, bw, bh, seed, colours, mortar, jitter=0.5):
-    r = np.random.default_rng(seed)
-    grain = fractal(n, 8, seed + 9)
-    v = np.zeros((n, n))
-    mask = np.zeros((n, n), bool)
-    for row in range(n // bh):
-        off = (row % 2) * bw // 2 + int(r.integers(-1, 2))
-        tones = r.random(n // bw)
-        for y in range(row * bh, row * bh + bh):
-            for x in range(n):
-                q = (x + off) % n
-                v[y, x] = tones[q // bw] * jitter + grain[y, x] * (1 - jitter)
-                if y % bh == bh - 1 or q % bw == bw - 1:
-                    mask[y, x] = True
-                elif y % bh == 0 or q % bw == 0:
-                    v[y, x] += 0.22
-                elif y % bh == bh - 2 or q % bw == bw - 2:
-                    v[y, x] -= 0.18
-    img = ramp(np.clip(v, 0, 1), colours)
-    img[mask] = [int(mortar[i:i + 2], 16) for i in (0, 2, 4)]
-    return img
-
-
-def planks(n, count, seed, colours, gap, vertical=False, joints=True):
-    r = np.random.default_rng(seed)
-    w = n // count
-    v = np.zeros((n, n))
-    for i in range(count):
-        streak = r.random(n)
-        streak = (streak + np.roll(streak, 1) + np.roll(streak, 2)) / 3
-        for y in range(i * w, i * w + w):
-            v[y] = r.random() * 0.12 + (i * 37 % 10) / 22 + np.roll(streak, r.integers(0, 3)) * 0.35 + 0.1
-    img = ramp(np.clip(v, 0, 1), colours)
-    for i in range(count):
-        img[i * w] = [int(gap[k:k + 2], 16) for k in (0, 2, 4)]
-        if not joints:
-            continue
-        x = int(r.integers(4, n - 4))
-        img[i * w:i * w + w, x] = img[i * w, 0]
-        for nx in (x - 2, x + 2):
-            img[i * w + w // 2, nx % n] = [40, 34, 32]
-    return img.transpose(1, 0, 2).copy() if vertical else img
-
-
-def board():
-    n = 64
-    t = {}
-    g = ramp(fractal(n, 6, 1), ["40542c", "4a6030", "546c36", "5e783c", "6a8444"])
-    t[0] = speck(speck(g, 60, ["768c48", "7a904c"]), 60, ["3c5226", "44582c"])          # static grass
-    t[1] = speck(ramp(fractal(n, 7, 11), ["5a4a28", "6e5a30", "80693a", "8c7a42", "748040"]), 130, ["a08a4c", "4c4022", "6c7a38"])  # dry scrub
-    t[2] = speck(ramp(fractal(n, 6, 21), ["2e3a1e", "3a4624", "4a4a28", "5a4c2c"]), 110, ["6e5630", "80602c", "28301a"])  # forest floor
-    t[3] = bricks(n, 16, 16, 31, ["6e6a66", "7e7a74", "908a82", "a29c90"], "4e4a48")     # flagstones
-    t[4] = planks(n, 6, 41, ["5a3a20", "6e4826", "82582e", "966a3a"], "2e1c10")          # floorboards
-    t[5] = bricks(n, 16, 8, 51, ["66625e", "787470", "8a857e", "9c968c", "aca698"], "46423e")  # wall stone
-    # wattle and daub between dark timbers
-    p = ramp(fractal(n, 5, 61), ["b8a888", "c8b896", "d6c8a6"])
-    im = Image.fromarray(p)
-    d = ImageDraw.Draw(im)
-    beam, edge = (74, 48, 30), (46, 30, 20)
-    for box in ((0, 0, 63, 6), (0, 57, 63, 63), (0, 0, 6, 63), (57, 0, 63, 63), (29, 6, 35, 57)):
-        d.rectangle(box, fill=beam, outline=edge)
-    for a, b in (((7, 56), (28, 8)), ((36, 8), (56, 56))):
-        d.line([a, b], fill=edge, width=8)
-        d.line([a, b], fill=beam, width=5)
-    t[6] = np.array(im)
-    # thatch: hanging straw in courses
-    v = np.random.default_rng(71).random((n, n))
-    v = (v + np.roll(v, 1, 0) + np.roll(v, 2, 0) + np.roll(v, 3, 0)) / 4
-    course = (np.arange(n) % 16) / 16
-    t[7] = ramp(np.clip(v * 1.1 + 0.25 - course[:, None] * 0.45, 0, 1), ["5e4a22", "7c6230", "9a7c3e", "b4944c", "c8a85c"])
-    t[8] = bricks(n, 8, 8, 81, ["3e4654", "4c5666", "5a6678", "6a7688"], "2a303c", 0.7)  # slate
-    t[9] = bricks(n, 8, 8, 91, ["4e3a26", "62482e", "765838", "886a44"], "2c2016", 0.7)  # shingle
-    w = fractal(n, 5, 101)
-    water = ramp(w * 0.8, ["1c3a4e", "24506a", "2e6480", "3e7e98"])
-    crest = (np.abs(noise(n, 6, 105) - 0.5) < 0.03) & (noise(n, 9, 106) > 0.52)
-    water[crest] = [78, 134, 156]   # brighter than this, and the moat glitters like static as it slides
-    t[10] = water
-    t[11] = speck(ramp(fractal(n, 8, 111), ["1e1a18", "2a2420", "38302a", "463c34"]), 90, ["5e544c", "141010", "6a4428"])  # ash
-    t[12] = planks(n, 2, 121, ["3a2416", "452a1a", "50311e", "5c3a24"], "22130c", joints=False)        # the table itself
-    t[13] = speck(ramp(fractal(n, 9, 131), ["143024", "18382a", "1c4030"]), 60, ["245040"])  # baize
-    t[14] = bricks(n, 32, 32, 141, ["4a4038", "564a40", "62554a"], "382f28", 0.3)        # earth / foam core
-    t[14] = speck(ramp(fractal(n, 7, 141), ["3e2e20", "4c3826", "5a442e", "6a5238"]), 80, ["7a6246", "2e2218"])
-    t[15] = planks(n, 5, 151, ["5e4426", "745530", "8a683c", "9e7c4c"], "33220f", True)  # palisade, gate, mantlet
-    img = np.zeros((256, 256, 3), np.uint8)
-    for i, tile in t.items():
-        y, x = divmod(i, 4)
-        img[y * 64:y * 64 + 64, x * 64:x * 64 + 64] = tile
-    Image.fromarray(img).save(os.path.join(OUT, "board.png"))
 
 
 # ---- figures: greyscale-ish swatches, tinted by vertex colour ----
@@ -261,34 +163,101 @@ def paint():
 
 
 def sprites():
-    n = 32
-    img = np.zeros((128, 128, 4), np.uint8)
-    y, x = np.mgrid[0:n, 0:n]
-    flame = [(120, 24, 10), (206, 62, 14), (246, 128, 24), (255, 206, 84), (255, 246, 196)]
+    """Cotton wool, teased out and painted: what a wargamer glues to a burning house and to the mouth of a gun."""
+    n = 256
+    img = np.zeros((4 * n, 4 * n, 4), float)
+    y, x = (np.mgrid[0:n, 0:n] + 0.5) / n
+    smooth = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
+
+    def put(k, rgb, a):
+        yy, xx = divmod(k, 4)
+        img[yy * n:yy * n + n, xx * n:xx * n + n] = np.dstack([np.broadcast_to(rgb, (n, n, 3)) if np.ndim(rgb) == 1 else rgb, a])
+
+    def paint(v, stops):
+        at = np.linspace(0, 1, len(stops))
+        return np.dstack([np.interp(v, at, [c[i] / 255 for c in stops]) for i in range(3)])
+
+    def relief(h, strength):
+        """How much a height map catches a lamp up and to the left."""
+        gy, gx = np.gradient(h)
+        nx, ny = -gx * n * strength, -gy * n * strength
+        return (nx * -0.45 + ny * -0.62 + 0.64) / np.sqrt(nx * nx + ny * ny + 1)
+
+    def bend(f, seed, much):
+        """The same field, read through a wandering lens."""
+        g = np.arange(n)
+        dx = (fractal(n, 4, seed) - 0.5) * much * n
+        dy = (fractal(n, 4, seed + 9) - 0.5) * much * n
+        yy, xx = np.meshgrid(g, g, indexing="ij")
+        return ndimage.map_coordinates(f, [yy + dy, xx + dx], order=1, mode="nearest")
+
+    up = 1 - y
     for f in range(4):                                                       # four frames of flame
-        wob = np.sin(y / 5.0 + f * 1.6) * 2.4 * (1 - y / n)
-        dist = np.abs(x - 15.5 - wob) / (2 + 11 * np.clip((y - 2) / n, 0, 1) ** 0.8)
-        heat = 1.15 - dist - (1 - y / n) * 0.55 + (noise(n, 6, 300 + f) - 0.5) * 0.9
-        for i, c in enumerate(flame):
-            img[0:n, f * n:f * n + n][heat > 0.12 + i * 0.2] = (*c, 255)
-    for f in range(4):                                                       # cotton-wool smoke
-        r = np.hypot(x - 15.5, y - 15.5) / (9 + f * 2)
-        puff = 1.15 - r + (noise(n, 5, 320 + f) - 0.5) * 0.7
-        for i, c in enumerate([(96, 92, 92), (140, 136, 134), (184, 180, 174), (216, 212, 204)]):
-            keep = puff > 0.15 + i * 0.18
-            img[n:2 * n, f * n:f * n + n][keep] = (*c, 255)
-    def cell(k, draw):
-        im = Image.new("RGBA", (n, n)); draw(ImageDraw.Draw(im))
-        yy, xx = divmod(k, 4); img[yy * n:yy * n + n, xx * n:xx * n + n] = np.array(im)
-    cell(8, lambda d: d.polygon([(16, 2), (19, 12), (30, 13), (21, 19), (25, 29), (16, 23), (7, 29), (11, 19), (2, 13), (13, 12)], fill=(255, 220, 90), outline=(150, 96, 20)))
-    cell(9, lambda d: (d.line((16, 2, 16, 29), fill=(255, 244, 190), width=3), d.line((2, 16, 29, 16), fill=(255, 244, 190), width=3), d.line((7, 7, 24, 24), fill=(255, 200, 80), width=2), d.line((24, 7, 7, 24), fill=(255, 200, 80), width=2)))
-    cell(10, lambda d: d.ellipse((3, 3, 28, 28), fill=(255, 255, 255)))
-    cell(11, lambda d: d.rectangle((0, 0, 31, 31), fill=(255, 255, 255)))
-    cell(12, lambda d: (d.polygon([(16, 3), (25, 17), (24, 24), (16, 29), (8, 24), (7, 17)], fill=(190, 26, 26), outline=(90, 8, 12)), d.rectangle((11, 17, 13, 21), fill=(255, 150, 140))))
-    shadow = np.clip(1.1 - np.hypot(x - 15.5, y - 15.5) / 15, 0, 1)
-    d = np.tile(BAYER, (8, 8))
-    img[3 * n:4 * n, n:2 * n][shadow + d * 0.5 > 0.4] = (0, 0, 0, 255)
-    Image.fromarray(img).save(os.path.join(OUT, "sprites.png"))
+        r = np.random.default_rng(700 + f)
+        heat = np.zeros((n, n))
+        # A tall tongue in the middle and lower ones either side, all leaning on the same draught.
+        for t, (cx, tall, wide) in enumerate([(0.5, 0.93, 0.2), (0.35, 0.66, 0.15), (0.66, 0.72, 0.15), (0.23, 0.42, 0.11), (0.78, 0.45, 0.11), (0.45, 0.5, 0.18), (0.58, 0.46, 0.18)]):
+            tall *= r.uniform(0.86, 1.04)
+            sway = np.sin(up * 7.5 + f * 1.6 + t * 1.3) * 0.075 * up + r.uniform(-0.03, 0.03) * up
+            along = np.clip(up / tall, 0, 1)
+            girth = wide * (0.62 + 1.5 * along) * (1 - along) ** 0.85 + 1e-4       # fat low down, drawn out to a point
+            heat = np.maximum(heat, (1 - np.abs(x - cx - sway) / girth) * (1 - along * 0.55) * (up < tall))
+        heat = bend(heat, 720 + f * 3, 0.055)
+        strands = ndimage.map_coordinates(fractal(n, 12, 740 + f), np.meshgrid(np.arange(n) / 3.0, np.arange(n), indexing="ij"), order=1)   # pulled out upwards
+        heat = heat * (0.86 + 0.28 * strands)
+        v = np.clip(heat * 0.98 + 0.06 * (1 - up), 0, 1)
+        rgb = paint(v, [(120, 14, 6), (196, 38, 8), (240, 92, 12), (255, 158, 30), (255, 212, 82), (255, 240, 170), (255, 250, 224)])
+        rgb *= (0.82 + 0.3 * relief(ndimage.gaussian_filter(np.clip(heat, 0, 0.7) * 0.08 + strands * 0.005, 1.5), 2.0))[..., None]
+        put(f, rgb, smooth(0.02, 0.14, heat) * smooth(0.0, 0.16, up + 0.05 * strands))
+    for f in range(4):                                                       # four puffs, thinning as they grow
+        r = np.random.default_rng(760 + f)
+        body = np.zeros((n, n))
+        for t in range(13):
+            a, d = r.random() * 6.283, r.random() ** 0.5 * (0.19 + 0.025 * f)
+            size = r.uniform(0.13, 0.2) + 0.012 * f
+            body = np.maximum(body, np.sqrt(np.clip(1 - ((x - 0.5 - np.cos(a) * d) ** 2 + (y - 0.5 - np.sin(a) * d) ** 2) / size ** 2, 0, 1)) * size)
+        body = bend(body, 780 + f * 3, 0.09)
+        wool = fractal(n, 14, 800 + f)
+        lit = relief(ndimage.gaussian_filter(body * 0.75 + bend(wool, 820 + f, 0.12) * 0.03, 1.2), 1.0)
+        rgb = paint(np.clip(lit * 0.9 + 0.12, 0, 1), [(70, 66, 70), (118, 112, 112), (168, 163, 158), (212, 208, 200), (244, 241, 234)])
+        put(4 + f, rgb, smooth(0.0, 0.1, body - 0.05 * wool) * (1 - 0.09 * f))
+
+    fine = 4
+    def cut(points, lines=None):
+        """A shape with clean edges, and how deep inside it each spot is."""
+        im = Image.new("L", (n * fine, n * fine))
+        d = ImageDraw.Draw(im)
+        if points:
+            d.polygon([(px * n * fine, py * n * fine) for px, py in points], fill=255)
+        for a, b, w in lines or []:
+            d.line([(a[0] * n * fine, a[1] * n * fine), (b[0] * n * fine, b[1] * n * fine)], fill=255, width=int(w * n * fine))
+        a = np.asarray(im.resize((n, n), Image.LANCZOS), float) / 255
+        return a, ndimage.distance_transform_edt(a > 0.5) / n
+
+    ring = lambda k, radii, turn=0.0: [(0.5 + np.sin(turn + 6.283 * i / k) * radii[i % len(radii)], 0.5 - np.cos(turn + 6.283 * i / k) * radii[i % len(radii)]) for i in range(k)]
+    a, deep = cut(ring(10, [0.45, 0.2]))                                      # a star, bevelled like a badge
+    face = 0.62 + 0.5 * relief(np.minimum(deep, 0.09), 1.1)
+    put(8, np.array([1.0, 0.82, 0.3]) * np.where(deep < 0.022, 0.42, face)[..., None], a)
+    glow = np.zeros((n, n))                                                  # a flash
+    for i in range(8):
+        t = 6.283 * i / 8
+        far = (x - 0.5) * np.cos(t) + (y - 0.5) * np.sin(t)
+        off = np.abs(-(x - 0.5) * np.sin(t) + (y - 0.5) * np.cos(t))
+        reach = 0.47 if i % 2 == 0 else 0.33
+        glow = np.maximum(glow, np.clip(1 - off / (0.055 * np.clip(1 - far / reach, 0, 1) + 1e-4), 0, 1) * ((far > -0.05) & (far < reach)))
+    core = np.clip(1.25 - np.hypot(x - 0.5, y - 0.5) / 0.13, 0, 1)
+    glow = np.clip(np.maximum(glow, core), 0, 1)
+    put(9, paint(glow, [(255, 150, 40), (255, 214, 110), (255, 250, 220)]), smooth(0.02, 0.5, glow))
+    put(10, np.ones(3), smooth(0.44, 0.43, np.hypot(x - 0.5, y - 0.5)))
+    a, deep = cut([(0.12, 0.3), (0.42, 0.08), (0.83, 0.17), (0.94, 0.56), (0.66, 0.92), (0.22, 0.82)])   # a flake of stone or wood
+    put(11, np.ones(3) * np.clip(0.55 + 0.55 * relief(np.minimum(deep, 0.16) + 0.02 * fractal(n, 6, 840), 0.9), 0, 1)[..., None], a)
+    top = np.clip((y - 0.08) / 0.5, 0, 1)                                     # a drop of enamel
+    drop = np.where(y < 0.62, np.abs(x - 0.5) - 0.28 * top ** 1.35, np.hypot(x - 0.5, (y - 0.62)) - 0.28)
+    drop = np.where(y < 0.08, 1, drop)
+    shine = np.exp(-(((x - 0.4) / 0.05) ** 2 + ((y - 0.6) / 0.09) ** 2))
+    put(12, np.array([0.7, 0.07, 0.07]) * (0.55 + 0.6 * smooth(0, -0.16, drop))[..., None] + shine[..., None] * 0.8, smooth(0.006, -0.006, drop))
+    put(13, np.zeros(3), smooth(0.5, 0.1, np.hypot(x - 0.5, y - 0.5)) * 0.85)     # a shadow
+    Image.fromarray((np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8)).save(os.path.join(OUT, "sprites.webp"), quality=88, method=6, exact=True)
 
 
 def panel():
@@ -377,4 +346,4 @@ def dice():
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    board(); paint(); sprites(); panel(); props(); dice()
+    paint(); sprites(); panel(); props(); dice()

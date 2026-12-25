@@ -10,5 +10,5 @@ connected with the publisher.
   License 1.1 (`fonts/OFL-Jacquard.txt`, `fonts/OFL-Jersey.txt`).
 - **Engine**: Godot Engine 4.3, MIT licence (https://godotengine.org/license).
 - **Everything else** (figures, buildings, textures, sounds and the arrangements of the tunes) is made by the
-  scripts in this project: `view/sculptor.gd`, `view/board_builder.gd`, `tools/make_textures.py` and
-  `tools/make_audio.py`.
+  scripts in this project: `tools/miniatures`, the `tools/make_*.py` scripts, `view/board_builder.gd` and
+  `view/den.gd`. The brands, bands and games in the room are invented.

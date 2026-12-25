@@ -125,6 +125,7 @@ func lay(b: Battle) -> void:
 				return
 			clock = Time.get_ticks_msec()
 	sync()
+	Miniature.expect(b.units)
 	laid.emit(1.0)
 
 
@@ -254,17 +255,12 @@ func _lay_fallen() -> void:
 
 func _cast_fallen(d: Dictionary) -> MeshInstance3D:
 	var what: String = "horse" if d.get("horse", false) else ("dog" if d.get("dog", false) else d.get("type", "peasant"))
-	var m := _stand(Sculptor.cast(what, d.get("name", ""), d.side), _dulled())
+	var m := Miniature.new()
+	var hurt: bool = what != "horse" and battle.units.any(func(u: Unit) -> bool: return u.id == d.get("id", -1) and u.wounded)
+	m.cast(what, d.get("name", ""), d.side, false, false, hurt)
+	m.set_tint(Color(0.74, 0.7, 0.7))
+	_scenery.add_child(m)
 	return m
-
-
-static var _dull: ShaderMaterial
-
-static func _dulled() -> ShaderMaterial:
-	if not _dull:
-		_dull = Sculptor.material().duplicate()
-		_dull.set_shader_parameter("tint", Color(0.74, 0.7, 0.7))
-	return _dull
 
 
 ## Lying on its side near the rim of its hex, out of the way of whoever stands there next.
@@ -316,7 +312,7 @@ func _raise_ladders() -> void:
 
 
 func _lean_ladder(h: int, k: int) -> Node3D:
-	var kit := MeshKit.new(4)
+	var kit := MeshKit.new()
 	var tall := BoardBuilder.RAMPART + 0.55
 	for s: float in [-1.0, 1.0]:
 		kit.tube(Vector3(s * 0.17, 0, 0), Vector3(s * 0.17, tall, 0), 0.04, 0.035, 4, Color(1.3, 1.15, 0.9), BoardBuilder.PLANKS)
@@ -530,6 +526,7 @@ static func _hits(from: Vector3, dir: Vector3, base: Vector3, r: float, tall: fl
 # ---------------------------------------------------------------- every frame
 
 func _process(delta: float) -> void:
+	Miniature.unpack_next()
 	_tend_roofs(delta)
 	# The four fires nearest to what we're looking at throw light on the models.
 	var near: Array = effects.fires.keys()

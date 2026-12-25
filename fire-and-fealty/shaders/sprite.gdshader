@@ -21,7 +21,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 t = smooth_picture ? steady(tex, UV, layer) : blocky(tex, UV, layer);
+	vec4 t = smooth_picture ? texture(tex, vec3(UV, layer), calm) : blocky(tex, UV, layer);
 	ALPHA = t.a * COLOR.a;
 	if (!smooth_picture) {
 		// The console faded things by dropping more and more pixels from a 4x4 pattern.

@@ -26,7 +26,7 @@ var _shake := 0.0
 func _init() -> void:
 	camera.fov = 36
 	camera.near = 0.4
-	camera.far = 160
+	camera.far = 420   # to the far corner of the room (view/den.gd)
 	add_child(camera)
 
 

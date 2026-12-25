@@ -104,7 +104,7 @@ func _act(e: Dictionary) -> void:
 		"wound":
 			var f := _figure(e.id)
 			table.effects.blood(f.position + Vector3(0, 0.9, 0))
-			f.set_wounded(true)
+			f.set_wounded()
 			Sound.play("wound")
 			await f.rattle(secs(0.4))
 		"kill": await _kill(e)
@@ -213,7 +213,7 @@ func _shot(e: Dictionary) -> void:
 	await pause(0.12)
 
 
-func _missile(m: ArrayMesh, paint := Sculptor.material()) -> MeshInstance3D:
+func _missile(m: ArrayMesh, paint := Props.material()) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = m
 	mi.material_override = paint
@@ -260,8 +260,8 @@ func _unhorse(e: Dictionary) -> void:
 	table.add_child(horse)
 	horse.busy = true
 	horse.transform = f.transform
-	horse.wear(Sculptor.cast("horse", u.name, u.side))
-	f.wear(Sculptor.cast(u.type, u.name, u.side, false))
+	horse.wear("horse", u.name, u.side)
+	f.wear(u.type, u.name, u.side, u.wounded)
 	table.effects.dust(f.position, 3, 0.6)
 	if e.dead:
 		await horse.topple(f.position + f.basis.z, secs(0.5), func() -> void: Sound.play("fall"))
@@ -368,18 +368,18 @@ func _stone_throw(e: Dictionary) -> void:
 
 func _arrow_mesh() -> ArrayMesh:
 	if not _arrow:
-		var k := MeshKit.new(8)
-		k.tube(Vector3(0, 0, 0.35), Vector3(0, 0, -0.35), 0.025, 0.025, 4, Color(1.2, 1.0, 0.7), Sculptor.WOOD)
-		k.tube(Vector3(0, 0, -0.35), Vector3(0, 0, -0.5), 0.06, 0.004, 4, Color(1, 1, 1.1), Sculptor.PLATE)
-		k.sheet(Vector3(-0.09, 0, 0.42), Vector3(-0.09, 0, 0.2), Vector3(0.09, 0, 0.2), Vector3(0.09, 0, 0.42), Color.WHITE, Sculptor.ENAMEL)
-		k.sheet(Vector3(0, -0.09, 0.42), Vector3(0, -0.09, 0.2), Vector3(0, 0.09, 0.2), Vector3(0, 0.09, 0.42), Color.WHITE, Sculptor.ENAMEL)
+		var k := MeshKit.new()
+		k.tube(Vector3(0, 0, 0.35), Vector3(0, 0, -0.35), 0.025, 0.025, 4, Color(1.2, 1.0, 0.7), Props.WOOD)
+		k.tube(Vector3(0, 0, -0.35), Vector3(0, 0, -0.5), 0.06, 0.004, 4, Color(1, 1, 1.1), Props.PLATE)
+		k.sheet(Vector3(-0.09, 0, 0.42), Vector3(-0.09, 0, 0.2), Vector3(0.09, 0, 0.2), Vector3(0.09, 0, 0.42), Color.WHITE, Props.ENAMEL)
+		k.sheet(Vector3(0, -0.09, 0.42), Vector3(0, -0.09, 0.2), Vector3(0, 0.09, 0.2), Vector3(0, 0.09, 0.42), Color.WHITE, Props.ENAMEL)
 		_arrow = k.mesh()
 	return _arrow
 
 
 func _stone_mesh() -> ArrayMesh:
 	if not _stone:
-		var k := MeshKit.new(8)
-		k.ball(Vector3.ZERO, 0.26, Color(0.8, 0.78, 0.74), Sculptor.LEAD, Vector3.ONE, 6)
+		var k := MeshKit.new()
+		k.ball(Vector3.ZERO, 0.26, Color(0.8, 0.78, 0.74), Props.LEAD, Vector3.ONE, 6)
 		_stone = k.mesh()
 	return _stone

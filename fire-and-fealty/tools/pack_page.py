@@ -11,7 +11,7 @@ import shutil
 import sys
 
 PIECE = 12_000_000
-ABOUT = ("A turn-based medieval tabletop skirmish game with PlayStation-style 3D graphics. Pick a battle, then move "
+ABOUT = ("A turn-based medieval tabletop skirmish game in 3D, on a table in a 1986 den. Pick a battle, then move "
          "painted lead figures over a hex board, roll dice, shoot fire arrows and storm a castle, against the computer "
          "or a friend at the same screen. A hex wargame in the manner of an old boxed miniatures game.")
 

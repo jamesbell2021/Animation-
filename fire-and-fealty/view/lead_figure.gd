@@ -10,14 +10,13 @@ var side := ""
 var busy := false          # being moved by a playback, so leave its position alone
 var stand_y := 0.0         # height of the ground under it
 
-var _body := MeshInstance3D.new()
+var _body := Miniature.new()
 var _shadow := MeshInstance3D.new()
 var _wound := MeshInstance3D.new()
-var _paint: ShaderMaterial
-var _what := []
 var _held := 0.0
 var _hold_wanted := false
 var _stunned := false
+var _unit: Unit
 var _bob := 0.0
 var _spread := 1.0
 
@@ -27,13 +26,11 @@ static var _bead: ArrayMesh
 
 
 func _init() -> void:
-	_paint = Sculptor.material().duplicate()
-	_body.material_override = _paint
 	_shadow.mesh = _shadow_disc()
 	_shadow.material_override = _shadow_paint
 	_shadow.position.y = 0.045
 	_wound.mesh = _wound_bead()
-	_wound.material_override = Sculptor.material()
+	_wound.material_override = Props.material()
 	_wound.position = Vector3(0.4, 0.14, 0.34)
 	_wound.visible = false
 	add_child(_shadow)
@@ -44,19 +41,17 @@ func _init() -> void:
 func dress(u: Unit) -> void:
 	id = u.id
 	side = u.side
-	var what := [u.type, u.name, u.side, u.mounted, u.ladder]
-	if what != _what:
-		_what = what
-		_body.mesh = Sculptor.cast(u.type, u.name, u.side, u.mounted, u.ladder)
-		_spread = 1.35 if u.mounted or u.engine else 1.0
+	_unit = u
+	_body.become(u)
+	_spread = 1.35 if u.mounted or u.engine else 1.0
 	_wound.visible = u.wounded
 	set_stunned(u.stunned)
 
 
 ## Swap the casting without touching anything else.
-func wear(m: ArrayMesh) -> void:
-	_body.mesh = m
-	_what = []
+func wear(what: String, who: String, colours: String, wounded := false) -> void:
+	_body.cast(what, who, colours, false, false, wounded)
+	_spread = 1.35 if what == "horse" else 1.0
 
 
 ## Where the lead itself is, base and tilt included.
@@ -64,8 +59,10 @@ func body_transform() -> Transform3D:
 	return transform * _body.transform
 
 
-func set_wounded(on: bool) -> void:
-	_wound.visible = on
+## Down on one knee, with a red bead by the base that can be read from across the table.
+func set_wounded() -> void:
+	_wound.visible = true
+	_body.cast(_unit.type, _unit.name, _unit.side, _unit.mounted, _unit.ladder, true)
 
 
 ## A stunned figure is left leaning on its base.
@@ -82,11 +79,11 @@ func set_held(on: bool) -> void:
 
 
 func set_glow(g: float) -> void:
-	_paint.set_shader_parameter("glow", g)
+	_body.set_glow(g)
 
 
 func set_tint(c: Color) -> void:
-	_paint.set_shader_parameter("tint", c)
+	_body.set_tint(c)
 
 
 func face(at: Vector3) -> void:
@@ -212,8 +209,8 @@ static func _rim(i: int) -> Vector3:
 
 static func _wound_bead() -> ArrayMesh:
 	if not _bead:
-		var k := MeshKit.new(8)
-		k.ball(Vector3(0, 0.07, 0), 0.1, Color(1.5, 0.12, 0.1), Sculptor.ENAMEL, Vector3.ONE, 6, 0.8)
-		k.ball(Vector3(0.14, 0.05, 0.05), 0.07, Color(1.3, 0.1, 0.1), Sculptor.ENAMEL, Vector3.ONE, 5, 0.8)
+		var k := MeshKit.new()
+		k.ball(Vector3(0, 0.07, 0), 0.1, Color(1.5, 0.12, 0.1), Props.ENAMEL, Vector3.ONE, 6, 0.8)
+		k.ball(Vector3(0.14, 0.05, 0.05), 0.07, Color(1.3, 0.1, 0.1), Props.ENAMEL, Vector3.ONE, 5, 0.8)
 		_bead = k.mesh()
 	return _bead

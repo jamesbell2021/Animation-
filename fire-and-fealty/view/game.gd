@@ -153,6 +153,7 @@ func _apply_settings() -> void:
 	rig.viewport_aspect = _picture.x / _picture.y
 	var smooth: bool = Settings.read("smooth")
 	RenderingServer.global_shader_parameter_set("smooth_picture", smooth)
+	RenderingServer.global_shader_parameter_set("calm", maxf(0.0, -log(_pixel) / log(2.0) * 0.9))
 	# At twice the size as well: leave it out there and swords and wall tops sparkle eight times as much (tests/flicker).
 	view.msaa_3d = Viewport.MSAA_4X if smooth else Viewport.MSAA_DISABLED
 	hud.sharpen(smooth)

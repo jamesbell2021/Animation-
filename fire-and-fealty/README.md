@@ -1,7 +1,7 @@
 # Fire & Fealty: Tabletop
 
-The medieval hex skirmish *Fire & Fealty*, remade as a battle fought with painted lead figures on a war-table, with
-the chunky models and square texels of a 1997 console game. Nine battles on four boards, against the computer or a
+The medieval hex skirmish *Fire & Fealty*, remade as a battle fought with painted lead figures on hand-made terrain, on
+a table in somebody's front room in June 1986. Nine battles on four boards, against the computer or a
 friend at the same table. Godot 4.3, GDScript, GL Compatibility renderer.
 
 The rules are the original's, unchanged. What's new is everything you see and hear.
@@ -57,8 +57,10 @@ core/      the rules: no nodes, no drawing, no clock
 view/      the table: everything you see
 autoload/  settings and sound
 data/      boards, figures, battles and combat tables as JSON
-shaders/   the 1997 part
-tools/     make the textures, sounds and icon; split the web build
+figures/   the fifty-two sculpts, made by tools/miniatures
+scenery/   the trees, bushes, tufts and stones, made by tools/make_pieces.py
+shaders/   the paint, the lamps, and the console's faults
+tools/     sculpt the figures, make the textures, sounds and icon; split the web build
 web/       the loading page
 tests/     see below
 ```
@@ -71,16 +73,39 @@ that goes wrong can never change the game. Undo, saving, the computer player and
 **One way in.** The mouse, touch, gamepad and the computer player (`Captain`) all call the same `Battle` methods, and
 those check legality themselves.
 
-**Figures are sculpted in code.** `Sculptor` builds each one from boxes, tapers and cones with vertex colours and one
-shared texture, 260 to 814 triangles each, and caches the mesh. Two men in the same kit are given different faces
-and stances from their names.
+**Figures are sculpted in code, then cast.** `tools/miniatures` builds each one as a solid in the heroic 28 mm manner
+(big hands, big heads, deep folds), carves it out of a grid, thins it, unwraps it and paints it the way a painter
+would: a base coat, a dark wash that settles in the folds, and a dry brush over what stands proud. The result is one
+`.glb` per sculpt with a tone sheet (light and dark, plus which parts take the side's colours) and a form sheet (the
+fine carving the thinned mesh lost). `figures/thin_out.gd` gives each its four coarser copies as Godot imports it, so
+a figure across the table costs a fraction of one under your nose. In the game `Miniature` picks the sculpt for a fighter's
+kit and state (whole, wounded, mounted, unhorsed, fallen, carrying a ladder) and paints it in its side's colours, with
+skin, hair and leather from its name. Making them all again takes about six minutes on four cores:
 
-**What makes it look like 1997** (`shaders/`): few corners, 64-texel swatches with the texels left square, and light
-worked out per vertex from one lamp and the four nearest fires.
+```
+pip install numpy scipy numba scikit-image pillow xatlas meshoptimizer
+python3 tools/miniatures/make.py            # or name the ones you want
+```
+
+**The board is built to match.** `BoardBuilder` carves it from hewn blocks (`MeshKit.block`), and sets down copies of
+ready-made trees and stones (`MeshKit.stamp`). Its surfaces are modelled blade by blade and stone by stone in
+`tools/make_scenery.py`, then washed and dry-brushed like the figures, and come as a colour sheet and a form sheet. A
+castle is some 150,000 triangles, but only a few hundred different blocks: `MeshKit` keeps each one it has cut, so
+carving a breach takes a frame or two.
+
+**Walls wear down.** How battered a stretch looks is hits taken over hits it can stand (`BoardBuilder._worn`): first craters,
+cracks and a broken ledge, then battlements knocked to stumps and planks stove in, and at the end a breach, where the
+rampart is a heap of its own blocks between two torn ends. Nothing about it is stored: it is carved from the rules' own count.
+
+**The room** is `Den`: one mesh for what the lamps fall on and one for what shines by itself, in one texture sheet from
+`tools/make_room.py`. Everything in it (the computer, the games, the bands, the pop) is made up.
+
+**The light** (`shaders/`) is worked out by the shader and nothing else: one lamp over the table and the four nearest
+fires for the battle, eight fixed lamps for the room.
 
 **What keeps it steady when the camera turns:**
 
-- `MeshKit.dress` cuts each atlas into a texture array, one swatch to a layer with its own smaller copies, so blending
+- `MeshKit.dress` cuts each sheet into a texture array, one swatch to a layer with its own smaller copies, so blending
   never mixes a swatch with its neighbour;
 - `steady.gdshaderinc` keeps the inside of a texel flat and blends across the line between two of them over exactly one
   pixel, so lines slide instead of hopping;
@@ -90,8 +115,8 @@ worked out per vertex from one lamp and the four nearest fires.
   slow one a coarser picture still (`Game._watch_speed`);
 - smoke and lifted roofs are truly see-through, not stippled.
 
-**The console's own faults** are under Options, together as "1997 console" or one by one. They all twinkle in a turn,
-which is why they start switched off: one texel picked per pixel and no smooth edges; vertices snapped to whole pixels
+**A 1997 console's faults** are under Options, together as "1997 console" or one by one. They all twinkle in a turn,
+which is why they start switched off: 64-texel surfaces with one texel picked per pixel, and no smooth edges; vertices snapped to whole pixels
 (they slide along their own faces to get there, which keeps thin layers from trading places: `snap.gdshaderinc`);
 textures mapped without perspective correction, blended at 75%; and fifteen-bit colour with a 4 x 4 ordered dither.
 The picture is always blown up by a whole number, so every pixel is the same size.
@@ -106,7 +131,8 @@ godot --headless --path . res://tests/input_test.tscn -- --no-splash           r
 godot --headless --path . res://tests/playthrough.tscn -- --no-splash --play=tax,siege   whole battles through the view
 ```
 
-`layers_test` looks for faces that lie in exactly the same place, which flicker, on every board and figure.
+`layers_test` looks for faces that lie in exactly the same place, which flicker, on every board, whole and battered
+(`tests/wreck.gd`), and in the room.
 `flicker` turns the camera by a fraction of a pixel a frame and measures how much the finished picture jumps about; it
 needs a display, and `--set=smooth:0,wobble:1` compares other picture settings.
 

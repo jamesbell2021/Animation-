@@ -1,13 +1,14 @@
 extends Node
 ## Measures how much the finished picture twinkles as the camera turns, exactly as it reaches the screen. Needs a display.
-##   godot --path . res://tests/flicker.tscn -- --no-splash --battle=siege [--set=dither:0,warp:0,lines:720] [--views=close,eye] [--still] [--save=DIR]
+##   godot --path . res://tests/flicker.tscn -- --no-splash --battle=siege [--set=dither:0,warp:0,lines:720] [--views=close,eye] [--still] [--crop=4] [--save=DIR]
 ##
 ## The camera turns by a fraction of a pixel a frame, which is where a turn at full speed leaves every edge too, only
 ## at random. A steady picture then changes smoothly. For several views of the table this prints two numbers:
+##   (--crop=4 with a window a quarter the size shows the middle of the same picture, sixteen times quicker)
 ##   twinkle   thousandths of the picture that jump and jump straight back again, per frame
 ##   rough     how unevenly brightness changes from frame to frame, on average, out of 255
 
-const FRAMES := 12
+const FRAMES := 9
 const STEP := 7           # look at one pixel in seven: plenty, and seven times quicker
 const VIEWS := {
 	"whole": [0.0, 0.95, 41.0], "battle": [0.35, 0.7, 24.0], "close": [0.8, 0.5, 13.0], "eye": [0.3, 0.2, 10.0],
@@ -27,7 +28,9 @@ func _ready() -> void:
 		Settings.values[key] = type_convert(float(pair.get_slice(":", 1)), typeof(Settings.DEFAULTS[key]))
 	var game: Game = load("res://scenes/main.tscn").instantiate()
 	add_child(game)
-	await get_tree().create_timer(2.5).timeout
+	await get_tree().create_timer(1.0).timeout
+	while game.state == Game.BUSY:   # still laying the table: that must not be taken for twinkling
+		await get_tree().process_frame
 	game.hud.visible = false
 	game.menus.visible = false
 	game.process_mode = Node.PROCESS_MODE_DISABLED
@@ -36,9 +39,12 @@ func _ready() -> void:
 	if not opts.has("still"):
 		BoardBuilder.water_material().set_shader_parameter("scroll", Vector2.ZERO)
 	var rig := game.rig
+	rig.target = Vector3(18, 0, 13)   # the same place every time
 	var line := ""
 	var sum := Vector2.ZERO
-	for i in 10:   # a slow machine is a few pictures behind to begin with
+	if opts.has("crop"):
+		rig.camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(rig.camera.fov) * 0.5) / float(opts.crop)))
+	for i in 4:   # a slow machine is a few pictures behind to begin with
 		await RenderingServer.frame_post_draw
 	var views: PackedStringArray = opts.get("views", ",".join(VIEWS.keys())).split(",")
 	for name_ in views:
@@ -50,6 +56,8 @@ func _ready() -> void:
 			rig.pitch = v[1] + turn * 0.0002
 			rig.distance = v[2]
 			rig.snap()
+			if opts.has("crop"):   # the middle hardly moves in a turn: slide it as the outside of the picture does
+				rig.camera.translate_object_local(Vector3(0.00033, 0.00017, 0) * v[2] * turn)
 			await RenderingServer.frame_post_draw
 			await RenderingServer.frame_post_draw
 			if i >= 0:   # the first picture of a view may still show the one before

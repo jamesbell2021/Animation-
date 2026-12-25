@@ -3,3 +3,8 @@
 build/
 override.cfg
 *.import
+# ...but these say how the sculpts and the big sheets are to be imported
+!figures/*.import
+!scenery/*.import
+!textures/*.webp.import
+__pycache__/

@@ -34,7 +34,7 @@ var _phase_side := "red"
 var _card: PanelContainer
 var _card_text: RichTextLabel
 var _card_name: Label
-var _model := MeshInstance3D.new()
+var _model := Miniature.new()
 var _turntable := SubViewport.new()
 var _portrait: TextureRect
 var _tray_pic: TextureRect
@@ -173,7 +173,6 @@ func _build_card() -> void:
 	_turntable.transparent_bg = true
 	_turntable.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(_turntable)
-	_model.material_override = Sculptor.material()
 	_turntable.add_child(_model)
 	var cam := Camera3D.new()
 	cam.fov = 30
@@ -317,7 +316,7 @@ func show_figure(u: Unit, b: Battle) -> void:
 		return
 	if _shown != u.id:
 		_shown = u.id
-	_model.mesh = Sculptor.cast(u.type, u.name, u.side, u.mounted, u.ladder)
+	_model.become(u)
 	_model.scale = Vector3.ONE * (0.8 if u.mounted or u.engine else 1.05)
 	_card_name.text = u.name
 	_card_name.add_theme_color_override("font_color", Look.side(u.side))

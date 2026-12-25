@@ -1,58 +1,65 @@
 class_name MeshKit
 extends RefCounted
-## Builds low-polygon meshes out of tubes, slabs and plates. Every face takes one swatch from a
-## texture atlas and one colour, the way a small art team painted models in 1997.
+## Builds scenery out of tubes, slabs, hewn blocks and ready-made sculpts. Every face takes one surface from a sheet of
+## them and one colour, so that a whole block of board is a single mesh with a single paint.
 
-var atlas_cells: int        # cells along one side of the atlas
+const PIECES := "res://scenery/pieces.glb"
+
 var transform := Transform3D.IDENTITY
 
-static var _atlases := {}   # path -> Texture2DArray
+static var _sheets := {}    # path -> Texture2DArray
+static var _pieces := {}    # name -> the arrays of one ready-made sculpt
+static var _hewn := {}      # what a block was asked to be -> its corners, ready to be set down
 
 var _v := PackedVector3Array()
 var _n := PackedVector3Array()
 var _c := PackedColorArray()
 var _u := PackedVector2Array()
+var _s := PackedVector2Array()   # x: which surface
 
 
-func _init(cells: int) -> void:
-	atlas_cells = cells
+## Gives a ps1.gdshader material its sheet of `side` by `side` surfaces, each a layer of its own together with its half,
+## quarter, eighth... size copies. In one flat texture the small copies would run into their neighbours.
+static func dress(paint: ShaderMaterial, path: String, side: int, form := "") -> void:
+	paint.set_shader_parameter("tex", _cut(path, side))
+	paint.set_shader_parameter("cells", float(side))   # sprite.gdshader wants to know
+	if form:
+		paint.set_shader_parameter("form", _cut(form, side))
+		paint.set_shader_parameter("relief", 1.0)
 
 
-## Gives a ps1.gdshader material its texture: an atlas cut into swatches, each a layer of its own together with its
-## half, quarter, eighth... size copies. In one flat texture the small copies would run into their neighbours.
 @warning_ignore("integer_division")
-static func dress(paint: ShaderMaterial, path: String, cells: int) -> void:
-	if not _atlases.has(path):
+static func _cut(path: String, side: int) -> Texture2DArray:
+	if not _sheets.has(path):
 		var img: Image = load(path).get_image()
 		if img.is_compressed():
 			img.decompress()
 		img.convert(Image.FORMAT_RGBA8)
 		img.fix_alpha_edges()   # or the smaller copies would mix the invisible texels' black into the edges
-		var side := img.get_width() / cells
+		var wide := img.get_width() / side
 		var layers: Array[Image] = []
-		for i in cells * cells:
-			var one := img.get_region(Rect2i(i % cells * side, i / cells * side, side, side))
+		for i in side * side:
+			var one := img.get_region(Rect2i(i % side * wide, i / side * wide, wide, wide))
 			one.generate_mipmaps()
 			layers.append(one)
 		var all := Texture2DArray.new()
 		all.create_from_images(layers)
-		_atlases[path] = all
-	paint.set_shader_parameter("tex", _atlases[path])
-	paint.set_shader_parameter("cells", float(cells))
+		_sheets[path] = all
+	return _sheets[path]
 
 
-@warning_ignore("integer_division")
-func _uv(cell: int, uv: Vector2) -> Vector2:
-	# A hair inside the swatch, so the shader can tell which one it is from any corner.
-	uv = uv.clamp(Vector2.ZERO, Vector2.ONE) * 0.97 + Vector2(0.015, 0.015)
-	return (Vector2(cell % atlas_cells, cell / atlas_cells) + uv) / atlas_cells
-
-
-func vert(p: Vector3, n: Vector3, c: Color, cell: int, uv: Vector2) -> void:
+func _corner(p: Vector3, n: Vector3, c: Color, cell: int, uv: Vector2) -> void:
 	_v.append(transform * p)
 	_n.append((transform.basis * n).normalized())
 	_c.append(c)
-	_u.append(_uv(cell, uv))
+	_u.append(uv)
+	_s.append(Vector2(cell, 0))
+
+
+## `uv` from 0 to 1 across the surface. A hair is kept clear round the edge, so that a picture doesn't show a line of its
+## far side there.
+func vert(p: Vector3, n: Vector3, c: Color, cell: int, uv: Vector2) -> void:
+	_corner(p, n, c, cell, uv.clamp(Vector2.ZERO, Vector2.ONE) * 0.97 + Vector2(0.015, 0.015))
 
 
 func tri(a: Vector3, b: Vector3, c: Vector3, col: Color, cell: int, ua := Vector2(0, 1), ub := Vector2(1, 1), uc := Vector2(0.5, 0), cb := Color(-1, 0, 0), cc := Color(-1, 0, 0)) -> void:
@@ -179,37 +186,167 @@ func ball(centre: Vector3, r: float, col: Color, cell: int, scale := Vector3.ONE
 					vert(q[0], q[1], q[2], cell, q[3])
 
 
-## A flat shape with a little thickness: axe heads, shields, wheels. Points are in the plane of
-## `at`'s x and y axes, and it is extruded along z. The front face is mapped across the swatch.
-func plate(points: PackedVector2Array, thick: float, at: Transform3D, col: Color, cell: int, edge_cell := -1, edge_col := Color(-1, 0, 0)) -> void:
-	if edge_cell < 0:
-		edge_cell = cell
-	if edge_col.r < 0:
-		edge_col = col.darkened(0.3)
-	var box2 := Rect2(points[0], Vector2.ZERO)
-	for p in points:
-		box2 = box2.expand(p)
-	var span := box2.size.max(Vector2(0.001, 0.001))
-	var idx := Geometry2D.triangulate_polygon(points)
-	var z := Vector3(0, 0, thick * 0.5)
-	for i in range(0, idx.size(), 3):
-		var q: Array[Vector2] = [points[idx[i]], points[idx[i + 1]], points[idx[i + 2]]]
-		if (q[1] - q[0]).cross(q[2] - q[0]) > 0:
-			q = [q[0], q[2], q[1]]
-		var uv := func(p: Vector2) -> Vector2: return Vector2((p.x - box2.position.x) / span.x, 1.0 - (p.y - box2.position.y) / span.y)
-		for p in q:
-			vert(at * (Vector3(p.x, p.y, 0) + z), at.basis.z, col, cell, uv.call(p))
-		for p: Vector2 in [q[0], q[2], q[1]]:
-			vert(at * (Vector3(p.x, p.y, 0) - z), -at.basis.z, edge_col, edge_cell, uv.call(p))
-	var ccw := not Geometry2D.is_polygon_clockwise(points)
-	for i in points.size():
-		var a := points[i]
-		var b := points[(i + 1) % points.size()]
-		if ccw:
-			var t := a
-			a = b
-			b = t
-		quad(at * (Vector3(a.x, a.y, 0) - z), at * (Vector3(a.x, a.y, 0) + z), at * (Vector3(b.x, b.y, 0) + z), at * (Vector3(b.x, b.y, 0) - z), edge_col, edge_cell)
+## A face whose surface runs on past its edge at a steady size: one square of it covers `scale` of the world. `at` is
+## where on the surface the top left corner lies, so that two walls side by side needn't show the same stones.
+func panel(bl: Vector3, tl: Vector3, tr: Vector3, br: Vector3, low: Color, cell: int, high: Color, at := Vector2.ZERO, scale := 1.0) -> void:
+	var n := (br - bl).cross(tl - bl).normalized()
+	var x := (tr - tl).normalized()
+	var y := n.cross(x)
+	var q: Array[Vector3] = [bl, tl, tr, br]
+	var uv: Array[Vector2] = []
+	for p in q:
+		uv.append(at + Vector2((p - tl).dot(x), -(p - tl).dot(y)) / scale)
+	for i: int in [0, 1, 2, 0, 2, 3]:
+		_corner(q[i], n, high if i == 1 or i == 2 else low, cell, uv[i])
+
+
+## A flat or bent patch, its surface laid on from above, so that it runs on into the next patch.
+func sprawl(q: Array, col: Color, cell: int, scale: float) -> void:
+	fan(q, [col, col, col, col], cell, func(p: Vector3) -> Vector2: return Vector2(p.x, p.z) / scale)
+
+
+## Triangles spread from the first corner. Corners clockwise seen from outside. `uv` finds where on the surface each lies.
+func fan(q: Array, cols: Array, cell: int, uv: Callable) -> void:
+	for i in range(1, q.size() - 1):
+		var n: Vector3 = (q[i + 1] - q[0]).cross(q[i] - q[0]).normalized()
+		for j: int in [0, i, i + 1]:
+			_corner(q[j], n, cols[j], cell, uv.call(q[j]))
+
+
+## A round tower or pillar, its surface wrapped on at a steady size.
+func column(foot: Vector3, tall: float, ra: float, rb: float, sides: int, low: Color, cell: int, high: Color, scale := 1.0, lid := false, wraps := 0.0) -> void:
+	var round_ := wraps if wraps else roundf(TAU * maxf(ra, rb) / scale * 4.0) / 4.0
+	for i in sides:
+		var q := []
+		for c: Vector2 in [Vector2(i, 0), Vector2(i, 1), Vector2(i + 1, 1), Vector2(i + 1, 0)]:
+			var a := c.x * TAU / sides
+			var out := Vector3(cos(a), 0, sin(a))
+			q.append([foot + out * (rb if c.y else ra) + Vector3(0, tall * c.y, 0), (out + Vector3(0, (ra - rb) / tall, 0)).normalized(), high if c.y else low, Vector2(-c.x / sides * maxf(round_, 0.25), -tall * c.y / scale)])
+		for j: int in [0, 2, 1, 0, 3, 2]:
+			_corner(q[j][0], q[j][1], q[j][2], cell, q[j][3])
+		if lid:
+			var top := foot + Vector3(0, tall, 0)
+			for p: Vector3 in [top, q[1][0], q[2][0]]:
+				_corner(p, Vector3.UP, high, cell, Vector2(p.x, p.z) / scale)
+
+
+## A knob, sticking out along z.
+func column_out(at: Vector3, tall: float, r: float, sides: int, col: Color, cell: int) -> void:
+	tube(at, at + Vector3(0, 0, tall), r, r * 0.9, sides, col, cell, 0.8)
+
+
+## A hewn block: a box with its edges taken off, and the brush drawn along them. `ends` leaves off the faces nobody will
+## see: 1 the underside, 2 the two along its length, 4 the one along z. `rough` knocks its corners about.
+func block(centre: Vector3, size: Vector3, col: Color, cell: int, turn := Basis.IDENTITY, edge := 0.03, scale := 1.0, hide := 1, rough := 0.0, seed_value := 0, wash := 0.8, taper := 1.0) -> void:
+	# A castle is thousands of blocks but only a few hundred different ones, and setting down a copy costs next to
+	# nothing: the board has to be re-carved between one frame and the next when a wall comes down.
+	seed_value = seed_value % 7 + 1 if seed_value else 0
+	col = Color(snappedf(col.r, 0.03), snappedf(col.g, 0.03), snappedf(col.b, 0.03))
+	var key := [size.snapped(Vector3.ONE * 0.001), col, snappedf(edge, 0.001), scale, hide, rough, seed_value, wash, taper]
+	if not _hewn.has(key):
+		var k := MeshKit.new()
+		k._hew(size, col, edge, scale, hide, rough, seed_value, wash, taper)
+		_hewn[key] = k
+	_copy(_hewn[key], transform * Transform3D(turn, centre), cell)
+
+
+func _copy(k: MeshKit, at: Transform3D, cell: int) -> void:
+	_v.append_array(at * k._v)
+	_n.append_array(Transform3D(at.basis.inverse().transposed(), Vector3.ZERO) * k._n)
+	_c.append_array(k._c)
+	_u.append_array(k._u)
+	if cell >= 0:
+		var s := PackedVector2Array()
+		s.resize(k._v.size())
+		s.fill(Vector2(cell, 0))
+		_s.append_array(s)
+	else:
+		_s.append_array(k._s)
+
+
+func _hew(size: Vector3, col: Color, edge: float, scale: float, hide: int, rough: float, seed_value: int, wash: float, taper: float) -> void:
+	const cell := 0
+	var h := size * 0.5
+	edge = minf(edge, minf(h.x, minf(h.y, h.z)) * 0.6)
+	var at := Vector2(fposmod(seed_value * 0.379, 1.0), fposmod(seed_value * 0.617, 1.0)) if seed_value else Vector2.ZERO
+	var low := Color(col.r * wash, col.g * wash, col.b * wash)
+	var bright := Color(col.r * 1.22, col.g * 1.2, col.b * 1.14)
+	# Each corner of the box, where it meets each of its three faces.
+	var spot := []
+	for i in 8:
+		var s := Vector3(1 if i & 1 else -1, 1 if i & 2 else -1, 1 if i & 4 else -1)
+		var c := s * h
+		if s.y > 0:
+			c.x *= taper
+			c.z *= taper
+		if rough > 0.0:
+			c += Vector3(sin(seed_value * 12.9 + i * 78.2), sin(seed_value * 39.3 + i * 11.1), sin(seed_value * 73.1 + i * 53.7)) * rough
+		spot.append([(c - Vector3(0, s.y, s.z) * edge), (c - Vector3(s.x, 0, s.z) * edge), (c - Vector3(s.x, s.y, 0) * edge), c])
+	for axis in 3:
+		var u := (axis + 1) % 3
+		var w := (axis + 2) % 3
+		for side in 2:
+			var skip := (axis == 1 and side == 0 and hide & 1) or (axis == 0 and hide & 2) or (axis == 2 and side == 1 and hide & 4)
+			var out := Vector3.ZERO
+			out[axis] = 1 if side else -1
+			var ids: Array[int] = []
+			for q: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+				ids.append((side << axis) | (q.x << u) | (q.y << w))
+			if not skip:
+				_facet(ids.map(func(i: int) -> Array: return [spot[i][axis], spot[i][3]]), out, axis, low, col, cell, at, scale)
+		# The four chamfers that run along this axis.
+		for a in 2:
+			for b in 2:
+				if (hide & 1 and ((u == 1 and a == 0) or (w == 1 and b == 0))) or (hide & 4 and ((u == 2 and a == 1) or (w == 2 and b == 1))):
+					continue
+				var out := Vector3.ZERO
+				out[u] = 1 if a else -1
+				out[w] = 1 if b else -1
+				var i := (a << u) | (b << w)
+				var j := i | (1 << axis)
+				_facet([[spot[i][u], spot[i][3]], [spot[j][u], spot[j][3]], [spot[j][w], spot[j][3]], [spot[i][w], spot[i][3]]], out, u, bright * wash, bright, cell, at, scale)
+	for i in 8:
+		if (i & 2 or not hide & 1) and not (i & 4 and hide & 4):
+			var out := Vector3(1 if i & 1 else -1, 1 if i & 2 else -1, 1 if i & 4 else -1)
+			_facet([[spot[i][0], spot[i][3]], [spot[i][1], spot[i][3]], [spot[i][2], spot[i][3]]], out, 0, bright, bright, cell, at, scale)
+
+
+## One flat of a block: corners as [where, which corner of the box it was cut from].
+func _facet(q: Array, out: Vector3, axis: int, low: Color, high: Color, cell: int, at: Vector2, scale: float) -> void:
+	var n := out.normalized()
+	if (q[2][0] - q[0][0]).cross(q[1][0] - q[0][0]).dot(n) < 0:
+		q = q.duplicate()
+		q.reverse()
+	var top := -INF
+	var foot := INF
+	for p: Array in q:
+		top = maxf(top, p[1].y)
+		foot = minf(foot, p[1].y)
+	for i in range(1, q.size() - 1):
+		for p: Array in [q[0], q[i], q[i + 1]]:
+			var b: Vector3 = p[0]
+			var uv := Vector2(b.z, -b.y) if axis == 0 else (Vector2(b.x, b.z) if axis == 1 else Vector2(b.x, -b.y))
+			_corner(b, n, high if top - foot < 0.001 else low.lerp(high, (p[1].y - foot) / (top - foot)), cell, at + uv / scale)
+
+
+## Copies in one of the sculpts from tools/make_pieces.py. `cell` puts another surface on it than its own.
+func stamp(piece: String, at: Transform3D, tint := Color.WHITE, cell := -1) -> void:
+	if _pieces.is_empty():
+		var box: Node = load(PIECES).instantiate()
+		for m: MeshInstance3D in box.find_children("*", "MeshInstance3D", true, false):
+			_pieces[String(m.name)] = m.mesh.surface_get_arrays(0)
+		box.free()
+	tint = Color(snappedf(tint.r, 0.05), snappedf(tint.g, 0.05), snappedf(tint.b, 0.05))
+	var key := [piece, tint]
+	if not _hewn.has(key):
+		var a: Array = _pieces[piece]
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var k := MeshKit.new()
+		for i: int in (range(v.size()) if a[Mesh.ARRAY_INDEX] == null else a[Mesh.ARRAY_INDEX]):
+			var c: Color = a[Mesh.ARRAY_COLOR][i]
+			k._corner(v[i], a[Mesh.ARRAY_NORMAL][i], Color(tint.r * c.r * 2, tint.g * c.g * 2, tint.b * c.b * 2), roundi(c.a * 255.0), a[Mesh.ARRAY_TEX_UV][i])
+		_hewn[key] = k
+	_copy(_hewn[key], transform * at, cell)
 
 
 func size() -> int:
@@ -226,17 +363,6 @@ func mesh() -> ArrayMesh:
 	a[Mesh.ARRAY_NORMAL] = _n
 	a[Mesh.ARRAY_COLOR] = _c
 	a[Mesh.ARRAY_TEX_UV] = _u
-	# Each face's true normal, which the shader needs to keep it in its plane: see snap.gdshaderinc.
-	var flat := PackedFloat32Array()
-	flat.resize(_v.size() * 3)
-	var at := 0
-	for i in range(0, _v.size(), 3):
-		var n := (_v[i + 2] - _v[i]).cross(_v[i + 1] - _v[i]).normalized()
-		for j in 3:
-			flat[at] = n.x
-			flat[at + 1] = n.y
-			flat[at + 2] = n.z
-			at += 3
-	a[Mesh.ARRAY_CUSTOM0] = flat
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	a[Mesh.ARRAY_TEX_UV2] = _s
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	return m

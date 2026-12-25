@@ -43,7 +43,7 @@ func _init() -> void:
 	multimesh.visible_instance_count = 0
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/sprite.gdshader")
-	MeshKit.dress(m, "res://textures/sprites.png", 4)
+	MeshKit.dress(m, "res://textures/sprites.webp", 4)
 	m.render_priority = 2   # after everything else that is see-through
 	material_override = m
 	custom_aabb = AABB(Vector3(-20, -5, -20), Vector3(90, 40, 80))

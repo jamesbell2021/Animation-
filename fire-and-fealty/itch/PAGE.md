@@ -11,7 +11,7 @@ no other way to change it.
 1. **Uploads:** on the new web build tick **This file will be played in the browser**, and untick it on the old one.
    Players keep getting the old game until this is done.
 2. **Cover image:** `cover-630x500.png`
-3. **Screenshots:** `1-siege.png` to `5-taking-aim.png`; take the older ones down.
+3. **Screenshots:** `1-siege.png` to `6-through-the-gate.png`; take the older ones down.
 4. **Short description** and **Description:** below.
 5. Save, open the page and play it.
 
@@ -20,10 +20,10 @@ no other way to change it.
 | Field | Value |
 |---|---|
 | Title | Fire & Fealty |
-| Short description | Medieval skirmishes fought with painted lead figures, drawn like a 1997 console game. For one or two players. |
+| Short description | Medieval skirmishes fought with painted lead figures on a table in 1986. For one or two players. |
 | Kind of project | HTML |
 | Genre | Strategy |
-| Tags | `turn-based-strategy`, `medieval`, `tabletop`, `wargame`, `hex-based`, `low-poly`, `psx`, `retro`, `local-multiplayer`, `godot` |
+| Tags | `turn-based-strategy`, `medieval`, `tabletop`, `wargame`, `hex-based`, `miniatures`, `psx`, `retro`, `local-multiplayer`, `godot` |
 
 If the page lists online multiplayer anywhere (tags, or *Multiplayer* under More information), take it off.
 
@@ -43,7 +43,7 @@ If the page lists online multiplayer anywhere (tags, or *Multiplayer* under More
 ```
 The table is laid, the figures are painted, and somebody has set fire to the barn.
 
-Fire & Fealty is a turn-based medieval skirmish for one or two players, fought with lead miniatures on a wooden table and drawn with the chunky models and square-edged textures of a 1997 console game. Pick your figures up, put them down, roll the die, and leave the fallen where they drop.
+Fire & Fealty is a turn-based medieval skirmish for one or two players, fought with painted lead miniatures on somebody's table in 1986, with the telly on in the corner and crisps by the dice. Pick your figures up, put them down, roll the die, and leave the fallen where they drop.
 
 THIS IS A NEW VERSION
 The neon original has been rebuilt as a tabletop battle. The rules and all nine battles are the same; everything you see and hear is new. Online play isn't in this version: it's you against the computer, or two people at one screen.
@@ -69,10 +69,12 @@ NINE BATTLES ON FOUR BOARDS
 The last three are fought over a castle, with ladders, a battering ram, bombards and trebuchets.
 
 ON THE TABLE
-- Every figure has a name, a face and a painted base
+- Every figure is sculpted and painted, and has a name, a face and a second sculpt for when it is wounded
+- Walls crack, lose their battlements and come down where the shot lands
+- A 1980s room to look round
 - A ten-sided die that rolls the real result in the tray
 - Lute, shawm and drum music, with a tune for each board
-- A sharp, steady picture, or the full 1997 console look with its wobble and dither: your choice
+- A sharp, steady picture, or a 1997 console look with its wobble and dither: your choice
 - Mouse, keyboard, touch or gamepad
 - Your battle is saved as you play
 
@@ -88,7 +90,7 @@ Made by 3BL_Indie.
 
 ```
 IN YOUR BROWSER
-Press Run game, then Play. The first load is about 15 MB.
+Press Run game, then Play. The first load is about 37 MB.
 
 WINDOWS (64-bit)
 Unzip and run FireAndFealty.exe. The game isn't code-signed, so Windows may show "Windows protected your PC": choose More info, then Run anyway.
@@ -118,18 +120,19 @@ itch.io asks whether the project contains the output of generative AI. The decla
 | Links | `#FFBD4D` |
 | Buttons | `#B3261E` |
 
-## Devlog post for 1.1.0
+## Devlog post for 1.2.0
 
 ```
-1.1.0: sharp and steady
+1.2.0: new figures, broken walls and a room from 1986
 
-This one is for everybody who found the picture too twinkly when the camera turned.
+Everything on the table has been made again, and so has the room around it.
 
-- A steady picture. Grass, stonework, swords and wall tops no longer sparkle as you walk round the table.
-- A sharp picture. The table is drawn at the full size of your window, with smooth edges and crisp textures.
-- Neater building work. Wall tops, door posts and beams have stones and timbers of the right size.
-- Smoke, lifted roofs and trees fade properly instead of turning into a mesh of dots.
-- Miss the wobble? Options, Picture, 1997 console puts back the low resolution, the dither and the shivering models.
+- New figures. Every one is sculpted afresh in the heroic 28mm style, with a proper face, folds in the cloth and a painted base.
+- Wounded figures. Anyone who is hurt is swapped for a wounded sculpt of the same figure, so you can see who is in trouble without asking.
+- A board to match. Ground, walls, thatch, trees and water are carved and painted the same way as the figures.
+- Walls that break. Each hit leaves a hole, cracks and rubble. Battlements go next, and a breached stretch comes down in a heap.
+- A room from 1986. Swing the camera round for the telly, the computer, the hi-fi and the arcade machine.
+- Miss the old look? Options, Picture, 1997 console still gives you the low resolution, the dither and the wobble.
 
-Your old picture settings start afresh. The rules haven't changed.
+The rules haven't changed, and a battle saved in the last version still loads. The download is bigger, and the game asks more of a graphics card: if it runs slowly, turn the picture down in Options.
 ```

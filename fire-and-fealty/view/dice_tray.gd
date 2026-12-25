@@ -29,7 +29,7 @@ func _init() -> void:
 	env.environment.background_mode = Environment.BG_COLOR
 	env.environment.background_color = Color(0.06, 0.13, 0.1)
 	add_child(env)
-	var k := MeshKit.new(4)
+	var k := MeshKit.new()
 	for i in 4:
 		for j in 3:
 			var a := Vector3(-3.2 + i * 1.6, 0, -1.8 + j * 1.2)
@@ -42,7 +42,7 @@ func _init() -> void:
 	tray.material_override = BoardBuilder.material()
 	add_child(tray)
 	_die.mesh = _cast_die()
-	_paint = Sculptor.material().duplicate()
+	_paint = Props.material().duplicate()
 	MeshKit.dress(_paint, "res://textures/dice.png", 4)
 	_die.material_override = _paint
 	_die.scale = Vector3.ONE * SCALE
@@ -56,7 +56,7 @@ func _init() -> void:
 
 ## Ten kites: five round the top point, five round the bottom.
 func _cast_die() -> ArrayMesh:
-	var k := MeshKit.new(4)
+	var k := MeshKit.new()
 	var ring: Array[Vector3] = []
 	for i in 10:
 		var a := TAU * i / 10
