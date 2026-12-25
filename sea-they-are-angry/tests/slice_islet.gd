@@ -127,6 +127,7 @@ func _go() -> void:
 	p._target = p._find_interactable()
 	p._target.interact(p)
 	check(Stk.get_amount("eggs") == eggs0 + 2 and nest.eggs == 0, "takes two eggs into the store")
+	check(root.get_node("Achievements").has("EGGS"), "which they'll not forget")
 	check(main.gulls._mob_t > 0.0, "the colony goes up and mobs the thief")
 	await _wait(10)
 	check(nest.interact_prompt() == "", "an empty nest offers nothing")
@@ -159,7 +160,7 @@ func _go() -> void:
 	var standing := false
 	for i in 1500:
 		for g in gulls.birds:
-			if g.is_perched() and g.role == "colony":
+			if g.is_perched() and g.role == "colony" and not g.afloat:
 				standing = true
 		if standing:
 			break

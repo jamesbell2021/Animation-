@@ -47,6 +47,7 @@ func _go() -> void:
 	root.get_node("Cycle").running = false
 	main.spawner.process_mode = Node.PROCESS_MODE_DISABLED
 	await _wait(5)
+	var home := p.global_position
 	check(CameraDirector.free_on, "alone: the camera is free")
 	var at0 := cam.global_position
 	var look0 := -cam.global_transform.basis.z
@@ -142,6 +143,14 @@ func _go() -> void:
 	await _wait(10)
 	var gaze := -cam.global_basis.z
 	check(p.aim_dir().dot(CameraDirector.eye.forward()) > 0.99 and gaze.y < -0.05, "looking about turns the view, and the aim with it")
+	# (From where they began, with room all round, and the helpers out of the way: walking
+	# into one of those turned them aside.)
+	for k in main.players:
+		if k != p:
+			k.process_mode = Node.PROCESS_MODE_DISABLED
+			k.global_position = Vector3(0.0, -80.0, 0.0)
+	p.global_position = home
+	await physics_frame
 	from = p.global_position
 	Input.action_press("move_up")
 	# (By the physics clock: on a busy machine there are fewer drawn frames to a step.)
@@ -150,7 +159,11 @@ func _go() -> void:
 	Input.action_release("move_up")
 	went = p.global_position - from
 	went.y = 0.0
-	check(went.length() > 0.2 and went.normalized().dot(CameraDirector.eye.forward()) > 0.85, "W walks where they look")
+	check(went.length() > 0.2 and went.normalized().dot(CameraDirector.eye.forward()) > 0.85, "W walks where they look (%.2f m, %.2f)" % [went.length(), went.normalized().dot(CameraDirector.eye.forward())])
+	for k in main.players:
+		if k != p:
+			k.global_position = home + Vector3(1.2 * float(k.idx), 0.0, 0.6)
+			k.process_mode = Node.PROCESS_MODE_INHERIT
 	p.operating = true
 	await _wait(90)
 	check(not CameraDirector.looking and cam.global_position.y - p.global_position.y > 20.0, "working a light, the view goes up to where the beam can be aimed")

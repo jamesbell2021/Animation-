@@ -34,7 +34,7 @@ const MSG_TIME := 2.5
 const MSG_FADE := 0.6
 const WARN_TIME := 3.0
 const REPORT_TIME := 7.0
-const REPORT_WIDTH := 880.0
+const REPORT_WIDTH := 344.0
 const RED := Color(1.0, 0.35, 0.3)
 const AMBER := Color(1.0, 0.8, 0.45)
 const PALE := Color(0.92, 0.94, 0.96)
@@ -79,6 +79,8 @@ var _prompt_label: Label
 var _msg_label: Label
 var _warn_label: Label
 var _report_label: Label
+var _report_head: Label
+var _report_card: PanelContainer
 var _report_t := 0.0
 var _over: Control
 var _over_reason: Label
@@ -246,20 +248,27 @@ func _ready() -> void:
 	_warn_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_warn_label.offset_top = -160.0
 	_warn_label.visible = false
-	# The night's log: on a dark card in the middle, so it reads over the sea.
-	_report_label = _label(root, 23)
-	_report_label.set_anchors_preset(Control.PRESET_CENTER)
-	_report_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_report_label.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_report_label.custom_minimum_size = Vector2(REPORT_WIDTH, 0)
-	_report_label.offset_left = -REPORT_WIDTH * 0.5
-	_report_label.offset_right = REPORT_WIDTH * 0.5
-	_report_label.offset_top = 70.0
-	_report_label.offset_bottom = 70.0
-	_report_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_report_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_report_label.add_theme_stylebox_override("normal", _card_style(0.72, 18, 12))
+	# What there is to read (the night's log, a page of somebody's diary): a card at the left,
+	# under the light's. The middle of the screen is kept for the game.
+	_report_card = _panel(root)
+	_report_card.offset_left = 16.0
+	_report_card.offset_right = 16.0
+	var rs := _card_style(0.74, 13, 9)
+	rs.set_border_width_all(0)
+	rs.border_width_left = 3
+	rs.border_color = Color(GOLD, 0.8)
+	rs.set_corner_radius_all(3)
+	_report_card.add_theme_stylebox_override("panel", rs)
+	var rc := _vbox(_report_card, 3)
+	_report_head = _label(rc, FONT + 3)
+	Fonts.use_title(_report_head)
+	_report_head.add_theme_color_override("font_color", GOLD)
+	_report_label = _label(rc, FONT - 2)
+	for l: Label in [_report_head, _report_label]:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(REPORT_WIDTH, 0)
 	_report_label.visible = false
+	_report_card.visible = false
 
 	# While the mouse is free: what a click and the key do, small under the top-left card
 	# (on a layer of its own, over the pause menu's shade, so it can be read).
@@ -774,9 +783,10 @@ func _process(delta: float) -> void:
 		_msg_label.modulate.a = clampf(_msg_t / MSG_FADE, 0.0, 1.0)
 	if _report_t > 0.0:
 		_report_t = maxf(0.0, _report_t - dt)
-		_report_label.modulate.a = clampf(_report_t / MSG_FADE, 0.0, 1.0)
+		_report_card.modulate.a = clampf(_report_t / MSG_FADE, 0.0, 1.0)
 		if _report_t <= 0.0:
 			_report_label.visible = false
+	_report_card.visible = _report_label.visible
 	if _warn_t > 0.0:
 		_warn_t = maxf(0.0, _warn_t - dt)
 		_warn_label.modulate.a = clampf(_warn_t / MSG_FADE, 0.0, 1.0)
@@ -956,13 +966,13 @@ func _layout() -> void:
 		_keys_label.visible = keys_up
 		if keys_up:
 			_keys_label.text = _keys_text()
-	# The log in the middle keeps clear of the jobs while they're out in full.
-	var log_w := REPORT_WIDTH
-	if jobs_up and not folded("jobs"):
-		log_w = clampf(_jobs_panel.get_viewport_rect().size.x - 2.0 * (_jobs_panel.size.x + 28.0), 560.0, REPORT_WIDTH)
-	_report_label.custom_minimum_size.x = log_w
-	_report_label.offset_left = -log_w * 0.5
-	_report_label.offset_right = log_w * 0.5
+	# What there is to read goes under the light's card, and under the hint there while the
+	# mouse is free.
+	var under := (_light_card.position.y + _light_card.size.y + 10.0) if _light_card.visible else 14.0
+	if free:
+		under += 26.0
+	_report_card.offset_top = under
+	_report_card.offset_bottom = under
 	# Bottom: the cards (their own rules are in _update_keepers) and the weapons.
 	_keepers_box.visible = m != OFF
 	weapon_bar.off = m == OFF
@@ -1031,15 +1041,28 @@ func warn(text: String) -> void:
 	Net.relay_warn(text)
 	_show_warning(text)
 
-## The keeper's log for the night just survived: a heading and a few lines under it.
+## The keeper's log for the night just survived, or news as big: the heading across the
+## middle for a moment, and the lines under it on the card at the left for `time` seconds.
 func report(heading: String, lines: Array, time: float = REPORT_TIME) -> void:
 	Net.relay_report(heading, lines, time)
 	_show_warning(heading)
-	_warn_t = time
-	_report_label.text = Settings.keys_in("\n".join(lines))
+	_card(heading, "\n".join(lines), time)
+
+## Something to read that nobody has to stop for (a page of the internees' notes): the card
+## alone.
+func page(heading: String, text: String, time: float = REPORT_TIME) -> void:
+	Net.relay_page(heading, text, time)
+	_card(heading, text, time)
+
+func _card(heading: String, text: String, time: float) -> void:
+	_report_head.text = heading
+	_report_head.visible = heading != ""
+	_report_label.text = Settings.keys_in(text)
 	_report_label.visible = true
-	_report_label.modulate.a = 1.0
+	_report_card.modulate.a = 1.0
 	_report_t = time
+	# (Fitted round the new words: it keeps the last ones' size otherwise.)
+	_report_card.reset_size()
 
 func _on_phase_changed(p: int) -> void:
 	# The morning: the night to come, and how the sea feels, in a card for a couple of seconds
@@ -1047,10 +1070,7 @@ func _on_phase_changed(p: int) -> void:
 	if p == Cycle.Phase.DAY and Run.active and _report_t <= 0.0 and _warn_t <= 0.0:
 		_show_warning("Night %d to come" % Run.night)
 		_warn_t = 2.5
-		_report_label.text = String(MOODS[mood(Anger.value)][1])
-		_report_label.visible = true
-		_report_label.modulate.a = 1.0
-		_report_t = 2.5
+		_card("", String(MOODS[mood(Anger.value)][1]), 4.0)
 	if p == Cycle.Phase.DUSK:
 		_show_warning(["A clear night. The fog is coming.", "Squalls coming in with the fog.", "A storm is coming."][Weather.tonight()])
 	elif p == Cycle.Phase.NIGHT:

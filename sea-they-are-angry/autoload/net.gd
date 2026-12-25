@@ -775,6 +775,10 @@ func relay_report(heading: String, lines: Array, time: float) -> void:
 	if playing() and is_host():
 		_event.rpc("report", [heading, lines, time])
 
+func relay_page(heading: String, text: String, time: float) -> void:
+	if playing() and is_host():
+		_event.rpc("page", [heading, text, time])
+
 ## Host: something fired or thrown, to show flying on the clients (it can't hurt there).
 func relay_shot(kind: String, args: Array) -> void:
 	if playing() and is_host():
@@ -814,6 +818,8 @@ func _event(kind: String, args: Array) -> void:
 			_main.hud.warn(args[0])
 		"report":
 			_main.hud.report(args[0], args[1], args[2])
+		"page":
+			_main.hud.page(args[0], args[1], args[2])
 		"ended":
 			_ended = true
 			Run.end_run(args[0])

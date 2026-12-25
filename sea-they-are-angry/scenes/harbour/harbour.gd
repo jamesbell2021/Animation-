@@ -694,7 +694,7 @@ func _on_smothered(on: bool) -> void:
 		hud.warn("The harbour light is smothered! Throw your boathook at it from the pier!")
 
 func _on_kirk_spoke(text: String) -> void:
-	hud.report("At the kirk door", [text], 9.0)
+	hud.page("At the kirk door", text, 9.0)
 
 func _on_bell() -> void:
 	for l in lamps:

@@ -1433,7 +1433,7 @@ func _place_notes() -> void:
 	add_child(sp)
 
 func _on_lore(text: String) -> void:
-	hud.report("A page of the internees' notes", [text], LORE_TIME)
+	hud.page("A page of the internees' notes", text, LORE_TIME)
 
 func _build_campfire() -> void:
 	var fire := Campfire.new()
