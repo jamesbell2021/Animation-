@@ -296,6 +296,15 @@ func phase(p: int, storm: float = 0.0) -> void:
 			w.storm = storm
 			w._target = storm
 			w._strike_t = 999.0
+	# At night the birds are long gone. (The hour comes all at once here: they'd still be on
+	# their way out, and going straight away from the lens they hang in the sky.)
+	var flocks = main.get("gulls")
+	if flocks == null and main.get("wildlife") != null:
+		flocks = main.wildlife.get("birds")
+	if p == NIGHT and flocks != null:
+		for g in flocks.birds:
+			g.mode = 0
+			g.visible = false
 	main.hud.visible = false
 	for k in main.players:
 		k._set_lantern(p == DUSK or p == NIGHT)
