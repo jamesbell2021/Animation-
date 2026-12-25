@@ -11,8 +11,14 @@ VERSION="$(sed -n 's/^config\/version="\(.*\)"/\1/p' project.godot)"
 OUT="build/windows"
 ZIP="build/SeaTheyAreAngry-v${VERSION}-windows-x86_64.zip"
 mkdir -p "$OUT"
-# Refresh the class list the exporter needs, then export (the preset is in export_presets.cfg).
+# Refresh the class list the exporter needs, store the characters' pictures smaller
+# (tools/pack_textures.py; imported again if that changed any), then export (the preset is
+# in export_presets.cfg).
 "$GODOT" --headless --editor --quit --path . >/dev/null 2>&1 || true
+if command -v python3 >/dev/null; then
+	python3 tools/pack_textures.py
+	"$GODOT" --headless --editor --quit --path . >/dev/null 2>&1 || true
+fi
 "$GODOT" --headless --path . --export-release "Windows" "$OUT/SeaTheyAreAngry.exe"
 rm -f "$ZIP"
 (cd "$OUT" && zip -q -r "../$(basename "$ZIP")" .)
