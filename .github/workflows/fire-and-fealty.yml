@@ -133,6 +133,7 @@ jobs:
             xargs -P 4 -I{} timeout 400 "$GODOT" --headless --path . -s tests/parity_test.gd -- {}
           timeout 120 "$GODOT" --headless --path . -s tests/save_test.gd
           timeout 120 "$GODOT" --headless --path . -s tests/layers_test.gd
+          timeout 120 "$GODOT" --headless --path . res://tests/dice.tscn
 
       - name: Export
         run: |

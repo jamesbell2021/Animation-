@@ -7,7 +7,7 @@ room by make_room.py and the figures by tools/miniatures.
 paint.png  256x256, 8x8 cells of 32: swatches for small props (top two rows) and heraldry (the rest)
 sprites.webp 1024x1024, 4x4 cells of 256: flames, smoke, stars, sparks
 props.png  128x128, 2x2 cells of 64: rulebook pages, box lid, tin label
-dice.png   256x256, 4x4 cells of 64: the ten numbers of the die
+dice.png   512x512, 4x4 cells of 128: the shapes of the ten numbers on the die
 panel.png  window frame for the interface, a 9-slice
 Paint over any of them by hand and keep your version: nothing regenerates them for you.
 """
@@ -334,14 +334,27 @@ def props():
 
 
 def dice():
-    sheet = Image.fromarray(ramp(fractal(256, 16, 601), ["e2d6b8", "ece2c6", "f4ecd4"]))
+    """How far each spot is inside (light) or outside (dark) the number on a face. die.gdshader turns that into engraving
+    with a clean edge at any size. A face is a kite: DiceTray._cast_die puts the middle of a cell where a circle fits best."""
+    big, small, reach = 1024, 128, 0.07
+    sheet = Image.new("L", (small * 4, small * 4))
     for i in range(10):
-        cell = Image.new("1", (64, 64))
-        ImageDraw.Draw(cell).text((32, 32), str(i + 1), font=lettering(27 if i < 9 else 23, False), fill=1, anchor="mm")
-        if i + 1 in (6, 9):
-            ImageDraw.Draw(cell).rectangle((25, 45, 39, 47), fill=1)
-        sheet.paste((122, 22, 20), (i % 4 * 64, i // 4 * 64), cell)
-    sheet.save(os.path.join(OUT, "dice.png"))
+        glyph = Image.new("L", (1600, 900))
+        ImageDraw.Draw(glyph).text((800, 450), str(i + 1), font=lettering(600, False), fill=255, anchor="mm")
+        glyph = glyph.crop(glyph.getbbox())
+        marked = i + 1 in (6, 9)      # a bar underneath, or nobody could tell which is which
+        tall, middle = (0.255, 0.47) if marked else ((0.23, 0.52) if i == 9 else (0.3, 0.495))
+        wide = min(tall * glyph.width / glyph.height, 0.3)
+        glyph = glyph.resize((int(wide * big), int(tall * big)), Image.LANCZOS)
+        cell = Image.new("L", (big, big))
+        cell.paste(glyph, ((big - glyph.width) // 2, int(middle * big - glyph.height / 2)))
+        if marked:
+            ImageDraw.Draw(cell).rounded_rectangle((0.425 * big, 0.632 * big, 0.575 * big, 0.665 * big), 0.012 * big, fill=255)
+        ink = np.asarray(cell) > 127
+        far = (ndimage.distance_transform_edt(ink) - ndimage.distance_transform_edt(~ink)) / big
+        level = Image.fromarray(np.clip((far / reach * 0.5 + 0.5) * 255, 0, 255).astype(np.uint8))
+        sheet.paste(level.resize((small, small), Image.BOX), (i % 4 * small, i // 4 * small))
+    sheet.save(os.path.join(OUT, "dice.png"), optimize=True)
 
 
 if __name__ == "__main__":

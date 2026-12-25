@@ -120,10 +120,10 @@ itch.io asks whether the project contains the output of generative AI. The decla
 | Links | `#FFBD4D` |
 | Buttons | `#B3261E` |
 
-## Devlog post for 1.2.0
+## Devlog post for 1.2.1
 
 ```
-1.2.0: new figures, broken walls and a room from 1986
+1.2.1: new figures, broken walls and a room from 1986
 
 Everything on the table has been made again, and so has the room around it.
 
@@ -132,6 +132,7 @@ Everything on the table has been made again, and so has the room around it.
 - A board to match. Ground, walls, thatch, trees and water are carved and painted the same way as the figures.
 - Walls that break. Each hit leaves a hole, cracks and rubble. Battlements go next, and a breached stretch comes down in a heap.
 - A room from 1986. Swing the camera round for the telly, the computer, the hi-fi and the arcade machine.
+- A better die. The ten-sided die is recut, with every number whole and easy to read, and it rolls like a real one.
 - Miss the old look? Options, Picture, 1997 console still gives you the low resolution, the dither and the wobble.
 
 The rules haven't changed, and a battle saved in the last version still loads. The download is bigger, and the game asks more of a graphics card: if it runs slowly, turn the picture down in Options.

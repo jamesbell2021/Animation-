@@ -85,7 +85,7 @@ figure{margin:0}figcaption{font-size:14px;color:var(--soft);overflow-wrap:anywhe
 </div></div>
 
 <div id="inst" hidden><h3>In your browser</h3><p>Press Run game, then Play. The first load is about 37 MB.</p><h3>Windows (64-bit)</h3><p>Unzip and run FireAndFealty.exe. The game isn't code-signed, so Windows may show "Windows protected your PC": choose More info, then Run anyway.</p><h3>Linux (64-bit)</h3><p>Unzip and run ./FireAndFealty.x86_64</p></div>
-<div id="log" hidden><p>Everything on the table has been made again, and so has the room around it.</p><ul><li><strong>New figures.</strong> Every one is sculpted afresh in the heroic 28mm style, with a proper face, folds in the cloth and a painted base.</li><li><strong>Wounded figures.</strong> Anyone who is hurt is swapped for a wounded sculpt, so you can see who is in trouble without asking.</li><li><strong>A board to match.</strong> Ground, walls, thatch, trees and water are carved and painted the same way as the figures.</li><li><strong>Walls that break.</strong> Each hit leaves a hole, cracks and rubble. Battlements go next, and a breached stretch comes down in a heap.</li><li><strong>A room from 1986.</strong> Swing the camera round for the telly, the computer, the hi-fi and the arcade machine.</li><li><strong>Miss the old look?</strong> Options, Picture, 1997 console still gives you the low resolution, the dither and the wobble.</li></ul><p>The rules haven't changed, and a battle saved in the last version still loads. The download is bigger, and the game asks more of a graphics card: if it runs slowly, turn the picture down in Options.</p></div>
+<div id="log" hidden><p>Everything on the table has been made again, and so has the room around it.</p><ul><li><strong>New figures.</strong> Every one is sculpted afresh in the heroic 28mm style, with a proper face, folds in the cloth and a painted base.</li><li><strong>Wounded figures.</strong> Anyone who is hurt is swapped for a wounded sculpt, so you can see who is in trouble without asking.</li><li><strong>A board to match.</strong> Ground, walls, thatch, trees and water are carved and painted the same way as the figures.</li><li><strong>Walls that break.</strong> Each hit leaves a hole, cracks and rubble. Battlements go next, and a breached stretch comes down in a heap.</li><li><strong>A room from 1986.</strong> Swing the camera round for the telly, the computer, the hi-fi and the arcade machine.</li><li><strong>A better die.</strong> The ten-sided die is recut, with every number whole and easy to read, and it rolls like a real one.</li><li><strong>Miss the old look?</strong> Options, Picture, 1997 console still gives you the low resolution, the dither and the wobble.</li></ul><p>The rules haven't changed, and a battle saved in the last version still loads. The download is bigger, and the game asks more of a graphics card: if it runs slowly, turn the picture down in Options.</p></div>
 <div id="say" role="status"></div>
 <script>{
 const $=q=>document.querySelector(q);
@@ -113,9 +113,9 @@ const theme=[
  ['Embed background','Sits behind the Run game button.<span class="pics">'+pic('embed-1280x720.png')+'</span>',''],
  ['Save and play','Save the theme, press Run game, and play a turn.','']];
 const news=[
- ['Title','1.2.0: new figures, broken walls and a room from 1986',T('1.2.0: new figures, broken walls and a room from 1986')],
+ ['Title','1.2.1: new figures, broken walls and a room from 1986',T('1.2.1: new figures, broken walls and a room from 1986')],
  ['The post','A short list of what changed since 1.1.0.','<button data-h="#log">Copy post</button>']];
-let done={};try{done=JSON.parse(localStorage.kit120||'{}')}catch(e){}
+let done={};try{done=JSON.parse(localStorage.kit121||'{}')}catch(e){}
 const rows=(a,k)=>a.map(([n,d,b],i)=>`<div class="row${done[k+i]?' done':''}"><input type="checkbox" id="${k+i}" aria-label="${n} done"${done[k+i]?' checked':''}><div><label for="${k+i}"><b>${n}</b></label><p>${d}</p></div>${b}</div>`).join('').replace(/<p>([^]*?)<\/p>/g,'<div style="color:var(--soft)">$1</div>');
 $('#edit').innerHTML=rows(edit,'e');$('#theme').innerHTML=rows(theme,'t');$('#news').innerHTML=rows(news,'n');
 let timer;const say=m=>{$('#say').textContent=m;clearTimeout(timer);timer=setTimeout(()=>$('#say').textContent='',2600)};
@@ -129,7 +129,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
  if(src){html=src.innerHTML.trim();text=[...src.querySelectorAll('h3,p,li')].map(n=>(n.tagName=='H3'?'\n':n.tagName=='LI'?'- ':'')+n.textContent+(n.tagName=='P'?'\n':'')).join('\n').trim()}
  if(await copy(html,text)){b.classList.add('ok');say('Copied. Paste it into itch.')}
  else{const n=src||b.closest('.row').querySelector('div');n.hidden=false;getSelection().selectAllChildren(n);say('Copying is blocked here. The text is selected: press Ctrl+C or Cmd+C.')}});
-document.addEventListener('change',e=>{if(e.target.type!='checkbox')return;done[e.target.id]=e.target.checked;e.target.closest('.row').classList.toggle('done',e.target.checked);try{localStorage.kit120=JSON.stringify(done)}catch(x){}});
+document.addEventListener('change',e=>{if(e.target.type!='checkbox')return;done[e.target.id]=e.target.checked;e.target.closest('.row').classList.toggle('done',e.target.checked);try{localStorage.kit121=JSON.stringify(done)}catch(x){}});
 }</script>
 </body>
 </html>

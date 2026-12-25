@@ -127,6 +127,7 @@ The picture is always blown up by a whole number, so every pixel is the same siz
 godot --headless --path . -s tests/parity_test.gd -- siege        rules, against recordings of the original
 godot --headless --path . -s tests/save_test.gd                   a saved battle carries on identically
 godot --headless --path . -s tests/layers_test.gd                 no two surfaces in the same place
+godot --headless --path . res://tests/dice.tscn                    flat faces, whole numbers, the right one on top
 godot --headless --path . res://tests/input_test.tscn -- --no-splash           real clicks, keys and taps
 godot --headless --path . res://tests/playthrough.tscn -- --no-splash --play=tax,siege   whole battles through the view
 ```
