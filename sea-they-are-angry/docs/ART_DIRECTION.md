@@ -74,9 +74,9 @@ The creatures and the hammer:
 
 The creatures were sculpted anew for v2.2.0, to stand beside people in real clothes: skin over ribs and wasted muscle, faces with the jaw hanging, wool and oilskin that's wet and torn, weed for hair, a crab with barnacles and one great claw, a squid whose skin creeps with colour. Each is a fine sculpt baked down to a mid-poly body on the skeleton it had before, with a colour, a normal and a roughness picture (`art/README.md`, "The creatures: sculpted, then painted"). Each still has to be told from overhead, at night, by one or two big shapes: the Bloated's belly, the Smotherer's long hands and mane of wrack, the Crab's claw, the yellow oilskins among the bare backs. Cloth, hair and weed hang on `sway.*` bones for the game to swing. The other creature pictures on this page (`creature_*.png`, `anim_creatures.png`, the story and weather shots) show earlier models.
 
-| The keepers in the game | The remodelled creatures in the game, on the east beach at night | The Eel coiled on the tower |
+| In the game: over a keeper's shoulder | Through their eyes | The Eel, come for the lamp |
 |---|---|---|
-| ![in game](screenshots/characters_keepers_ingame.png) | ![creatures](screenshots/characters_creatures_night.png) | ![eel](screenshots/characters_eel_coil.png) |
+| ![over the shoulder](../itch/screenshots/02_over_the_shoulder.jpg) | ![through their eyes](../itch/screenshots/04_through_their_eyes.jpg) | ![eel](../itch/screenshots/05_the_eel.jpg) |
 
 | Knocked flat and back up: walk, swing, knocked, down, getting up, up |
 |---|

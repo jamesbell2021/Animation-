@@ -50,42 +50,13 @@ To start the next session, open Claude Code in `sea-they-are-angry/` and say wha
 On a fresh clone, run `./play.sh` (or `play.bat`) or open the project in the editor once first. Launching with `godot --path` before any import fails with "Could not find type Lighthouse", because the class list lives in the git-ignored `.godot/` folder. The same applies after any pull that adds a `class_name` script: the cached list goes stale. `play.sh` re-imports whenever a script, shader or model is newer than the cache; before headless tests, run `godot --headless --editor --quit --path sea-they-are-angry` yourself.
 
 ```
-godot --headless --quit --path sea-they-are-angry
-godot --headless --path sea-they-are-angry --script res://tests/slice_behaviour.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_night.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_retreat.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_coop.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_ledge.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_creatures.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_economy.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_holm.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_survival.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_research.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_camp_raid.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_arms.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_rescue.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_jobs.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_settings.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_helpers.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_islet.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_turbine.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_music.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_hud.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_salvage.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_camera.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_interior.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_join.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_access.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_events.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_harbour.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_kraken.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_story.gd
-godot --headless --path sea-they-are-angry --script res://tests/slice_escape.gd
-godot --headless --path sea-they-are-angry --script res://tests/smoke.gd    # a whole run at 20x, about half a minute
-GODOT=godot sea-they-are-angry/tests/run_lan.sh   # the LAN test: a host and a client, two processes
+godot --headless --quit --path sea-they-are-angry          # does it load
+GODOT=/path/to/godot sea-they-are-angry/tests/run_all.sh   # every test: 43 slices, both LAN tests, a whole run at 20x
+GODOT=/path/to/godot sea-they-are-angry/tests/run_all.sh horde talk    # only those slices
+godot --headless --path sea-they-are-angry --script res://tests/slice_talk.gd    # one by hand (it uses your own saves)
 ```
 
-On Windows use `Godot_v4.3-stable_win64_console.exe` in place of `godot`. All twenty-five tests, the smoke test and the LAN test ended in PASS on Godot 4.3 stable (2026-11-09). The holm, survival, research and camp-raid tests reach the camp's classes only through the scene, never by name: `--script` compiles whatever a test names before the autoloads exist, and that left a camp script unusable. The older seven turn the helper keepers off (`Players.helpers = false`) because they script every keeper themselves; `slice_holm.gd` covers the holm, the bridge, the split screen and the helpers. Run them one at a time: they share `user://run.json`. For balance, `tools/playtest.gd` plays several nights with a bot and prints a line per night (see README). `slice_behaviour.gd` covers every item of the slice's verify list, from W moving up-screen to New Run restarting at night 1.
+`run_all.sh` wants Linux; it gives each test a save folder of its own and runs three at a time (about a quarter of an hour on four cores). By hand, run them one at a time, because they share `user://run.json`. On Windows use `Godot_v4.3-stable_win64_console.exe` in place of `godot`. The holm, survival, research and camp-raid tests reach the camp's classes only through the scene, never by name: `--script` compiles whatever a test names before the autoloads exist, and that left a camp script unusable. The older seven turn the helper keepers off (`Players.helpers = false`) because they script every keeper themselves; `slice_holm.gd` covers the holm, the bridge, the split screen and the helpers. For balance, `tools/playtest.gd` plays several nights with a bot and prints a line per night (see README). `slice_behaviour.gd` covers every item of the slice's verify list, from W moving up-screen to New Run restarting at night 1.
 
 One intermittent failure to know about: in one of seven full runs on 2026-11-01, `slice_holm.gd`'s keeper stalled at the holm end of the rope bridge (x 28.07) instead of walking on to the camp gate. It didn't happen in six re-runs, in eight walks under different winds, or in 24 more walks from different starting offsets and moments of the bridge's sway (2026-11-09). If it happens in play, a keeper may catch on the seam where the bridge's deck meets the holm's clifftop (the deck's collision is a concave surface rebuilt every physics step in `rope_bridge.gd`).
 

@@ -197,7 +197,7 @@ In the story (`Run.story`, local play only; never on a LAN, where the rock is pl
 
 **Special nights** (`RockDays.night_kind(n)`, from the seed and the sea): night 1 and the last are plain; every third night (`BIG_EVERY`) is a big night; others are plain with chance 0.4, 0.25 or 0 by sea, or one of storm, squid, fog (from night 2), smotherer, eel (from night 3; calm 4), never the same two nights running, and never the eel on its own night. The morning gives a sign of it (`SIGNS`, "The glass is falling: a storm tonight."), dusk one line (`DUSK`), and `Spawner.special_rows` shapes the table: squid, every Bloated group comes as Squid (one fewer, at least two); smotherer, three more Smotherers at 0.18, 0.38, 0.56 on their own beaches; fog, groups x0.75 but each lands on every beach (the weather forced clear); big, groups x1.3 (+1 at least) and another Crab and Smotherer; storm, the weather forced to a storm; eel, the Eel comes.
 
-**The seven's requests** (`Villagers.REQUESTS`): from day 2 one of the living asks one thing, for that day only (the order is shuffled by the seed; those never asked first). Done, another asks 15 s later if 30 s of day are left; not done, it lapses at dusk and they may ask again another day. It shows in the top note ("Asked: ..."), and [E] beside them hands it over:
+**The seven's requests** (`Villagers.REQUESTS`): from day 2 one of the living asks one thing, for that day only (the order is shuffled by the seed; those never asked first). Done, another asks 15 s later if 30 s of day are left; not done, it lapses at dusk and they may ask again another day. It shows in the top note ("Asked: ..."), and [F] beside them hands it over:
 
 | Who | Asks | Reward (for the rest of the run) |
 |---|---|---|

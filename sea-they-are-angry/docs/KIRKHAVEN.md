@@ -47,7 +47,7 @@ toward the camera.
 
 ## The rules that are particular to it
 
-- **Street lamps** (`street_lamp.gd`). Switched in at the fuse box ([E]); they light at
+- **Street lamps** (`street_lamp.gd`). Switched in at the fuse box ([F]); they light at
   dusk while the generator runs. 60 health; one scrap mends a smashed one, and it relights
   by itself. A lit lamp: a fog hole 8.5 m across, and creatures within 6 m are in "wide
   beam" light (slowed, scorched).
@@ -75,7 +75,7 @@ toward the camera.
   holds, the kirk doors open, and the seven come out one after another and run down
   through the streets to the boat at the pier head. Three Bloated come up each slip as
   the horn sounds (the way to the pier runs between the slips), and more every nine
-  seconds while anyone is still ashore. When each is aboard or lost, her plank goes out and the keepers board ([E]); then
+  seconds while anyone is still ashore. When each is aboard or lost, her plank goes out and the keepers board ([F]); then
   she sails: the Escape (`docs/ESCAPE.md`), the crossing up the coast, and then Act Two
   begins on the rock with whoever was saved and whatever the keepers were carrying.
 - **What ends the run here:** the harbour light going dark, or every keeper down. Losing

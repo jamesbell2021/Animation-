@@ -2,7 +2,20 @@
 
 Most of what's below has passed the automated tests but hasn't yet been played by a person. A test proves that something works; only playing shows whether it's fun, readable and fair. Play with this list beside you and note anything that feels wrong, even if you can't say why.
 
-Start from the title screen with **New Run**. One keeper is enough for most of it; the co-op and LAN parts need a second pad or a second machine.
+**Short of time? Do "Start here" and stop.** The rest is by version, oldest first, and mostly about the story: start those from the title screen with **The Story**, then **New Run**. One keeper is enough for most of it; the co-op and LAN parts need a second pad or a second machine.
+
+## Start here: v2.2.0, in half an hour
+
+- [ ] **Does it run?** On Windows: unzip it, keep the `.pck` beside the `.exe`, and if Windows warns choose "More info", "Run anyway". Which graphics card, and is it smooth? If it isn't, does Low in Settings make it so? (It has never been run on Windows, or on any real graphics card.)
+- [ ] **Hold the Town, alone, twenty minutes.** Is it fun by wave three? Which wave did you get to? Where did it drag, and where was it unfair?
+- [ ] **What did you use?** The boathook (right button), the kick (Q), the roll (Space), what you can build (B), petrol bombs (F), the harbour light (E, once its bar is full). Which did you forget about?
+- [ ] **The harbour light.** Is it worth the wait? Does swinging it feel as good as it looks?
+- [ ] **V, twice:** over the shoulder, then through their eyes. Can you play a whole wave in each? Which do you settle on?
+- [ ] **Can you see what's happening?** Your own ring in a crowd, who's being carried off and where, the slime on the glass: is there ever too much of it?
+- [ ] **The seven.** Do you go after the ones who are taken? Do you mind when you lose one?
+- [ ] **The kraken** (the end of the story): it comes in a storm now. Can you tell what it's doing? Is it frightening?
+- [ ] **An Evening's Fishing**, one evening, with the mouse and again with a pad if you have one. Is the pull and slack of a fish clear without being told?
+- [ ] **By ear.** Every sound was made or chosen by a program that can't hear. Which are wrong, too loud or too quiet?
 
 ## Before you start
 
@@ -156,7 +169,7 @@ Chapter Two (from the title: "Chapter Two: The Harbour"):
 To try it on its own: `godot --path . -- --escape` (add `calm` or `raging` for the other seas). In the story it comes after Kirkhaven's third night.
 
 - [ ] **Leaving the pier:** do the log's first two pages, then the boat, read as one thing? Is the opening card enough to know what to do?
-- [ ] **The wheel:** do you find it ([E] behind the wheelhouse)? Does steering feel like steering a boat, or too twitchy, or too slow? Up/down and left/right both steer: is that natural, or confusing? Is letting go with [E] obvious?
+- [ ] **The wheel:** do you find it ([F] behind the wheelhouse)? Does steering feel like steering a boat, or too twitchy, or too slow? Up/down and left/right both steer: is that natural, or confusing? Is letting go with [F] obvious?
 - [ ] **Dod and the helpers at the wheel:** if you leave it to them, do they steer well enough that you can fight? Too well?
 - [ ] **What's in her way:** do the rocks show in time? The arm's swirl, then the arm and its red ring: do you understand where it will come down, and get out from under it? Did you think of shooting it?
 - [ ] **Climbers:** can you see them, on both sides (the ! marks)? Does one blow knocking them off feel good? Do you use the shotgun, the bow?
@@ -176,7 +189,7 @@ Play the story from the rock (Start on the Rock), on an angry sea: seven nights,
 - [ ] **The length:** six, seven or eight nights by the sea. Enough days to arm for the kraken? Too few to see the camp's research through?
 - [ ] **Each day's event** (the line as the day starts, the note at the top, the gold marker): a wreck, fish, the camp's old kit, a cave at low tide, a long day... Do you notice it? Is it worth the walk before dusk? Does the note at the top get in the way?
 - [ ] **The special nights:** does the morning's sign ("The glass is falling: a storm tonight") tell you enough to get ready? Does each feel different: squid up the crag, smotherers at the lamp, a fog night from every beach, the eel, a big night? Any of them unfair?
-- [ ] **The seven's requests:** do you see who is asking ("Asked: ..." at the top, then [E] beside them)? Are the rewards worth it, and do you notice them after (two scrap from Isla Rennie, the dressings at dusk, the arrows)? Is one at a time, for a day, right?
+- [ ] **The seven's requests:** do you see who is asking ("Asked: ..." at the top, then [F] beside them)? Are the rewards worth it, and do you notice them after (two scrap from Isla Rennie, the dressings at dusk, the arrows)? Is one at a time, for a day, right?
 - [ ] **Losing one of them:** does the line from one of the others at dawn land, or feel tacked on?
 - [ ] **The dawn's rating** (the last line of the log, with stars): fair? Do you want the stars? Do the stars show as stars on your machine (they come from the system's fallback font)?
 - [ ] **The unlocks:** finish on an angry sea; is the oilskin in Settings, and on the keeper next run? On a raging sea, Hard Light: is the fourth star worth the oil?
