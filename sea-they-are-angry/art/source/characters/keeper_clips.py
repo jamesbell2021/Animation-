@@ -437,7 +437,7 @@ def climb(b):
         b.hips((0.0, 0.04, -0.02 + bobz), pitch=8.0, roll=3.0 * math.sin(2 * math.pi * t))
         over = 0.0
         for s, sx, ph in (("L", 1.0, 0.5), ("R", -1.0, 0.0)):
-            hand, _ = limb_path(t, ph, sh[s].z - 0.05, sx * (sh[s].x * 0.9), 0.1)
+            hand, _ = limb_path(t, ph, sh[s].z - 0.05, sh[s].x * 0.9, 0.1)
             over = max(over, b.arm_to(s, hand, pole=b.sk.W["chest"] @ Vector((sx * 1.0, 0.4, -0.6))))
             b.hand_turn(s, -50.0, 0.0, 0.0)
         for s, sx, ph in (("L", 1.0, 0.0), ("R", -1.0, 0.5)):
@@ -659,7 +659,13 @@ def keeper_set(sk):
 
     def add(name, seconds, pose, loop, frames=None, grip=None, **info):
         gl, gr = grip if grip is not None else hands
-        clips.append((name, seconds, A.gripping(b, pose, gl, gr), loop, frames))
+
+        def eased(t):
+            over = pose(t)
+            for s, _ in SIDES:
+                b.ease_wrist(s)
+            return over
+        clips.append((name, seconds, A.gripping(b, eased, gl, gr), loop, frames))
         meta["clips"][name] = dict(info, loop=loop, length=seconds if frames is None else frames / A.FPS)
 
     def cyc(name, pose, g):
