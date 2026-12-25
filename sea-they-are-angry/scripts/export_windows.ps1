@@ -12,8 +12,16 @@ $out = "build\windows"
 $zip = "build\SeaTheyAreAngry-v$version-windows-x86_64.zip"
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 & $godot --headless --editor --quit --path . 2>$null | Out-Null
+# With Python (and Pillow) the characters' pictures are stored smaller, and the .exe gets its
+# own icon, name and version (tools\pack_textures.py, tools\brand_exe.py).
+$python = Get-Command py, python -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($python) {
+	& $python.Source tools\pack_textures.py
+	& $godot --headless --editor --quit --path . 2>$null | Out-Null
+}
 & $godot --headless --path . --export-release "Windows" "$out\SeaTheyAreAngry.exe"
 if ($LASTEXITCODE -ne 0) { throw "export failed" }
+if ($python) { & $python.Source tools\brand_exe.py "$out\SeaTheyAreAngry.exe" }
 if (Test-Path $zip) { Remove-Item $zip }
 Compress-Archive -Path "$out\*" -DestinationPath $zip
 Write-Host "wrote $zip"

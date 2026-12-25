@@ -6,9 +6,11 @@ What makes the itch.io page's pictures, all of it from the game itself:
 |---|---|---|
 | `itch/trailer/SeaTheyAreAngry-gameplay.mp4` | the gameplay film: the game through its own cameras, HUD and all | about two minutes, 1280x720 |
 | `itch/trailer/SeaTheyAreAngry-tiktok.mp4` | the vertical one, for TikTok, Shorts and Reels | about 25 seconds, 1080x1920 |
-| `itch/trailer/SeaTheyAreAngry-trailer.mp4` | the short trailer | about 40 seconds, 1280x720 |
-| `itch/trailer/*-poster.jpg` | a thumbnail for each | |
+| `itch/trailer/SeaTheyAreAngry-trailer.mp4` | the short trailer | about 45 seconds, 1280x720 |
+| `itch/trailer/*-poster.jpg` | a frame of each with the name on it | |
 | `itch/gifs/` | the page's small animated GIFs | each under 2.3 MB |
+| `itch/screenshots/` | the page's screenshots | 1920x1080 |
+| `itch/art/` | the cover, the banner, the icon, and a thumbnail for YouTube and for TikTok | |
 
 The scripts:
 
@@ -17,9 +19,12 @@ The scripts:
   `play_director.gd` knows every shot: always run that one.
 - `assemble.py` cuts the takes into a film, with its lettering and its sound.
 - `make_gifs.py` cuts the GIFs from the same takes.
+- `make_stills.py` takes the screenshots: one moment each of the same shots, drawn bigger.
+- `make_art.py` makes the cover and the rest of the key art: shots staged for it (`a_*`),
+  and the name lettered over them.
 
-Needs Godot 4.3, ffmpeg, Python 3 with Pillow, and `xvfb-run` on a machine with no
-display. The takes are big (a few gigabytes in all) and are not kept in git: put them in a
+Needs Godot 4.3, ffmpeg, Python 3 with Pillow and numpy, and `xvfb-run` on a machine with
+no display. The takes are big (a few gigabytes in all) and are not kept in git: put them in a
 work folder outside the repository (below, `$WORK`).
 
 ## Record a take
@@ -41,7 +46,9 @@ xvfb-run -a -s "-screen 0 ${size}x24" godot --path . --resolution $size \
 - **The story, filmed** (`trailer_director.gd`, and `eel`): `dusk fog hook shotgun fire
   pier` (Kirkhaven), `boat arm` (the Escape), `beam rise camp blind rear eel` (the rock).
 - **Tall**, for the vertical film: `t_climb t_gun t_kick t_drum t_light t_crab t_taken
-  t_eel t_arm t_rise t_blind`.
+  t_eel t_arm t_rise t_blind t_end`.
+- **The key art**: `a_cover a_banner a_icon`. The films end on `a_cover` and `t_end` in slow
+  motion: film those with `--fixed-fps 180` and `fps=180 len=1.1` after the shot's name.
 
 Keep the `.log`: its `REC` line says where the usable footage starts, and the other two
 scripts read it. The "Compile Error: Identifier not found" lines at the top of a log are
@@ -75,6 +82,8 @@ python3 tools/trailer/assemble.py $WORK promo
 python3 tools/trailer/assemble.py $WORK trailer
 ```
 
+Each of them ends on a slow-motion take (`a_cover`, or `t_end` for the tall one).
+
 The cuts are the `EDITS` table at the top of `assemble.py` (what a row can say is written
 above it): cards, and for each shot which take, where in it to start (seconds after its
 `REC` mark) and how long, in seconds or in bars of `audio/music_finale.ogg` (126 beats a
@@ -86,10 +95,22 @@ each take's recorded sound, the bell and the foghorn, brought to -14 LUFS with p
 
 ```
 python3 tools/trailer/make_gifs.py $WORK              # all of them
-python3 tools/trailer/make_gifs.py $WORK 03_the_light # one
+python3 tools/trailer/make_gifs.py $WORK 03_the_harbour_light
 ```
 
 The `GIFS` table says which take each comes from, where it starts, its length, width and
 frame rate. itch.io refuses images over 3 MB, so the script steps each one down (fewer
 colours, narrower, slower) until it is under 2.3 MB. If `gifsicle` is installed it is run
 over them as well.
+
+## Take the screenshots and make the key art
+
+```
+GODOT=godot python3 tools/trailer/make_stills.py                 # all of them, into itch/screenshots
+GODOT=godot python3 tools/trailer/make_stills.py 05_the_eel      # one
+GODOT=godot python3 tools/trailer/make_art.py                    # into itch/art
+GODOT=godot python3 tools/trailer/make_art.py cover_630x500.png --work $WORK/art --keep   # only the lettering again
+```
+
+These run the game themselves (`STILLS` and `ART`, at the top of each, say which moment of
+which shot). The game's own icon, `art/ui/icon.png`, is `itch/art/icon_512.png` at 256.

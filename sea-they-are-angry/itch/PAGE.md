@@ -121,7 +121,7 @@ All three are the game itself, with the game's own music and sounds.
 - **itch.io cannot host a video itself.** The "Gameplay video or trailer" field only takes a
   link to YouTube or Vimeo: upload the trailer there first, then paste its link. The
   gameplay film can go in the description the same way (the editor's video button).
-- **Thumbnails:** `art/thumbnail_1280x720.jpg` for YouTube, `art/vertical_1080x1920.jpg` for
+- **Thumbnails:** `art/thumbnail_1920x1080.jpg` for YouTube, `art/vertical_1080x1920.jpg` for
   TikTok's cover.
 - **Titles for the uploads:** `Sea They Are Angry: trailer`, and `Sea They Are Angry:
   gameplay (Hold the Town, the story, and an evening's fishing)`.

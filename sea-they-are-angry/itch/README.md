@@ -8,7 +8,7 @@ Everything for the game's itch.io page, for version 2.2.0.
 - `UPLOAD.md`: how to upload the builds (by hand or with butler).
 - `README.txt`: what goes in the download beside the game.
 - `art/`: the cover (630x500), the banner (960x320), a square icon (512x512), and a thumbnail
-  each for YouTube (1280x720) and TikTok (1080x1920).
+  each for YouTube (1920x1080) and TikTok (1080x1920).
 - `screenshots/`: twelve, 1920x1080, in the order to upload them.
 - `trailer/`: the gameplay film, the short trailer and the tall one for TikTok. itch only
   takes a YouTube or Vimeo link: upload them there first.

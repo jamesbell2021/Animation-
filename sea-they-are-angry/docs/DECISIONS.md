@@ -1204,3 +1204,17 @@ Filming the game showed up effects that were laid over the picture instead of ha
 
 - **Everything on the store page is the game, filmed by script** (`tools/trailer/README.md`): a gameplay film through the game's own cameras, a vertical one for TikTok and the like, the short trailer, the GIFs and the stills all come from the same staged shots, so they can be made again whenever the game's looks change.
 - **The takes are staged; what happens in them isn't.** The fights are played by the bot that tests the balance, in waves the game would send, with a crowd brought nearer than a wave might happen to have it at that moment. Nothing is shown that a player can't do or see.
+- **They end on the cover come alive**: the cover's own scene, filmed at 180 frames a second and played at a sixth of the speed, with the name over it in the key art's lettering (`make_art.py` makes both).
+
+## 2026-12-25: seen by filming it
+
+What a player would have had to put up with, found by looking hard at the footage.
+
+- **The harbour light in Hold the Town kills a crowd from one side to the other.** What's outside the pool but touched by a burst goes on a fuse (`HordeLight.FUSE`), a few hundredths apart, and what the light is on isn't burnt as well: with both, everything in it died on the same frame. It is the crew's best moment and it was over before it could be seen.
+- **The red shape through a wall is for walls** (`mob_hidden.gdshader`): only behind something over 2.5 m tall. Creatures showed through each other and a crowd was a mass of pink.
+- **A keeper's ring has a dark edge and is drawn over what lies on the ground** (`ring.gdshader`): gold on yellow slime couldn't be found. In Hold the Town it has a point on it, the way they're aiming.
+- **Slime stops where the ground does** (`slime.gdshader` looks at what's under it): pools near the quay's edge ran out over the water.
+- **One small pointer, not a sign** (`Look.pointer`): the Escape had an exclamation mark a metre high over every climber, and seven names on top of each other over people sitting in a huddle.
+- **Tab turns the piece while building and does nothing else.** It changed the gun too.
+- **The hint about folding the HUD is on the pause menu.** The wheel, the oars and the lamp count as having the mouse free, and it hung there all the way through the Escape.
+- **The Windows .exe's icon, name and version are put in by `tools/brand_exe.py`**, after the export: Godot can only do it on Windows or through Wine.

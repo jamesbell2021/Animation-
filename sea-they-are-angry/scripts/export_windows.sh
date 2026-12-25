@@ -20,6 +20,10 @@ if command -v python3 >/dev/null; then
 	"$GODOT" --headless --editor --quit --path . >/dev/null 2>&1 || true
 fi
 "$GODOT" --headless --path . --export-release "Windows" "$OUT/SeaTheyAreAngry.exe"
+# Its icon, name and version (needs Python with Pillow; without it the .exe has Godot's).
+if command -v python3 >/dev/null; then
+	python3 tools/brand_exe.py "$OUT/SeaTheyAreAngry.exe" || echo "the .exe keeps Godot's icon: pip install pillow" >&2
+fi
 rm -f "$ZIP"
 (cd "$OUT" && zip -q -r "../$(basename "$ZIP")" .)
 echo "wrote $ZIP"
