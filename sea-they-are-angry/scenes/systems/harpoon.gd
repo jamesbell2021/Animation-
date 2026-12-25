@@ -25,15 +25,13 @@ var _t := 0.0
 
 func _ready() -> void:
 	add_to_group("harpoons")
-	var art := Player.load_art(Player.HOOK_PATH)
-	var model := Node3D.new()
-	add_child(model)
-	if art != null:
-		art.rotation.y = PI
-		art.scale = Vector3.ONE * 1.25
-		model.add_child(art)
-	else:
+	var model := Held.tool("boathook")
+	if model == null:
+		model = Node3D.new()
 		Geo.box(model, Vector3(0.06, 0.06, 1.6), Color(0.18, 0.15, 0.12), Vector3(0.0, 0.0, -0.3))
+	# (Balanced in the air about its middle, not the grip.)
+	model.position = Vector3(0.0, 0.0, 0.4)
+	add_child(model)
 	Cycle.phase_changed.connect(_on_phase)
 	var aim := (_aim_point() - global_position)
 	_vel = aim.normalized() * SPEED

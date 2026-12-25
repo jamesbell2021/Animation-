@@ -108,6 +108,9 @@ var _look_at := Vector3.INF
 var _look := Vector2.ZERO
 var _look_weight := 0.0
 
+## Which model it is ("callum_keeper.glb").
+var model := ""
+
 ## Load a character by name; null when the model is missing (callers keep their fallback).
 static func create(model: String) -> CharacterRig:
 	var path := DIR % model
@@ -122,6 +125,7 @@ static func create(model: String) -> CharacterRig:
 			inst.free()
 		return null
 	var rig := CharacterRig.new()
+	rig.model = model
 	inst.rotation.y = PI
 	rig.add_child(inst)
 	rig._setup(inst)
@@ -462,7 +466,7 @@ func _run_clips(delta: float) -> void:
 	if empty:
 		_let_hang()
 	_alive(delta)
-	_run_reach()
+	_run_reach(delta)
 	_run_sway(delta)
 
 ## Nothing in the right hand (a villager): the clips all carry a boathook there, the arm
@@ -579,6 +583,19 @@ func reach(side: String, point: Vector3, elbow: Vector3 = Vector3.DOWN, weight: 
 func hold(side: String, point: Vector3, along: Vector3, palm: Vector3, elbow: Vector3 = Vector3.DOWN, curl: float = 1.2, weight: float = 1.0) -> void:
 	_reach[side] = [point, elbow, weight, along, palm, curl]
 
+## Close a hand's fingers round what the clips have in it, wherever the arm goes (`curl` 0
+## leaves them to the clips). Stays until it's changed; a hold has its own.
+func grip(side: String, curl: float) -> void:
+	if curl <= 0.0:
+		_grips.erase(side)
+	else:
+		_grips[side] = curl
+
+## Called each frame once the body's in its pose and before the hands reach: the place to
+## put what's held where the body is now, and to say where the hands go (Carry).
+var placing := Callable()
+var _grips := {}
+
 func reach_free(side: String = "") -> void:
 	if side == "":
 		_reach.clear()
@@ -596,14 +613,19 @@ func arm_reach(side: String) -> float:
 	var h := skeleton.get_bone_global_rest(skeleton.find_bone("hand." + side)).origin
 	return (u.distance_to(f) + f.distance_to(h) - 0.012 + SHOULDER_GIVE) * skeleton.global_basis.get_scale().x
 
-func _run_reach() -> void:
+func _run_reach(delta: float) -> void:
+	# The shoulders back where they belong, whichever reached last time.
+	if not _ragdoll:
+		for side: String in _given:
+			var i := skeleton.find_bone("upper_arm." + side)
+			skeleton.set_bone_pose_position(i, skeleton.get_bone_rest(i).origin)
+		_given.clear()
+	if placing.is_valid():
+		placing.call(delta)
 	if _ragdoll:
 		return
-	# The shoulders back where they belong, whichever reached last time.
-	for side: String in _given:
-		var i := skeleton.find_bone("upper_arm." + side)
-		skeleton.set_bone_pose_position(i, skeleton.get_bone_rest(i).origin)
-	_given.clear()
+	for side: String in _grips:
+		_close(side, _grips[side], 1.0)
 	for side in _reach:
 		var r: Array = _reach[side]
 		if r.size() > 3:
@@ -648,8 +670,12 @@ func _hold_hand(side: String, world_pt: Vector3, elbow_world: Vector3, weight: f
 	var g_h: Quaternion = turn * (_rest_global[skeleton.get_bone_name(hb)] as Quaternion)
 	var par: Quaternion = skeleton.get_bone_global_pose(fo).basis.get_rotation_quaternion()
 	skeleton.set_bone_pose_rotation(hb, skeleton.get_bone_pose_rotation(hb).slerp(par.inverse() * g_h, weight))
-	# Close the fingers round it (about the knuckles' own hinge), the thumb less.
-	var hinge := a_r.cross(p_r).normalized()
+	_close(side, curl, weight)
+
+# Close the fingers round something (about the knuckles' own hinge), the thumb less.
+func _close(side: String, curl: float, weight: float) -> void:
+	var rest := _hand_rest(side)
+	var hinge := (rest[0] as Vector3).cross(rest[1] as Vector3).normalized()
 	for part: Array in [["fingers." + side, curl], ["thumb." + side, curl * 0.45]]:
 		var bi := skeleton.find_bone(String(part[0]))
 		if bi < 0:

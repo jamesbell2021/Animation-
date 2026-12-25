@@ -1,0 +1,112 @@
+class_name Held
+extends RefCounted
+## What's made to be held (art/props/guns and art/props/tools, built in Blender by
+## art/source/props), ready for a hand: its finishes on, its grip at the origin and
+## pointing along -Z, with a marker for each of its marks that the game looks for:
+## "Fore" (where the other hand goes), "Tip" (its muzzle or its point), "Hose" (where the
+## gas goes in or out), "Back" (where what's strapped on rests).
+
+const TOOLS := "res://art/props/tools/%s.glb"
+## The straps of what's worn on the back, fitted to each keeper's own clothes
+## (build_straps.py), and the height of the point on their middle line they're made from.
+const WORN := "res://art/props/tools/worn/%s_%s.glb"
+const WORN_AT := Vector3(0.0, 1.20, 0.0)
+
+## A tool by name (boathook, lantern, gasbottle, petrolbomb, hammer, can, arrow, quiver),
+## `size` times life. Null if its model isn't there.
+static func tool(kind: String, size: float = 1.0) -> Node3D:
+	return prop(TOOLS % kind, size)
+
+static func prop(path: String, size: float = 1.0) -> Node3D:
+	var scene := load(path) as PackedScene if ResourceLoader.exists(path) else null
+	if scene == null:
+		return null
+	var n := Node3D.new()
+	var inst := Look.held(scene.instantiate() as Node3D)
+	# The model points along +Z as it comes in: turn it round, then stand its grip on
+	# the origin.
+	var turned := Node3D.new()
+	turned.rotation.y = PI
+	turned.scale = Vector3.ONE * size
+	n.add_child(turned)
+	turned.add_child(inst)
+	var marks := {}
+	for key: String in ["Grip", "Fore", "Tip", "Hose", "Back"]:
+		# Blender numbers repeated names (Fore.001): go by how the name begins.
+		for c in inst.find_children("*", "Node3D", true, false):
+			if String(c.name).begins_with(key):
+				marks[key] = _rel(turned, c as Node3D).origin
+				break
+	var grip: Vector3 = marks.get("Grip", Vector3.ZERO)
+	inst.position -= grip
+	for key: String in ["Fore", "Tip", "Hose", "Back"]:
+		if marks.has(key):
+			var p := Node3D.new()
+			p.name = key
+			# In the holder's own space (turned and scaled).
+			p.position = turned.transform * ((marks[key] as Vector3) - grip)
+			n.add_child(p)
+	n.set_meta("two_handed", marks.has("Fore"))
+	return n
+
+## Something for the back ("gasbottle" on its "pack" straps, "quiver" on its own), hung on
+## this rig's chest with the straps cut to the clothes it's wearing. Null if it's not made.
+static func wear(rig: CharacterRig, kind: String, straps: String) -> Node3D:
+	var thing := tool(kind)
+	if thing == null:
+		return null
+	var n := Node3D.new()
+	n.name = kind.capitalize().replace(" ", "")
+	var on := prop(WORN % [rig.model.get_basename(), straps])
+	var back := Vector3(0.0, 0.0, 0.135)
+	if on != null:
+		n.add_child(on)
+		if on.has_node("Back"):
+			back = (on.get_node("Back") as Node3D).position
+	n.add_child(thing)
+	thing.position = back
+	thing.name = "Thing"
+	rig.attach_at("chest", n, WORN_AT)
+	return n
+
+## Tell a keeper's outline (shaders/keeper_outline.gdshader) where they stand and what's in
+## their hands, so that their own near side, or a gun held out in front of them, isn't
+## taken for a wall that hides them.
+static func mask(outline: ShaderMaterial, thing: Node3D, feet: Vector3) -> void:
+	outline.set_shader_parameter("body_at", feet)
+	if thing == null or not thing.is_visible_in_tree():
+		outline.set_shader_parameter("held_low", Vector3.ONE)
+		outline.set_shader_parameter("held_high", -Vector3.ONE)
+		return
+	if not thing.has_meta("room"):
+		var room := AABB()
+		for m in thing.find_children("*", "MeshInstance3D", true, false):
+			var b := _rel(thing, m as Node3D) * (m as MeshInstance3D).get_aabb()
+			room = b if room.size == Vector3.ZERO else room.merge(b)
+		# (The fists round it as well.)
+		thing.set_meta("room", room.grow(0.09))
+	var box: AABB = thing.get_meta("room")
+	outline.set_shader_parameter("held_from_world", Projection(thing.global_transform.affine_inverse()))
+	outline.set_shader_parameter("held_low", box.position)
+	outline.set_shader_parameter("held_high", box.end)
+
+## A tool's mesh whose material has this name (a lantern's glass, its flame), or null.
+static func part(node: Node3D, stuff: String) -> Array:
+	for m in node.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(i)
+			if mat != null and mat.resource_name == stuff:
+				return [mi, i]
+	return []
+
+static func _rel(from: Node3D, to: Node3D) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	var node: Node = to
+	while node != null and node != from:
+		if node is Node3D:
+			t = (node as Node3D).transform * t
+		node = node.get_parent()
+	return t

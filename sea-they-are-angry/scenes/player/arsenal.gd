@@ -50,7 +50,6 @@ const BOMB_RANGE := 12.0
 const BOMB_CD := 0.8
 const MUZZLE_UP := 1.25
 const WOOD := Color(0.42, 0.3, 0.18)
-const STEEL := Color(0.2, 0.2, 0.22)
 
 var keeper: Player
 var weapon := "hook"
@@ -63,6 +62,9 @@ var _flaming := false
 var _burn_acc := {}
 var _models := {}
 var _tank: Node3D
+var _quiver: Node3D
+## The arrow on the string.
+var _nocked: Node3D
 var _flame: GPUParticles3D
 ## The flamer's jet of fire (PixelFire), and how far out it reaches (0 to 1).
 var _jet: MeshInstance3D
@@ -228,8 +230,8 @@ static func _bow_tube(t0: float, t1: float, proud: float) -> ArrayMesh:
 		var across := Vector3.RIGHT
 		var deep := across.cross(along).normalized()
 		var k := pow(1.0 - absf(t), 0.8)
-		var w := lerpf(0.009, 0.019, k) + proud
-		var d := lerpf(0.007, 0.022, k) + proud
+		var w := lerpf(0.008, 0.016, k) + proud
+		var d := lerpf(0.0065, 0.019, k) + proud
 		for j in sides + 1:
 			var a := TAU * float(j) / float(sides)
 			st.set_uv(Vector2(float(j) / float(sides), t))
@@ -257,9 +259,23 @@ func _pose_bow() -> void:
 	_bow_drawn = k
 	var top := _bow_at(0.97)
 	var bottom := _bow_at(-0.97)
-	var nock := Vector3(0.0, 0.0, BOW_BEND + 0.01 + BOW_DRAW * k)
+	var nock := _nock_at(k)
 	_line(_bow_string[0], bottom, nock)
 	_line(_bow_string[1], nock, top)
+	if _nocked != null:
+		_nocked.position = nock + Vector3(-0.006, 0.0, 0.0)
+
+# Where the string's middle is, in the bow's own frame, drawn this far.
+static func _nock_at(k: float) -> Vector3:
+	return Vector3(0.0, 0.0, BOW_BEND + 0.01 + BOW_DRAW * k)
+
+## Where the string's middle is in the world, as it's drawn now (or drawn this far).
+func string_at(k: float = -1.0) -> Vector3:
+	return (_models["bow"] as Node3D).global_transform * _nock_at(clampf(draw, 0.0, 1.0) if k < 0.0 else k)
+
+## An arrow on the string: while they draw, and while they're ready to and have one.
+func nocked() -> bool:
+	return weapon == "bow" and (draw >= 0.0 or (_cd <= 0.0 and _ammo("arrows") > 0))
 
 static func _line(mi: MeshInstance3D, a: Vector3, b: Vector3) -> void:
 	var d := b - a
@@ -386,7 +402,7 @@ func _bow(delta: float, pressed: bool, held: bool) -> void:
 	keeper.get_parent().add_child(a)
 	Audio.sfx("bow", keeper.global_position, -2.0, 0.1)
 	if keeper._clips():
-		keeper.rig.shot("flare")
+		keeper.rig.shot("fire")
 
 # ---- the shotgun ----
 
@@ -472,7 +488,7 @@ func fire_shot(aim: Vector3) -> void:
 	# Kicked back a step, not off their feet (a shove would ragdoll them every shot).
 	keeper.recoil(-aim * 1.5)
 	if keeper._clips():
-		keeper.rig.shot("flare")
+		keeper.rig.shot("fire")
 
 ## Pellets in a barrel, and the cone they spread over, for the keeper holding the gun.
 func pellet_count() -> int:
@@ -565,6 +581,10 @@ func _physics_process(delta: float) -> void:
 	if not _ticked and not keeper.puppet:
 		cease()
 	_ticked = false
+	if weapon == "bow" and _nocked != null:
+		_nocked.visible = nocked() and (draw >= 0.0 or keeper._carry == null or keeper._carry.up > 0.5)
+		if keeper.puppet:
+			_pose_bow()
 	# The stream comes from the wand's nozzle and goes where the keeper aims.
 	if _flame != null and keeper != null:
 		_flame.global_position = _muzzle_seen()
@@ -661,6 +681,8 @@ func refresh() -> void:
 		_models[w].visible = w == weapon and not stowed
 	keeper._hook_holder.visible = weapon == "hook" and keeper.has_hook and not stowed
 	_tank.visible = carries("flamer") and not keeper.indoors
+	if _quiver != null:
+		_quiver.visible = carries("bow") and not _tank.visible
 
 ## What's in store of this ammunition: on a calm sea, never short.
 func _ammo(kind: String) -> int:
@@ -692,8 +714,6 @@ func hud_text() -> String:
 func _build_models() -> void:
 	var pivot: Node3D = keeper._hook_pivot
 	var wood := Look.wood(WOOD, 0.6)
-	var steel := Look.flat_mat(STEEL, 0.35)
-	steel.metallic = 0.7
 	# A longbow: one driftwood stave, thick at the grip and tapering to horn tips, bent in
 	# a shallow arc, with a leather-bound grip in the hand and a kelp-cord string that
 	# comes back to the keeper as they draw (_pose_bow).
@@ -735,40 +755,35 @@ func _build_models() -> void:
 		_bow_string.append(half)
 	_models["bow"] = bow
 	_pose_bow()
+	# An arrow for the string, shown while they draw and while they're ready to.
+	_nocked = Held.tool("arrow", 1.08 / BOW_SCALE)
+	if _nocked != null:
+		bow.add_child(_nocked)
+		_nocked.visible = false
 	# The shotgun and the flamer's lance are the fast game's models (art/props/guns, built
-	# by art/source/props/build_guns.py): grip in the hand, pointing forward, drawn a
-	# little larger than there so they read from the story's higher camera.
-	var steel_story := steel
+	# by art/source/props/build_guns.py), as big against the keeper as they are there.
 	for kind: String in ["shotgun", "flamer"]:
 		var held := HordeArms.model(kind)
-		held.scale = Vector3.ONE * (1.5 / HordeArms.GUN_SCALE)
+		held.scale = Vector3.ONE * Carry.GUN_SIZE
 		pivot.add_child(held)
 		_tips[kind] = held.get_node("Tip")
 		_models[kind] = held
-	# A petrol bomb: a bottle of bio with a kelp rag in the neck, lit.
-	var bottle := Node3D.new()
-	bottle.scale = Vector3.ONE * 1.5
+	# A petrol bomb: a bottle of bio with a rag in the neck, lit.
+	var bottle := Held.tool("petrolbomb")
+	if bottle == null:
+		bottle = Node3D.new()
+		Geo.cyl(bottle, 0.045, 0.2, Color(0.3, 0.55, 0.3), Vector3.ZERO)
+	bottle.scale = Vector3.ONE * Carry.BOTTLE_SIZE
 	pivot.add_child(bottle)
-	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.3, 0.55, 0.3, 0.6)
-	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.roughness = 0.1
-	var body := Geo.cyl(bottle, 0.045, 0.16, Color.WHITE, Vector3(0.0, 0.02, -0.12))
-	body.material_override = glass
-	var neck := Geo.cyl(bottle, 0.018, 0.07, Color.WHITE, Vector3(0.0, 0.13, -0.12))
-	neck.material_override = glass
-	var rag := Geo.box(bottle, Vector3(0.03, 0.06, 0.03), Color.WHITE, Vector3(0.0, 0.19, -0.12))
-	rag.material_override = Look.flat_mat(Color(0.3, 0.38, 0.2))
-	Look.glint(bottle, Vector3(0.0, 0.23, -0.12), Color(1.0, 0.55, 0.2), 0.2)
+	Look.glint(bottle, Vector3(0.0, 0.18, 0.0), Color(1.0, 0.55, 0.2), 0.12)
 	_models["bombs"] = bottle
-	# The weed burner's gas bottle, strapped to the keeper's back while they carry it.
-	_tank = Node3D.new()
-	keeper._pose.add_child(_tank)
-	_tank.position = Vector3(0.0, 1.05, 0.24)
-	var cyl := Geo.cyl(_tank, 0.13, 0.5, Color.WHITE, Vector3.ZERO)
-	cyl.material_override = Look.flat_mat(Color(0.62, 0.14, 0.1), 0.45)
-	var cap := Geo.cyl(_tank, 0.05, 0.08, Color.WHITE, Vector3(0.0, 0.29, 0.0))
-	cap.material_override = steel
+	# On their back: the weed burner's gas bottle and its hose, or the quiver.
+	if keeper.rig != null:
+		_tank = GasPack.wear(keeper.rig, _models["flamer"], keeper)
+		_quiver = Held.wear(keeper.rig, "quiver", "quiver")
+	else:
+		_tank = Node3D.new()
+		keeper._pose.add_child(_tank)
 	# The flame: a roaring jet of pixel fire with billows rolling off it, its light,
 	# its roar.
 	_jet = PixelFire.jet(self)

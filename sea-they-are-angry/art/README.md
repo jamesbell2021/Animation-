@@ -121,9 +121,32 @@ How the game uses them:
 - **The ground:** `shaders/terrain.gdshader` blends grass, dirt, shingle and rock by weights stored in the terrain mesh (`Terrain.layers_at`). The colour comes from the painted vertex colours, and the detail and relief from the textures. Rock is projected from three sides so the cliffs don't smear.
 - **Buildings and props:** `Look.textured(kind, tint, tile)` projects a texture from three sides in the object's own space, so boxes and cylinders built in code need no UVs. `Look.wood()` and `Look.stone()` wrap it for a painted colour.
 
+## What's held in the hand
+
+The guns, the boathook, the lantern and the rest are modelled in code in Blender 4.2, on a
+small kit of parts (`source/props/kit.py`: lathes, tubes, bent pipes, lofted stocks, and a
+table of finishes such as walnut, blued steel, brass and webbing).
+
+```bash
+B="blender -b -P"
+$B art/source/props/build_guns.py  -- art/props/guns           # revolver, shotgun, Sten, harpoon gun, flamer
+$B art/source/props/build_tools.py -- art/props/tools          # boathook, lantern, gas bottle, bomb, hammer, can, arrow, quiver
+$B art/source/props/build_straps.py -- art/props/tools/worn art/characters/callum_keeper.glb   # one keeper's straps
+$B art/source/props/render_gun_icons.py -- art/props/guns art/ui/guns                          # the HUD's icons
+```
+
+- They're life size, point along Blender's -Y, and carry their wear in vertex colours: worn
+  edges, darker corners. `Look.held_mat()` lays wood grain or brushed metal over that.
+- Empties mark where hands and other things go: `Grip`, `Fore`, `Tip`, `Hose`, `Back`.
+  `Held.prop()` stands the grip on the origin and keeps the rest as markers.
+- **Straps are fitted to each keeper.** `build_straps.py` lays the gas pack's straps and the
+  quiver's on that keeper's own clothes. **Run it again for a keeper whose model changes**,
+  or the straps will float or sink.
+- Where each thing is held is in `scenes/player/carry.gd` (the story) and in
+  `Fighter.LONG_GUNS` (Hold the Town). The thing is put in place first and the hands go to it.
+
 ## Older drop-ins
 
 - `characters/all_four_keepers.glb`: the original four keepers in a lineup, from before the Blender rebuild. Not used by the game.
-- `props/boat_hook.glb`: the boathook, Z-up, vertex-coloured; `Player.load_art()` stands it up.
 - `environment/island_environment.glb`: a whole-island blockout (31 × 22 m) from early on, not used; the game's island is built in code by `scenes/util/terrain.gd`.
 - `source/setup_blender_scene.py`, `source/stylized_character_material.py`, `source/ISLAND_README.txt`: notes and scripts from the first art drop.

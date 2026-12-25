@@ -66,7 +66,6 @@ const REVIVE_RANGE := 1.5
 const REVIVE_HP := Balance.REVIVE_HEALTH
 const DAWN_HP := Balance.DAWN_HEALTH
 const LANTERN_COLOR := Color(1.0, 0.68, 0.32)
-const HOOK_PATH := "res://art/props/boat_hook.glb"
 # The keeper GLBs are 2.05 m tall; scaled so the keeper stands about 1.75 m.
 const MODEL_SCALE := 0.85
 const TURN_SPEED := 12.0
@@ -135,6 +134,11 @@ var _pose: Node3D
 var _lantern_light: OmniLight3D
 var _lantern_power := 1.5
 var _lantern_glass: StandardMaterial3D
+var _lantern_globe: StandardMaterial3D
+## How they hold what they carry (null for a stand-in without a rig).
+var _carry: Carry
+## How near the nearest creature is (m, INF: none by).
+var _near := INF
 var _ring: MeshInstance3D
 var _tag: Label3D
 var _flicker := 0.0
@@ -246,8 +250,8 @@ func _ready() -> void:
 	arsenal = Arsenal.new(self)
 	add_child(arsenal)
 
-# Loads a Z-up, vertex-coloured GLB from art/ and stands it upright. Returns null if
-# the file is missing or not imported yet, so the primitive fallback is used.
+## Loads a Z-up, vertex-coloured GLB from art/ and stands it upright. Returns null if
+## the file is missing or not imported yet, so the primitive fallback is used.
 static func load_art(path: String) -> Node3D:
 	if not ResourceLoader.exists(path):
 		return null
@@ -267,76 +271,61 @@ static func load_art(path: String) -> Node3D:
 	return node
 
 func _build_hook() -> bool:
-	var h := load_art(HOOK_PATH)
+	var h := Held.tool("boathook")
 	if h == null:
 		return false
-	# The hook's shaft runs along +Z in the file; point it forward along -Z.
-	h.rotation.y = PI
-	h.position = Vector3(0.0, 0.0, 0.45)
-	h.scale = Vector3.ONE * 1.25
 	_hook_holder.add_child(h)
 	return true
 
-# A claw hammer for repairs and an oil can for the lamp, carried in place of the boathook.
+# A claw hammer for repairs and an oil can for the lamp, carried in place of the boathook:
+# drawn a little larger than life so they read from the camera.
 func _build_tools() -> void:
-	var wood := Look.flat_mat(Color(0.45, 0.33, 0.2), 0.8)
-	var iron := Look.flat_mat(Color(0.22, 0.22, 0.24), 0.4)
-	# Drawn larger than life so the tool reads from the camera, like the boathook.
-	_hammer = Node3D.new()
-	_hammer.scale = Vector3.ONE * 1.7
+	_hammer = Held.tool("hammer", 1.35)
+	if _hammer == null:
+		_hammer = Node3D.new()
+		Geo.box(_hammer, Vector3(0.05, 0.3, 0.6), Color(0.45, 0.33, 0.2), Vector3(0.0, 0.0, -0.3))
 	_hook_pivot.add_child(_hammer)
-	var handle := Geo.box(_hammer, Vector3(0.045, 0.045, 0.46), Color.WHITE, Vector3(0.0, 0.0, -0.22))
-	handle.material_override = wood
-	var head := Geo.box(_hammer, Vector3(0.08, 0.22, 0.08), Color.WHITE, Vector3(0.0, -0.03, -0.44))
-	head.material_override = iron
 	_hammer.visible = false
-	_can = Node3D.new()
-	_can.scale = Vector3.ONE * 1.6
+	_can = Held.tool("can", 1.15)
+	if _can == null:
+		_can = Node3D.new()
+		Geo.box(_can, Vector3(0.2, 0.4, 0.3), Color(0.55, 0.16, 0.12), Vector3(0.0, -0.3, -0.1))
 	_hook_pivot.add_child(_can)
-	var body := Geo.box(_can, Vector3(0.2, 0.26, 0.13), Color.WHITE, Vector3(0.0, -0.08, -0.28))
-	body.material_override = Look.flat_mat(Color(0.55, 0.16, 0.12), 0.5)
-	var spout := Geo.cyl(_can, 0.02, 0.24, Color.WHITE, Vector3(0.0, 0.08, -0.42))
-	spout.material_override = iron
-	spout.rotation.x = deg_to_rad(-55.0)
 	_can.visible = false
 
-# A paraffin lantern carried in the left hand: lights the keeper's way at night.
+# A paraffin hurricane lamp: lights the keeper's way at night, from the left hand or,
+# when that's wanted, from the belt (Carry).
 func _build_lantern() -> void:
 	var lantern := Node3D.new()
 	lantern.name = "Lantern"
+	var bail: Pendulum = null
 	if rig != null:
 		# Hanging by its bail from the left fist, free to swing.
-		var bail := Pendulum.new()
+		bail = Pendulum.new()
 		bail.name = "Bail"
 		bail.follow = self
-		rig.attach_aligned("hand.L", bail, Vector3(0.0, -0.08, 0.0))
+		rig.attach_aligned("hand.L", bail, Vector3(0.0, -0.075, 0.0))
 		bail.hang.add_child(lantern)
-		lantern.position = Vector3(0.0, -0.12, 0.0)
 	else:
 		_pose.add_child(lantern)
-		lantern.position = Vector3(-0.42, 0.75, -0.1)
-	var iron := Look.flat_mat(Color(0.12, 0.12, 0.13), 0.5)
+		lantern.position = Vector3(-0.42, 0.95, -0.1)
 	_lantern_glass = Look.glow_mat(Color(0.25, 0.2, 0.15), 0.0)
-	var glass := MeshInstance3D.new()
-	var gm := CylinderMesh.new()
-	gm.top_radius = 0.07
-	gm.bottom_radius = 0.07
-	gm.height = 0.16
-	gm.radial_segments = 6
-	glass.mesh = gm
-	glass.material_override = _lantern_glass
-	lantern.add_child(glass)
-	var cap := Geo.cyl(lantern, 0.09, 0.05, Color.WHITE, Vector3(0.0, 0.11, 0.0), 0.04)
-	cap.material_override = iron
-	var base := Geo.cyl(lantern, 0.09, 0.04, Color.WHITE, Vector3(0.0, -0.1, 0.0))
-	base.material_override = iron
-	var handle := Geo.box(lantern, Vector3(0.02, 0.1, 0.02), Color.WHITE, Vector3(0.0, 0.18, 0.0))
-	handle.material_override = iron
-	for c in [glass, cap, base, handle]:
-		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var lamp := Held.tool("lantern", 1.1)
+	if lamp != null:
+		lantern.add_child(lamp)
+		for m in lamp.find_children("*", "MeshInstance3D", true, false):
+			(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var flame := Held.part(lamp, "flame")
+		if not flame.is_empty():
+			(flame[0] as MeshInstance3D).set_surface_override_material(flame[1], _lantern_glass)
+		var globe := Held.part(lamp, "glass")
+		if not globe.is_empty():
+			_lantern_globe = ((globe[0] as MeshInstance3D).get_surface_override_material(globe[1]) as StandardMaterial3D).duplicate()
+			(globe[0] as MeshInstance3D).set_surface_override_material(globe[1], _lantern_globe)
 	_lantern_light = OmniLight3D.new()
 	_lantern_light.light_color = LANTERN_COLOR
 	_lantern_light.omni_range = 6.5
+	_lantern_light.position = Vector3(0.0, -0.25, 0.0)
 	# (All twenty-four finds: a light kept.)
 	if Finds.everything():
 		_lantern_light.omni_range *= Finds.LANTERN_FAR
@@ -344,12 +333,22 @@ func _build_lantern() -> void:
 	_lantern_light.omni_attenuation = 1.4
 	_lantern_light.light_volumetric_fog_energy = 0.6
 	lantern.add_child(_lantern_light)
+	if bail != null:
+		_carry = Carry.new(self)
+		add_child(_carry)
+		_carry.lantern(bail)
 
 func _set_lantern(lit: bool) -> void:
 	_lantern_light.visible = lit
 	_lantern_glass.albedo_color = LANTERN_COLOR if lit else Color(0.25, 0.2, 0.15)
 	_lantern_glass.emission = LANTERN_COLOR
-	_lantern_glass.emission_energy_multiplier = 2.5 if lit else 0.0
+	_lantern_glass.emission_energy_multiplier = 6.0 if lit else 0.0
+	if _lantern_globe != null:
+		# The globe takes the flame's light.
+		_lantern_globe.emission_enabled = lit
+		_lantern_globe.emission = LANTERN_COLOR
+		_lantern_globe.emission_energy_multiplier = 0.9
+		_lantern_globe.albedo_color.a = 0.34 if lit else 0.16
 
 func _on_phase_changed(p: int) -> void:
 	_set_lantern(p == Cycle.Phase.DUSK or p == Cycle.Phase.NIGHT)
@@ -965,38 +964,6 @@ func _drive_clips(speed: float) -> void:
 	elif rig.strafes():
 		rig.move_dir = Vector2(0.0, 1.0)
 	rig.locomote(speed)
-	_own_hands(get_physics_process_delta_time())
-
-## In first person the hands come up where they can be seen: what they're carrying in the
-## right, the lantern (when it's lit) in the left. A blow, a throw or a job has them back.
-const HAND_AT := {"hook": Vector3(0.27, -0.26, -0.34), "bow": Vector3(0.12, -0.16, -0.5), "shotgun": Vector3(0.15, -0.21, -0.3),
-	"flamer": Vector3(0.17, -0.24, -0.34), "bombs": Vector3(0.24, -0.24, -0.42)}
-const LAMP_HAND := Vector3(-0.34, -0.2, -0.5)
-var _hands_up := 0.0
-var _hands_on := false
-
-func _own_hands(delta: float) -> void:
-	var busy := _swing_t > 0.0 or _job_tool != "" or _reviving or _climb_t >= 0.0 or _stagger_t > 0.0 or indoors or riding != null
-	_hands_up = move_toward(_hands_up, 1.0 if own_eyes() and not busy else 0.0, delta * (14.0 if busy else 5.0))
-	if _hands_up <= 0.0:
-		if _hands_on:
-			_hands_on = false
-			rig.reach_free()
-		return
-	_hands_on = true
-	var e := CameraDirector.eye
-	var look := Basis(Vector3.UP, facing) * Basis(Vector3.RIGHT, -e.pitch * 0.9)
-	var at := global_position + Vector3(0.0, EyeView.eye_height(rig), 0.0)
-	var speed := Vector2(velocity.x, velocity.z).length()
-	var bob := clampf(speed / SPEED, 0.0, 1.2)
-	var ride := Vector3(sin(_walk_phase) * 0.012, -absf(cos(_walk_phase)) * 0.014, 0.0) * bob
-	var hand: Vector3 = HAND_AT.get(arsenal.weapon, HAND_AT["hook"])
-	# The fist upright round what it holds, so the tool in it points where they look.
-	rig.hold("R", at + look * (hand + ride), look * Vector3(-0.05, -0.9, -0.42).normalized(), look * Vector3.LEFT, Vector3.DOWN + look.x * 0.7, 1.25, _hands_up)
-	if _lantern_light.visible:
-		rig.hold("L", at + look * (LAMP_HAND - ride), look * Vector3(0.1, -0.8, -0.5).normalized(), look * Vector3.RIGHT, Vector3.DOWN - look.x * 0.7, 1.3, _hands_up)
-	else:
-		rig.reach_free("L")
 
 const LOOK_RANGE := 7.0
 
@@ -1004,9 +971,11 @@ const LOOK_RANGE := 7.0
 func _look_about() -> void:
 	var best: Node3D = null
 	var best_d := LOOK_RANGE
+	_near = INF
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if e is Node3D and e.visible:
 			var d := global_position.distance_to(e.global_position)
+			_near = minf(_near, d)
 			if d < best_d:
 				best = e
 				best_d = d

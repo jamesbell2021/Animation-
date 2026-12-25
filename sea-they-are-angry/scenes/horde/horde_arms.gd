@@ -184,56 +184,15 @@ const GUN_DIR := "res://art/props/guns/%s.glb"
 ## the origin, pointing along -Z, with "Tip" at its muzzle and, on a long gun, "Fore"
 ## where the other hand goes. Falls back to a few boxes if the model isn't there.
 static func model(kind: String) -> Node3D:
-	var n := Node3D.new()
-	var path := GUN_DIR % kind
-	var scene := load(path) as PackedScene if ResourceLoader.exists(path) else null
-	if scene == null:
-		return _boxes(kind, n)
-	var inst := scene.instantiate() as Node3D
-	# The model points along +Z as it comes in: turn it round, then stand its grip on
-	# the origin.
-	var turned := Node3D.new()
-	turned.rotation.y = PI
-	turned.scale = Vector3.ONE * GUN_SCALE
-	n.add_child(turned)
-	turned.add_child(inst)
-	var marks := {}
-	for key: String in ["Grip", "Fore", "Tip"]:
-		# Blender numbers repeated names (Fore.001): go by how the name begins.
-		for c in inst.find_children("*", "Node3D", true, false):
-			if String(c.name).begins_with(key):
-				marks[key] = _rel(turned, c as Node3D).origin
-				break
-	var grip: Vector3 = marks.get("Grip", Vector3.ZERO)
-	inst.position -= grip
-	for mi in inst.find_children("*", "MeshInstance3D", true, false):
-		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	for key: String in ["Tip", "Fore"]:
-		if marks.has(key):
-			var p := Node3D.new()
-			p.name = key
-			# In the holder's own space (turned and scaled).
-			p.position = turned.transform * ((marks[key] as Vector3) - grip)
-			if key == "Fore" and kind == "sten":
-				# Round the barrel's jacket, in front of the magazine.
-				p.position = Vector3(0.0, 0.0565, -0.285) * GUN_SCALE
-			n.add_child(p)
-	if not marks.has("Tip"):
+	var n := Held.prop(GUN_DIR % kind, GUN_SCALE)
+	if n == null:
+		return _boxes(kind, Node3D.new())
+	if not n.has_node("Tip"):
 		var t := Node3D.new()
 		t.name = "Tip"
 		t.position = Vector3(0.0, 0.03, -0.4)
 		n.add_child(t)
-	n.set_meta("two_handed", marks.has("Fore"))
 	return n
-
-static func _rel(from: Node3D, to: Node3D) -> Transform3D:
-	var t := Transform3D.IDENTITY
-	var node: Node = to
-	while node != null and node != from:
-		if node is Node3D:
-			t = (node as Node3D).transform * t
-		node = node.get_parent()
-	return t
 
 static func _boxes(kind: String, n: Node3D) -> Node3D:
 	var steel := Look.flat_mat(Color(0.16, 0.17, 0.2), 0.35)

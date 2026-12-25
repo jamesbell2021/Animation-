@@ -16,6 +16,9 @@ var max_angle := 1.1
 ## What it hangs from turns it about the vertical too (a lantern faces the way its
 ## keeper does); null keeps this node's own turn.
 var follow: Node3D
+## Turned this much further round (a bail lies along a hanging fist, and across a raised
+## one).
+var turn := 0.0
 var hang: Node3D
 
 var _bob := Vector3.INF
@@ -46,7 +49,7 @@ func _physics_process(delta: float) -> void:
 	_bob = pivot + dn * length
 	var yaw := follow.global_rotation.y if follow != null else global_rotation.y
 	var scale_now := global_basis.get_scale()
-	hang.global_basis = (Basis(Quaternion(Vector3.DOWN, dn)) * Basis(Vector3.UP, yaw)).scaled(scale_now)
+	hang.global_basis = (Basis(Quaternion(Vector3.DOWN, dn)) * Basis(Vector3.UP, yaw + turn)).scaled(scale_now)
 
 ## Let it hang still again (after a teleport).
 func settle() -> void:

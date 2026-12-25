@@ -129,6 +129,56 @@ static func rock_mat() -> StandardMaterial3D:
 	m.albedo_color = Color(2.5, 2.5, 2.5)
 	return m
 
+## The finishes of what's held in the hand (art/source/props/kit.py names them), by the
+## name of the stuff: the detail laid over the colours painted on the model. The rest
+## (rubber, rope, cloth) are the model's colours alone.
+const GRAIN := ["walnut", "walnut_dark", "ash", "ash_dark"]
+const METAL := ["blued", "steel", "worn", "iron", "rusty", "brass", "tin", "soot", "red", "red_dark"]
+static var _held := {}
+
+## Give a prop from art/props its finishes. Returns it.
+static func held(node: Node3D) -> Node3D:
+	for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var was := mi.mesh.surface_get_material(i) as BaseMaterial3D
+			if was != null:
+				mi.set_surface_override_material(i, held_mat(was.resource_name, was.roughness, was.metallic))
+	return node
+
+static func held_mat(stuff: String, roughness: float, metallic: float) -> StandardMaterial3D:
+	if _held.has(stuff):
+		return _held[stuff]
+	var m := StandardMaterial3D.new()
+	m.resource_name = stuff
+	m.vertex_color_use_as_albedo = true
+	m.roughness = roughness
+	m.metallic = metallic
+	var kind := "grain" if stuff in GRAIN else "metal" if stuff in METAL else ""
+	if kind != "" and ResourceLoader.exists(TEX % [kind, "albedo"]):
+		m.albedo_texture = mipped(TEX % [kind, "albedo"])
+		# (The detail averages about 0.8: lift it back.)
+		m.albedo_color = Color(1.16, 1.16, 1.16)
+		m.normal_enabled = true
+		m.normal_texture = mipped(TEX % [kind, "normal"], true)
+		m.normal_scale = 0.8
+		if kind == "metal":
+			m.roughness_texture = mipped("res://art/textures/metal_rough.png")
+			m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GRAYSCALE
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	if stuff == "glass":
+		m.albedo_color = Color(0.85, 0.95, 0.95, 0.16)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.vertex_color_use_as_albedo = false
+		m.metallic_specular = 0.9
+	elif stuff == "bottle":
+		m.albedo_color = Color(1.0, 1.0, 1.0, 0.62)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.metallic_specular = 0.8
+	_held[stuff] = m
+	return m
+
 static func flat_mat(color: Color, roughness: float = 0.9) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color

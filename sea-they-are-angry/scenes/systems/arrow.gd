@@ -20,13 +20,13 @@ var _stuck := -1.0
 func _ready() -> void:
 	Net.relay_shot("arrow", [from, dir, speed])
 	global_position = from
-	var shaft := Geo.box(self, Vector3(0.025, 0.025, 0.75), Color.WHITE, Vector3.ZERO)
-	shaft.material_override = Look.flat_mat(Color(0.6, 0.5, 0.34))
-	var head := Geo.box(self, Vector3(0.05, 0.02, 0.09), Color.WHITE, Vector3(0.0, 0.0, -0.4))
-	head.material_override = Look.flat_mat(Color(0.25, 0.25, 0.27), 0.4)
-	for sx in [-1.0, 1.0]:
-		var fletch := Geo.box(self, Vector3(0.005, 0.07, 0.12), Color.WHITE, Vector3(sx * 0.02, 0.0, 0.34))
-		fletch.material_override = Look.flat_mat(Color(0.85, 0.85, 0.8))
+	# (Its nock's at the model's origin: hung so that its middle is where it flies.)
+	var model := Held.tool("arrow")
+	if model != null:
+		model.position = Vector3(0.0, 0.0, 0.38)
+		add_child(model)
+	else:
+		Geo.box(self, Vector3(0.025, 0.025, 0.75), Color(0.6, 0.5, 0.34), Vector3.ZERO)
 	_face(dir)
 
 func _face(d: Vector3) -> void:

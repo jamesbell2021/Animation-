@@ -22,6 +22,8 @@ const MERCY := 0.45
 const BASE_HP := 100
 const MODEL_SCALE := 0.85
 const GUN_AT := Vector3(0.17, 1.12, -0.34)
+## How far out from their middle the boathook's grip goes round.
+const SWEEP_GRIP := 0.25
 ## How each long gun's held: where its grip is, how far round the body stands to it (rad),
 ## how far back along it from its fore-end the other hand may take hold (m), and how far
 ## that hand's fingers close (rad: more round a thin one). A shotgun and a Sten go to the
@@ -74,6 +76,8 @@ var _pose: Node3D
 var _gun_pivot: Node3D
 var _guns := {}
 var _hook: Node3D
+## The flamer's gas, on their back while they've the flamer.
+var _pack: Node3D
 var _fire_t := 0.0
 var _sweep_cd := 0.0
 var _sweep_t := 0.0
@@ -136,6 +140,9 @@ func _ready() -> void:
 		_gun_pivot.add_child(m)
 		_guns[g] = m
 	_build_hook()
+	if rig != null:
+		_pack = GasPack.wear(rig, _guns["flamer"], _pose)
+		_pack.visible = false
 	_build_marks()
 	_build_flame()
 	_net_pos = global_position
@@ -144,11 +151,9 @@ func _build_hook() -> void:
 	_hook = Node3D.new()
 	_hook.visible = false
 	_gun_pivot.add_child(_hook)
-	var h := Player.load_art(Player.HOOK_PATH)
+	var h := Held.tool("boathook")
 	if h != null:
-		h.rotation.y = PI
-		h.position = Vector3(0.0, 0.0, 0.3)
-		h.scale = Vector3.ONE * 1.5
+		h.position = Vector3(0.0, 0.0, -SWEEP_GRIP)
 		_hook.add_child(h)
 	else:
 		Geo.box(_hook, Vector3(0.06, 0.06, 2.2), Color(0.3, 0.22, 0.14), Vector3(0.0, 0.0, -1.0))
@@ -562,7 +567,11 @@ func _show(delta: float, speed: float) -> void:
 		rig.locomote(speed / MODEL_SCALE if rolling <= 0.0 else 0.0)
 		# Side-on to a long gun, from the waist up, and the head turned back along it.
 		var side_on: float = LONG_GUNS[gun][1] if LONG_GUNS.has(gun) and rolling <= 0.0 and _sweep_t <= 0.0 else 0.0
-		_side_on = lerpf(_side_on, side_on, 1.0 - exp(-delta * 14.0))
+		if _sweep_t > 0.0:
+			# Round with the boathook, wound up on the left and through to the right.
+			_side_on = lerpf(0.55, -0.95, 1.0 - _sweep_t / HordeArms.SWEEP_TIME)
+		else:
+			_side_on = lerpf(_side_on, side_on, 1.0 - exp(-delta * 14.0))
 		for part: Array in [["spine", 0.4, 0.4], ["chest", 0.4, 0.6], ["neck", 0.2, -0.45], ["head", 0.0, -0.55]]:
 			var turn: float = twist * float(part[1]) + _side_on * float(part[2])
 			rig.layer(String(part[0]), Vector3(0.0, turn, 0.0) if absf(turn) > 0.01 else Vector3.ZERO)
@@ -598,6 +607,10 @@ func _show(delta: float, speed: float) -> void:
 	for g: String in _guns:
 		(_guns[g] as Node3D).visible = g == gun and not sweeping and not hide
 	_hook.visible = sweeping and not hide
+	if _pack != null:
+		_pack.visible = gun == "flamer" or found == "flamer"
+	if _outlined and _outline_mat != null:
+		Held.mask(_outline_mat, _hook if sweeping else _guns[gun], global_position)
 	if sweeping:
 		var k := 1.0 - _sweep_t / HordeArms.SWEEP_TIME
 		_hook.rotation.y = deg_to_rad(lerpf(95.0, -95.0, k))
@@ -621,7 +634,7 @@ func _show(delta: float, speed: float) -> void:
 	_first_person(delta, gm, long, speed)
 	if rig != null and not hide:
 		if sweeping:
-			rig.reach_free()
+			_sweep_hands()
 		else:
 			# The trigger hand closes on the grip: knuckles forward, palm to the gun. The
 			# other hand cradles a long gun's fore-end from below.
@@ -646,6 +659,21 @@ func _show(delta: float, speed: float) -> void:
 		if _step_t <= 0.0:
 			_step_t = 0.3
 			Audio.sfx("step", global_position, -16.0, 0.2)
+
+# Both hands on the pole as it goes round them: the right by its butt, and the left as
+# far up it as that arm goes.
+func _sweep_hands() -> void:
+	var pole := _hook.global_basis.orthonormalized()
+	var fwd := -pole.z
+	var br := _pose.global_basis.x.normalized()
+	var butt := _hook.global_position + fwd * SWEEP_GRIP
+	rig.hold("R", butt, (-pole.y * 0.94 + fwd * 0.30).normalized(), -pole.x, Vector3.DOWN + br * 0.6 - fwd * 0.3, 1.45)
+	var from := rig.bone_position("upper_arm.L")
+	var far := rig.arm_reach("L")
+	var along := 0.36
+	while along > 0.13 and from.distance_to(butt + fwd * along) > far:
+		along -= 0.01
+	rig.hold("L", butt + fwd * along - pole.y * 0.012, (fwd * 0.4 + pole.x * 0.9).normalized(), pole.y, Vector3.DOWN - br * 0.6, 2.0)
 
 # Where the left hand takes hold of a long gun: its fore-end, or as far along it as the arm
 # goes.

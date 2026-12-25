@@ -29,9 +29,16 @@ the same cells so the light and the paint agree.
     timber      rough-sawn, silvered softwood                        1 m
     hessian     sacking, for the sandbags                            0.5 m
 
+  What's held in the hand (art/source/props), near white: the model's own colours are
+  under them, painted on its corners:
+    grain       oiled close-grained wood, the grain along u          0.25 m
+    metal       gunmetal and tool steel: draw lines and scratches    0.2 m
+                (metal_rough.png too: the scratches catch the light)
+
     python3 art/source/textures/build_textures.py art/textures camp   (only these)
     python3 art/source/textures/build_textures.py art/textures town   (only slate, harl,
                                                  rubble, ashlar, dressed and pantile)
+    python3 art/source/textures/build_textures.py art/textures held   (only grain and metal)
 
 terrain.json records each ground layer's mean colour: the terrain shader takes its
 colour from the painted vertex colours and its detail from these textures, divided by
@@ -42,7 +49,7 @@ import os
 import sys
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
 
 N = 512
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..", "..", "textures")
@@ -573,6 +580,56 @@ def hessian():
     return save("hessian", shade(col, h, 0.35), h, 0.01)
 
 
+def grain():
+    """Oiled, close-grained wood for a gun's stock or a boathook's shaft: long figure, dark
+    pores, all of it running along u."""
+    broad = stretched(16.0, 1.0, 901, 2.6)
+    fine = stretched(46.0, 1.0, 902, 1.2)
+    pores = np.clip(stretched(30.0, 1.0, 903, 0.9) * 2.6 - 0.95, 0, 1)
+    t = 0.56 + broad * 0.42 + fine * 0.30 + fbm(2.8, 904) * 0.12
+    col = ramp(t, (0.0, (0.52, 0.47, 0.42)), (0.45, (0.80, 0.77, 0.73)), (1.0, (1.0, 0.98, 0.95)))
+    col = col * (1 - pores[..., None] * 0.42)
+    h = fine * 0.4 - pores * 1.0
+    return save("grain", col, h, 0.0032)
+
+
+def _scratches(seed, count, longest, spread):
+    """Fine scratches on the unit tile, 0..1: most of them near enough along u."""
+    r = np.random.default_rng(seed)
+    big = N * 2
+    im = Image.new("L", (big, big), 0)
+    d = ImageDraw.Draw(im)
+    for _ in range(count):
+        x, y = r.random(2) * big
+        a = r.normal(0.0, spread) if r.random() < 0.75 else r.random() * np.pi
+        ln = (0.15 + 0.85 * r.random() ** 2) * longest * big
+        bend = r.normal(0.0, 0.008)
+        v = int(25 + 230 * r.random() ** 4)
+        pts = [(x + np.cos(a + bend * k) * ln * k / 6, y + np.sin(a + bend * k) * ln * k / 6) for k in range(7)]
+        for ox in (-big, 0, big):
+            for oy in (-big, 0, big):
+                d.line([(px + ox, py + oy) for px, py in pts], fill=v, width=1 if r.random() < 0.8 else 2)
+    return np.asarray(im.filter(ImageFilter.GaussianBlur(0.6)).resize((N, N), Image.BOX), dtype=float) / 255.0
+
+
+def metal():
+    """Gunmetal and tool steel that has been handled for forty years: draw lines along u,
+    a mottle, scratches, and a few spots of old rust."""
+    lines = stretched(70.0, 1.0, 911, 1.0)
+    mott = fbm(2.0, 912, 2)
+    scr = np.clip(_scratches(913, 520, 0.16, 0.16) * 1.4, 0, 1)
+    spots = np.clip(fbm(1.5, 914, 9) * 3.2 - 1.55, 0, 1)
+    t = 0.80 + lines * 0.10 + mott * 0.12
+    col = np.stack([t, t, t * 1.01], -1)
+    col = col + scr[..., None] * 0.20
+    col = col * (1 - spots[..., None] * np.array([0.35, 0.50, 0.62]))
+    h = lines * 0.25 - scr * 0.55 - spots * 0.8
+    rough = 0.80 + mott * 0.16 + lines * 0.08 - scr * 0.30 + spots * 0.35
+    Image.fromarray((np.clip(rough, 0.25, 1) * 255).astype(np.uint8), "L").save(os.path.join(OUT, "metal_rough.png"), optimize=True)
+    return save("metal", col, h, 0.0016)
+
+
+HELD = (grain, metal)
 CAMP = (corrugated, concrete, brick, tarfelt, rust, timber, hessian)
 TOWN = (slate, harl, rubble, ashlar, dressed, pantile, hullpaint)
 
@@ -588,8 +645,13 @@ if __name__ == "__main__":
             f()
         print("WROTE", os.path.abspath(OUT))
         sys.exit(0)
+    if len(sys.argv) > 2 and sys.argv[2] == "held":
+        for f in HELD:
+            f()
+        print("WROTE", os.path.abspath(OUT))
+        sys.exit(0)
     means = {"grass": grass(), "dirt": dirt(), "shingle": shingle(), "rock": rock()}
-    for f in (slate, harl, rubble, ashlar, dressed, pantile, hullpaint, planks) + CAMP:
+    for f in (slate, harl, rubble, ashlar, dressed, pantile, hullpaint, planks) + CAMP + HELD:
         f()
     with open(os.path.join(OUT, "terrain.json"), "w") as fh:
         json.dump(means, fh, indent=1)

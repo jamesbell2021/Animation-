@@ -18,12 +18,12 @@ var _t := 0.0
 func _ready() -> void:
 	Net.relay_shot("bomb", [from, to])
 	global_position = from
-	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.3, 0.55, 0.3, 0.7)
-	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	var body := Geo.cyl(self, 0.07, 0.24, Color.WHITE, Vector3.ZERO)
-	body.material_override = glass
-	Look.glint(self, Vector3(0.0, 0.18, 0.0), Color(1.0, 0.55, 0.2), 0.35)
+	var bottle := Held.tool("petrolbomb", 1.3)
+	if bottle != null:
+		add_child(bottle)
+	else:
+		Geo.cyl(self, 0.07, 0.24, Color(0.3, 0.55, 0.3), Vector3.ZERO)
+	Look.glint(self, Vector3(0.0, 0.24, 0.0), Color(1.0, 0.55, 0.2), 0.35)
 	var l := OmniLight3D.new()
 	l.light_color = Color(1.0, 0.55, 0.2)
 	l.light_energy = 1.5
