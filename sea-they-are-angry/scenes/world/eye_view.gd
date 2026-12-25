@@ -18,6 +18,15 @@ const UP := 2.25
 const SIDE := 0.7
 const THIRD_FOV := 62.0
 const FIRST_FOV := 68.0
+## Talking to somebody, over the shoulder: in closer, lower and further out to the side,
+## and turned this far off the line between them, so that neither hides the other.
+const TALK_BACK := 2.3
+const TALK_UP := 1.66
+const TALK_SIDE := 0.95
+const TALK_FOV := 45.0
+const TALK_OFF := 0.40
+## (It turns to them for this long, or until it's turned by hand.)
+const TALK_TURN := 1.1
 ## How fast it turns.
 const MOUSE_TURN := 0.0032
 const STICK_TURN := 3.0
@@ -44,6 +53,14 @@ var _stride := 0.0
 var _bob := 0.0
 var _own: Node = null
 var _near := -1.0
+## Who their keeper's talking to, if anybody.
+var with: Node3D = null:
+	set(who):
+		if who != null and who != with:
+			_turn_t = TALK_TURN
+		with = who
+var _talk := 0.0
+var _turn_t := 0.0
 
 ## Off the overhead view: the view is the aim, and "up" is away from the camera.
 func looking() -> bool:
@@ -81,11 +98,15 @@ func _clamp() -> void:
 	pitch = clampf(pitch, lim.x, lim.y)
 
 func mouse(rel: Vector2) -> void:
+	if rel.length() > 3.0:
+		_turn_t = 0.0
 	yaw = wrapf(yaw - rel.x * MOUSE_TURN, -PI, PI)
 	pitch += rel.y * MOUSE_TURN * (1.0 if mode == FIRST else 0.7)
 	_clamp()
 
 func stick(v: Vector2, delta: float) -> void:
+	if v.length() > 0.2:
+		_turn_t = 0.0
 	yaw = wrapf(yaw - v.x * STICK_TURN * delta, -PI, PI)
 	pitch += v.y * STICK_TURN * (0.65 if mode == FIRST else 0.5) * delta
 	_clamp()
@@ -131,6 +152,17 @@ func place(cam: Camera3D, body: Node3D, rig: CharacterRig, velocity: Vector3, ov
 		cam.position = over_pos
 		cam.look_at(over_look, Vector3.UP)
 		return
+	# Somebody to talk to: round to them.
+	var talking := with != null and is_instance_valid(with) and looking()
+	_talk = move_toward(_talk, 1.0 if talking and mode == THIRD else 0.0, delta * 1.5)
+	if talking and _turn_t > 0.0:
+		_turn_t -= delta
+		var d := with.global_position - body.global_position
+		if Vector2(d.x, d.z).length() > 0.3:
+			var round_ := 1.0 - exp(-delta * 5.0)
+			yaw = lerp_angle(yaw, atan2(-d.x, -d.z) + (TALK_OFF if mode == THIRD else 0.0), round_)
+			pitch = lerpf(pitch, 0.04 if mode == THIRD else 0.0, round_)
+	var tk := _ease(_talk)
 	# From behind the shoulder: back along the view, up, and a little to the right;
 	# pulled in if a wall is in the way.
 	var at := body.global_position
@@ -140,9 +172,11 @@ func place(cam: Camera3D, body: Node3D, rig: CharacterRig, velocity: Vector3, ov
 		_hang = at
 	_hang = _hang.lerp(at, 1.0 - exp(-delta * 13.0))
 	var p := clampf(pitch, THIRD_PITCH.x, THIRD_PITCH.y)
-	var head := at + Vector3(0.0, 1.5, 0.0) + right * SIDE * 0.5
-	var back := BACK * cos(p)
-	var pos := _hang - fwd * back + right * SIDE + Vector3(0.0, UP + BACK * sin(p) * 0.9, 0.0)
+	var side := lerpf(SIDE, TALK_SIDE, tk)
+	var out := lerpf(BACK, TALK_BACK, tk)
+	var head := at + Vector3(0.0, 1.5, 0.0) + right * side * 0.5
+	var back := out * cos(p)
+	var pos := _hang - fwd * back + right * side + Vector3(0.0, lerpf(UP, TALK_UP, tk) + out * sin(p) * 0.9, 0.0)
 	# A wall in the way: feel for it with a ball, not a thread, so the camera never
 	# clips a corner; come in at once, and ease back out when it's clear.
 	var ball := SphereShape3D.new()
@@ -160,11 +194,11 @@ func place(cam: Camera3D, body: Node3D, rig: CharacterRig, velocity: Vector3, ov
 	else:
 		_dist = move_toward(_dist, clear_to, delta * 1.6)
 	pos = head.lerp(pos, maxf(_dist, 0.12))
-	var look := _hang + fwd * 7.0 + right * SIDE * 0.35 + Vector3(0.0, 1.3 - 5.0 * sin(p), 0.0)
+	var look := _hang + fwd * 7.0 + right * side * lerpf(0.35, -0.3, tk) + Vector3(0.0, lerpf(1.3, 0.85, tk) - 5.0 * sin(p), 0.0)
 	var speed := Vector2(velocity.x, velocity.z).length()
 	_open = lerpf(_open, clampf(speed / 6.0, 0.0, 1.6), 1.0 - exp(-delta * 4.0))
 	var k := _ease(blend)
-	var fov := THIRD_FOV + 5.0 * _open
+	var fov := lerpf(THIRD_FOV + 5.0 * _open, TALK_FOV, tk)
 	# In at the eyes.
 	var tilt := 0.0
 	if close > 0.0:

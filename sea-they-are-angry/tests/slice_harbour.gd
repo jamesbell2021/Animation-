@@ -101,9 +101,9 @@ func _go() -> void:
 	# The boats hauled up the strand are solid, and the paths go round them.
 	var hulls := main.find_children("Hull", "StaticBody3D", true, false).size()
 	var hq := PhysicsPointQueryParameters3D.new()
-	hq.position = Vector3(29.0, Terrain.height_at(29.0, 6.4) + 0.8, 6.4)
+	hq.position = Vector3(28.2, Terrain.height_at(28.2, 6.4) + 0.8, 6.4)
 	hq.collision_mask = HarbourProps.SOLID_LAYER
-	check(hulls == 2 and not main.get_world_3d().direct_space_state.intersect_point(hq).is_empty() and HarbourMap._blocked(29.0, 6.4), "the boats on the strand are solid (%d hulls) and the paths go round them" % hulls)
+	check(hulls == 2 and not main.get_world_3d().direct_space_state.intersect_point(hq).is_empty() and HarbourMap._blocked(28.2, 6.4), "the boats on the strand are solid (%d hulls) and the paths go round them" % hulls)
 	check(is_equal_approx(main._landing_scale(HarbourMap.landing_point(0, 0.0)) / main._landing_scale(HarbourMap.landing_point(2, 0.0)), main.LIT_LANDING), "a lit landing lets fewer through")
 	var picks := [0, 0, 0]
 	for i in 600:

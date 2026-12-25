@@ -830,6 +830,13 @@ func _build_ground() -> void:
 	Props.crate(gear, _on_pad(shed.x + 2.7, shed.z + 0.4), 1.1, 0.45)
 	Props.barrel(gear, _on_pad(shed.x - 2.3, shed.z - 0.5))
 	Props.barrel(gear, _on_pad(shed.x - 2.7, shed.z + 0.2), Color(0.18, 0.2, 0.22))
+	var firm := StaticBody3D.new()
+	# Solid to keepers only: creatures (which don't collide with layer 1) go by.
+	firm.collision_layer = 1
+	firm.collision_mask = 0
+	add_child(firm)
+	for row: Array in [[2.3, -0.4, 0.3, 0.55], [2.7, 0.4, 0.26, 0.45], [-2.3, -0.5, 0.29, 0.8], [-2.7, 0.2, 0.29, 0.8]]:
+		Geo.cyl_shape(firm, row[2], row[3], _on_pad(shed.x + float(row[0]), shed.z + float(row[1])) + Vector3(0.0, float(row[3]) * 0.5, 0.0))
 	_build_rod()
 	var cottage: Vector3 = _on_pad(Terrain.PADS[0][0], Terrain.PADS[0][1])
 	Props.washing_line(gear, _on_pad(cottage.x + 3.2, cottage.z + 0.6), _on_pad(cottage.x + 2.4, cottage.z + 2.4))

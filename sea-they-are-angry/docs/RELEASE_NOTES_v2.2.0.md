@@ -70,6 +70,22 @@ harbour light is worth waiting for, too.
 - **Someone being carried off hangs over its shoulder**, kicking and beating on its back.
   Their legs stuck up stiff in the air.
 - **Tab only turns the piece** while you're building. It was changing your gun as well.
+- **There's no corner they can't come at you in**, and none they can be stuck in. They come
+  down the closes between the houses now, and a wave can't hang on somebody behind a boat.
+- **When the kirk's doors are down the swollen ones come for you.** They stood at the
+  doorway for the rest of the night.
+
+## Kirkhaven
+
+- **Everything on the quay is solid**: the phone box, the benches, the winch, the anchor, the
+  creels, the barrels. You walked through all of it, and so did everything else. The camera
+  over your shoulder stops at it too.
+- **The seven watch for you.** They look out from their doors and round at you as you pass, and
+  turn to face you when you come up to them.
+- **Talking to someone shows you both.** From over the shoulder the camera comes in close and
+  to the side and turns to them; move the view and it's yours again.
+- **The moon lies softly in the wet street.** In standing water it was a white hole at your
+  feet.
 
 ## Less in the way
 

@@ -465,6 +465,44 @@ static func _root(title: String) -> Node3D:
 	root.name = title
 	return root
 
+# ---- what you walk round, not through ----
+
+# Each thing is left with the shape of its solid part on it: boxes ([size, middle]) and
+# posts ([radius, height]), in its own frame. Whoever sets it down where people walk
+# makes it `firm`; a creel on a boat's deck needs no such thing.
+static func _shape(root: Node3D, shapes: Array) -> void:
+	root.set_meta("firm", shapes)
+
+## A body for a thing that's been set down, on the props' layer: the keepers walk round
+## it, the horde's grid closes under it, and the shoulder camera stops at it. Returns
+## the ground it takes up (an empty Rect2 if it's nothing to bump into).
+static func firm(prop: Node3D) -> Rect2:
+	var shapes: Array = prop.get_meta("firm", [])
+	if shapes.is_empty():
+		return Rect2()
+	var body := StaticBody3D.new()
+	body.name = "Body"
+	body.collision_layer = SOLID_LAYER
+	body.collision_mask = 0
+	var under := Rect2()
+	for s: Array in shapes:
+		var half := Vector3.ZERO
+		var mid := Vector3.ZERO
+		if s[0] is Vector3:
+			half = (s[0] as Vector3) * 0.5
+			mid = s[1]
+			Geo.box_shape(body, s[0], mid)
+		else:
+			half = Vector3(s[0], float(s[1]) * 0.5, s[0])
+			mid = Vector3(0.0, half.y, 0.0)
+			Geo.cyl_shape(body, s[0], s[1], mid)
+		for sx: float in [-1.0, 1.0]:
+			for sz: float in [-1.0, 1.0]:
+				var c := prop.transform * (mid + Vector3(half.x * sx, 0.0, half.z * sz))
+				under = Rect2(c.x, c.z, 0.0, 0.0) if under == Rect2() else under.expand(Vector2(c.x, c.z))
+	prop.add_child(body)
+	return under
+
 # ---- the quay ----
 
 ## A cast-iron mooring bollard, about 0.6 m.
@@ -479,6 +517,7 @@ static func bollard() -> Node3D:
 	# The horns a warp is turned round.
 	b.rod("iron", Vector3(-0.27, 0.37, 0.0), Vector3(0.27, 0.37, 0.0), 0.04, IRON, 6)
 	b.build(root)
+	_shape(root, [[0.2, 0.62]])
 	return root
 
 # One creel drawn into a batch: a slatted base, three hoops, netting over them.
@@ -515,6 +554,7 @@ static func creel_stack(n: int, seed_value: int) -> Node3D:
 	var wide := clampi(ceili(sqrt(float(n)) * 1.2), 1, 5)
 	var placed := 0
 	var rank := 0
+	var heap := AABB()
 	while placed < n:
 		# Each rank is a little pyramid; the next rank goes down behind it.
 		var level := 0
@@ -529,6 +569,8 @@ static func creel_stack(n: int, seed_value: int) -> Node3D:
 				if level > 0:
 					turn = turn * Basis(Vector3.RIGHT, rng.randf_range(-0.1, 0.1))
 				_creel_into(b, Transform3D(turn, at), tints[rng.randi() % tints.size()])
+				var pot := AABB(at - Vector3(0.33, 0.0, 0.23), Vector3(0.66, 0.28, 0.46))
+				heap = pot if placed == 0 else heap.merge(pot)
 				placed += 1
 			level += 1
 			across -= 1
@@ -539,6 +581,7 @@ static func creel_stack(n: int, seed_value: int) -> Node3D:
 		b.ball("paint", Vector3(0.13, 0.12, 0.13), at, [Color(0.85, 0.38, 0.12), Color(0.8, 0.75, 0.6), Color(0.75, 0.2, 0.15)][i % 3], 7, 4)
 	b.torus("paint", 0.2, 0.045, Vector3(-0.55, 0.045, float(wide) * 0.25 + 0.3), Color(0.25, 0.42, 0.55), Basis.IDENTITY, 10, 5)
 	b.build(root)
+	_shape(root, [[heap.size, heap.get_center()]])
 	return root
 
 ## `n` plastic fish boxes in stacks: faded orange, blue, yellow.
@@ -550,9 +593,11 @@ static func fish_boxes(n: int, seed_value: int) -> Node3D:
 	var size := Vector3(0.78, 0.2, 0.46)
 	var left := n
 	var column := 0
+	var stacks := []
 	while left > 0:
 		var tall := mini(left, rng.randi_range(2, 5))
 		var at := Vector3(float(column % 3) * 0.86 + rng.randf_range(-0.03, 0.03), 0.0, float(column / 3) * 0.6 + rng.randf_range(-0.04, 0.04))
+		stacks.append([Vector3(size.x, size.y * float(tall), size.z), at + Vector3(0.0, size.y * 0.5 * float(tall), 0.0)])
 		var col: Color = faded[rng.randi() % faded.size()]
 		for k in tall:
 			# A stack is mostly one colour, with the odd stray.
@@ -568,6 +613,7 @@ static func fish_boxes(n: int, seed_value: int) -> Node3D:
 		left -= tall
 		column += 1
 	b.build(root)
+	_shape(root, stacks)
 	return root
 
 ## A heap of green and orange net with a few floats.
@@ -593,6 +639,7 @@ static func net_heap(seed_value: int) -> Node3D:
 		b.ball("paint", Vector3(0.1, 0.085, 0.1), Vector3(cos(a) * out, 0.1 + (1.0 - out) * 0.5, sin(a) * out),
 			[Color(0.88, 0.4, 0.12), Color(0.82, 0.78, 0.62), Color(0.85, 0.7, 0.2)][i % 3], 7, 4)
 	b.build(root)
+	_shape(root, [[0.75, 0.55]])
 	return root
 
 ## A small wooden inshore boat, about 7 m by 2.4 m: origin at the keel amidships, her
@@ -821,6 +868,7 @@ static func phone_box() -> Node3D:
 	light.shadow_enabled = false
 	light.position = Vector3(0.0, 1.9, 0.0)
 	root.add_child(light)
+	_shape(root, [[Vector3(side + 0.04, 2.46, side + 0.04), Vector3(0.0, 1.23, 0.0)]])
 	return root
 
 ## A park bench: cast-iron ends, painted slats. It faces +Z.
@@ -842,6 +890,7 @@ static func bench() -> Node3D:
 	for i in 3:
 		b.box("paint", Vector3(width, 0.095, 0.03), Vector3(0.0, 0.58 + 0.12 * float(i), -0.245 - 0.027 * float(i)), slat.darkened(0.08 * float(i % 2)), lean)
 	b.build(root)
+	_shape(root, [[Vector3(width, 0.9, 0.56), Vector3(0.0, 0.45, -0.02)]])
 	return root
 
 ## A lifebelt on its post, with the line to throw after it (art/source/props/build_harbour.py).
@@ -853,6 +902,7 @@ static func lifebelt_stand() -> Node3D:
 	var says := lettering("FOR SAVING LIFE", 0.40, 0.042, Color(0.13, 0.12, 0.12), false)
 	says.position = Vector3(0.0, 0.902, 0.0545)
 	root.add_child(says)
+	_shape(root, [[Vector3(0.7, 1.7, 0.24), Vector3(0.0, 0.85, 0.0)]])
 	return root
 
 ## A headstone: a slab, a rounded top, now and then a ringed cross or a table stone;
@@ -901,6 +951,12 @@ static func gravestone(seed_value: int) -> Node3D:
 			for i in 3:
 				b.box("dressed", Vector3(w * (0.6 - 0.1 * float(i)), 0.035, 0.01), Vector3(0.0, h * 0.62 - 0.1 * float(i), thick * 0.5 + 0.004), stone.darkened(0.35))
 	b.build(root)
+	var bulk := Vector3(w, h, 0.2)
+	if kind == 6:
+		bulk = Vector3(0.62, 1.6, 0.5)
+	elif kind == 7:
+		bulk = Vector3(0.95, 0.5, 1.85)
+	_shape(root, [[bulk, Vector3(0.0, bulk.y * 0.5, 0.0)]])
 	return root
 
 ## A rubble wall along x, centred on the origin, with a cope of stones set on edge.
@@ -970,6 +1026,7 @@ static func barrel() -> Node3D:
 	for hoop: Array in [[0.06, 0.268], [0.27, 0.312], [0.63, 0.312], [0.84, 0.268]]:
 		b.cyl("iron", hoop[1], hoop[1], 0.04, Vector3(0.0, hoop[0], 0.0), IRON.lerp(Look.RUST, 0.35), 12, Basis.IDENTITY, 0.0, TAU, false)
 	b.build(root)
+	_shape(root, [[0.31, 0.9]])
 	return root
 
 ## A hand winch at a slip head: a drum of wire between two iron frames, gear and
@@ -997,6 +1054,7 @@ static func winch() -> Node3D:
 	b.cyl("iron", 0.34, 0.34, 0.05, Vector3(0.3, 0.5, 0.0), Color(0.36, 0.12, 0.08), 14, across)
 	b.rod("iron", Vector3(-0.08, 0.66, 0.1), Vector3(-0.08, 0.04, 1.9), 0.012, Color(0.3, 0.3, 0.31), 3)
 	b.build(root)
+	_shape(root, [[Vector3(1.1, 0.95, 1.3), Vector3(0.0, 0.475, 0.0)]])
 	return root
 
 ## An old iron anchor laid up on a stone plinth as a monument, 2.2 m in the shank.
@@ -1038,4 +1096,5 @@ static func anchor() -> Node3D:
 		b.ball("iron", Vector3(0.09, 0.09, 0.09), Vector3(0.0, long - 0.22, sz), black, 6, 4)
 	b.torus("iron", 0.15, 0.03, Vector3(0.0, long + 0.14, 0.0), black, Basis(Vector3.RIGHT, PI * 0.5), 10, 5)
 	b.build(root)
+	_shape(root, [[Vector3(3.2, 1.1, 2.1), Vector3(0.0, 0.55, 0.0)]])
 	return root

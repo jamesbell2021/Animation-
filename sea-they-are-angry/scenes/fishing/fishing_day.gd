@@ -107,8 +107,7 @@ func _ready() -> void:
 	Terrain.chapter = 2
 	Run.active = false
 	Run.prizes = Finds.prizes()
-	HarbourMap.extra_solids = []
-	HarbourMap.reset_nav()
+	HarbourMap.start_over()
 	_build_environment()
 	_build_harbour_ground()
 	_build_harbour_sea()

@@ -94,8 +94,9 @@ const BUILDINGS := [
 	[-21.0, -30.0, 7.0, 4.8, 6.0, "house", "", "slate", 0],
 	[21.5, -30.0, 8.0, 3.2, 6.0, "cottage", "KIRK HALL", "slate", 2],
 ]
-## The kirk's footprint (nave and tower), for the pathfinding grid.
+## The kirk's footprint (nave and tower), and each of the two for the pathfinding grid.
 const KIRK_RECT := Rect2(-5.4, -34.1, 8.2, 9.5)
+const KIRK_WALLS := [Rect2(-2.75, -34.0, 5.5, 9.0), Rect2(-5.35, -27.7, 3.0, 3.0)]
 ## The street lamps: [x, z, name]. The quay's from west to east, then the wynds and the
 ## kirk gate.
 const LAMPS := [
@@ -366,24 +367,44 @@ static var _keepers: AStarGrid2D
 static var _creatures: AStarGrid2D
 ## Things added at run time that block the way (the generator's house): Rect2s.
 static var extra_solids: Array = []
+## The boats hauled up the strand, the same.
+static var hulls: Array = []
+## The ground under the quay's furniture (HarbourProps.firm): walked round, but no wall. A
+## shot goes over a bench, and so does whatever's been kicked.
+static var furniture: Array = []
+
+## A new town's being built.
+static func start_over() -> void:
+	extra_solids = []
+	hulls = []
+	furniture = []
+	reset_nav()
 
 static func reset_nav() -> void:
 	_keepers = null
 	_creatures = null
 
 static func _blocked(x: float, z: float) -> bool:
+	return walled(x, z, 0.55) or _under(extra_solids, x, z, 0.5) or _under(hulls, x, z, 0.5)
+
+## In the kirk, a house or the kirkyard's wall, or nearer than `gap` to one.
+static func walled(x: float, z: float, gap: float) -> bool:
 	var p := Vector2(x, z)
-	if KIRK_RECT.grow(0.5).has_point(p):
+	if _under(KIRK_WALLS, x, z, gap):
 		return true
 	# The kirkyard wall, but for its gate.
 	if KIRKYARD.grow(0.3).has_point(p) and not KIRKYARD.grow(-0.3).has_point(p):
 		if not (absf(p.x - KIRK_GATE.x) < GATE_HALF and p.y > KIRKYARD.end.y - 1.0):
 			return true
 	for b in BUILDINGS:
-		if Rect2(float(b[0]) - float(b[2]) * 0.5, float(b[1]) - float(b[4]) * 0.5, float(b[2]), float(b[4])).grow(0.55).has_point(p):
+		if Rect2(float(b[0]) - float(b[2]) * 0.5, float(b[1]) - float(b[4]) * 0.5, float(b[2]), float(b[4])).grow(gap).has_point(p):
 			return true
-	for r in extra_solids:
-		if (r as Rect2).grow(0.5).has_point(p):
+	return false
+
+## On one of these Rect2s, or nearer than `gap`.
+static func _under(these: Array, x: float, z: float, gap: float) -> bool:
+	for r: Rect2 in these:
+		if r.grow(gap).has_point(Vector2(x, z)):
 			return true
 	return false
 
@@ -401,7 +422,7 @@ static func _grid(for_creatures: bool) -> AStarGrid2D:
 			if not ok and for_creatures:
 				# They come up through the water on the slips and the strand.
 				ok = shore_weight(p.x, p.y) > 0.9 and height_at(p.x, p.y) > BASIN + 0.3 and p.y < 21.0
-			if ok and _blocked(p.x, p.y):
+			if ok and (_blocked(p.x, p.y) or _under(furniture, p.x, p.y, 0.45)):
 				ok = false
 			g.set_point_solid(Vector2i(i, j), not ok)
 	return g

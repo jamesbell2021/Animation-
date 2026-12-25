@@ -212,11 +212,11 @@ func _go() -> void:
 	# A petrol drum.
 	g.swarm.clear()
 	g.scrap = 20
-	var dcells: Array = build.cells_for("barrel", Vector3(-12.0, 0.0, 3.0), false)
+	var dcells: Array = build.cells_for("barrel", Vector3(-9.5, 0.0, 1.5), false)
 	g.place(f, "barrel", dcells, false)
 	var near: Array = []
 	for i in 6:
-		var c = g.swarm.spawn("drowned", Vector3(-12.0 + cos(float(i)) * 1.8, 0.0, 3.0 + sin(float(i)) * 1.8))
+		var c = g.swarm.spawn("drowned", Vector3(-9.5 + cos(float(i)) * 1.8, 0.0, 1.5 + sin(float(i)) * 1.8))
 		c.state = 1
 		c.speed = 0.0
 		near.append(c)
@@ -228,8 +228,9 @@ func _go() -> void:
 			dead += 1
 	check(dead >= 5, "a petrol drum takes a crowd with it (%d of 6)" % dead)
 	check(build.wreck._shells.size() == 1, "its shell goes up")
-	await _wait(150)
-	check(build.wreck._shells.size() == 1 and build.wreck._shells[0][4] >= 0.0 and build.wreck._flying.is_empty(), "and comes down, and the boards lie")
+	var lain := await _until(func() -> bool:
+		return build.wreck._shells.size() == 1 and build.wreck._shells[0][4] >= 0.0 and build.wreck._flying.is_empty(), 500)
+	check(lain, "and comes down, and the boards lie")
 	check(not build.fires.is_empty(), "and leaves the ground burning")
 	# The harbour light.
 	g.swarm.clear()
@@ -317,7 +318,8 @@ func _go() -> void:
 	check(ok and g.scrap >= scrap_was + 4, "in the slack water they come out and lend a hand")
 	f.global_position = Vector3(-20.0, field.height(-20.0, 2.0), 2.0)
 	var v0 = folk.all[3]
-	var thief = g.swarm.spawn("drowned", v0.pos + Vector3(2.5, 0.0, 0.0), true)
+	# (Nearer to them than to anyone else.)
+	var thief = g.swarm.spawn("drowned", v0.pos + Vector3(1.7, 0.0, 0.5), true)
 	thief.state = 1
 	ok = await _until(func() -> bool: return v0.state == 3, 400)
 	check(ok and thief.carry == 3, "a Drowned seizes one of them")

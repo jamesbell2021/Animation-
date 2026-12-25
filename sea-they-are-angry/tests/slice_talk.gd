@@ -93,6 +93,10 @@ func _go() -> void:
 	cycle.running = false
 	check(await _until(func(): return run.active and h.player != null, 300), "Kirkhaven, by day")
 	var p = h.player
+	var out := 0
+	for v in h.villagers:
+		out += 1 if -v.rig.global_basis.z.z > 0.6 else 0
+	check(out >= h.villagers.size() - 1, "they stand looking out from their doors, not at them (%d of %d)" % [out, h.villagers.size()])
 	for k in h.players:
 		if k != p:
 			k.ai = false
@@ -144,12 +148,40 @@ func _go() -> void:
 	p.global_position += Vector3(6.0, 0.0, 0.0)
 	await physics_frame
 	await physics_frame
-	check(p.talking == null and not strip.is_open(), "walk away and it's over")
+	# (It fades and is gone in a quarter of a second, which on a busy machine may be now.)
+	check(p.talking == null and (not is_instance_valid(strip) or not strip.is_open()), "walk away and it's over")
 	p.global_position -= Vector3(6.0, 0.0, 0.0)
 	coull.talk_to(p)
 	p.take_damage(5, p.global_position + Vector3.RIGHT)
 	check(p.talking == null or not p.talking.is_open(), "so is being hit")
 	await _until(func(): return coull.talking == null and p.talking == null and p.rig != null and not p.rig.is_ragdoll(), 200)
+
+	# Over the shoulder, the view comes round so that neither of them hides the other.
+	var Director = load("res://scenes/world/camera_director.gd")
+	for k in h.players:
+		k.ai = k != p
+	coull.place(h._home_of(coull), "about")
+	p.global_position = coull.global_position + Vector3(1.6, 0.1, 0.0)
+	p.velocity = Vector3.ZERO
+	check(await _until(func(): return coull._by == p and (-coull.rig.global_basis.z).dot((p.global_position - coull.global_position).normalized()) > 0.8, 200), "somebody right beside him, he turns to")
+	h.director.set_view(1)
+	await _until(func(): return Director.looking and Director.eye.blend >= 1.0, 240)
+	coull.talk_to(p)
+	for i in 100:
+		await physics_frame
+	var cam: Camera3D = h.director.main_camera
+	var wide: float = root.get_visible_rect().size.x
+	var me_at: float = cam.unproject_position(p.global_position + Vector3(0.0, 1.5, 0.0)).x / wide
+	var him_at: float = cam.unproject_position(coull.global_position + Vector3(0.0, 1.5, 0.0)).x / wide
+	check(Director.eye.with == coull and me_at > 0.05 and him_at < 0.95 and absf(him_at - me_at) > 0.12, "over the shoulder, the two of them side by side (%.2f and %.2f across)" % [me_at, him_at])
+	if p.talking != null:
+		p.talking.shut()
+	await _until(func(): return coull.talking == null and p.talking == null, 60)
+	h.director.set_view(0)
+	await _until(func(): return Director.eye.blend <= 0.0 and Director.eye.with == null, 240)
+	check(not Director.looking, "and back overhead")
+	for k in h.players:
+		k.ai = false
 
 	# To the kirk, and home.
 	coull.talk_to(p)

@@ -89,8 +89,7 @@ func _ready() -> void:
 	Run.quick_start = false
 	Run.chapter = 2
 	Terrain.chapter = 2
-	HarbourMap.extra_solids = []
-	HarbourMap.reset_nav()
+	HarbourMap.start_over()
 	KeeperNav.reset()
 	_build_environment()
 	_build_harbour_ground()
@@ -325,12 +324,17 @@ func _solid_hull(craft: Node3D) -> void:
 			var c := b * Vector3(sx * box.size.x, 0.0, sz * box.size.z) + craft.position
 			lo = Vector2(minf(lo.x, c.x), minf(lo.y, c.z))
 			hi = Vector2(maxf(hi.x, c.x), maxf(hi.y, c.z))
-	HarbourMap.extra_solids.append(Rect2(lo, hi - lo))
+	HarbourMap.hulls.append(Rect2(lo, hi - lo))
 	HarbourMap.reset_nav()
 
 func _put(n: Node3D, x: float, z: float, yaw_deg: float = 0.0, lift: float = 0.0) -> Node3D:
 	n.position = _ground(x, z) + Vector3(0.0, lift, 0.0)
 	n.rotation.y = deg_to_rad(yaw_deg)
+	# Something to walk round: solid, and kept out of the town's paths.
+	var under := HarbourProps.firm(n)
+	if under != Rect2():
+		HarbourMap.furniture.append(under)
+		HarbourMap.reset_nav()
 	add_child(n)
 	return n
 
@@ -369,7 +373,7 @@ func _build_dressing() -> void:
 	_put(HarbourProps.creel_stack(7, 3), -20.5, 0.4, 12.0)
 	_put(HarbourProps.creel_stack(5, 9), -17.0, 1.2, -30.0)
 	_put(HarbourProps.creel_stack(6, 5), 23.0, 1.0, 20.0)
-	_put(HarbourProps.creel_stack(4, 14), 4.0, 19.5, 70.0)
+	_put(HarbourProps.creel_stack(4, 14), 4.35, 18.6, 82.0)
 	_put(HarbourProps.fish_boxes(8, 2), -24.5, -0.6, 4.0)
 	_put(HarbourProps.fish_boxes(5, 6), -19.2, -0.9, -8.0)
 	_put(HarbourProps.fish_boxes(6, 8), -3.6, 20.4, 30.0)
@@ -398,8 +402,8 @@ func _build_dressing() -> void:
 	var boats := [
 		[Color(0.55, 0.16, 0.12), "ROSEHEARTY LASS", -7.6, 11.5, 82.0, true],
 		[Color(0.14, 0.34, 0.28), "FRUITFUL BOUGH", 7.7, 12.5, 96.0, true],
-		[Color(0.70, 0.62, 0.30), "BRAW LAD", 29.0, 6.4, 14.0, false],
-		[Color(0.20, 0.22, 0.26), "FULMAR", 33.2, 4.4, -22.0, false],
+		[Color(0.70, 0.62, 0.30), "BRAW LAD", 28.2, 6.4, 14.0, false],
+		[Color(0.20, 0.22, 0.26), "FULMAR", 33.9, 4.4, -22.0, false],
 	]
 	for i in boats.size():
 		var bt: Array = boats[i]
@@ -876,6 +880,9 @@ func _spawn_villagers() -> void:
 		var v := Villager.new(String(id))
 		add_child(v)
 		v.place(_home_of(v), "about")
+		# (From their doors, the street and the sea.)
+		v.outlook = _home_of(v) + Vector3(0.0, 0.0, 9.0)
+		v._yaw = PI
 		v.taken.connect(_on_villager_taken)
 		v.arrived.connect(_on_villager_arrived)
 		villagers.append(v)

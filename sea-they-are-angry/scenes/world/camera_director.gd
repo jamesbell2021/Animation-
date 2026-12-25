@@ -594,6 +594,8 @@ func _ground_view(delta: float, over_look: Vector3) -> void:
 	var rig: CharacterRig = person.get("rig")
 	var v: Vector3 = person.get("velocity")
 	var up: bool = not bool(person.get("downed")) and (rig == null or not rig.is_ragdoll())
+	var strip = person.get("talking")
+	eye.with = strip.speaker as Node3D if strip != null and is_instance_valid(strip) and strip.is_open() and strip.speaker is Node3D else null
 	eye.place(main_camera, person, rig, v, main_camera.global_position, over_look, _over_fov, delta, up)
 	main_camera.cull_mask = eye.mask()
 	if not is_equal_approx(_sheen, eye.blend):
@@ -601,7 +603,7 @@ func _ground_view(delta: float, over_look: Vector3) -> void:
 		FX.seen_along(_sheen)
 		for l in get_tree().get_nodes_in_group("street_lamps"):
 			l.set_sheen(_sheen)
-	if looking and up and eye.blend > 0.9:
+	if looking and up and eye.blend > 0.9 and eye.with == null:
 		_dot.visible = true
 		_dot.position = get_viewport().get_visible_rect().size * 0.5
 		if not eye.inside():

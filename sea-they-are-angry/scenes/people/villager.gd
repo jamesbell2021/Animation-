@@ -41,6 +41,14 @@ var leader: Node3D
 ## The conversation they're in, if any: they stand and face whoever it's with.
 var talking: TalkStrip
 var _talker: Node3D
+## What they look out at when they've nothing else to do (a place in the world; INF leaves
+## them as they were put). A keeper who comes by, they look round at.
+var outlook := Vector3.INF
+var _by: Node3D
+var _by_t := 0.0
+var _looking := false
+const NOTICE := 6.5
+const TURN_TO := 2.8
 var _follow_t := 0.0
 var _help_t := 0.0
 ## A pace or so off the keeper they're with, and how far behind before they hurry.
@@ -127,12 +135,15 @@ func talk_to(keeper: Node) -> TalkStrip:
 	_talker = keeper as Node3D
 	talking = TalkStrip.open(place, Talk.new(id, keeper, place), keeper, self)
 	talking.closed.connect(_on_talked)
+	# (The strip has their name on it.)
+	_label.visible = false
 	if keeper.has_method("begin_talk"):
 		keeper.begin_talk(talking)
 	return talking
 
 func _on_talked() -> void:
 	talking = null
+	_label.visible = not huddled
 
 ## Do as they're told (from Talk, by way of the place).
 func follow(who: Node3D) -> void:
@@ -265,6 +276,8 @@ func _physics_process(delta: float) -> void:
 			# The rig faces its own -Z (as the keepers' do): turned the other way, they walked backwards.
 			_yaw = lerp_angle(_yaw, atan2(-to.x, -to.z), 1.0 - exp(-delta * 8.0))
 			moving = _speed
+	else:
+		_stand(delta)
 	if rig != null:
 		rig.rotation.y = _yaw
 		rig.locomote(moving)
@@ -284,6 +297,26 @@ func _physics_process(delta: float) -> void:
 	_near_t = _near_t + delta if near else maxf(0.0, _near_t - delta)
 	if _near_t >= TAKE_TIME:
 		take()
+
+# Nothing to do: they stand looking out, and turn to a keeper who comes right up.
+func _stand(delta: float) -> void:
+	_by_t -= delta
+	if _by_t <= 0.0:
+		_by_t = randf_range(0.25, 0.45)
+		_by = null
+		var least := NOTICE
+		for k in get_tree().get_nodes_in_group("player"):
+			var d := Geo.flat_dist(k.global_position, global_position) if k is Node3D and k.visible else INF
+			if d < least and absf(k.global_position.y - global_position.y) < 2.5:
+				least = d
+				_by = k
+	var to := Vector3.ZERO
+	if _by != null and is_instance_valid(_by) and not fighting and Geo.flat_dist(_by.global_position, global_position) < TURN_TO:
+		to = _by.global_position - global_position
+	elif outlook != Vector3.INF and order == "":
+		to = outlook - global_position
+	if Vector2(to.x, to.z).length() > 0.3:
+		_yaw = lerp_angle(_yaw, atan2(-to.x, -to.z), 1.0 - exp(-delta * 2.6))
 
 # At a keeper's heel: by the streets' own ways round, and straight across the last of it.
 func _heel(delta: float) -> float:
@@ -346,6 +379,13 @@ func _gesture(delta: float) -> void:
 			for b in ["upper_arm.R", "forearm.R", "upper_arm.L", "forearm.L", "head"]:
 				rig.layer(b, Vector3.ZERO)
 			rig.look_at_point(Vector3.INF, 0.0)
+		# The head goes round to whoever's near before the feet do.
+		var see := state == "about" and order != "follow" and _by != null and is_instance_valid(_by) and not fighting
+		if see:
+			rig.look_at_point(_by.global_position + Vector3(0.0, 1.5, 0.0), 0.85)
+		elif _looking:
+			rig.look_at_point(Vector3.INF, 0.0)
+		_looking = see
 		return
 	_hands = true
 	_talk_t += delta

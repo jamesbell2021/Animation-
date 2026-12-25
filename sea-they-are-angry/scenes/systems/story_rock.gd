@@ -37,6 +37,7 @@ func _ready() -> void:
 		var v := Villager.new(String(id))
 		main.add_child(v)
 		v.place(_camp_spot(v), "about")
+		v.outlook = _among()
 		v.taken.connect(_on_taken)
 		people.append(v)
 	Cycle.phase_changed.connect(_on_phase)
@@ -46,6 +47,10 @@ func _camp_spot(v: Villager) -> Vector3:
 	var o: Vector2 = Villagers.who(v.id).get("camp", Vector2.ZERO)
 	var p := Terrain.CAMP_C + o
 	return Vector3(p.x, Terrain.height_at(p.x, p.y), p.y)
+
+# The middle of where they stand about in the camp: they're a company, not a queue.
+func _among() -> Vector3:
+	return Vector3(Terrain.CAMP_C.x + 0.9, 0.0, Terrain.CAMP_C.y + 0.7)
 
 func _living() -> Array:
 	var out := []
@@ -177,6 +182,7 @@ func _on_phase(p: int) -> void:
 			for v in _living():
 				v.fighting = false
 				v.place(_camp_spot(v), "about")
+				v.outlook = _among()
 			if not Run.diary_read and Rescue.nights_left() <= DIARY_NIGHTS_LEFT and Rescue.nights_left() > 0:
 				_read_diary()
 
@@ -190,6 +196,8 @@ func _stand_to() -> void:
 		var at := Vector3(sin(a) * 3.1, 0.0, cos(a) * 3.1)
 		v.fighting = true
 		v.place(at, "about")
+		# (Out to where it will come from.)
+		v.outlook = Vector3(68.0, 0.0, 4.0)
 
 ## What the dawn's log says of them (main's dawn report adds these lines).
 func dawn_lines() -> Array[String]:

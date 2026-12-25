@@ -409,7 +409,7 @@ func on_lens(n: int, colour: Color) -> void:
 		var a := randf() * TAU
 		var out := randf_range(0.34, 0.52)
 		var life := randf_range(2.2, 3.8)
-		lens.append({"at": Vector2(0.5 + cos(a) * out, clampf(0.46 + sin(a) * out, 0.02, 0.86)), "size": randf_range(0.1, 0.27), "t": life, "life": life, "colour": colour, "run": randf_range(0.2, 1.1), "seed": randf() * 100.0})
+		lens.append({"at": Vector2(0.5 + cos(a) * out, clampf(0.46 + sin(a) * out, 0.02, 0.86)), "size": randf_range(0.14, 0.32), "t": life, "life": life, "colour": colour, "run": randf_range(0.2, 0.9), "seed": randf() * 100.0})
 
 func clear() -> void:
 	for i in STAINS:

@@ -187,7 +187,9 @@ func _setup_s_talk() -> void:
 	view(1, v.global_position)
 func _direct_s_talk(t: float) -> void:
 	var v = _a["v"]
-	look_to(v.global_position + Vector3(0.0, 0.0, -0.5), 0.05)
+	# (Once they're talking, the view's the game's own.)
+	if not _done.has("say"):
+		look_to(v.global_position + Vector3(0.0, 0.0, -0.5), 0.05)
 	if t < 0.0:
 		return
 	if not _done.has("say"):

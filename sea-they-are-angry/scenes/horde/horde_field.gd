@@ -67,7 +67,10 @@ func _init() -> void:
 	for j in H:
 		for i in W:
 			var p := centre(i, j)
-			var ok := HarbourMap.walkable(p.x, p.y) and not HarbourMap._blocked(p.x, p.y)
+			# Close in by the walls and down the narrowest close: nowhere a keeper can stand
+			# may be out of their reach. (The boats and the quay's furniture are closed by
+			# their own bodies: HordeMain._close_solids.)
+			var ok := HarbourMap.walkable(p.x, p.y) and not HarbourMap.walled(p.x, p.y, 0.42) and not HarbourMap._under(HarbourMap.extra_solids, p.x, p.y, 0.5)
 			open[j * W + i] = 1 if ok else 0
 	for j in range(1, H - 1):
 		for i in range(1, W - 1):

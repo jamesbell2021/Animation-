@@ -496,7 +496,8 @@ func _move(m: Mob, d: Vector3, shoved: bool = false) -> bool:
 
 func _can_stand(m: Mob, x: float, z: float, shoved: bool) -> bool:
 	if not field.is_open(x, z):
-		return false
+		# (Put down in the middle of something, it may walk out of it.)
+		return not shoved and not field.is_open(m.pos.x, m.pos.z)
 	if shoved or KINDS[m.kind].get("leaps", false):
 		return true
 	# Not through what's built, unless already standing in it (built round them).
@@ -520,7 +521,8 @@ func _chase(m: Mob, cfg: Dictionary, delta: float) -> void:
 			folk.grab(victim, m)
 			return
 	var broken: bool = folk != null and kirk != null and kirk.kirk_hp <= 0.0
-	var for_kirk := m.raider and prey_d > 3.0 and victim < 0 and (not broken or folk.count(HordeFolk.INSIDE) > 0)
+	# (With the doors down it's only for those with arms to carry folk off.)
+	var for_kirk := m.raider and prey_d > 3.0 and victim < 0 and (not broken or (taker and folk.count(HordeFolk.INSIDE) > 0))
 	# Think every third tick (in turns): which way, and what's in the way.
 	if (m.id + _tick) % 3 == 0:
 		var want := Vector3.ZERO

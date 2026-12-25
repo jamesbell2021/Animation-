@@ -110,8 +110,7 @@ func _ready() -> void:
 	Terrain.chapter = 2
 	Run.active = false
 	Run.prizes = Finds.prizes()
-	HarbourMap.extra_solids = []
-	HarbourMap.reset_nav()
+	HarbourMap.start_over()
 	_rng.randomize()
 	_build_environment()
 	_build_harbour_ground()
@@ -361,7 +360,7 @@ func _physics_process(delta: float) -> void:
 func _close_solids() -> void:
 	var space := get_world_3d().direct_space_state
 	var shape := SphereShape3D.new()
-	shape.radius = 0.3
+	shape.radius = 0.42
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = shape
 	q.collision_mask = 4
@@ -376,6 +375,13 @@ func _close_solids() -> void:
 				field.open[k] = 0
 	# Never the kirk's own cell or where the keepers start.
 	field.open[field.kirk_cell.y * HordeField.W + field.kirk_cell.x] = 1
+	# What's cut off by them is no way to anywhere: nothing's to come ashore there and be
+	# penned in, with the wave never over.
+	field.survey()
+	field.flood_kirk()
+	for k in field.open.size():
+		if field.to_kirk[k] >= HordeField.FAR:
+			field.open[k] = 0
 	var fresh: Array[Vector2i] = []
 	for e in field.edges:
 		if field.open[e.y * HordeField.W + e.x] == 1:

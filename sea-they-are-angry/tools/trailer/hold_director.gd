@@ -300,6 +300,12 @@ func point_at(i: int, p: Vector3) -> void:
 
 ## Bring a creature up; it stands where it is until let_go() (or `goes` at once).
 func bring(kind: String, x: float, z: float, goes: bool = false) -> Object:
+	if not g.field.is_open(x, z) and g.field.height(x, z) > 0.3:
+		# (Not in the middle of what stands on the quay.)
+		var c: Vector2i = g.field.nearest_open(Vector2(x, z))
+		var p: Vector2 = g.field.centre(c.x, c.y)
+		x = p.x + randf_range(-0.3, 0.3)
+		z = p.y + randf_range(-0.3, 0.3)
 	var m = g.swarm.spawn(kind, Vector3(x, 0.0, z))
 	if not goes:
 		_still.append([m, m.speed])

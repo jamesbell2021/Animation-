@@ -20,7 +20,15 @@ uniform float sea_y = -0.35;
 
 #include "res://shaders/waves.gdshaderinc"
 
+// How much of the moon (or the sun) lies in damp stone. (In standing water, where the whole of
+// it was a white hole in the street at your feet, an eighth of that. A directional light's
+// own light_specular does nothing.)
+uniform float moon_glint = 0.65;
+
 varying vec3 wp;
+// For light(): what it throws back of a light it's looked at straight, and the moon's share.
+varying float f0;
+varying float moon;
 // 1 where the ground is level. Water runs off a slope: the slips, the brae.
 varying float level_here;
 
@@ -68,4 +76,24 @@ void fragment() {
 	}
 	NORMAL_MAP = texture(normal_tex, UV).rgb;
 	NORMAL_MAP_DEPTH = bump * mix(1.0, 0.75, damp) * mix(1.0, 0.04, pool);
+	f0 = 0.16 * SPECULAR * SPECULAR;
+	moon = moon_glint * mix(1.0, 0.12, pool);
+}
+
+// The engine's own (Lambert, and GGX for the shine), but for the moon's share of the shine.
+void light() {
+	float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	float nv = max(dot(NORMAL, VIEW), 0.0001);
+	DIFFUSE_LIGHT += LIGHT_COLOR * (nl / PI) * ATTENUATION;
+	vec3 half_way = VIEW + LIGHT;
+	half_way /= max(length(half_way), 0.0001);
+	float nh = clamp(dot(NORMAL, half_way), 0.0, 1.0);
+	float lh = clamp(dot(LIGHT, half_way), 0.0, 1.0);
+	float a = max(ROUGHNESS * ROUGHNESS, 0.001);
+	float k = a / (1.0 - nh * nh + a * a * nh * nh);
+	float d = k * k / PI;
+	float g = 0.5 / max(mix(2.0 * nl * nv, nl + nv, a), 0.0001);
+	float away = 1.0 - lh;
+	float f = f0 + (clamp(16.5 * f0, 0.0, 1.0) - f0) * away * away * away * away * away;
+	SPECULAR_LIGHT += LIGHT_COLOR * (nl * d * g * f) * ATTENUATION * SPECULAR_AMOUNT * (LIGHT_IS_DIRECTIONAL ? moon : 1.0);
 }

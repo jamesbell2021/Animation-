@@ -405,6 +405,13 @@ func _drum(at: Vector3, i: int) -> void:
 		b = Basis(Vector3.UP, 0.5) * Basis(Vector3.BACK, PI * 0.5)
 		at += Vector3(0.0, 0.31 * K, 0.0) - b * Vector3(0.0, 0.46 * K, 0.0)
 	d.transform = Transform3D(b.scaled(Vector3.ONE * K), at)
+	var body := StaticBody3D.new()
+	# Solid to keepers only: creatures (which don't collide with layer 1) go by.
+	body.collision_layer = 1
+	body.collision_mask = 0
+	add_child(body)
+	body.transform = Transform3D(b, at)
+	Geo.cyl_shape(body, 0.3 * K, 0.88 * K, Vector3(0.0, 0.46 * K, 0.0))
 
 # A low wall of sandbags: the blast wall round the generator house.
 func _sandbags(a: Vector2, b: Vector2) -> void:
