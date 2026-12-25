@@ -5,6 +5,10 @@ shader_type spatial;
 render_mode cull_back;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap;
+// How wet each part is (green), as the model's own material has it.
+uniform sampler2D rough_tex : hint_default_white, filter_linear_mipmap;
+uniform float rough_most = 0.8;
 uniform vec3 rim_color : source_color = vec3(0.45, 0.75, 0.9);
 uniform float rim_power = 3.4;
 uniform float rim_energy = 0.3;
@@ -49,13 +53,17 @@ void fragment() {
 		crack *= 0.75 + 0.25 * sin(TIME * 23.0 + n * 40.0);
 	}
 	// Lifted a little: they are dark things on dark ground, and must be seen.
-	float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	float rim = pow(edge, rim_power);
+	float toward = dot(NORMAL, VIEW);
+	float edge = 1.0 - clamp(toward, 0.0, 1.0);
+	// Not on what faces away altogether (the underside of a hat's brim), and less of it near
+	// to, where there's all the rest of it to see.
+	float rim = pow(edge, rim_power) * smoothstep(-0.30, -0.02, toward) * mix(0.35, 1.0, smoothstep(3.0, 11.0, -VERTEX.z));
 	// A blow landing lights all of it from overhead, so it reads in a crowd; from the ground
 	// only its edges catch.
 	float hit = flash * mix(0.12 + 0.8 * edge * edge, 1.0, from_above);
 	ALBEDO = mix(c * 1.12 + vec3(0.006, 0.01, 0.014), vec3(1.0), hit * 0.6);
-	ROUGHNESS = 0.8;
+	ROUGHNESS = texture(rough_tex, UV).g * rough_most;
+	NORMAL_MAP = texture(normal_tex, UV).rgb;
 	EMISSION = rim_color * rim * rim_energy + vec3(1.0, 0.95, 0.85) * hit * 1.6 + vec3(1.0, 0.35, 0.08) * burn * rim * 1.4 + mix(vec3(1.0, 0.14, 0.01), vec3(1.0, 0.45, 0.1), crack) * crack * 3.0;
 	if (swell > 0.0) {
 		float vein;

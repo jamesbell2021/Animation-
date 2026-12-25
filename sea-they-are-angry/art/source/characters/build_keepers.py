@@ -1707,9 +1707,10 @@ def tuck(ob, size):
     bm.free()
 
 
-def bake_textures(ob, fine, size=TEX, sharp=None):
+def bake_textures(ob, fine, size=TEX, sharp=None, gloss=False):
     """Bake the fine pieces' colours, shading and relief into the cut-down mesh's colour
-    texture and normal map, and swap every material for one that uses them."""
+    texture and normal map, and swap every material for one that uses them. With `gloss`,
+    how rough each part is goes into a third (green, as glTF has it), half their size."""
     unwrap(ob, max(v.co.z for v in ob.data.vertices), size, sharp)
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'
@@ -1758,13 +1759,14 @@ def bake_textures(ob, fine, size=TEX, sharp=None):
         the game draws from far off have no black creeping in along the seams."""
         px, has = px.reshape(size, size, 3), has.reshape(size, size, 1).astype(float)
         levels = [(px * has, has)]
-        while levels[-1][1].shape[0] > 1:
+        while levels[-1][1].shape[0] % 2 == 0:
             a, k = levels[-1]
             n = a.shape[0] // 2
             a, k = a.reshape(n, 2, n, 2, 3).sum((1, 3)), k.reshape(n, 2, n, 2, 1).sum((1, 3))
             d = np.maximum(k, 1.0)
             levels.append((a / d, (k > 0).astype(float)))
-        up = levels[-1][0]
+        a, k = levels[-1]
+        up = np.where(k > 0, a, (a * k).sum((0, 1)) / max(k.sum(), 1.0))
         for a, k in reversed(levels[:-1]):
             up = np.where(k > 0, a, np.repeat(np.repeat(up, 2, 0), 2, 1))
         return up.reshape(-1, 3)
@@ -1804,6 +1806,7 @@ def bake_textures(ob, fine, size=TEX, sharp=None):
     nm = both('NORMAL', 6, True).astype(float)
     c = both('DIFFUSE', 6).astype(float)
     ao = np.clip(both('AO', 20, True)[:, :1], 0.0, 1.0)
+    rg = both('ROUGHNESS', 4, True)[:, :1].astype(float) if gloss else None
     # Shut the pinholes a stray ray leaves in the shading, without touching the folds.
     q = ao.reshape(size, size)
     for pick in (np.maximum, np.minimum):
@@ -1817,10 +1820,12 @@ def bake_textures(ob, fine, size=TEX, sharp=None):
     L = np.sqrt(((nm * 2 - 1) ** 2).sum(1))
     nm = np.where(((L < 0.5) | (nm[:, 2] < 0.52))[:, None], np.array([0.5, 0.5, 1.0]), nm)
     c, nm = fill(c, drawn[0]), fill(nm, drawn[0])
+    if gloss:
+        rg = fill(np.repeat(rg, 3, 1), drawn[0])
     bpy.data.objects.remove(around_)
     tuck(ob, size)
 
-    def image(name, px, data):
+    def image(name, px, data, size=size):
         img = bpy.data.images.new(name, size, size, alpha=False)
         if data:
             img.colorspace_settings.name = 'Non-Color'
@@ -1844,8 +1849,16 @@ def bake_textures(ob, fine, size=TEX, sharp=None):
     nn.uv_map = "UVMap"
     nt.links.new(t2.outputs["Color"], nn.inputs["Color"])
     nt.links.new(nn.outputs["Normal"], bsdf.inputs["Normal"])
+    if gloss:
+        h = size // 2
+        q = rg.reshape(h, 2, h, 2, 3).mean((1, 3)).reshape(-1, 3) * np.array([0.0, 1.0, 0.0]) + np.array([1.0, 0.0, 0.0])
+        t3 = nt.nodes.new("ShaderNodeTexImage")
+        t3.image = image(ob.name + "_rough", q, True, h)
+        sp = nt.nodes.new("ShaderNodeSeparateColor")
+        nt.links.new(t3.outputs["Color"], sp.inputs[0])
+        nt.links.new(sp.outputs["Green"], bsdf.inputs["Roughness"])
     ob.data.uv_layers.remove(ob.data.uv_layers["cloth"])
-    for a in ("tone", "tint"):
+    for a in ("tone", "tint", "mask"):
         if a in ob.data.color_attributes:
             ob.data.color_attributes.remove(ob.data.color_attributes[a])
     ob.data.attributes.remove(ob.data.attributes["own"])

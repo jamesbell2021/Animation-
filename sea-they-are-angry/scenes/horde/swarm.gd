@@ -179,7 +179,13 @@ func _make_body(m: Mob) -> void:
 			mat.shader = load("res://shaders/mob.gdshader")
 			var src: Material = mi.get_active_material(0)
 			if src is BaseMaterial3D:
-				mat.set_shader_parameter("albedo_tex", (src as BaseMaterial3D).albedo_texture)
+				var own := src as BaseMaterial3D
+				mat.set_shader_parameter("albedo_tex", own.albedo_texture)
+				if own.normal_texture != null:
+					mat.set_shader_parameter("normal_tex", own.normal_texture)
+				if own.roughness_texture != null:
+					mat.set_shader_parameter("rough_tex", own.roughness_texture)
+					mat.set_shader_parameter("rough_most", 1.0)
 			mat.set_shader_parameter("core", CORES.get(model, Vector4(0.0, 1.0, 0.02, 0.36)))
 			info["mat"] = mat
 		mi.material_override = info["mat"]

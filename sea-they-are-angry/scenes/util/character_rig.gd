@@ -160,7 +160,8 @@ func _setup(inst: Node3D) -> void:
 			material = src.duplicate()
 		else:
 			material = StandardMaterial3D.new()
-		material.roughness = 0.88
+		# How wet or dry it is, unless its own texture says so part by part.
+		material.roughness = 1.0 if material.roughness_texture != null else 0.88
 		m.material_override = material
 		# A ragdoll carries the mesh well away from its rest bounds: don't let it be culled.
 		m.extra_cull_margin = 8.0

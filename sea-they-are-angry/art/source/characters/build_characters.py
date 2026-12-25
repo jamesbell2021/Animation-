@@ -2661,7 +2661,7 @@ def build_squid():
     lp_finish(name, rig, parts, clay, 1024, extrude=0.025, soft=50.0)
 
 
-def export_static(name, ob):
+def export_static(name, ob, pictures='AUTO'):
     os.makedirs(OUT, exist_ok=True)
     if MARKERS:
         with open(os.path.join(OUT, name + ".json"), "w") as f:
@@ -2670,7 +2670,7 @@ def export_static(name, ob):
     activate(ob)
     path = os.path.join(OUT, name + ".glb")
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_apply=True,
-                              export_animations=False, export_yup=True, export_image_format='AUTO')
+                              export_animations=False, export_yup=True, export_image_format=pictures, export_jpeg_quality=92)
     print("EXPORTED", path, len(ob.data.polygons), "faces")
 
 
@@ -2780,6 +2780,9 @@ BUILDERS.update(build_keepers.BUILDERS)
 BUILDERS.update(build_townsfolk.BUILDERS)
 
 if __name__ == "__main__":
+    # (Here and not at the top: it takes its tools from this file.)
+    import build_creatures  # noqa: E402
+    BUILDERS.update(build_creatures.BUILDERS)
     for n, fn in BUILDERS.items():
         if ONLY and n not in ONLY:
             continue

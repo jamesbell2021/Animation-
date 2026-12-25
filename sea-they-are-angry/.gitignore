@@ -7,4 +7,5 @@ Thumbs.db
 build/
 # Textures Godot extracts from the GLBs on import.
 art/characters/*.png
+art/characters/*.jpg
 __pycache__/

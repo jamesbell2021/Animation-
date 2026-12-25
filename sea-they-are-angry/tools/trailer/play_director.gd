@@ -18,6 +18,8 @@ const MORE := {
 	"f_cast": {"scene": "fishing", "len": 7.0, "warm": 40, "draw": 14, "play": true},
 	"f_fight": {"scene": "fishing", "len": 7.0, "warm": 40, "draw": 14, "play": true},
 	"f_land": {"scene": "fishing", "len": 5.0, "warm": 40, "draw": 14, "play": true},
+	"eel": {"scene": "rock", "len": 6.4, "warm": 40, "draw": 20},
+	"t_eel": {"scene": "rock", "len": 6.0, "warm": 40, "draw": 20},
 	"t_arm": {"scene": "escape", "len": 4.0, "warm": 30, "draw": 20},
 	"t_rise": {"scene": "rock", "len": 4.6, "warm": 30, "draw": 20},
 	"t_blind": {"scene": "rock", "len": 4.4, "warm": 30, "draw": 20},
@@ -308,12 +310,16 @@ func _setup_s_camp() -> void:
 	stand(0, ground(c.x + 1.0, c.y + 1.5, 0.2), Vector3(c.x + 9.0, 0.0, c.y))
 	stand(1, ground(c.x - 1.0, c.y + 3.0, 0.2), Vector3(c.x + 9.0, 0.0, c.y))
 	stand(2, ground(c.x + 0.5, c.y - 2.0, 0.2), Vector3(c.x + 9.0, 0.0, c.y))
-	main.director.zoom_target = 0.7
-	main.director.zoom = 0.7
+	main.director.zoom_target = 0.5
+	main.director.zoom = 0.5
 	for i in 7:
 		var p := ground(c.x + 5.0 + 1.1 * float(i % 3), c.y - 3.0 + 1.2 * float(i), 0.2)
 		hold(spawn(Bloated if i % 3 != 1 else Squid, p, ground(c.x, c.y)))
 func _direct_s_camp(t: float) -> void:
+	# Nothing else of the camp's goes while this is on (its notice would lie over it all).
+	for n in get_nodes_in_group("structures"):
+		if n.hp > 0 and n.hp < n.max_hp:
+			n.hp = n.max_hp
 	var e := nearest_foe()
 	if e == null:
 		go(Vector3.ZERO)
@@ -423,7 +429,60 @@ func _direct_f_land(t: float) -> void:
 	if at(-0.4, t, "land"):
 		main.fishing.angler._land()
 
+# ---- the eel ----
+
+# Up off the north beach and round the tower, till its head comes out over the ledge and the
+# lamp is turned down on it.
+func _setup_eel() -> void:
+	rock_night(0.75)
+	for i in 3:
+		away(i)
+	var from := Terrain.beach_point(1, 0.0)
+	var eel = load("res://scenes/enemies/eel.gd").new()
+	eel.lighthouse = main.lighthouse
+	eel.origin = Vector3(from.x, Terrain.SEA_LEVEL, from.z)
+	main.get_node("Enemies").add_child(eel)
+	eel.hp = 9000
+	_a["eel"] = eel
+	aim_lamp(Vector3(-30.0, 2.0, -20.0))
+func _direct_eel(t: float) -> void:
+	_eel_on(t, 3.9)
+	var mid: Vector3 = main.lighthouse.global_position
+	var to: float = _a["eel"]._spin + 0.62
+	if t < 4.0:
+		_a["to"] = to
+	var k := smoothstep(0.0, 6.4, t)
+	var a: float = float(_a.get("to", to)) + mix(Vector3(-0.28, 0, 0), Vector3(0.10, 0, 0), k).x
+	var out := Vector3(cos(a), 0.0, sin(a))
+	shoot(mid + out * lerpf(14.5, 11.8, k) + Vector3(0.0, lerpf(1.9, 2.6, k), 0.0), mid + Vector3(0.0, lerpf(5.0, 4.5, k), 0.0), 56.0)
+
+## The eel's own part: in at the tower as the shot opens, wound on by 4 s, and burnt from
+## `lit` on.
+func _eel_on(t: float, lit: float) -> void:
+	var eel = _a["eel"]
+	if at(-0.95, t, "rush"):
+		eel.change_state(&"Surge")
+		eel.state_t = 2.1
+	if at(1.6, t, "flash"):
+		weather().strike(false, false)
+	var head: Vector3 = eel._head.global_position
+	var off := Vector3(-14.0, 0.0, 9.0) * (1.0 - smoothstep(lit - 1.0, lit, t))
+	aim_lamp(head + off)
+	if t > lit:
+		eel.in_light(Lamp.Mode.FOCUSED, 1.0 / FPS)
+
 # ---- the story's tall ones ----
+
+func _setup_t_eel() -> void:
+	_setup_eel()
+func _direct_t_eel(t: float) -> void:
+	_eel_on(t, 3.9)
+	var mid: Vector3 = main.lighthouse.global_position
+	if t < 4.0:
+		_a["to"] = _a["eel"]._spin + 0.55
+	var k := smoothstep(0.0, 6.0, t)
+	var a: float = float(_a.get("to", 0.0)) + lerpf(-0.2, 0.08, k)
+	shoot(mid + Vector3(cos(a), 0.0, sin(a)) * lerpf(13.5, 11.5, k) + Vector3(0.0, 2.2, 0.0), mid + Vector3(0.0, lerpf(6.6, 5.8, k), 0.0), 66.0)
 
 # Down the length of the boat from over her stern: the arm goes up ahead, and comes down.
 func _setup_t_arm() -> void:
