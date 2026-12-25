@@ -169,8 +169,15 @@ class Skel:
         a0, b0, c0 = self.h0[upper], self.h0[lower], self.h0[end]
         l1, l2 = (b0 - a0).length, (c0 - b0).length
         k = two_bone(hp, Vector(target), l1, l2, pole)
-        self.set_world(upper, (frame(k - hp, pole) @ frame(b0 - a0, pole0).inverted()).to_quaternion())
-        self.set_world(lower, (frame(Vector(target) - k, pole) @ frame(c0 - b0, pole0).inverted()).to_quaternion())
+        # One hinge for both bones. Squared to the pole each on its own, a bone would turn
+        # half round about its length once it swung past the pole, and wring its cloth.
+        hinge = (Vector(target) - hp).cross(Vector(pole))
+
+        def toward(d):
+            return hinge.cross(d) if hinge.length > 1e-6 else Vector(pole)
+        d1, d2 = k - hp, Vector(target) - k
+        self.set_world(upper, (frame(d1, toward(d1)) @ frame(b0 - a0, pole0).inverted()).to_quaternion())
+        self.set_world(lower, (frame(d2, toward(d2)) @ frame(c0 - b0, pole0).inverted()).to_quaternion())
         return (Vector(target) - hp).length - (l1 + l2)
 
     def local_rotations(self):
@@ -407,6 +414,22 @@ class Body:
         attach_aligned) points along `direction`."""
         q = (frame(direction, up) @ frame(FWD, Z).inverted()).to_quaternion()
         self.sk.set_world("hand." + s, q)
+
+    def ease_wrist(self, s, share=0.5):
+        """The forearm takes `share` of the hand's turn about its length, as a real one does,
+        so a sleeve's cuff goes round with the wrist. The hand stays where it is."""
+        sk = self.sk
+        fo, ha = "forearm." + s, "hand." + s
+        ax = (sk.t0[fo] - sk.h0[fo]).normalized()
+        q = sk.L[ha]
+        tw = 2.0 * math.atan2(Vector((q.x, q.y, q.z)).dot(ax), q.w)
+        tw = (tw + math.pi) % (2.0 * math.pi) - math.pi
+        # Less of it as the hand comes near turned right over, where it could go either way.
+        k = share * max(0.0, min(1.0, (rad(180.0) - abs(tw)) / rad(60.0)))
+        hold = sk.W[ha].copy()
+        sk.L[fo] = sk.L[fo] @ Quaternion(ax, tw * k)
+        sk.fk()
+        sk.set_world(ha, hold)
 
     def shoulder(self, s):
         return self.sk.H["upper_arm." + s]
