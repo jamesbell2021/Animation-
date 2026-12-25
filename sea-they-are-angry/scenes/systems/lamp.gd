@@ -323,7 +323,8 @@ func _throw_pool(delta: float, base: float) -> void:
 		_pool.visible = false
 		return
 	_pool_far = _pool_want if _pool_far <= 0.0 else lerpf(_pool_far, _pool_want, 1.0 - exp(-delta * 14.0))
-	var across := 2.0 * _pool_far * tan(deg_to_rad(current_angle())) * 1.05
+	# (Drawn in or spread again, it comes and goes at the one size.)
+	var across := 2.0 * _pool_far * tan(deg_to_rad(FOCUS_ANGLE)) * 1.05
 	_pool.size = Vector3(across, POOL_DEEP.x + POOL_DEEP.y, across)
 	# Its -Y runs down the beam, and it turns a little all the while.
 	_pool.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5) * Basis(Vector3.UP, _flicker_t * 0.13), Vector3(0.0, 0.0, -_pool_far + 0.5 * (POOL_DEEP.x - POOL_DEEP.y)))

@@ -137,6 +137,11 @@ func _go() -> void:
 			fc = i
 			break
 	check(not kr._tips[fc].light_probe_points().is_empty(), "over the wire a light can find its arms")
+	# (The camp's own searchlights may have been on it, and the helpers are shooting: only
+	# this light is to count.)
+	kr._arm_lit[fc] = 0.0
+	kr._arm_sting[fc] = -100000
+	kr._arm_hp[fc] = Kraken.ARM_HP
 	for i in 12:
 		kr._tips[fc].in_light(Lamp.Mode.WIDE, 1.0 / 60.0)
 		await physics_frame
@@ -153,6 +158,9 @@ func _go() -> void:
 		if kr.body.arm_out(i) and not kr.body.arm_recoiling(i):
 			fd = i
 			break
+	# (The helpers are shooting at it too: whatever they've done to this one doesn't count.)
+	kr._arm_sting[fd] = 0
+	kr._arm_hp[fd] = Kraken.ARM_HP
 	kr.struck(fd, 22, "arrow", Vector3.FORWARD, null, hut0.global_position)
 	var stung_once: bool = kr.body.arm_recoiling(fd)
 	kr.struck(fd, 22, "arrow", Vector3.FORWARD, null, hut0.global_position)
@@ -345,14 +353,23 @@ func _go() -> void:
 	if not me.operating:
 		me._toggle_operate()
 	await _wait(5)
+	# (In the thick of it every arm can be busy, or shy of the fire, for the moment; and the
+	# helpers may have hurt it enough to have it rear.)
+	var idle := func() -> void:
+		kr.hp = maxi(kr.hp, roundi(float(kr.max_hp) * 0.7))
+		kr._all_rest()
+		for i in 8:
+			kr._arm_shy[i] = 0.0
+	idle.call()
 	kr._grip_t = Kraken.GRIP_EVERY
 	await _wait(3)
-	check(kr.gripping(), "sighted a while, it gets an arm up the tower")
+	check(kr.gripping(), "sighted a while, it gets an arm up the tower (%s, stage %d, %d of %d, rearing %.1f, blinded %.1f)" % [kr.phase, kr.stage, kr.hp, kr.max_hp, kr._rear_left, kr.blinded])
 	kr._blind()
 	check(not kr.gripping(), "blinding it lets go of the tower")
 	kr.blinded = 0.01
 	await _wait(3)
 	kr._rest = 0.0
+	idle.call()
 	kr._grip_t = Kraken.GRIP_EVERY
 	await _wait(3)
 	var lh1: int = main.lighthouse.hp
