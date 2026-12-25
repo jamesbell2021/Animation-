@@ -198,3 +198,5 @@ jobs:
           ./butler status "$ITCH_PROJECT" > after.txt 2>&1
           cat after.txt
           echo "::notice title=On itch.io after::$(sed ':a;N;$!ba;s/\n/%0A/g' after.txt)"
+          # butler can send files but can't change the page's settings, so the rest is done by hand, once.
+          echo "::notice title=Left to do on itch.io, the first time only::Edit game: tick 'This file will be played in the browser' on tabletop-web, then delete the zips that were uploaded by hand."
