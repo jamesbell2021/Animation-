@@ -14,6 +14,8 @@ uniform float overhead = 1.0;
 // How far that goes for this one: all the way for a blast in the thick of a fight, hardly
 // at all for smoke off a chimney or a roof, which is a plume from wherever it's seen.
 instance uniform float clears = 1.0;
+// 1: thin smoke off a fire or a chimney, its lumps run together; 0: a blast's billows.
+instance uniform float wisp = 0.0;
 
 varying flat vec2 cell;
 varying flat vec2 turn;
@@ -32,9 +34,11 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 s = texture(puffs, (cell + clamp(UV, 0.004, 0.996)) * 0.5);
-	float cut = 0.40 * (1.0 - COLOR.a);
-	float a = smoothstep(cut, cut + 0.55, s.a) * COLOR.a;
+	// (A blurred copy, for the thin: kept clear of the next puff on the sheet.)
+	vec4 s = texture(puffs, (cell + mix(clamp(UV, 0.004, 0.996), 0.06 + 0.88 * UV, wisp)) * 0.5, wisp * 3.6);
+	float cut = 0.40 * (1.0 - COLOR.a) * (1.0 - wisp);
+	float a = smoothstep(cut, cut + 0.55 + 0.4 * wisp, s.a) * COLOR.a;
+	a *= mix(1.0, smoothstep(1.0, 0.25, length(UV * 2.0 - 1.0)), wisp);
 	float d = texture(depth_texture, SCREEN_UV).r;
 	vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0);
 	a *= smoothstep(0.0, soft, VERTEX.z - behind.z / behind.w);

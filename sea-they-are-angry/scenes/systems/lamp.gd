@@ -57,7 +57,6 @@ var tilt_deg := TILT_DEG
 var _pivot: Node3D
 var _light: SpotLight3D
 var _cone: MeshInstance3D
-var _cone_mesh: CylinderMesh
 var _cone_mat: ShaderMaterial
 var _glow: OmniLight3D
 var _gutter_t := 0.0
@@ -81,16 +80,9 @@ func _ready() -> void:
 	_glow.omni_range = GLOW_RANGE
 	_glow.light_volumetric_fog_energy = 2.0
 	add_child(_glow)
-	_cone_mesh = CylinderMesh.new()
-	_cone_mesh.top_radius = 0.05
-	_cone_mat = ShaderMaterial.new()
-	_cone_mat.shader = load("res://shaders/beam.gdshader")
-	_cone_mat.set_shader_parameter("intensity", CONE_INTENSITY)
-	_cone = MeshInstance3D.new()
-	_cone.mesh = _cone_mesh
-	_cone.material_override = _cone_mat
-	_cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# CylinderMesh apex (+Y) is rotated onto +Z; the mesh is then pushed down -Z so the apex sits at the light.
+	_cone = Look.beam(CONE_INTENSITY)
+	_cone_mat = _cone.material_override
+	# Its apex (+Y) is turned onto +Z, and it's pushed down -Z so the apex sits at the light.
 	_cone.rotation.x = deg_to_rad(90.0)
 	_light.add_child(_cone)
 	_apply_mode()
@@ -142,8 +134,7 @@ func _apply_mode() -> void:
 	var r := current_range()
 	_light.spot_angle = a
 	_light.spot_range = r
-	_cone_mesh.height = r
-	_cone_mesh.bottom_radius = r * tan(deg_to_rad(a))
+	Look.beam_shape(_cone, 0.05, r * tan(deg_to_rad(a)), r)
 	_cone.position = Vector3(0.0, 0.0, -r * 0.5)
 
 func toggle_mode() -> void:

@@ -288,7 +288,7 @@ func raise_kraken() -> void:
 	main.hud.report("It has come.", [
 		"Off the east of the holm, the size of the holm. It will have the camp first, and then the light.",
 		"At the camp: fire and the searchlights drive its arms back over the wire.",
-		"On its way round: cut the arms it lays on the rock, at the pale wound.",
+		"On its way round: cut the arms it lays on the rock, at the glowing wound.",
 		"At the light: the focused beam held in its eyes blinds it [Q at the lamp]. Blind, everything that hits it counts for more.",
 	], 14.0)
 

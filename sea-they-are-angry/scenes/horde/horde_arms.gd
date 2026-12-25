@@ -147,9 +147,11 @@ const KICK_MOST := 3
 const KICK_BOARDS := 40.0
 const KICK_CD := 0.9
 const KICK_TIME := 0.28
+## How long after the key the leg is out and the boot lands.
+const KICK_LAND := 0.09
 
+## The boot landing.
 static func kick(f: Fighter, game: Node, real: bool) -> void:
-	Audio.sfx("swing", f.global_position, 1.0, 0.2)
 	var swarm: Swarm = game.swarm
 	var got: Array = swarm.in_cone(f.global_position, f.aim, KICK_REACH, KICK_ARC)
 	# With the sea behind them, the view follows them in.

@@ -57,6 +57,8 @@ func _go() -> void:
 	var done = root.get_node("Achievements")
 	var k0: int = done.so_far("kicks")
 	p._kick()
+	check(b.hp == hp0, "nothing until the boot lands")
+	await _wait(8)
 	check(b.hp < hp0, "the kick hurts (%d -> %d)" % [hp0, b.hp])
 	check(b.state == &"Ragdoll", "and takes a Bloated off its feet")
 	check(done.so_far("kicks") == k0 + 1, "one more towards the hundred")
@@ -66,6 +68,7 @@ func _go() -> void:
 	p._kick()
 	p._aim = aim0
 	p.ai = false
+	await _wait(8)
 	check(done.so_far("kicks") == k0 + 1, "but not a helper's")
 	await _wait(80)
 	var moved := 99.0

@@ -451,20 +451,9 @@ func _build_rock() -> void:
 	_lantern.position = Vector3(0.0, 13.4, 0.0)
 	_rock.add_child(_lantern)
 	# The beam: a long soft cone going round.
-	_beam = MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.4
-	cm.bottom_radius = 9.0
-	cm.height = 80.0
-	cm.radial_segments = 16
-	cm.cap_top = false
-	cm.cap_bottom = false
-	_beam.mesh = cm
-	_beam_mat = ShaderMaterial.new()
-	_beam_mat.shader = load("res://shaders/beam.gdshader")
-	_beam_mat.set_shader_parameter("intensity", 0.25)
-	_beam.material_override = _beam_mat
-	_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_beam = Look.beam(0.25)
+	_beam_mat = _beam.material_override
+	Look.beam_shape(_beam, 0.4, 9.0, 80.0)
 	var pivot := Node3D.new()
 	pivot.name = "BeamPivot"
 	pivot.position = Vector3(0.0, 13.4, 0.0)

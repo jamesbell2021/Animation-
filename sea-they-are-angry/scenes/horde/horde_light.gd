@@ -37,6 +37,7 @@ var pops := 0
 
 var _cone: MeshInstance3D
 var _cone_mat: ShaderMaterial
+var _star: MeshInstance3D
 var _spot: SpotLight3D
 var _pool: MeshInstance3D
 var _glow: OmniLight3D
@@ -48,23 +49,13 @@ var _lit := {}
 
 func _ready() -> void:
 	name = "HordeLight"
-	_cone = MeshInstance3D.new()
-	var c := CylinderMesh.new()
-	c.top_radius = 0.25
-	c.bottom_radius = RADIUS
-	c.height = 1.0
-	c.radial_segments = 28
-	c.cap_top = false
-	c.cap_bottom = false
-	_cone.mesh = c
-	_cone_mat = ShaderMaterial.new()
-	_cone_mat.shader = load("res://shaders/beam.gdshader")
-	_cone_mat.set_shader_parameter("beam_color", COLOR)
-	_cone_mat.set_shader_parameter("intensity", 0.2)
-	_cone.material_override = _cone_mat
-	_cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_cone = Look.beam(0.2, COLOR)
+	_cone_mat = _cone.material_override
 	_cone.visible = false
 	add_child(_cone)
+	# The lamp itself, alight while somebody has it.
+	_star = Look.halo(self, lamp_at, COLOR, 7.0, 2.2)
+	_star.visible = false
 	_spot = SpotLight3D.new()
 	_spot.light_color = COLOR
 	Look.shine(_spot, 0.0)
@@ -153,6 +144,7 @@ func _physics_process(delta: float) -> void:
 	if left <= 0.0:
 		if _cone.visible:
 			_cone.visible = false
+			_star.visible = false
 			_pool.visible = false
 			Look.shine(_spot, 0.0)
 			Look.shine(_glow, 0.0)
@@ -269,9 +261,13 @@ func _place() -> void:
 		x = Vector3.RIGHT
 	x = x.normalized()
 	var z := x.cross(y)
-	# The cone's apex is at the lamp (the mesh's top, +Y): so the mesh's -Y runs down the beam.
-	_cone.global_transform = Transform3D(Basis(x, -y * l, z), lamp_at + d * 0.5)
+	# The beam's apex is at the lamp (the mesh's top, +Y): so the mesh's -Y runs down it.
+	_cone.global_transform = Transform3D(Basis(x, -y, z), lamp_at + d * 0.5)
+	Look.beam_shape(_cone, 0.25, RADIUS, l)
 	_cone.visible = true
+	_star.global_position = lamp_at
+	_star.visible = true
+	_star.set_instance_shader_parameter("level", clampf(left / 0.4, 0.0, 1.0))
 	var flick := 0.2 + 0.03 * sin(left * 40.0)
 	_cone_mat.set_shader_parameter("intensity", flick * clampf(left / 0.4, 0.0, 1.0))
 	_spot.global_position = lamp_at

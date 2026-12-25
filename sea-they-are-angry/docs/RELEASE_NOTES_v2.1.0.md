@@ -18,7 +18,8 @@ to do when nothing is trying to kill you.
 - **Messier.** Wet slime that lies on the ground, on the walls and on you; bursts that
   throw pieces; thick black smoke that the fire lights from inside.
 - **The light cooks them.** They stop, shriek, smoke and burst, and scald the ones beside.
-
+  Its beam is real light through sea mist now, from outside it and from in it.
+- **The kick** lands when the boot does, and folds them round it before they fly.
 - **Smoother.** The horde finds its way on another thread, and lamps that aren't lit no
   longer cost anything: about half the processor's work of 2.0.4 in every frame, and
   about half the triangles.

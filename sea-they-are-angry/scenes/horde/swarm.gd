@@ -49,6 +49,8 @@ const BURST_BUILT := 60
 const KICK_SPEED := 11.5
 const KICK_UP := 8.0
 const KICK_FALL := 19.0
+## The parts of a body the boot moves first.
+const TRUNK := ["hips", "spine", "chest"]
 const KICK_DMG := 18
 const KICK_LAND_DMG := 14
 const KICK_DOWN_TIME := 1.3
@@ -205,9 +207,10 @@ func _make_body(m: Mob) -> void:
 			e.position = to_bone * (marks[key] as Vector3)
 			e.scale = Vector3.ONE * (1.0 if m.kind != "crab" else 2.0)
 			ba.add_child(e)
+			m.eyes.append(e)
 
 static var _eye_m: SphereMesh
-static var _eye_mt: StandardMaterial3D
+static var _eye_mt: ShaderMaterial
 
 static var _hidden_mt: ShaderMaterial
 
@@ -223,13 +226,15 @@ static func _eye_mesh() -> SphereMesh:
 		_eye_m = SphereMesh.new()
 		_eye_m.radius = 0.035
 		_eye_m.height = 0.07
-		_eye_m.radial_segments = 6
-		_eye_m.rings = 3
+		_eye_m.radial_segments = 10
+		_eye_m.rings = 5
 	return _eye_m
 
-static func _eye_mat() -> StandardMaterial3D:
+static func _eye_mat() -> ShaderMaterial:
 	if _eye_mt == null:
-		_eye_mt = Look.eye_mat(EYE, 7.0)
+		_eye_mt = ShaderMaterial.new()
+		_eye_mt.shader = load("res://shaders/mob_eye.gdshader")
+		_eye_mt.set_shader_parameter("color", EYE)
 	return _eye_mt
 
 func _play(m: Mob, clip: String, speed: float = 1.0, blend: float = 0.15) -> bool:
@@ -716,11 +721,15 @@ func kick(m: Mob, dir: Vector3, by: int, power: float = 1.0) -> bool:
 			rig.max_speed = 30.0
 			m.body.visible = false
 			m.rag = rig
-			# Every part of it thrown together, so it flies and doesn't just fold.
+			# It folds round the boot, the trunk going first and the limbs left behind it,
+			# then turns over as it flies: feet over head from a square one, askew mostly.
+			m.spin = Vector3.UP.cross(flat) * randf_range(2.2, 6.5) + flat * randf_range(-2.5, 2.5) + Vector3.UP * randf_range(-2.0, 2.0)
 			rig.ragdoll(Vector3.ZERO, "chest")
-			for b in rig._bodies.values():
-				(b as PhysicalBone3D).linear_velocity = m.fly + Vector3(0.0, m.fly_y, 0.0)
-				(b as PhysicalBone3D).angular_velocity = Vector3(randf_range(-6.0, 6.0), randf_range(-3.0, 3.0), randf_range(-6.0, 6.0))
+			var go := m.fly + Vector3(0.0, m.fly_y, 0.0)
+			for bone: String in rig._bodies:
+				var pb := rig._bodies[bone] as PhysicalBone3D
+				pb.linear_velocity = go * (1.0 if bone in TRUNK else 0.45)
+				pb.angular_velocity = m.spin * 0.5 + Vector3(randf_range(-3.0, 3.0), randf_range(-3.0, 3.0), randf_range(-3.0, 3.0))
 	if m.rag == null:
 		_play(m, "stagger_back", 1.0, 0.05)
 	return true
@@ -756,9 +765,13 @@ func _fly(m: Mob, delta: float) -> void:
 				Feel.shake(0.25, c)
 			m.arc = to
 			var v := Vector3(m.fly.x, m.fly_y, m.fly.z) + (m.arc - c) * 9.0
-			for b in m.rag._bodies.values():
-				var pb := b as PhysicalBone3D
-				pb.linear_velocity = pb.linear_velocity.lerp(v, 0.55)
+			# (The arms, legs and head trail for a moment, then come round with the rest.)
+			var trail := lerpf(0.05, 0.3, clampf(m.fly_t / 0.3, 0.0, 1.0))
+			for bone: String in m.rag._bodies:
+				var pb := m.rag._bodies[bone] as PhysicalBone3D
+				var hold := 0.55 if bone in TRUNK else trail
+				pb.linear_velocity = pb.linear_velocity.lerp(v + m.spin.cross(pb.global_position - c), hold)
+				pb.angular_velocity = pb.angular_velocity.lerp(m.spin, hold * 0.4)
 			if open_there:
 				m.last_open = Vector3(to.x, floor_y, to.z)
 			if m.arc.y < sea - 0.2:
@@ -1042,6 +1055,9 @@ func _place(m: Mob, delta: float) -> void:
 		if m.fade != m.shown_fade:
 			m.shown_fade = m.fade
 			m.mesh.set_instance_shader_parameter("fade", m.fade)
+			# (Its eyes go out before the head they're in has gone.)
+			for e: MeshInstance3D in m.eyes:
+				e.visible = m.fade < 0.3
 
 func _gait(m: Mob) -> void:
 	if m.moving < 0.2:

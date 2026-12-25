@@ -154,14 +154,14 @@ func _physics_process(delta: float) -> void:
 	var lit_target := 1.0 if _lit_t > 0.0 else 0.0
 	_lit_k = move_toward(_lit_k, lit_target, LIT_FADE * delta)
 	var c := BODY_COLOR.lerp(LIT_COLOR, _lit_k)
-	if _burn_k > 0.0:
+	if _burn_k > 0.0 and rig == null:
 		var flicker := 0.85 + 0.15 * sin(state_t * 40.0)
 		c = c.lerp(BURN_COLOR, _burn_k * flicker)
 	if _hit_t > 0.0:
 		c = c.lerp(HIT_COLOR, _hit_t / 0.1)
 	if rig != null:
 		# The texture carries the colour: tint it by how far the look has moved.
-		rig.tint(Color.WHITE.lerp(Color(c.r / BODY_COLOR.r, c.g / BODY_COLOR.g, c.b / BODY_COLOR.b), 0.45), BURN_COLOR, _burn_k * 0.6)
+		rig.tint(Color.WHITE.lerp(Color(c.r / BODY_COLOR.r, c.g / BODY_COLOR.g, c.b / BODY_COLOR.b), 0.45), BURN_COLOR, _burn_k * 0.07)
 		_animate_walk(delta, 2.2, 0.45, 0.25, 0.35 + _lit_k * 0.3, 0.15 + _lit_k * 0.6)
 		if rig.has_clips():
 			# Cowering from the beam: hunched lower, the arms up over its face.

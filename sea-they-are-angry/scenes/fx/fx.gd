@@ -1,7 +1,7 @@
 class_name FX
 extends RefCounted
-## Particle effects, built in code. Chunky low-poly droplets and puffs to match
-## the faceted look. One-shot effects free themselves when they finish.
+## Particle effects, built in code: soft puffs, and drops, threads and sparks each drawn
+## along the way it flies. One-shot effects free themselves when they finish.
 
 static var _drop_mesh: Mesh
 static var _puff_mesh: Mesh
@@ -39,6 +39,29 @@ static func _meshes() -> void:
 	sl.size = Vector3(0.030, 0.19, 0.012)
 	sl.left_to_right = 0.3
 	_sliver_mesh = sl
+
+static var _cards := {}
+
+## A card for something flying: a drop or a string of slime, a thread of water
+## (shaders/flying_wet.gdshader), a spark or an ember (flying_spark). `thick` and `longer`:
+## half its width and its length close to (m); `far_off`: its half width for each metre
+## away, so it can still be seen from overhead. Its particles must be laid along the way
+## they go (particle_flag_align_y).
+static func flying(kind: String, thick: float, longer: float, far_off: float) -> QuadMesh:
+	var key := "%s %.4f %.3f %.5f" % [kind, thick, longer, far_off]
+	if not _cards.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/flying_spark.gdshader" if kind == "spark" else "res://shaders/flying_wet.gdshader")
+		m.set_shader_parameter("thick", thick)
+		m.set_shader_parameter("longer", longer)
+		m.set_shader_parameter("far_off", far_off)
+		if kind != "spark":
+			m.set_shader_parameter("murk", 0.0 if kind == "water" else 1.0)
+		var q := QuadMesh.new()
+		q.size = Vector2.ONE
+		q.material = m
+		_cards[key] = q
+	return _cards[key]
 
 static var _soft_mesh: QuadMesh
 static var _soft_tex: ImageTexture
@@ -214,6 +237,18 @@ static func emitter(parent: Node, at: Vector3, mesh: Mesh, color: Color, amount:
 	if mesh == _puff_mesh and emissive <= 0.0:
 		# (A puff is a ragged, soft one: a ball shows for what it is.)
 		p.draw_pass_1 = soft_puff()
+	elif mesh == _drop_mesh or mesh == _thread_mesh:
+		if emissive > 0.0:
+			p.draw_pass_1 = flying("spark", 0.0045, 0.17, 0.0010)
+			p.set_instance_shader_parameter("heat", emissive)
+		elif mesh == _drop_mesh:
+			p.draw_pass_1 = flying("slime", 0.009, 0.16, 0.0014)
+		else:
+			# (Thick stuff is thrown solid, water isn't.)
+			p.draw_pass_1 = flying("slime" if color.a > 0.9 else "water", 0.0045, 0.11, 0.0006)
+		pm.particle_flag_align_y = true
+		pm.angular_velocity_min = 0.0
+		pm.angular_velocity_max = 0.0
 	else:
 		p.material_override = _mat(emissive, emissive > 0.0)
 	p.amount = amount
@@ -235,12 +270,13 @@ static func emitter(parent: Node, at: Vector3, mesh: Mesh, color: Color, amount:
 static func _threads(parent: Node, at: Vector3, color: Color, amount: int, lifetime: float, dir: Vector3, spread: float,
 		speed_min: float, speed_max: float, gravity: float, scale_min: float, scale_max: float) -> void:
 	_meshes()
-	var p := emitter(parent, at, _thread_mesh, color, amount, lifetime, dir, spread, speed_min, speed_max, gravity, scale_min, scale_max)
+	var p := emitter(parent, at, _thread_mesh, color, amount, lifetime, dir, spread, speed_min * 0.6, speed_max, gravity, scale_min, scale_max)
 	if p:
+		# Out of a patch of it, some of it after the rest: not all from the one point at once.
 		var pm := p.process_material as ParticleProcessMaterial
-		pm.particle_flag_align_y = true
-		pm.angular_velocity_min = 0.0
-		pm.angular_velocity_max = 0.0
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+		pm.emission_sphere_radius = 0.045 * speed_max
+		p.explosiveness = 0.8
 
 # A one-shot breath of mist, soft-edged.
 static func _mist(parent: Node, at: Vector3, color: Color, amount: int, lifetime: float, spread: float, speed_min: float, speed_max: float,
@@ -453,14 +489,24 @@ static func sparks(parent: Node, at: Vector3) -> void:
 	_meshes()
 	emitter(parent, at, _drop_mesh, Color(1.0, 0.75, 0.3, 1.0), 30, 1.0, Vector3.UP, 70.0, 1.5, 4.0, 4.0, 0.3, 0.7, true, false, 4.0)
 
-## Continuous chimney smoke.
+## Continuous chimney smoke: one thin stream, widening and leaning over as it goes.
 static func chimney_smoke(parent: Node, at: Vector3) -> GPUParticles3D:
 	_meshes()
-	var p := smoke(parent, at, Color(0.50, 0.50, 0.52, 0.55), 26, 5.5, Vector3(0.3, 1.0, 0.1).normalized(), 9.0, 0.5, 0.9, 0.05, 0.55, 1.05, true)
+	var p := smoke(parent, at, Color(0.50, 0.50, 0.52, 0.50), 46, 6.5, Vector3(0.12, 1.0, 0.04).normalized(), 5.0, 0.62, 0.86, 0.05, 0.60, 0.95, true)
 	if p:
+		p.set_instance_shader_parameter("wisp", 1.0)
 		# Off down the wind as it rises, and already going when it's first seen.
-		(p.process_material as ParticleProcessMaterial).gravity = Weather.WIND_DIR * 0.16 + Vector3(0.0, 0.05, 0.0)
-		p.preprocess = 5.5
+		var pm := p.process_material as ParticleProcessMaterial
+		pm.gravity = Weather.WIND_DIR * 0.16 + Vector3(0.0, 0.03, 0.0)
+		var c := Curve.new()
+		c.max_value = 3.0
+		c.add_point(Vector2(0.0, 0.34))
+		c.add_point(Vector2(0.35, 1.0))
+		c.add_point(Vector2(1.0, 2.3))
+		var t := CurveTexture.new()
+		t.curve = c
+		pm.scale_curve = t
+		p.preprocess = 6.5
 	return p
 
 ## Spray thrown up where swell hits the rocks.

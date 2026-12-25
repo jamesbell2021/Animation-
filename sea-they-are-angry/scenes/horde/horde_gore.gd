@@ -47,22 +47,16 @@ const STAIN_DARK := 0.30
 
 func _ready() -> void:
 	name = "HordeGore"
-	# Slime flies in drops, drawn out along the way they're thrown; meat as torn lumps.
-	var drop := SphereMesh.new()
-	drop.radius = 0.014
-	drop.height = 0.075
-	drop.radial_segments = 6
-	drop.rings = 4
+	# Slime flies in drops and strings, along the way they're thrown; meat as torn lumps.
+	var drop := FX.flying("slime", 0.0055, 0.105, 0.0008)
 	var chunk := _lump(0.62)
 	var puff := FX.soft_puff()
 	for i in SPRAYS:
 		var spray := _emitter(drop, 120, 0.8, 15.0, 0.4, 1.6, false)
 		(spray.process_material as ParticleProcessMaterial).particle_flag_align_y = true
-		# (Not across the camera's own nose, where a drop is as big as a bean.)
-		var wet := spray.material_override as StandardMaterial3D
-		wet.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-		wet.distance_fade_min_distance = 0.7
-		wet.distance_fade_max_distance = 2.4
+		(spray.process_material as ParticleProcessMaterial).angular_velocity_min = 0.0
+		(spray.process_material as ParticleProcessMaterial).angular_velocity_max = 0.0
+		spray.material_override = null
 		_sprays.append(spray)
 		_chunks.append(_emitter(chunk, 12, 1.2, 14.0, 0.4, 1.25, false))
 		_mists.append(_emitter(puff, 7, 0.8, -0.4, 0.7, 1.6, true))
@@ -81,17 +75,12 @@ func _ready() -> void:
 		bpm.angular_velocity_max = 0.0
 		_billows.append(bl)
 		# Burning scraps thrown out in arcs.
-		var sm := BoxMesh.new()
-		sm.size = Vector3(0.035, 0.42, 0.035)
-		var st := _emitter(sm, 34, 0.9, 11.0, 0.5, 1.2, false)
+		var st := _emitter(FX.flying("spark", 0.006, 0.5, 0.0009), 46, 0.9, 11.0, 0.5, 1.2, false)
 		(st.process_material as ParticleProcessMaterial).particle_flag_align_y = true
-		var smat := StandardMaterial3D.new()
-		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		smat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		smat.vertex_color_use_as_albedo = true
-		smat.albedo_color = Color(5.0, 2.6, 0.9)
-		st.material_override = smat
+		(st.process_material as ParticleProcessMaterial).angular_velocity_min = 0.0
+		(st.process_material as ParticleProcessMaterial).angular_velocity_max = 0.0
+		st.material_override = null
+		st.set_instance_shader_parameter("heat", 6.0)
 		_streaks.append(st)
 		_skirts.append(_skirt())
 		var l := OmniLight3D.new()
@@ -104,14 +93,11 @@ func _ready() -> void:
 		var s := SphereMesh.new()
 		s.radius = 1.0
 		s.height = 2.0
-		s.radial_segments = 14
-		s.rings = 8
+		s.radial_segments = 24
+		s.rings = 12
 		ball.mesh = s
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		mat.albedo_color = Color(1.0, 0.7, 0.3, 0.0)
+		var mat := ShaderMaterial.new()
+		mat.shader = load("res://shaders/flash_ball.gdshader")
 		ball.material_override = mat
 		ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ball.visible = false
@@ -170,10 +156,9 @@ func _emitter(mesh: Mesh, amount: int, life: float, gravity: float, s0: float, s
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.albedo_texture = FX._soft_tex
 	else:
-		# Wet: it catches the lamps.
-		mat.roughness = 0.18
-		mat.metallic = 0.15
-	p.material_override = mat
+		# (Solid, so it can't fade: it goes to nothing in its last quarter.)
+		pm.scale_curve = _gone()
+	p.material_override = mat if soft else _gob()
 	p.amount = amount
 	p.lifetime = life
 	p.one_shot = true
@@ -183,6 +168,27 @@ func _emitter(mesh: Mesh, amount: int, life: float, gravity: float, s0: float, s
 	p.visibility_aabb = AABB(Vector3(-9, -3, -9), Vector3(18, 16, 18))
 	add_child(p)
 	return p
+
+# Torn scraps, in the air and on the ground.
+static var _gob_mat: ShaderMaterial
+
+static func _gob() -> ShaderMaterial:
+	if _gob_mat == null:
+		_gob_mat = ShaderMaterial.new()
+		_gob_mat.shader = load("res://shaders/gob.gdshader")
+	return _gob_mat
+
+static var _gone_t: CurveTexture
+
+static func _gone() -> CurveTexture:
+	if _gone_t == null:
+		var c := Curve.new()
+		c.add_point(Vector2(0.0, 1.0))
+		c.add_point(Vector2(0.74, 1.0))
+		c.add_point(Vector2(1.0, 0.0))
+		_gone_t = CurveTexture.new()
+		_gone_t.curve = c
+	return _gone_t
 
 # The dust and wet a blast drives out along the stones, all round, low.
 func _skirt() -> GPUParticles3D:
@@ -307,7 +313,7 @@ func blast(at: Vector3, radius: float) -> void:
 	(fb[0] as MeshInstance3D).global_position = at + Vector3(0.0, 0.8, 0.0)
 	(fb[0] as MeshInstance3D).visible = true
 	_fire(_billows[i], at + Vector3(0.0, 0.6, 0.0), Vector3.UP, Color.WHITE, radius * 2.4, 85.0)
-	_fire(_streaks[i], at + Vector3(0.0, 0.5, 0.0), Vector3.UP, Color.WHITE, 14.0, 70.0)
+	_fire(_streaks[i], at + Vector3(0.0, 0.5, 0.0), Vector3.UP, Color(1.0, 0.55, 0.2), 14.0, 70.0)
 	_skirts[i].global_position = at + Vector3(0.0, 0.25, 0.0)
 	_skirts[i].restart()
 	_skirts[i].emitting = true
@@ -388,8 +394,8 @@ static func _lump(size: float) -> ArrayMesh:
 	var ball := SphereMesh.new()
 	ball.radius = 0.11 * size
 	ball.height = 0.2 * size
-	ball.radial_segments = 9
-	ball.rings = 5
+	ball.radial_segments = 11
+	ball.rings = 6
 	var a := ball.get_mesh_arrays()
 	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 	var noise := FastNoiseLite.new()
@@ -414,10 +420,7 @@ func _build_litter() -> void:
 	_litter.transform_format = MultiMesh.TRANSFORM_3D
 	_litter.use_colors = true
 	var mesh := _lump(0.75)
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.18
-	mesh.surface_set_material(0, mat)
+	mesh.surface_set_material(0, _gob())
 	_litter.mesh = mesh
 	_litter.instance_count = LITTER
 	for i in LITTER:
@@ -473,8 +476,7 @@ func _process(delta: float) -> void:
 		var k := 1.0 - clampf(float(fb[1]) / 0.22, 0.0, 1.0)
 		var s := float(fb[2]) * (0.25 + 0.75 * (1.0 - (1.0 - k) * (1.0 - k)))
 		ball.scale = Vector3(s, s * 0.8, s)
-		var mat := ball.material_override as StandardMaterial3D
-		mat.albedo_color = Color(1.0, lerpf(0.85, 0.3, k), lerpf(0.5, 0.05, k), (1.0 - k) * 0.55)
+		(ball.material_override as ShaderMaterial).set_shader_parameter("tint", Color(1.0, lerpf(0.85, 0.3, k), lerpf(0.5, 0.05, k), (1.0 - k) * 0.9))
 		if float(fb[1]) <= 0.0:
 			ball.visible = false
 	for i in BLASTS:

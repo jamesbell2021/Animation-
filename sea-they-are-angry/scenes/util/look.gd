@@ -232,32 +232,27 @@ static func eye_mat(color: Color, energy: float = 9.0) -> StandardMaterial3D:
 	m.albedo_color = color.lightened(0.3)
 	return m
 
+## A creature's eye close to: a wet bead with a light behind it (shaders/mob_eye.gdshader).
+static func eye_bead(color: Color, energy: float = 7.0) -> ShaderMaterial:
+	var key := "%s %.1f" % [color.to_html(), energy]
+	if not _glints.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/mob_eye.gdshader")
+		m.set_shader_parameter("color", color)
+		m.set_shader_parameter("energy", energy)
+		_glints[key] = m
+	return _glints[key]
+
 static var _glints := {}
 
-## A soft glowing point that always faces the camera: how creatures' eyes read at a
-## distance and through fog. Additive, so it only ever adds light.
+## A soft glowing point that always faces the camera (shaders/glint.gdshader): how
+## creatures' eyes read at a distance and through fog. Additive, so it only adds light.
 static func glint(parent: Node3D, pos: Vector3, color: Color, size: float = 0.32) -> MeshInstance3D:
 	var key := color.to_html()
 	if not _glints.has(key):
-		var g := Gradient.new()
-		g.set_color(0, Color(1, 1, 1, 1))
-		g.set_color(1, Color(1, 1, 1, 0))
-		g.add_point(0.25, Color(1, 1, 1, 0.55))
-		var tex := GradientTexture2D.new()
-		tex.gradient = g
-		tex.fill = GradientTexture2D.FILL_RADIAL
-		tex.fill_from = Vector2(0.5, 0.5)
-		tex.fill_to = Vector2(1.0, 0.5)
-		tex.width = 32
-		tex.height = 32
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-		m.albedo_texture = tex
-		m.albedo_color = Color(color.r * 2.5, color.g * 2.5, color.b * 2.5, 1.0)
-		m.disable_receive_shadows = true
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/glint.gdshader")
+		m.set_shader_parameter("color", color)
 		_glints[key] = m
 	var q := MeshInstance3D.new()
 	var qm := QuadMesh.new()
@@ -268,6 +263,35 @@ static func glint(parent: Node3D, pos: Vector3, color: Color, size: float = 0.32
 	q.position = pos
 	parent.add_child(q)
 	return q
+
+static var _beam_mesh: CylinderMesh
+
+## A lamp's beam in the air (shaders/beam.gdshader), with a material of its own. It runs
+## along its parent's Y, the lamp at the top: turn it, and give it its size with beam_shape.
+static func beam(intensity: float, color: Color = Color(1.0, 0.78, 0.45)) -> MeshInstance3D:
+	if _beam_mesh == null:
+		_beam_mesh = CylinderMesh.new()
+		_beam_mesh.top_radius = 1.0
+		_beam_mesh.bottom_radius = 1.0
+		_beam_mesh.height = 1.0
+		_beam_mesh.radial_segments = 20
+		_beam_mesh.rings = 1
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/beam.gdshader")
+	m.set_shader_parameter("beam_color", color)
+	m.set_shader_parameter("intensity", intensity)
+	var mi := MeshInstance3D.new()
+	mi.mesh = _beam_mesh
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beam_shape(mi, 0.2, 3.0, 10.0)
+	return mi
+
+## A beam's radius at the lamp and at its far end, and how long it is (m).
+static func beam_shape(mi: MeshInstance3D, top: float, bottom: float, length: float) -> void:
+	(mi.material_override as ShaderMaterial).set_shader_parameter("shape", Vector3(top, bottom, length))
+	var w := maxf(top, bottom)
+	mi.custom_aabb = AABB(Vector3(-w, -length * 0.5, -w), Vector3(w * 2.0, length, w * 2.0))
 
 static var _halos := {}
 

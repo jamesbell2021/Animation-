@@ -136,7 +136,7 @@ func _rig_eye(key: String, color: Color, size: float = 0.3, energy: float = 9.0)
 	sm.radial_segments = 8
 	sm.rings = 4
 	e.mesh = sm
-	e.material_override = Look.eye_mat(color, energy)
+	e.material_override = Look.eye_bead(color, energy)
 	var holder := Node3D.new()
 	holder.add_child(e)
 	Look.glint(holder, Vector3(0.0, 0.0, -0.02), color, size)
@@ -367,6 +367,7 @@ func _puppet_step(delta: float) -> void:
 	if rig != null and rig.has_clips() and not rig.is_ragdoll():
 		rig.locomote(Vector2(velocity.x, velocity.z).length())
 		_burn_pose()
+	_char(delta)
 
 # ---- virtuals ----
 
@@ -485,6 +486,7 @@ func _physics_process(delta: float) -> void:
 		return
 	state_t += delta
 	_afflictions(delta)
+	_char(delta)
 	if not is_inside_tree() or is_queued_for_deletion():
 		return
 	if is_wading():
@@ -627,6 +629,17 @@ func burn_tick(delta: float, cry: String = "", cry_db: float = -2.0, at: Vector3
 		if _cry_t <= 0.0:
 			_cry_t = randf_range(0.9, 1.5)
 			Audio.sfx(cry, p, cry_db, 0.2)
+
+const SCORCHED := 0.32
+var _charring := 0.0
+
+# Its skin chars while it burns, in the beam or alight, and stays scorched after.
+func _char(delta: float) -> void:
+	if rig == null:
+		return
+	var hot := burning > 0.0 or on_fire > 0.0 or (not _fire_fx.is_empty() and _fire_fx[0].visible)
+	_charring = move_toward(_charring, 1.0 if hot else minf(_charring, SCORCHED), delta * (1.5 if hot else 0.6))
+	rig.burn(_charring)
 
 # Writhing in the beam (its burn clip) while it burns; back to what it was doing after.
 func _burn_pose() -> void:
@@ -1021,7 +1034,7 @@ func flash(time: float = FLASH_TIME) -> void:
 		_flash_t -= get_process_delta_time() / maxf(Engine.time_scale, 0.04)
 	for m in _flash_meshes:
 		if is_instance_valid(m):
-			m.material_overlay = null
+			m.material_overlay = rig.charred() if rig != null and m == rig.mesh else null
 
 # Virtual: visual reaction to a hit.
 func _on_hit() -> void:

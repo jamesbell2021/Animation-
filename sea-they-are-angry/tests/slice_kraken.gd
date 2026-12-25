@@ -248,7 +248,7 @@ func _go() -> void:
 		if kr._tips[ca].global_position.y > -10.0 and kr.body._arms[ca].mark.visible:
 			lay = true
 			break
-	check(lay and kr._told_cut, "an arm laid on the rock in the crossing can be cut, and shows a pale wound")
+	check(lay and kr._told_cut, "an arm laid on the rock in the crossing can be cut, and shows a glowing wound")
 	await _wait(60)
 	check(kr.body.arm_busy(ca) and kr._tips[ca].global_position.y > -10.0, "and lies there long enough to cut (%.1f s)" % Kraken.LIE_CROSS)
 	var sp0: float = kr.cross_speed()

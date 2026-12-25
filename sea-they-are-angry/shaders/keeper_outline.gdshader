@@ -3,7 +3,8 @@ shader_type spatial;
 // own colour: drawn over everything, but only where the scene is nearer the camera than
 // the keeper, strongest at the silhouette's edge. Player.set_outline puts it on only while
 // a wall, a tower or a roof really stands in the way; playing alone, a room's roof is cut
-// away instead (Interior).
+// away instead (Interior). Only for a view from above, as with the horde (mob_hidden): from
+// behind a shoulder or through a keeper's own eyes, a wall is a wall.
 render_mode unshaded, depth_test_disabled, depth_draw_never, cull_back, blend_mix, shadows_disabled;
 
 uniform vec4 color : source_color = vec4(1.0, 0.8, 0.3, 1.0);
@@ -21,6 +22,12 @@ const float BODY = 0.42;
 uniform vec3 limb_from[4];
 uniform vec3 limb_to[4];
 const float LIMB = 0.16;
+
+varying float from_above;
+
+void vertex() {
+	from_above = smoothstep(0.52, 0.70, INV_VIEW_MATRIX[2].y);
+}
 
 bool their_own(vec3 p) {
 	for (int i = 0; i < 4; i++) {
@@ -48,5 +55,5 @@ void fragment() {
 	}
 	float rim = 1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
 	ALBEDO = color.rgb;
-	ALPHA = hidden * (0.2 + 0.75 * pow(rim, 1.4));
+	ALPHA = hidden * from_above * (0.2 + 0.75 * pow(rim, 1.4));
 }

@@ -371,8 +371,7 @@ func _haul(delta: float) -> void:
 		lamp._light.spot_range = 85.0
 		lamp._light.spot_attenuation = 0.35
 		lamp._light.light_volumetric_fog_energy = 4.0
-		lamp._cone_mesh.height = SHAFT
-		lamp._cone_mesh.bottom_radius = SHAFT * tan(deg_to_rad(6.5))
+		Look.beam_shape(lamp._cone, 0.05, SHAFT * tan(deg_to_rad(6.5)), SHAFT)
 		lamp._cone.position = Vector3(0.0, 0.0, -SHAFT * 0.5)
 		Audio.sfx("lamp_on", lighthouse.global_position + Vector3(0.0, 8.0, 0.0), 6.0, 0.0)
 	if _step >= 4:

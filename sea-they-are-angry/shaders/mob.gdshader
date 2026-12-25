@@ -40,10 +40,15 @@ void fragment() {
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), rim_power);
 	EMISSION = rim_color * rim * rim_energy + vec3(1.0, 0.95, 0.85) * flash * 1.6 + vec3(1.0, 0.35, 0.08) * burn * rim * 1.4 + mix(vec3(1.0, 0.14, 0.01), vec3(1.0, 0.45, 0.1), crack) * crack * 3.0;
 	if (fade > 0.0) {
-		// Sinking away: dissolve by a screen-door pattern, bottom of the screen first.
-		float n = fract(sin(dot(floor(FRAGCOORD.xy), vec2(12.9898, 78.233))) * 43758.5453);
-		if (n < fade) {
+		// Going: eaten away in patches, burnt through at their edges if it's alight, and
+		// melting if it isn't.
+		float n = smoothstep(0.2, 0.8, noise(UV * 23.0) * 0.6 + noise(UV * 67.0) * 0.4);
+		if (n < fade * 1.02) {
 			discard;
 		}
+		float lip = 1.0 - smoothstep(0.0, 0.14, n - fade);
+		ALBEDO = mix(ALBEDO, mix(vec3(0.05, 0.075, 0.02), vec3(0.02), burn), lip * 0.9);
+		ROUGHNESS = mix(ROUGHNESS, 0.2, lip * (1.0 - burn));
+		EMISSION = EMISSION * (1.0 - lip) + vec3(1.0, 0.33, 0.06) * lip * lip * burn * 3.5;
 	}
 }

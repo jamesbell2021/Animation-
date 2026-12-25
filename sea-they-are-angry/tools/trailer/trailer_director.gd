@@ -54,8 +54,21 @@ var _done := {}
 var _a := {}
 var _held: Array[Node] = []
 var _stills: Array[int] = []
+## Stills: how many frames before each are drawn too (smoke and fog only move when drawn).
+var _lead := 2
 var _out := ""
 var _opened := false
+
+## The shots and scenes on offer (play_director.gd, which builds on this one, adds its own).
+func shots() -> Dictionary:
+	return SHOTS
+
+func scenes() -> Dictionary:
+	return SCENES
+
+## This shot's own settings.
+func take() -> Dictionary:
+	return shots()[shot]
 
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -64,9 +77,11 @@ func _initialize() -> void:
 		elif a.begins_with("stills="):
 			for s in a.substr(7).split(","):
 				_stills.append(int(round(float(s) * FPS)))
+		elif a.begins_with("lead="):
+			_lead = int(a.substr(5))
 		elif a.begins_with("out="):
 			_out = a.substr(4)
-	if not SHOTS.has(shot):
+	if not shots().has(shot):
 		print("no shot called ", shot)
 		quit(1)
 		return
@@ -97,23 +112,18 @@ func _process(_delta: float) -> bool:
 		_open()
 		return false
 	if _ready_at < 0:
-		var cs := current_scene
-		if cs == null or not ("player" in cs) or not ("hud" in cs) or cs.hud == null:
+		if not _up(current_scene):
 			return frame > 2000
-		if cs.get("title") != null and cs.player == null:
-			# The rock opens on its title: start the story on it.
-			run.story_next = true
-			cs.begin_run(false, 1)
-		if cs.player == null:
-			return frame > 2000
-		main = cs
-		player = main.player
 		_ready_at = frame + 2
 		return false
 	if frame < _ready_at:
 		return false
-	var warm := int(SHOTS[shot]["warm"])
+	var warm := int(take()["warm"])
 	var f := frame - _ready_at
+	# While a scene settles, only the last few frames before the take need drawing (with no
+	# graphics card a frame takes a second or more).
+	if _stills.is_empty():
+		RenderingServer.render_loop_enabled = f >= warm - int(take().get("draw", warm))
 	if f == 0:
 		_common()
 		call("_setup_" + shot)
@@ -132,13 +142,27 @@ func _process(_delta: float) -> bool:
 	_quiet()
 	if not _stills.is_empty():
 		return _still_step(f - warm)
-	return f >= warm + int(float(SHOTS[shot]["len"]) * FPS)
+	return f >= warm + int(float(take()["len"]) * FPS)
+
+## The scene's there and somebody's in it.
+func _up(cs: Node) -> bool:
+	if cs == null or not ("player" in cs) or not ("hud" in cs) or cs.hud == null:
+		return false
+	if cs.get("title") != null and cs.player == null:
+		# The rock opens on its title: start the story on it.
+		run.story_next = true
+		cs.begin_run(false, 1)
+	if cs.player == null:
+		return false
+	main = cs
+	player = main.player
+	return true
 
 # Stills: draw only the frames asked for (and the one before each, to settle).
 func _still_step(f: int) -> bool:
 	var want := false
 	for s in _stills:
-		if f == s - 2 or f == s - 1 or f == s:
+		if f >= s - _lead and f <= s:
 			want = true
 	RenderingServer.render_loop_enabled = want
 	if _stills.has(f - 1):
@@ -155,7 +179,7 @@ func _open() -> void:
 	pl.wanted = 1
 	pl.helpers = true
 	run.next_difficulty = 1
-	match String(SHOTS[shot]["scene"]):
+	match String(take()["scene"]):
 		"harbour":
 			run.enter_harbour = true
 		"escape":
@@ -165,7 +189,7 @@ func _open() -> void:
 			run.enter_escape = true
 		"rock":
 			run.story_next = true
-	change_scene_to_file(String(SCENES[SHOTS[shot]["scene"]]))
+	change_scene_to_file(String(scenes()[take()["scene"]]))
 
 # ---- helpers ----
 
@@ -633,9 +657,7 @@ func searchlights(point: Vector3) -> void:
 		sl._head.look_at(point, Vector3.UP)
 		var r: float = clampf(sl.global_position.distance_to(point) + 7.0, 10.0, 44.0)
 		sl._light.spot_range = r
-		sl._cone_mesh.height = r
-		sl._cone_mesh.bottom_radius = r * tan(deg_to_rad(sl.current_angle()))
-		sl._cone.position = Vector3(0.0, 0.0, -r * 0.5)
+		sl._shape_cone(r, sl.current_angle())
 
 func weather() -> Weather:
 	return main.atmosphere.weather

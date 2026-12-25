@@ -10,7 +10,7 @@ extends Node3D
 ##    still stands when it moves on is the camp's own score.
 ## 2. **The crossing** ("cross"). It comes round the north of the holm for the light,
 ##    slowly, through the shallows, reaching for keepers on the path and the bridge. An
-##    arm laid on the ground by a slam lies there a while with a pale wound on it: cut it
+##    arm laid on the ground by a slam lies there a while with a glowing wound on it: cut it
 ##    (the boathook, the shotgun) and it costs it dear, slows it, and stays gone.
 ## 3. **The light** ("light"). At the east beach. The focused beam held in its eyes
 ##    blinds it and holds it, and everything that hits it then counts for more. It
@@ -881,7 +881,7 @@ func _on_slammed(arm: int, at: Vector3) -> void:
 
 # The places a weapon can find it: across the front of its head, and on each arm where
 # it lies on the ground (the outer half of it). From the crossing on, that place shows a
-# pale wound: where to cut.
+# glowing wound: where to cut.
 func _place_parts() -> void:
 	var toward := lighthouse.global_position if stage >= 2 else Vector3(Terrain.CAMP_C.x, 0.0, Terrain.CAMP_C.y)
 	var f := toward - global_position
@@ -900,16 +900,20 @@ func _place_parts() -> void:
 		body.set_wound(i, mark)
 		if mark != Vector3.INF and stage == 2 and not _told_cut:
 			_told_cut = true
-			Events.message.emit("An arm down on the rock: cut it at the pale wound! (boathook, shotgun)")
+			Events.message.emit("An arm down on the rock: cut it at the glowing wound! (boathook, shotgun)")
 
 # Where on the ground an arm can be got at: the furthest of its outer points lying on
-# land. Over the wire (stage 1), an arm reared over the land can be got at where it
-# comes over (the middle of it), not under the blow it is about to strike.
+# land, a little in from the tip. Over the wire (stage 1), an arm reared over the land can
+# be got at where it comes over (the middle of it), not under the blow it is about to strike.
 func _arm_ground_point(i: int) -> Vector3:
 	if not body.arm_out(i):
 		return Vector3.INF
 	var pts := body.arm_points(i)
-	for k in range(pts.size() - 1, pts.size() / 2 - 1, -1):
+	# (In from the tip if it lies ashore there too: the tip itself is no thicker than a wrist.)
+	var from_tip := range(pts.size() - 1, pts.size() / 2 - 1, -1)
+	if from_tip.size() > 1:
+		from_tip.insert(0, from_tip.pop_at(1))
+	for k: int in from_tip:
 		var p: Vector3 = pts[k]
 		var g := Terrain.height_at(p.x, p.z)
 		if g > Terrain.SEA_LEVEL + 0.1 and p.y < g + 1.8:

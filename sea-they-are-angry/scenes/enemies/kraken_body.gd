@@ -105,7 +105,9 @@ enum Act { NONE, WINDUP, STRIKE, LIE, THRASH, WITHDRAW, GONE, REGROW, RECOIL }
 const RECOIL_WHIP := 0.55
 ## How high the last-gasp rear lifts the head and the roots of its arms.
 const REAR_UP := 5.0
-const WOUND := Color(0.72, 1.0, 0.72)
+const WOUND := Color(0.45, 1.0, 0.5)
+## No nearer the tip than this: past it there's nothing thick enough to be torn open.
+const WOUND_LAST := 0.95
 
 ## One arm: where its control points are, what it has been told, and what it is doing.
 class Arm:
@@ -142,6 +144,9 @@ class Arm:
 	var lie := SLAM_LIE
 	## Where its wound mark (the place it can be cut) shows, or INF for none.
 	var wound := Vector3.INF
+	## How far open it is (0 to 1), and where along the arm it is (0 to 1).
+	var raw := 0.0
+	var wound_at := 0.8
 	var mark: MeshInstance3D
 	var inst: MeshInstance3D
 	# What is seen: its points, how fast they move, where a blow began, the curve.
@@ -191,7 +196,6 @@ var _blink_t := 5.0
 var _rear_t := 0.0
 var _rear_len := 1.0
 var _rear := 0.0
-var _wound_mat: StandardMaterial3D
 
 var _pivot: Node3D
 var _head: Node3D
@@ -296,8 +300,8 @@ func recoil(arm: int, time: float = 2.5) -> void:
 func arm_recoiling(arm: int) -> bool:
 	return _arms[arm].act == Act.RECOIL
 
-## Shows a pale, glowing wound mark on the arm at `at` (a point on it), the place it
-## can be cut; Vector3.INF hides it.
+## Tears a glowing wound in the arm at `at` (a point on it), the place it can be cut;
+## Vector3.INF closes it.
 func set_wound(arm: int, at: Vector3) -> void:
 	_arms[arm].wound = at
 
@@ -595,10 +599,6 @@ func _swept(mesh: Mesh, mat: Material) -> MeshInstance3D:
 	return mi
 
 func _build_arms() -> void:
-	# The wound mark: a pale weal that glows, so the place to cut reads at night.
-	_wound_mat = Look.glow_mat(WOUND, 1.5)
-	_wound_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_wound_mat.albedo_color = Color(WOUND.r, WOUND.g, WOUND.b, 0.85)
 	for i in ARMS:
 		var a := Arm.new()
 		a.pts.resize(CTRL)
@@ -617,10 +617,11 @@ func _build_arms() -> void:
 		a.phase = float(i) * 2.399
 		a.mat = _arm_material()
 		a.inst = _swept(_meshes.get("arm"), a.mat)
-		a.mark = _ball(self, 0.5, _wound_mat, Vector3.ZERO)
+		# The wound's glow in the air, so the place to cut reads at night, and in the rain.
+		a.mat.set_shader_parameter("raw_color", WOUND)
+		a.mark = Look.halo(self, Vector3.ZERO, WOUND, 5.0, 0.55)
 		a.mark.top_level = true
 		a.mark.visible = false
-		a.mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_arms.append(a)
 	var sheet := _web_mesh()
 	for i in ARMS:
@@ -661,7 +662,7 @@ func _step(delta: float) -> void:
 	_emerge = smoothstep(0.3, 1.0, risen)
 	for i in ARMS:
 		_step_arm(i, delta)
-		_step_mark(_arms[i])
+		_step_mark(_arms[i], delta)
 	_show(delta)
 	if not _landed.is_empty():
 		var landed := _landed
@@ -928,14 +929,28 @@ func _step_arm(i: int, delta: float) -> void:
 		return
 	_trace(a, share)
 
-# The wound mark sits on the arm where the fight says, pulsing.
-func _step_mark(a: Arm) -> void:
+# The wound is torn in the arm's own skin where the fight says (kraken_arm.gdshader), and
+# its glow beats in the air over it.
+func _step_mark(a: Arm, delta: float) -> void:
 	var on := a.wound != Vector3.INF and _arm_shows(a) and a.act < Act.THRASH and not _dead and _die_t < 0.0
 	a.mark.visible = on
 	if on:
-		a.mark.global_position = a.wound + Vector3(0.0, 0.55, 0.0)
-		var pulse := 1.0 + 0.25 * sin(_t * 7.0 + a.phase)
-		a.mark.scale = Vector3(pulse * 1.3, pulse * 0.7, pulse * 1.3)
+		# (Which of the points down its middle that is.)
+		var best := INF
+		var near := 0
+		for r in range(RINGS / 3, RINGS):
+			var d := Vector2(a.centres[r].x - a.wound.x, a.centres[r].z - a.wound.z).length_squared()
+			if d < best:
+				best = d
+				near = r
+		var along := minf(float(near) / float(RINGS - 1), WOUND_LAST)
+		a.wound_at = along if a.raw <= 0.0 else lerpf(a.wound_at, along, 1.0 - exp(-6.0 * delta))
+		a.mat.set_shader_parameter("wound", a.wound_at)
+		a.mark.global_position = a.spine[roundi(a.wound_at * float(SPINE - 1))] + Vector3(0.0, 0.1 + 0.6 * arm_thick(near), 0.0)
+		a.mark.set_instance_shader_parameter("level", a.raw * (0.7 + 0.3 * pow(0.5 + 0.5 * sin((_t + a.phase) * 6.5), 3.0)))
+	if on or a.raw > 0.0:
+		a.raw = move_toward(a.raw, 1.0 if on else 0.0, delta * 3.0)
+		a.mat.set_shader_parameter("raw", a.raw)
 
 # Eases the arm's points toward the pose in _goal, never through the ground. Returns
 # the furthest any point moved, squared.

@@ -90,10 +90,8 @@ func _exit_tree() -> void:
 func _build_more() -> void:
 	for i in 6:
 		_tongues.append([PixelFire.jet(self), 0.0, 0.0])
-	var streak := BoxMesh.new()
-	streak.size = Vector3(0.018, 0.22, 0.018)
 	for i in 10:
-		_sparks.append(_burst(streak, 9, 0.3, 9.0, true, Color(1.0, 0.6, 0.22, 0.9), 1.5))
+		_sparks.append(_burst(FX.flying("spark", 0.0035, 0.2, 0.0005), 11, 0.3, 9.0, true, Color(1.0, 0.6, 0.22, 0.95), 3.5))
 		_dust.append(_burst(FX.soft_puff(), 5, 0.7, -0.3, false, Color(0.46, 0.44, 0.4, 0.4), 0.0))
 	for i in 8:
 		_reek.append(_burst(FX.soft_puff(), 3, 1.1, -0.5, false, Color(0.40, 0.41, 0.45, 0.17), 0.0))
@@ -143,13 +141,7 @@ func _burst(mesh: Mesh, amount: int, life: float, gravity: float, along: bool, c
 	p.process_material = pm
 	p.draw_pass_1 = mesh
 	if glow > 0.0:
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.vertex_color_use_as_albedo = true
-		m.albedo_color = Color(glow, glow, glow)
-		p.material_override = m
+		p.set_instance_shader_parameter("heat", glow)
 	p.amount = amount
 	p.lifetime = life
 	p.one_shot = true

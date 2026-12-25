@@ -48,6 +48,8 @@ var shown_heat := 0.0
 var swell := 0.0
 var size0 := 0.0
 var cook := 0.0
+## How it turns over in the air when it's kicked (rad/s, about this axis).
+var spin := Vector3.ZERO
 ## Boats it has slammed into on its way over the quay.
 var slaps := 0
 var burning := 0.0
@@ -57,6 +59,8 @@ var slow_t := 0.0
 var flash := 0.0
 var fade := 0.0
 var toppling := false
+## Its eyes' beads of light.
+var eyes: Array[MeshInstance3D] = []
 ## How it died: thrown which way, and whether there was anything left of it.
 var death_dir := Vector3.ZERO
 var blown := false

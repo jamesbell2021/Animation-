@@ -105,6 +105,8 @@ var _kick_seq := 0
 var _seen_kick := 0
 var _kick_cd := 0.0
 var _kick_t := 0.0
+## Until the boot lands.
+var _boot := 0.0
 var _chest_rest := Vector3.INF
 var _gun_follow := Vector3.ZERO
 var _side_on := 0.0
@@ -266,6 +268,7 @@ func _physics_process(delta: float) -> void:
 	_throw_cd = maxf(0.0, _throw_cd - delta)
 	_kick = move_toward(_kick, 0.0, delta * 1.6)
 	if down:
+		_boot = 0.0
 		_stop_flame()
 		_show(delta, 0.0)
 		return
@@ -364,9 +367,14 @@ func _fight(delta: float) -> void:
 		_kick_cd = HordeArms.KICK_CD
 		_kick_t = HordeArms.KICK_TIME
 		_push += aim * 5.0
+		_boot = HordeArms.KICK_LAND
+		Audio.sfx("swing", global_position, 1.0, 0.2)
 		if rig != null and rig.has_clip("kick"):
 			rig.shot("kick")
-		HordeArms.kick(self, game, real)
+	if _boot > 0.0:
+		_boot -= delta
+		if _boot <= 0.0:
+			HordeArms.kick(self, game, real)
 	if gun == "flamer":
 		_flamer(delta, real)
 		return

@@ -388,9 +388,9 @@ func shot(n: String) -> void:
 	var which := "upper" if n in UPPER_SHOTS else "full"
 	if which == "full":
 		# A get-up takes over from the ragdoll in its own time; anything else eases in
-		# from what the body was doing.
+		# from what the body was doing (a kick, quickly).
 		var os := (tree.tree_root as AnimationNodeBlendTree).get_node(&"full") as AnimationNodeOneShot
-		os.fadein_time = 0.0 if n in GET_UPS else 0.12
+		os.fadein_time = 0.0 if n in GET_UPS else (0.05 if n == "kick" else 0.12)
 	tree.set("parameters/%s_pick/transition_request" % which, n)
 	tree.set("parameters/%s/request" % which, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 
@@ -1058,6 +1058,27 @@ func tint(c: Color, glow: Color = Color.BLACK, energy: float = 0.0) -> void:
 	material.emission_enabled = energy > 0.0
 	material.emission = glow
 	material.emission_energy_multiplier = energy
+
+static var _charred: ShaderMaterial
+var _burnt := 0.0
+
+## How burnt it is (0 to 1): charred in patches, with the fire showing in the cracks.
+func burn(k: float) -> void:
+	if mesh == null or (k <= 0.0 and _burnt <= 0.0):
+		return
+	if _charred == null:
+		_charred = ShaderMaterial.new()
+		_charred.shader = load("res://shaders/charred.gdshader")
+	if absf(k - _burnt) > 0.015 or k <= 0.0 or k >= 1.0:
+		_burnt = k
+		mesh.set_instance_shader_parameter("burn", k)
+	# (Another overlay, the flash of a blow, has its moment first.)
+	if mesh.material_overlay == null or mesh.material_overlay == _charred:
+		mesh.material_overlay = charred()
+
+## The charring over its skin, or null if it isn't burnt.
+func charred() -> Material:
+	return _charred if _burnt > 0.0 else null
 
 # ---- ragdoll ----
 

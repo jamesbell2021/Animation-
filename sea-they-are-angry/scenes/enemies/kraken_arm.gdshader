@@ -22,7 +22,14 @@ uniform vec3 flesh : source_color = vec3(0.62, 0.66, 0.60);
 /// Water streaming off it, 0 to 1.
 uniform float wet = 0.0;
 uniform float clock = 0.0;
+/// Where along it it's torn open and can be cut (KrakenBody.set_wound), 0 to 1, how far
+/// open, and the light in it.
+uniform float wound = 0.8;
+uniform float raw = 0.0;
+uniform vec3 raw_color : source_color = vec3(0.45, 1.0, 0.5);
 
+// Metres along it from the wound, and how far round it across its back and up.
+varying vec3 skin;
 varying float cut_face;
 varying vec3 at;
 
@@ -52,6 +59,7 @@ void vertex() {
 	// It comes to a rounded point.
 	swell *= 1.0 - 0.8 * pow(smoothstep(0.93, 1.0, s), 2.0);
 	vec3 o = (side * VERTEX.x + up * VERTEX.y) * swell;
+	skin = vec3((s - wound) * natural, VERTEX.xy * swell);
 	// On the inside of a tight bend the flesh is squeezed, never folded through itself.
 	int j = clamp(int(f + 0.5), 1, POINTS - 2);
 	vec3 p0 = spine[j - 1], p1 = spine[j], p2 = spine[j + 1];
@@ -91,6 +99,28 @@ void fragment() {
 	vec3 col = mix(t.rgb * pale, flesh, cut_face * 0.85);
 	ALBEDO = mix(col, vec3(0.55, 0.64, 0.68), run * 0.16);
 	ROUGHNESS = mix(t.a, 0.14, max(run, wet * 0.25));
+	if (raw > 0.0) {
+		// The gash along its back: dark torn lips standing up, and the flesh in it lit from
+		// inside, ridged and wet, beating like a heart. Light bleeds out through the skin.
+		float thick = max(length(skin.yz), 0.08);
+		vec2 off = vec2(skin.x / clamp(thick * 2.1, 0.4, 1.1), skin.y / (thick * 0.72));
+		float torn = length(off) + (skin.z < 0.0 ? 2.0 : 0.0) + (grain(skin.xy * 6.0) - 0.5) * 0.7 + (grain(skin.xy * 21.0) - 0.5) * 0.22;
+		float open = 1.0 - smoothstep(0.80, 0.92, torn);
+		float lips = exp(-pow((torn - 1.04) / 0.2, 2.0));
+		float high = (0.05 * lips - 0.05 * open) * raw;
+		vec3 dx = dFdx(VERTEX), dy = dFdy(VERTEX);
+		vec3 r1 = cross(dy, NORMAL), r2 = cross(NORMAL, dx);
+		float det = dot(dx, r1);
+		vec3 bent = abs(det) * NORMAL - sign(det) * (dFdx(high) * r1 + dFdy(high) * r2);
+		NORMAL = length(bent) > 1.0e-12 ? normalize(bent) : NORMAL;
+		float beat = 0.7 + 0.3 * pow(0.5 + 0.5 * sin(clock * 6.5), 3.0);
+		float ridge = grain(vec2(skin.y * 30.0 + grain(skin.xy * 7.0) * 3.0, skin.x * 6.0));
+		float deep = 1.0 - smoothstep(0.0, 0.9, torn);
+		ALBEDO = mix(ALBEDO, vec3(0.13, 0.02, 0.03), clamp(lips, 0.0, 1.0) * 0.9 * raw);
+		ALBEDO = mix(ALBEDO, vec3(0.30, 0.16, 0.14), open * raw);
+		ROUGHNESS = mix(ROUGHNESS, 0.12, max(open, lips * 0.7) * raw);
+		EMISSION = raw * beat * (raw_color * open * (0.03 + 0.34 * ridge * ridge * ridge) + mix(raw_color, vec3(1.0), 0.3) * pow(deep, 3.0) * 0.30 + raw_color * 0.035 * (1.0 - smoothstep(0.9, 2.6, torn)));
+	}
 	SPECULAR = 0.45;
 	RIM = 0.35;
 	RIM_TINT = 0.5;

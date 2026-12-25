@@ -40,7 +40,8 @@ var reach := 2.2
 var _head: Node3D
 var _light: SpotLight3D
 var _cone: MeshInstance3D
-var _cone_mesh: CylinderMesh
+# How long the beam's drawn, and how wide at its end.
+var _shaped := Vector2.ZERO
 var _cone_mat: ShaderMaterial
 var _glass: StandardMaterial3D
 var _aim := Vector3.INF
@@ -87,15 +88,8 @@ func _ready() -> void:
 	_light.light_volumetric_fog_energy = 0.6
 	_light.position = Vector3(0.0, 0.0, -0.3)
 	_head.add_child(_light)
-	_cone_mesh = CylinderMesh.new()
-	_cone_mesh.top_radius = 0.2
-	_cone_mat = ShaderMaterial.new()
-	_cone_mat.shader = load("res://shaders/beam.gdshader")
-	_cone_mat.set_shader_parameter("intensity", CONE_INTENSITY)
-	_cone = MeshInstance3D.new()
-	_cone.mesh = _cone_mesh
-	_cone.material_override = _cone_mat
-	_cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_cone = Look.beam(CONE_INTENSITY, _light.light_color)
+	_cone_mat = _cone.material_override
 	_cone.rotation.x = deg_to_rad(90.0)
 	_light.add_child(_cone)
 	_set_on(false)
@@ -178,10 +172,10 @@ func _physics_process(delta: float) -> void:
 # only when there's a difference anyone could see.)
 func _shape_cone(r: float, a: float) -> void:
 	var wide := r * tan(deg_to_rad(a))
-	if absf(_cone_mesh.height - r) < 0.15 and absf(_cone_mesh.bottom_radius - wide) < 0.05:
+	if _shaped.distance_to(Vector2(r, wide)) < 0.03:
 		return
-	_cone_mesh.height = r
-	_cone_mesh.bottom_radius = wide
+	_shaped = Vector2(r, wide)
+	Look.beam_shape(_cone, 0.2, wide, r)
 	_cone.position = Vector3(0.0, 0.0, -r * 0.5)
 
 # Where it should be looking: where its keeper aims, or along its sweep.

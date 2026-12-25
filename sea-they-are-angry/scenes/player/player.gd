@@ -763,6 +763,10 @@ func _physics_process(delta: float) -> void:
 	_flicker += delta
 	if _lantern_light.visible:
 		_lantern_light.light_energy = _lantern_power * (1.0 + 0.08 * sin(_flicker * 11.0) * sin(_flicker * 7.3))
+	if _boot_t > 0.0:
+		_boot_t -= delta
+		if _boot_t <= 0.0 and riding == null and not downed and _stagger_t <= 0.0:
+			_boot_in()
 	if riding != null:
 		_ride_step(delta)
 		return
@@ -1207,6 +1211,12 @@ func _attack() -> void:
 # ---- the chest kick ----
 
 var _kick_cd := 0.0
+## How long after the key the leg is out and the boot lands; until it does, which way it
+## goes, and whether it's a helper's.
+const KICK_LAND := 0.09
+var _boot_t := 0.0
+var _boot_dir := Vector3.FORWARD
+var _boot_ai := false
 
 ## A boot in the chest for the nearest creatures in front: they leave the ground as
 ## ragdolls and land where they land (off a ledge or a quay, in the sea, and gone).
@@ -1217,6 +1227,13 @@ func _kick() -> void:
 		rig.shot("kick" if rig.has_clip("kick") else "swing")
 	Audio.sfx("swing", global_position, 1.0, 0.2)
 	_push += Vector3(dir.x, 0.0, dir.z).normalized() * LUNGE
+	_boot_t = KICK_LAND
+	_boot_dir = dir
+	_boot_ai = ai
+
+# The boot landing, as the leg reaches its full stretch.
+func _boot_in() -> void:
+	var dir := _boot_dir
 	var got: Array = []
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if not (e is Enemy) or e.hp <= 0:
@@ -1238,7 +1255,7 @@ func _kick() -> void:
 		n += 1
 		hit_kind = "kick"
 		hit_push = 2.0
-		e.booted = not ai
+		e.booted = not _boot_ai
 		e.take_damage(KICK_DMG, dir, self)
 		hit_kind = "hook"
 		hit_push = 1.0
@@ -1246,7 +1263,7 @@ func _kick() -> void:
 			continue
 		e.rig.max_speed = 22.0
 		e.knock_down((Vector3(dir.x, 0.0, dir.z).normalized() * 9.0 + Vector3(0.0, 4.0, 0.0)) * e.rig.mass * 10.0, 1.8)
-	if n > 0 and not ai:
+	if n > 0 and not _boot_ai:
 		Achievements.count("kicks", n)
 		Audio.sfx("thunk", global_position, 2.0, 0.15)
 		Feel.shake(0.3)
