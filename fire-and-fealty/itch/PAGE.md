@@ -128,7 +128,7 @@ itch.io asks whether the project contains the output of generative AI. The decla
 Everything on the table has been made again, and so has the room around it.
 
 - New figures. Every one is sculpted afresh in the heroic 28mm style, with a proper face, folds in the cloth and a painted base.
-- Wounded figures. Anyone who is hurt is swapped for a wounded sculpt of the same figure, so you can see who is in trouble without asking.
+- Wounded figures. Anyone who is hurt is swapped for a wounded sculpt, so you can see who is in trouble without asking.
 - A board to match. Ground, walls, thatch, trees and water are carved and painted the same way as the figures.
 - Walls that break. Each hit leaves a hole, cracks and rubble. Battlements go next, and a breached stretch comes down in a heap.
 - A room from 1986. Swing the camera round for the telly, the computer, the hi-fi and the arcade machine.
