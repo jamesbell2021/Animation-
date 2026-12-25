@@ -550,44 +550,41 @@ func _stove_lit() -> bool:
 			return true
 	return false
 
-## A marker over a place: a gold point bobbing over it, and its name. Built in code.
+## A marker over a place: a small gold pointer bobbing over it, and its name, the same size
+## on the screen from overhead or from the ground.
 class Marker:
 	extends Node3D
 	var label := ""
 	var _t := 0.0
-	var _cone: MeshInstance3D
+	var _point: Sprite3D
 
 	func _init(p_label: String = "") -> void:
 		label = p_label
 		name = "DayMarker"
 
 	func _ready() -> void:
-		_cone = MeshInstance3D.new()
-		var m := CylinderMesh.new()
-		m.top_radius = 0.32
-		m.bottom_radius = 0.0
-		m.height = 0.6
-		m.radial_segments = 8
-		m.rings = 1
-		_cone.mesh = m
-		_cone.material_override = Look.glow_mat(Color(1.0, 0.78, 0.36), 2.2)
-		_cone.position = Vector3(0.0, 2.6, 0.0)
-		add_child(_cone)
+		_point = Look.pointer()
+		_point.modulate = Color(1.0, 0.80, 0.40)
+		add_child(_point)
 		var l := Label3D.new()
 		l.text = label
-		l.font_size = 34
-		l.pixel_size = 0.008
+		l.font_size = 30
+		l.outline_size = 9
+		l.pixel_size = 0.0007
+		l.fixed_size = true
 		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		l.no_depth_test = true
-		l.modulate = Color(1.0, 0.84, 0.5)
+		l.modulate = Color(1.0, 0.86, 0.56)
 		l.outline_modulate = Color(0.0, 0.0, 0.0, 0.75)
-		l.position = Vector3(0.0, 3.3, 0.0)
-		add_child(l)
+		l.offset = Vector2(0.0, 38.0)
+		_point.add_child(l)
+		_process(0.0)
 
 	func _process(delta: float) -> void:
 		_t += delta
-		_cone.position.y = 2.6 + sin(_t * 2.4) * 0.18
-		_cone.rotation.y = _t * 1.5
+		_point.position.y = 1.9 + sin(_t * 2.4) * 0.12
+		# (There's enough to look at in the dark.)
+		visible = Cycle.phase != Cycle.Phase.NIGHT
 
 ## Something of one of the seven's, lying on the shingle: [E] picks it up.
 class Keepsake:

@@ -53,6 +53,8 @@ harbour light is worth waiting for, too.
   the shops' white signs.
 - The Escape has a small pointer over the rail where something's climbing, amber and then
   red as it comes over. It had exclamation marks bigger than the creatures.
+- What's washed up or wanted on the rock has the same small pointer, and none of it shows at
+  night. From the ground it was a gold cone the size of a dustbin.
 - The line about folding the panels away stays on the pause menu.
 - The kraken's bar names the part of the fight you're in, and only that. An evening's
   fishing keeps its words off its dial.
