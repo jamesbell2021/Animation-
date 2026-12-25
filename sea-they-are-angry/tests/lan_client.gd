@@ -55,6 +55,10 @@ func _go() -> void:
 	var Run = root.get_node("Run")
 	var Stk = root.get_node("Stock")
 	var Cyc = root.get_node("Cycle")
+	var Done = root.get_node("Achievements")
+	var Finds_ = load("res://scenes/finds/finds.gd")
+	Done.forget()
+	Finds_.forget()
 	await _wait(30)
 	check(Net.join("127.0.0.1", "Ewan") == "", "joining 127.0.0.1")
 	check(await _until(func(): return Net.lobby.size() == 2, 3600), "in the host's lobby")
@@ -67,6 +71,9 @@ func _go() -> void:
 	check(await _at(1), "stage 1")
 	check(main.players.size() == 3 and main.players[0].puppet and main.players[1].puppet, "three keepers, all puppets of the host's")
 	check(main.player == main.players[1] and main.director.players == [main.players[1]], "the screen follows this machine's keeper")
+	var lying := func(id: String) -> bool:
+		return get_nodes_in_group("finds").any(func(f): return f.id == id)
+	check(lying.call("star_rock") and not Finds_.has("star_rock"), "there's a board in the weed here too")
 	var start: Vector3 = main.player.global_position
 	Input.action_press("move_right")
 	await _wait(70)
@@ -96,6 +103,11 @@ func _go() -> void:
 	check(Net.messages_seen.has("Hello over the LAN"), "the host's message, on this HUD: %s" % str(Net.messages_seen))
 	check(main.hud._warn_label.text.contains("A warning for everyone") or main.hud._warn_label.text != "", "and its warning")
 	check(Net.fx_seen > 0, "effects and sounds sent over (%d)" % Net.fx_seen)
+	check(main.hud._report_card.visible and main.hud._report_label.text == "Something to read.", "the page the host's keeper found is on the card here")
+	check(Finds_.has("star_rock") and not lying.call("star_rock"), "the board the host's keeper took is in this logbook, and out of the weed")
+	check(Run.secrets.has("oilstore"), "the door they opened is open here")
+	check(await _until(func(): return Done.so_far("kicks") == 3, 300) and Done.has("CROSSING"), "what the crew's done is done here too")
+	check(not Done.has("NOT_A_MARK"), "but not what was the host's keeper's own")
 	_ack(true)
 
 	# 3: the shed's menu, run on the host, shown here.

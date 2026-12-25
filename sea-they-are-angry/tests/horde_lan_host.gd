@@ -28,6 +28,9 @@ func _go() -> void:
 	for i in 20:
 		await physics_frame
 	Net.fast = true
+	var Done = root.get_node("Achievements")
+	Done.forget()
+	load("res://scenes/finds/finds.gd").forget()
 	check(Net.host("Callum") == "", "hosting")
 	check(await _until(func(): return Net.lobby.size() == 2, 3600), "the other machine is in the lobby")
 	Net.start_game(false)
@@ -51,6 +54,14 @@ func _go() -> void:
 	g.scrap = 50
 	check(await _until(func(): return g.build.built.size() == 1, 1800), "it builds a barricade here")
 	check(g.scrap == 47, "for the crew's scrap (%d)" % g.scrap)
+	# The boarded store behind the pub, what's in it, and what the crew's done.
+	for b in get_nodes_in_group("boarded"):
+		b.hurt(1000.0)
+	load("res://scenes/finds/finds.gd").take("bottle_hold", other)
+	Done.earn("WAVE_4")
+	Done.earn("NOT_A_MARK", 0)
+	Done.earn("THE_BOOT", 1)
+	Done.count("pops", 5)
 	for i in 30:
 		await physics_frame
 	for i in 7:

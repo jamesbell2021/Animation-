@@ -41,6 +41,10 @@ func _go() -> void:
 	for i in 30:
 		await physics_frame
 	Net.fast = true
+	var Done = root.get_node("Achievements")
+	var Finds_ = load("res://scenes/finds/finds.gd")
+	Done.forget()
+	Finds_.forget()
 	check(Net.join("127.0.0.1", "Ewan") == "", "joining 127.0.0.1")
 	check(await _until(func(): return Net.lobby.size() == 2, 3600), "in the host's lobby")
 	check(await _until(func(): return current_scene != null and current_scene.get("swarm") != null and current_scene.swarm != null and current_scene.is_node_ready(), 7200), "the town loads when the host starts")
@@ -55,6 +59,16 @@ func _go() -> void:
 	var cells: Array = g.build.cells_for("barricade", f.global_position + Vector3(0.0, 0.0, 3.0), false)
 	HNet.send_build("barricade", cells[0], false)
 	check(await _until(func(): return g.build.built.size() == 1, 1800), "a barricade asked for is built on both")
+	var kegs = null
+	for n in g.get_tree().get_nodes_in_group("boarded"):
+		kegs = n
+	if kegs == null:
+		for n in g.find_children("KegStore", "", true, false):
+			kegs = n
+	check(await _until(func(): return kegs != null and kegs.open, 600), "the boards the host broke in are down here")
+	check(await _until(func(): return Finds_.has("bottle_hold"), 300) and get_nodes_in_group("finds").all(func(f): return f.id != "bottle_hold"), "and what was behind them is in this logbook")
+	check(await _until(func(): return Done.has("WAVE_4") and Done.so_far("pops") == 5, 300), "what the crew's done is done here too")
+	check(Done.has("THE_BOOT") and not Done.has("NOT_A_MARK"), "each keeper's own is theirs")
 	check(await _until(func(): return g.phase == "lost", 3600), "the end comes from the host")
 	check(await _until(func(): return g.folk.living() == 0, 600) and g.lost_to == "folk", "and the seven are gone here too")
 	print("ALL PASS" if fails == 0 else "FAILED %d" % fails)
