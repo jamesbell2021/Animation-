@@ -4,10 +4,14 @@ extends Node
 signal changed
 
 const PATH := "user://settings.cfg"
-const HEIGHTS := [180, 240, 360, 540, 0]   # at least this many lines of picture; 0 is the window's own
-const EDITION := 2                         # goes up when a saved picture setting should be forgotten
+const FINEST := -1   # drawn twice the size of the window and shrunk to fit, however slow that is
+const HEIGHTS := [180, 240, 360, 540, 720, 0, FINEST]   # at least this many lines of picture; 0 is the finest the machine can keep up with
+const EDITION := 3                              # goes up when saved picture settings should be forgotten
+## The picture settings, as a steady modern picture and as the console really drew it.
+const MODERN := {"lines": 0, "smooth": true, "dither": false, "warp": false, "wobble": false}
+const CONSOLE := {"lines": 240, "smooth": false, "dither": true, "warp": true, "wobble": true}
 const DEFAULTS := {
-	"lines": 360, "dither": true, "scanlines": false, "warp": true, "wobble": true,
+	"lines": 0, "smooth": true, "dither": false, "warp": false, "wobble": false, "scanlines": false,
 	"music": 0.6, "sfx": 0.8,
 	"pace": 1.0,            # how fast figures are moved and dice are rolled
 	"follow": true,         # the camera goes to where things are happening
@@ -21,8 +25,8 @@ func _ready() -> void:
 	var f := ConfigFile.new()
 	if f.load(PATH) == OK:
 		for k: String in DEFAULTS:
-			# 270 lines, the old default, didn't fit a 720-line window evenly, which made the picture shimmer.
-			if k == "lines" and f.get_value("settings", "edition", 1) < EDITION:
+			# These used to start as the console had them, which twinkled whenever the camera turned.
+			if k in MODERN and f.get_value("settings", "edition", 1) < EDITION:
 				continue
 			var v: Variant = f.get_value("settings", k, DEFAULTS[k])
 			if typeof(v) == typeof(DEFAULTS[k]):
@@ -34,9 +38,12 @@ func read(key: String) -> Variant:
 
 
 func write(key: String, value: Variant) -> void:
-	if values[key] == value:
-		return
-	values[key] = value
+	if values[key] != value:
+		write_all({key: value})
+
+
+func write_all(some: Dictionary) -> void:
+	values.merge(some, true)
 	changed.emit()
 	var f := ConfigFile.new()
 	for k: String in values:

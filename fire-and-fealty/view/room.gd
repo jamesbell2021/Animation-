@@ -68,8 +68,7 @@ static func build(size: Vector2) -> Node3D:
 	var m3 := MeshInstance3D.new()
 	m3.mesh = g.mesh()
 	m3.material_override = Sculptor.material().duplicate()
-	m3.material_override.set_shader_parameter("tex", MeshKit.atlas("res://textures/props.png"))
-	m3.material_override.set_shader_parameter("last_copy", 6.0)
+	MeshKit.dress(m3.material_override, "res://textures/props.png", 2)
 	root.add_child(m3)
 	return root
 

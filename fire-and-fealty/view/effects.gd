@@ -18,6 +18,11 @@ var _info := PackedFloat32Array()      # per particle: age, life, size, growth, 
 const F := 10
 var _smoulder := 0.0
 
+var _places: Array[Transform3D] = []   # what is on show this frame, before it is put in order
+var _tints := PackedColorArray()
+var _looks := PackedColorArray()
+var _order := PackedInt64Array()
+
 
 func _init() -> void:
 	_pos.resize(MAX)
@@ -26,6 +31,9 @@ func _init() -> void:
 	_info.resize(MAX * F)
 	var q := QuadMesh.new()
 	q.size = Vector2.ONE
+	_places.resize(MAX + 64)
+	_tints.resize(MAX + 64)
+	_looks.resize(MAX + 64)
 	multimesh = MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_colors = true
@@ -35,7 +43,8 @@ func _init() -> void:
 	multimesh.visible_instance_count = 0
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/sprite.gdshader")
-	m.set_shader_parameter("tex", load("res://textures/sprites.png"))
+	MeshKit.dress(m, "res://textures/sprites.png", 4)
+	m.render_priority = 2   # after everything else that is see-through
 	material_override = m
 	custom_aabb = AABB(Vector3(-20, -5, -20), Vector3(90, 40, 80))
 
@@ -152,16 +161,12 @@ func _process(delta: float) -> void:
 
 
 func _draw_all() -> void:
-	var mm := multimesh
 	for i in _n:
 		var j := i * F
 		var t := _info[j] / _info[j + 1]
-		var cell := _info[j + 5] + minf(_info[j + 6] - 1.0, floorf(t * _info[j + 6]))
-		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * _info[j + 2]), _pos[i]))
 		var c := _col[i]
 		c.a = clampf((1.0 - t) * 2.2, 0.0, 1.0)
-		mm.set_instance_color(i, c)
-		mm.set_instance_custom_data(i, Color(cell, _info[j + 9], _info[j + 7], 0))
+		_show(i, _pos[i], _info[j + 2], c, _info[j + 5] + minf(_info[j + 6] - 1.0, floorf(t * _info[j + 6])), _info[j + 9], _info[j + 7])
 	var at := _n
 	var clock := Time.get_ticks_msec() * 0.001
 	for h: int in fires:
@@ -170,9 +175,7 @@ func _draw_all() -> void:
 			if at >= MAX + 60:
 				break
 			var beat := clock * 9.0 + h * 1.7 + k * 2.3
-			mm.set_instance_transform(at, Transform3D(Basis.from_scale(Vector3.ONE * (0.95 + 0.14 * sin(beat * 1.3))), p + Vector3(0, 0.42, 0)))
-			mm.set_instance_color(at, Color.WHITE)
-			mm.set_instance_custom_data(at, Color(floorf(fposmod(beat, 4.0)), 1.0, 0, 0))
+			_show(at, p + Vector3(0, 0.42, 0), 0.95 + 0.14 * sin(beat * 1.3), Color.WHITE, floorf(fposmod(beat, 4.0)), 1.0, 0.0)
 			at += 1
 			k += 1
 	for f in dizzy:
@@ -180,8 +183,29 @@ func _draw_all() -> void:
 			break
 		for k in 3:
 			var a := clock * 3.5 + TAU * k / 3
-			mm.set_instance_transform(at, Transform3D(Basis.from_scale(Vector3.ONE * 0.26), f.top() + Vector3(cos(a) * 0.38, 0.02 + sin(a * 2.0) * 0.05, sin(a) * 0.38)))
-			mm.set_instance_color(at, Color.WHITE)
-			mm.set_instance_custom_data(at, Color(STAR, 0, a, 0))
+			_show(at, f.top() + Vector3(cos(a) * 0.38, 0.02 + sin(a * 2.0) * 0.05, sin(a) * 0.38), 0.26, Color.WHITE, STAR, 0.0, a)
 			at += 1
-	mm.visible_instance_count = at
+	_hand_over(at)
+
+
+func _show(i: int, at: Vector3, size: float, tint: Color, cell: float, upright: float, roll: float) -> void:
+	_places[i] = Transform3D(Basis.from_scale(Vector3.ONE * size), at)
+	_tints[i] = tint
+	_looks[i] = Color(cell, upright, roll, 0)
+
+
+## See-through things have to be drawn furthest first, or a puff of smoke would cut a hole in the one behind it.
+func _hand_over(count: int) -> void:
+	var cam := get_viewport().get_camera_3d()
+	var ahead := -cam.global_basis.z if cam else Vector3.FORWARD
+	_order.resize(count)
+	# Distance and place in the list packed into one number, so that the engine's own sort does the work.
+	for i in count:
+		_order[i] = int(1000000.0 - _places[i].origin.dot(ahead) * 1000.0) * 1024 + i
+	_order.sort()
+	for slot in count:
+		var i := _order[slot] & 1023
+		multimesh.set_instance_transform(slot, _places[i])
+		multimesh.set_instance_color(slot, _tints[i])
+		multimesh.set_instance_custom_data(slot, _looks[i])
+	multimesh.visible_instance_count = count

@@ -12,7 +12,8 @@ func _initialize() -> void:
 	vp.size = Vector2i(960, 540)
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(vp)
-	RenderingServer.global_shader_parameter_set("snap_res", Vector2(960, 540))
+	RenderingServer.global_shader_parameter_set("snap_res", Vector2(960, 540) * 256.0)
+	vp.msaa_3d = Viewport.MSAA_4X
 	var t0 := Time.get_ticks_msec()
 	var bb := BoardBuilder.new(b)
 	var g := bb.ground_mesh()

@@ -206,8 +206,10 @@ func _describe() -> void:
 # ---------------------------------------------------------------- options
 
 func _options() -> Control:
-	var v := Look.column([Look.title("Options", 48)])
-	v.add_child(_choice("Picture", "lines", Settings.HEIGHTS, func(x: int) -> String: return "%d lines" % x if x else "as sharp as the window"))
+	var v := Look.column([])
+	v.add_child(_picture_style())
+	v.add_child(_choice("Sharpness", "lines", Settings.HEIGHTS, func(x: int) -> String: return "%d lines" % x if x > 0 else ("always the finest" if x < 0 else "automatic")))
+	v.add_child(_switch("Smooth edges and textures", "smooth"))
 	v.add_child(_switch("Fifteen-bit colour with dither", "dither"))
 	v.add_child(_switch("Swimming textures", "warp"))
 	v.add_child(_switch("Wobbling models", "wobble"))
@@ -217,11 +219,28 @@ func _options() -> Control:
 	v.add_child(_slider("Speed of play", "pace", 0.5, 3.0))
 	v.add_child(_switch("Camera follows the action", "follow"))
 	v.add_child(_switch("Skip steps nobody can use", "auto_end"))
-	v.add_child(Look.spacer(6))
-	v.add_child(Look.button("Done", back))
+	v.size_flags_horizontal = SIZE_EXPAND_FILL
+	var rows := ScrollContainer.new()
+	rows.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rows.add_child(v)
+	# As tall as the list, unless that would push Done off the bottom of a phone held sideways.
+	v.minimum_size_changed.connect(func() -> void: rows.custom_minimum_size.y = minf(v.get_combined_minimum_size().y, size.y - 170))
 	var p := PanelContainer.new()
-	p.add_child(v)
+	p.add_child(Look.column([Look.title("Options", 48), rows, Look.spacer(6), Look.button("Done", back)]))
 	return _middle(p, 560)
+
+
+## Sets the next five rows at once. Somebody who has picked their own mixture is told so.
+func _picture_style() -> Control:
+	var is_now := func(style: Dictionary) -> bool: return style.keys().all(func(k: String) -> bool: return Settings.read(k) == style[k])
+	var console: bool = is_now.call(Settings.CONSOLE)
+	var b := Button.new()
+	b.text = "1997 console" if console else ("sharp and steady" if is_now.call(Settings.MODERN) else "your own")
+	b.pressed.connect(func() -> void:
+		Sound.play("click")
+		Settings.write_all(Settings.MODERN if console else Settings.CONSOLE)
+		show_page("options"))
+	return _row("Picture", b)
 
 
 func _row(text: String, c: Control) -> Control:

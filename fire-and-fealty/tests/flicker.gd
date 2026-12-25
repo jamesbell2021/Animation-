@@ -1,10 +1,14 @@
 extends Node
-## Counts flicker: pixels that change as the camera creeps along and change straight back again on the next frame.
-## A steady picture slides; only a fault (or fire) goes there and back. Needs a display.
-##   godot --path . res://tests/flicker.tscn -- --no-splash --battle=siege [--steps=2] [--warp=0.5] [--soften=0.5] [--still] [--save=DIR]
-## Prints thousandths of the picture that flicker per frame, for several views of the table.
+## Measures how much the finished picture twinkles as the camera turns, exactly as it reaches the screen. Needs a display.
+##   godot --path . res://tests/flicker.tscn -- --no-splash --battle=siege [--set=dither:0,warp:0,lines:720] [--views=close,eye] [--still] [--save=DIR]
+##
+## The camera turns by a fraction of a pixel a frame, which is where a turn at full speed leaves every edge too, only
+## at random. A steady picture then changes smoothly. For several views of the table this prints two numbers:
+##   twinkle   thousandths of the picture that jump and jump straight back again, per frame
+##   rough     how unevenly brightness changes from frame to frame, on average, out of 255
 
-const FRAMES := 14
+const FRAMES := 12
+const STEP := 7           # look at one pixel in seven: plenty, and seven times quicker
 const VIEWS := {
 	"whole": [0.0, 0.95, 41.0], "battle": [0.35, 0.7, 24.0], "close": [0.8, 0.5, 13.0], "eye": [0.3, 0.2, 10.0],
 }
@@ -14,6 +18,13 @@ var opts := {}
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		opts[a.trim_prefix("--").get_slice("=", 0)] = a.get_slice("=", 1)
+	# Straight into the values, so the player's own settings file isn't touched.
+	for key: String in Settings.DEFAULTS:
+		Settings.values[key] = Settings.DEFAULTS[key]
+	Settings.values.lines = Settings.FINEST   # what a machine that can keep up settles on
+	for pair: String in opts.get("set", "").split(",", false):
+		var key := pair.get_slice(":", 0)
+		Settings.values[key] = type_convert(float(pair.get_slice(":", 1)), typeof(Settings.DEFAULTS[key]))
 	var game: Game = load("res://scenes/main.tscn").instantiate()
 	add_child(game)
 	await get_tree().create_timer(2.5).timeout
@@ -21,53 +32,55 @@ func _ready() -> void:
 	game.menus.visible = false
 	game.process_mode = Node.PROCESS_MODE_DISABLED
 	game.table.mark([])
-	if opts.has("steps"):
-		RenderingServer.global_shader_parameter_set("snap_res", Vector2(game.view.size) * float(opts.steps))
-	for m: ShaderMaterial in [BoardBuilder.material(), BoardBuilder.ghost_material(), BoardBuilder.water_material(), Sculptor.material()]:
-		if opts.has("warp") and m != Sculptor.material():
-			m.set_shader_parameter("warp", float(opts.warp))
-		if opts.has("soften"):
-			m.set_shader_parameter("soften", float(opts.soften))
+	# The moat moves by the clock, not by the frame. It is measured with --still.
+	if not opts.has("still"):
+		BoardBuilder.water_material().set_shader_parameter("scroll", Vector2.ZERO)
 	var rig := game.rig
 	var line := ""
-	for name_: String in VIEWS:
+	var sum := Vector2.ZERO
+	for i in 10:   # a slow machine is a few pictures behind to begin with
+		await RenderingServer.frame_post_draw
+	var views: PackedStringArray = opts.get("views", ",".join(VIEWS.keys())).split(",")
+	for name_ in views:
 		var v: Array = VIEWS[name_]
 		var shots: Array[Image] = []
-		for i in FRAMES:
-			# A slow turn with a little lean: a third of a pixel or so a frame.
-			var creep := 0 if opts.has("still") else i
-			rig.yaw = v[0] + creep * 0.0011
-			rig.pitch = v[1] + creep * 0.0004
+		for i in range(-1, FRAMES):
+			var turn := 0 if opts.has("still") else i
+			rig.yaw = v[0] + turn * 0.0005
+			rig.pitch = v[1] + turn * 0.0002
 			rig.distance = v[2]
 			rig.snap()
 			await RenderingServer.frame_post_draw
 			await RenderingServer.frame_post_draw
-			shots.append(game.view.get_texture().get_image())
-		line += "%s %5.1f  " % [name_, _flicker(shots, name_)]
-	print("FLICKER %s %s" % [opts.get("battle", ""), line])
+			if i >= 0:   # the first picture of a view may still show the one before
+				shots.append(get_viewport().get_texture().get_image())
+		var got := _measure(shots, name_)
+		sum += got
+		line += "%s %5.1f %4.2f | " % [name_, got.x, got.y]
+	print("TWINKLE %-7s %sall %5.1f %4.2f" % [opts.get("battle", ""), line, sum.x / views.size(), sum.y / views.size()])
 	get_tree().quit()
 
 
-func _flicker(shots: Array[Image], view_name: String) -> float:
-	var w := shots[0].get_width()
-	var h := shots[0].get_height()
+func _measure(shots: Array[Image], view_name: String) -> Vector2:
+	if opts.has("save"):
+		for i in shots.size():
+			shots[i].save_png("%s/%s_%02d.png" % [opts.save, view_name, i])
 	var data: Array[PackedByteArray] = []
 	for s in shots:
 		s.convert(Image.FORMAT_L8)
 		data.append(s.get_data())
-	var heat := Image.create(w, h, false, Image.FORMAT_L8)
-	var total := 0
-	for i in w * h:
-		var n := 0
-		for t in range(1, FRAMES - 1):
-			var before: int = data[t - 1][i]
-			var there: int = data[t][i] - before
-			if absi(there) >= 14 and absi(data[t + 1][i] - before) * 3 <= absi(there):
-				n += 1
-		if n:
-			total += n
-			heat.set_pixel(i % w, i / w, Color(minf(1.0, 0.25 + n * 0.2), 0, 0))
-	if opts.has("save"):
-		heat.save_png("%s/%s_heat.png" % [opts.save, view_name])
-		shots[0].save_png("%s/%s.png" % [opts.save, view_name])
-	return 1000.0 * total / (w * h * (FRAMES - 2))
+	var jumps := 0
+	var rough := 0
+	var looked := 0
+	for t in range(1, FRAMES - 1):
+		var a := data[t - 1]
+		var b := data[t]
+		var c := data[t + 1]
+		for i in range(t % STEP, b.size(), STEP):
+			var there := b[i] - a[i]
+			var back := c[i] - a[i]
+			rough += absi(back - 2 * there)
+			looked += 1
+			if absi(there) >= 10 and absi(back) * 3 <= absi(there):
+				jumps += 1
+	return Vector2(1000.0 * jumps, rough) / looked

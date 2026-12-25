@@ -43,7 +43,7 @@ func _init() -> void:
 	add_child(tray)
 	_die.mesh = _cast_die()
 	_paint = Sculptor.material().duplicate()
-	_paint.set_shader_parameter("tex", MeshKit.atlas("res://textures/dice.png"))
+	MeshKit.dress(_paint, "res://textures/dice.png", 4)
 	_die.material_override = _paint
 	_die.scale = Vector3.ONE * SCALE
 	add_child(_die)

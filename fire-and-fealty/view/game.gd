@@ -7,6 +7,10 @@ extends Control
 enum { TITLE, READY, BUSY, OVER }
 
 const SAVE := "user://battle.json"
+# How many of the window's pixels one of the picture's may cover, side to side. Always a whole number, or the four
+# picture pixels to one of the window's that make the steadiest picture of all.
+const PIXELS := [0.5, 1.0, 2.0, 3.0, 4.0, 6.0]
+const FEWEST_LINES := 340.0
 const HINTS := ["Short bows: pick up an archer, then choose a target.", "Crossbows, guns and engines: pick a figure, then a target.",
 	"Movement: pick up a figure, then choose where to put it down.", "Short bows again: archers get a second shot.", "Hand to hand: pick a figure, then the neighbour to attack."]
 
@@ -41,6 +45,12 @@ var _pad_at := Vector2.ZERO
 var _title_battle: Battle
 var _laying := false
 var _picture := Vector2(640, 360)   # how much of the 3D view the window shows, in its own pixels
+var _pixel := 1.0                # which of PIXELS is in use
+# The most pixels the picture may have. A slow machine is allowed fewer: see _watch_speed.
+var _allowance := 2.0e6 if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") else 8.4e6
+var _watched := 0.0
+var _frames := 0
+var _late := 0
 var _run := 0                    # goes up when a battle is abandoned, so old coroutines stop
 
 
@@ -63,6 +73,7 @@ func _ready() -> void:
 	var paint := ShaderMaterial.new()
 	paint.shader = load("res://shaders/screen.gdshader")
 	paint.set_shader_parameter("view", view.get_texture())
+	paint.set_shader_parameter("view_smooth", view.get_texture())
 	_screen.material = paint
 	add_child(_screen)
 	add_child(hud)
@@ -117,6 +128,18 @@ func _start_from_command_line() -> bool:
 	return true
 
 
+## The smallest pixels that keep the picture within `most` of them.
+func _finest(glass: Vector2, most: float) -> float:
+	var best: float = PIXELS[0]
+	for p: float in PIXELS:
+		if p > 1.0 and minf(glass.x, glass.y) / p < FEWEST_LINES:
+			break
+		best = p
+		if glass.x * glass.y / (p * p) <= most:
+			break
+	return best
+
+
 func _apply_settings() -> void:
 	# Every pixel of the picture covers a whole number of the window's, the same number for all of them. If some
 	# were two wide and some three, fine patterns would crawl whenever the camera moved. So the setting is the
@@ -124,16 +147,23 @@ func _apply_settings() -> void:
 	var glass := Vector2(get_window().size).max(Vector2(64, 64))
 	var short := minf(glass.x, glass.y)
 	var lines: int = Settings.read("lines")
-	var times := maxf(1.0, floorf(short / lines) if lines else ceilf(short / 1080.0))
-	_picture = glass / times
+	_pixel = maxf(1.0, floorf(short / lines)) if lines > 0 else _finest(glass, 1.5e7 if lines == Settings.FINEST else _allowance)
+	_picture = glass / _pixel
 	view.size = Vector2i(_picture.ceil())
 	rig.viewport_aspect = _picture.x / _picture.y
+	var smooth: bool = Settings.read("smooth")
+	RenderingServer.global_shader_parameter_set("smooth_picture", smooth)
+	# At twice the size as well: leave it out there and swords and wall tops sparkle eight times as much (tests/flicker).
+	view.msaa_3d = Viewport.MSAA_4X if smooth else Viewport.MSAA_DISABLED
+	hud.sharpen(smooth)
 	# Without the wobble, corners land on a grid far finer than a pixel.
 	RenderingServer.global_shader_parameter_set("snap_res", Vector2(view.size) * (1.0 if Settings.read("wobble") else 256.0))
 	var paint: ShaderMaterial = _screen.material
 	paint.set_shader_parameter("res", _picture)
+	paint.set_shader_parameter("finer", _pixel < 1.0)
 	paint.set_shader_parameter("dither", 1.0 if Settings.read("dither") else 0.0)
 	paint.set_shader_parameter("scanlines", 1.0 if Settings.read("scanlines") else 0.0)
+	paint.set_shader_parameter("tv_lines", glass.y / (_pixel if _pixel >= 2.0 else maxf(2.0, floorf(short / 240.0))))
 	for m: ShaderMaterial in [BoardBuilder.material(), BoardBuilder.ghost_material(), BoardBuilder.water_material()]:
 		m.set_shader_parameter("warp", 0.75 if Settings.read("warp") else 0.0)
 	# On a phone everything on screen has to be bigger to be read and pressed, and a tall window
@@ -806,7 +836,29 @@ func _full_screen() -> void:
 	w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
 
 
+## A sharp picture is no use at ten frames a second. Left to choose for itself, the game halves what it allows the
+## picture whenever most frames come late. Drawing at twice the window's size is a luxury, so there it is stricter.
+func _watch_speed(delta: float) -> void:
+	# Longer than this isn't a slow machine, it's a window somebody has put away.
+	if Settings.read("lines") != 0 or delta > 0.9:
+		return
+	var luxury := _pixel < 1.0
+	_watched += delta
+	_frames += 1
+	_late += int(delta > 1.0 / (45.0 if luxury else 26.0))
+	if _watched < (2.5 if luxury else 6.0):
+		return
+	# Most frames, not the average: one long stall while a battle is laid out says nothing about the machine.
+	if _late * 2 > _frames:
+		_allowance = view.size.x * view.size.y * 0.5
+		_apply_settings()
+	_watched = 0.0
+	_frames = 0
+	_late = 0
+
+
 func _process(delta: float) -> void:
+	_watch_speed(delta)
 	table.focus = rig.target
 	if state == TITLE:
 		rig.yaw += delta * 0.05

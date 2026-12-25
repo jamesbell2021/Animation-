@@ -43,7 +43,7 @@ If the page lists online multiplayer anywhere (tags, or *Multiplayer* under More
 ```
 The table is laid, the figures are painted, and somebody has set fire to the barn.
 
-Fire & Fealty is a turn-based medieval skirmish for one or two players, fought with lead miniatures on a wooden table and drawn the way a 1997 console would have drawn it: chunky models, swimming textures and all. Pick your figures up, put them down, roll the die, and leave the fallen where they drop.
+Fire & Fealty is a turn-based medieval skirmish for one or two players, fought with lead miniatures on a wooden table and drawn with the chunky models and square-edged textures of a 1997 console game. Pick your figures up, put them down, roll the die, and leave the fallen where they drop.
 
 THIS IS A NEW VERSION
 The neon original has been rebuilt as a tabletop battle. The rules and all nine battles are the same; everything you see and hear is new. Online play isn't in this version: it's you against the computer, or two people at one screen.
@@ -72,7 +72,7 @@ ON THE TABLE
 - Every figure has a name, a face and a painted base
 - A ten-sided die that rolls the real result in the tray
 - Lute, shawm and drum music, with a tune for each board
-- Turn the wobble, dither and low resolution up, down or off
+- A sharp, steady picture, or the full 1997 console look with its wobble and dither: your choice
 - Mouse, keyboard, touch or gamepad
 - Your battle is saved as you play
 
@@ -88,7 +88,7 @@ Made by 3BL_Indie.
 
 ```
 IN YOUR BROWSER
-Press Run game, then Play. The first load is about 13 MB.
+Press Run game, then Play. The first load is about 15 MB.
 
 WINDOWS (64-bit)
 Unzip and run FireAndFealty.exe. The game isn't code-signed, so Windows may show "Windows protected your PC": choose More info, then Run anyway.
@@ -118,17 +118,18 @@ itch.io asks whether the project contains the output of generative AI. The decla
 | Links | `#FFBD4D` |
 | Buttons | `#B3261E` |
 
-## Devlog post for 1.0.2
+## Devlog post for 1.1.0
 
 ```
-1.0.2: steadier picture, and fire the right way up
+1.1.0: sharp and steady
 
-Fire & Fealty has had a good polish.
+This one is for everybody who found the picture too twinkly when the camera turned.
 
-- No more flicker. Grass, stone and timber no longer shimmer in the distance, and wall corners no longer flash.
-- A sharper picture. Still low resolution and proud of it, but every pixel is now the same size.
-- Fire burns upwards. The flames had been upside down all along.
-- A new switch. If the PS1 wobble isn't for you, turn off Wobbling models in the options.
+- A steady picture. Grass, stonework, swords and wall tops no longer sparkle as you walk round the table.
+- A sharp picture. The table is drawn at the full size of your window, with smooth edges and crisp textures.
+- Neater building work. Wall tops, door posts and beams have stones and timbers of the right size.
+- Smoke, lifted roofs and trees fade properly instead of turning into a mesh of dots.
+- Miss the wobble? Options, Picture, 1997 console puts back the low resolution, the dither and the shivering models.
 
-The rules haven't changed.
+Your old picture settings start afresh. The rules haven't changed.
 ```

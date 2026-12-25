@@ -16,6 +16,7 @@ func _initialize() -> void:
 	sky.environment.background_color = Color("2a1410")
 	view.add_child(sky)
 	RenderingServer.global_shader_parameter_set("snap_res", Vector2(SMALL, SMALL))
+	RenderingServer.global_shader_parameter_set("smooth_picture", false)
 	RenderingServer.global_shader_parameter_set("lamp_pos", Vector3(4, 7, 7))
 	RenderingServer.global_shader_parameter_set("fire_a", Vector4(-1.6, 0.6, -1.2, 2.6))
 	var knight := MeshInstance3D.new()

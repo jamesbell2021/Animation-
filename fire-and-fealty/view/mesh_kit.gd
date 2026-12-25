@@ -6,7 +6,7 @@ extends RefCounted
 var atlas_cells: int        # cells along one side of the atlas
 var transform := Transform3D.IDENTITY
 
-static var _atlases := {}
+static var _atlases := {}   # path -> Texture2DArray
 
 var _v := PackedVector3Array()
 var _n := PackedVector3Array()
@@ -18,19 +18,32 @@ func _init(cells: int) -> void:
 	atlas_cells = cells
 
 
-## A texture together with its half, quarter, eighth... size copies. Swatches are a power of two across and
-## start on a multiple of their size, so each copy averages a swatch only with itself.
-static func atlas(path: String) -> Texture2D:
+## Gives a ps1.gdshader material its texture: an atlas cut into swatches, each a layer of its own together with its
+## half, quarter, eighth... size copies. In one flat texture the small copies would run into their neighbours.
+@warning_ignore("integer_division")
+static func dress(paint: ShaderMaterial, path: String, cells: int) -> void:
 	if not _atlases.has(path):
 		var img: Image = load(path).get_image()
-		img.generate_mipmaps()
-		_atlases[path] = ImageTexture.create_from_image(img)
-	return _atlases[path]
+		if img.is_compressed():
+			img.decompress()
+		img.convert(Image.FORMAT_RGBA8)
+		img.fix_alpha_edges()   # or the smaller copies would mix the invisible texels' black into the edges
+		var side := img.get_width() / cells
+		var layers: Array[Image] = []
+		for i in cells * cells:
+			var one := img.get_region(Rect2i(i % cells * side, i / cells * side, side, side))
+			one.generate_mipmaps()
+			layers.append(one)
+		var all := Texture2DArray.new()
+		all.create_from_images(layers)
+		_atlases[path] = all
+	paint.set_shader_parameter("tex", _atlases[path])
+	paint.set_shader_parameter("cells", float(cells))
 
 
 @warning_ignore("integer_division")
 func _uv(cell: int, uv: Vector2) -> Vector2:
-	# A hair inside the swatch, so nearest-pixel sampling never picks up its neighbour.
+	# A hair inside the swatch, so the shader can tell which one it is from any corner.
 	uv = uv.clamp(Vector2.ZERO, Vector2.ONE) * 0.97 + Vector2(0.015, 0.015)
 	return (Vector2(cell % atlas_cells, cell / atlas_cells) + uv) / atlas_cells
 
@@ -49,10 +62,19 @@ func tri(a: Vector3, b: Vector3, c: Vector3, col: Color, cell: int, ua := Vector
 	vert(c, n, col if cc.r < 0 else cc, cell, uc)
 
 
-## Corners clockwise seen from outside: bottom left, top left, top right, bottom right.
-func quad(bl: Vector3, tl: Vector3, tr: Vector3, br: Vector3, low: Color, cell: int, high := Color(-1, 0, 0), uv := Rect2(0, 0, 1, 1)) -> void:
+## Corners clockwise seen from outside: bottom left, top left, top right, bottom right. A long thin face, such as the
+## top of a wall, takes only a strip of the swatch: all 64 texels squeezed across it would twinkle at any resolution.
+func quad(bl: Vector3, tl: Vector3, tr: Vector3, br: Vector3, low: Color, cell: int, high := Color(-1, 0, 0), uv := Rect2()) -> void:
 	if high.r < 0:
 		high = low
+	if not uv.has_area():
+		uv = Rect2(0, 0, 1, 1)
+		var wide := maxf(bl.distance_to(br), tl.distance_to(tr))
+		var tall := maxf(bl.distance_to(tl), br.distance_to(tr))
+		if wide < tall * 0.5:
+			uv.size.x = maxf(wide / tall, 0.05)
+		elif tall < wide * 0.5:
+			uv.size.y = maxf(tall / wide, 0.05)
 	var u0 := uv.position
 	var u1 := uv.end
 	tri(bl, tl, tr, low, cell, Vector2(u0.x, u1.y), u0, Vector2(u1.x, u0.y), high, high)

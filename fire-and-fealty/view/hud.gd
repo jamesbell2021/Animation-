@@ -36,6 +36,8 @@ var _card_text: RichTextLabel
 var _card_name: Label
 var _model := MeshInstance3D.new()
 var _turntable := SubViewport.new()
+var _portrait: TextureRect
+var _tray_pic: TextureRect
 var _shown := -1
 var _buttons := {}
 var _bar: VBoxContainer
@@ -155,8 +157,18 @@ func _tool(text: String, tip: String, s: Signal, key := "") -> Button:
 	return b
 
 
+## The figure in the corner and the die are drawn in little pictures of their own, which follow the big one: sharp and
+## smooth, or small and blown up.
+func sharpen(smooth: bool) -> void:
+	_turntable.size = Vector2i(336, 336) if smooth else Vector2i(84, 84)
+	tray.size = Vector2i(640, 440) if smooth else Vector2i(200, 138)
+	for v: SubViewport in [_turntable, tray]:
+		v.msaa_3d = Viewport.MSAA_4X if smooth else Viewport.MSAA_DISABLED
+	for pic in [_portrait, _tray_pic]:
+		pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if smooth else CanvasItem.TEXTURE_FILTER_NEAREST
+
+
 func _build_card() -> void:
-	_turntable.size = Vector2i(84, 84)
 	_turntable.own_world_3d = true
 	_turntable.transparent_bg = true
 	_turntable.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -172,7 +184,7 @@ func _build_card() -> void:
 	pic.texture = _turntable.get_texture()
 	pic.custom_minimum_size = Vector2(168, 168)
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_portrait = pic
 	pic.mouse_filter = MOUSE_FILTER_IGNORE
 	_card_name = Look.title("", 34)
 	_card_text = Look.rich("", 236)
@@ -215,7 +227,7 @@ func _build_dice() -> void:
 	pic.texture = tray.get_texture()
 	pic.custom_minimum_size = Vector2(320, 220)
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_tray_pic = pic
 	pic.mouse_filter = MOUSE_FILTER_IGNORE
 	_dice_title = Look.label("", Look.BODY)
 	_dice_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

@@ -1,8 +1,8 @@
 # Fire & Fealty: Tabletop
 
-The medieval hex skirmish *Fire & Fealty*, remade as a battle fought with painted lead figures on a war-table and
-drawn the way a 1997 console would have drawn it. Nine battles on four boards, against the computer or a friend at
-the same table. Godot 4.3, GDScript, GL Compatibility renderer.
+The medieval hex skirmish *Fire & Fealty*, remade as a battle fought with painted lead figures on a war-table, with
+the chunky models and square texels of a 1997 console game. Nine battles on four boards, against the computer or a
+friend at the same table. Godot 4.3, GDScript, GL Compatibility renderer.
 
 The rules are the original's, unchanged. What's new is everything you see and hear.
 
@@ -57,7 +57,7 @@ core/      the rules: no nodes, no drawing, no clock
 view/      the table: everything you see
 autoload/  settings and sound
 data/      boards, figures, battles and combat tables as JSON
-shaders/   the PlayStation part
+shaders/   the 1997 part
 tools/     make the textures, sounds and icon; split the web build
 web/       the loading page
 tests/     see below
@@ -75,18 +75,26 @@ those check legality themselves.
 shared texture, 260 to 814 triangles each, and caches the mesh. Two men in the same kit are given different faces
 and stances from their names.
 
-**What makes it look like a PlayStation** (`shaders/`):
+**What makes it look like 1997** (`shaders/`): few corners, 64-texel swatches with the texels left square, and light
+worked out per vertex from one lamp and the four nearest fires.
 
-- the 3D is drawn at about 360 lines and blown up without smoothing, by a whole number, so every pixel is the same size;
-- vertices snap to whole pixels of that picture, so models shiver as the camera moves (they slide along their own
-  faces to get there, which keeps thin layers from trading places: `snap.gdshaderinc`);
-- textures are mapped without perspective correction, so they swim (blended at 75%, because all of it is hard to play
-  chess on);
-- far away, textures switch to smaller copies of themselves, so grass and stone don't boil;
-- light is worked out per vertex, from one lamp and the four nearest fires;
-- colour is cut to fifteen bits with a 4 x 4 ordered dither.
+**What keeps it steady when the camera turns:**
 
-All of it can be turned up, down or off under Options.
+- `MeshKit.dress` cuts each atlas into a texture array, one swatch to a layer with its own smaller copies, so blending
+  never mixes a swatch with its neighbour;
+- `steady.gdshaderinc` keeps the inside of a texel flat and blends across the line between two of them over exactly one
+  pixel, so lines slide instead of hopping;
+- a long thin face takes only a strip of its swatch (`MeshKit.quad`), so no texels are crushed into a sliver;
+- edges have four samples a pixel, and the picture is drawn at twice the size of the window and averaged down. This
+  does the most good and costs the most, so a machine that can't keep it up gets the window's own size, and a really
+  slow one a coarser picture still (`Game._watch_speed`);
+- smoke and lifted roofs are truly see-through, not stippled.
+
+**The console's own faults** are under Options, together as "1997 console" or one by one. They all twinkle in a turn,
+which is why they start switched off: one texel picked per pixel and no smooth edges; vertices snapped to whole pixels
+(they slide along their own faces to get there, which keeps thin layers from trading places: `snap.gdshaderinc`);
+textures mapped without perspective correction, blended at 75%; and fifteen-bit colour with a 4 x 4 ordered dither.
+The picture is always blown up by a whole number, so every pixel is the same size.
 
 ## Tests
 
@@ -99,7 +107,8 @@ godot --headless --path . res://tests/playthrough.tscn -- --no-splash --play=tax
 ```
 
 `layers_test` looks for faces that lie in exactly the same place, which flicker, on every board and figure.
-`flicker` counts the pixels that change and change back as the camera creeps along; it needs a display.
+`flicker` turns the camera by a fraction of a pixel a frame and measures how much the finished picture jumps about; it
+needs a display, and `--set=smooth:0,wobble:1` compares other picture settings.
 
 `parity_test` replays 63 games, seven of each battle, and compares a hash of the whole state after every action with
 one recorded from the original JavaScript: 23,954 states, no differences.

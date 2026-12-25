@@ -20,7 +20,6 @@ const HERALDRY := {"Sir Gaston": 7, "Sir Roland": 0, "Sir Clugney": 9, "Sir Conr
 const HEATER := [Vector2(-0.2, 0.22), Vector2(0.2, 0.22), Vector2(0.2, 0), Vector2(0.12, -0.17), Vector2(0, -0.28), Vector2(-0.12, -0.17), Vector2(-0.2, 0)]
 
 static var _material: ShaderMaterial
-static var _ghost: ShaderMaterial
 static var _cache := {}
 
 var k: MeshKit
@@ -33,18 +32,9 @@ static func material() -> ShaderMaterial:
 	if not _material:
 		_material = ShaderMaterial.new()
 		_material.shader = load("res://shaders/ps1.gdshader")
-		_material.set_shader_parameter("tex", MeshKit.atlas("res://textures/paint.png"))
-		_material.set_shader_parameter("warp", 0.0)
-		_material.set_shader_parameter("last_copy", 5.0)
+		MeshKit.dress(_material, "res://textures/paint.png", 8)
 		_material.set_shader_parameter("tint", Color(1.12, 1.12, 1.12))
 	return _material
-
-
-static func ghost_material() -> ShaderMaterial:
-	if not _ghost:
-		_ghost = material().duplicate()
-		_ghost.set_shader_parameter("ghost", true)
-	return _ghost
 
 
 ## `what` is a figure type, or "horse" for one that has lost its rider.

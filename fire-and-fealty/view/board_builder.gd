@@ -26,21 +26,22 @@ static func material() -> ShaderMaterial:
 	if not _mat:
 		_mat = ShaderMaterial.new()
 		_mat.shader = load("res://shaders/ps1.gdshader")
-		_mat.set_shader_parameter("tex", MeshKit.atlas("res://textures/board.png"))
+		MeshKit.dress(_mat, "res://textures/board.png", 4)
 	return _mat
 
 
 static func ghost_material() -> ShaderMaterial:
 	if not _ghost:
 		_ghost = material().duplicate()
-		_ghost.set_shader_parameter("ghost", true)
+		_ghost.shader = load("res://shaders/ps1_ghost.gdshader")
+		_ghost.render_priority = 1   # over the hex markers, under the smoke
 	return _ghost
 
 
 static func water_material() -> ShaderMaterial:
 	if not _water:
 		_water = material().duplicate()
-		# Texels a second. Not a multiple of each other, so that the two directions step in turn.
+		# Texels a second.
 		_water.set_shader_parameter("scroll", Vector2(0.9, 1.4))
 	return _water
 

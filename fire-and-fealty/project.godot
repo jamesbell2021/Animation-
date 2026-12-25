@@ -4,8 +4,8 @@ config_version=5
 [application]
 
 config/name="Fire & Fealty: Tabletop"
-config/description="A medieval hex skirmish fought with painted lead figures on a war-table, drawn the way a 1997 console would have drawn it."
-config/version="1.0.2"
+config/description="A medieval hex skirmish fought with painted lead figures on a war-table, in the style of a 1997 console game."
+config/version="1.1.0"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/icon="res://icon.png"
@@ -36,10 +36,15 @@ renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=false
 textures/canvas_textures/default_texture_filter=0
+textures/default_filters/anisotropic_filtering_level=3
 environment/defaults/default_clear_color=Color(0.03, 0.02, 0.02, 1)
 
 [shader_globals]
 
+smooth_picture={
+"type": "bool",
+"value": true
+}
 snap_res={
 "type": "vec2",
 "value": Vector2(640, 360)

@@ -14,6 +14,7 @@ func _ready() -> void:
 			out = a.substr(6)
 		if a.begins_with("--do="):
 			steps = a.substr(5).split(",")
+	Settings.values.lines = 720   # as sharp as an ordinary window, but never coarser because this machine is slow
 	game = load("res://scenes/main.tscn").instantiate()
 	add_child(game)
 	for s in steps:
@@ -44,7 +45,7 @@ func _do(w: PackedStringArray) -> void:
 		"shot":
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out, w[1]])
-			print("shot ", w[1], " fps ", Engine.get_frames_per_second(), " draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+			print("shot ", w[1], " picture ", game.view.size, " fps ", Engine.get_frames_per_second(), " draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 		"next": game.next_figure()
 		"end":
 			game.end_step()
@@ -89,6 +90,20 @@ func _do(w: PackedStringArray) -> void:
 				await get_tree().process_frame
 		"pace": Settings.values.pace = float(w[1])
 		"call": game.call(w[1])
+		"lines":
+			Settings.values.lines = int(w[1])
+			game._apply_settings()
+		"scanlines":
+			Settings.values.scanlines = true
+			game._apply_settings()
+		# Pass for a phone.
+		"touch":
+			Input.emulate_touch_from_mouse = true
+			game._apply_settings()
+		# The picture as the console drew it, without touching the player's own settings file.
+		"console":
+			Settings.values.merge(Settings.CONSOLE, true)
+			game._apply_settings()
 		# Let the computer play on unseen until this happens, then act it out and take a picture SECS in.
 		"until":
 			var tries := 0
