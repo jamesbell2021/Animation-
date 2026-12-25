@@ -361,21 +361,9 @@ func _on_phase_changed(p: int) -> void:
 # Coloured ring and name tag, shown when more than one keeper is playing.
 func _build_marker() -> void:
 	var col: Color = Players.color_of(idx)
-	_ring = MeshInstance3D.new()
-	var t := TorusMesh.new()
-	t.inner_radius = 0.42
-	t.outer_radius = 0.5
-	t.rings = 40
-	t.ring_segments = 4
-	_ring.mesh = t
+	_ring = Look.ring(col, 0.46)
 	# (For the view from overhead: down on the ground nobody needs one.)
 	_ring.layers = CharacterRig.marks_bit(0)
-	var m := Look.glow_mat(col, 1.2)
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_ring.material_override = m
-	_ring.position.y = 0.06
-	_ring.scale = Vector3(1.0, 0.3, 1.0)
-	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_ring)
 	_tag = Label3D.new()
 	_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED

@@ -27,16 +27,17 @@ LIMIT = 2.4e6   # bytes: itch's limit is 3 MB
 # name: (shot, seconds after its take starts, frames drawn before it)
 STILLS = {
     "01_hold_the_town": ("over", 3.0, 40),
-    "02_over_the_shoulder": ("third", 3.0, 40),
-    "03_the_light": ("light", 1.6, 40),
-    "04_kirkhaven_at_dusk": ("dusk", 2.5, 20),
+    "02_over_the_shoulder": ("rescue", 1.75, 40),
+    "03_the_harbour_light": ("light", 3.4, 45),
+    "04_through_their_eyes": ("first", 2.1, 40),
     "05_the_eel": ("eel", 4.6, 40),
-    "06_the_kraken_rises": ("rise", 3.6, 40),
-    "07_it_cannot_abide_the_light": ("blind", 1.6, 30),
+    "06_what_they_have_to_break": ("build", 7.4, 45),
+    "07_the_kraken_rises": ("rise", 3.6, 40),
     "08_the_escape": ("arm", 2.0, 30),
-    "09_the_camp": ("s_camp", 1.5, 30),
+    "09_it_cannot_abide_the_light": ("blind", 1.6, 30),
     "10_the_seven_of_kirkhaven": ("s_talk", 3.6, 20),
-    "11_an_evenings_fishing": ("f_land", 2.0, 20),
+    "11_the_camp": ("s_camp", 1.5, 30),
+    "12_an_evenings_fishing": ("f_land", 2.0, 20),
 }
 
 

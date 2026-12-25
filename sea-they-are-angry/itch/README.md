@@ -1,17 +1,18 @@
 # The itch.io pack
 
-Everything for the game's itch.io page, for version 1.3.3.
+Everything for the game's itch.io page, for version 2.2.0.
 
-- `PAGE.md`: what to type into each field of itch's project form, the tags, the order of
-  the screenshots, and a colour theme.
+- `PAGE.md`: what to type into each field of itch's project form, the tags, the order of the
+  pictures, where each film and GIF goes, and a colour theme.
 - `description.html`: the page's description. Open it in a browser and copy it into itch.
 - `UPLOAD.md`: how to upload the builds (by hand or with butler).
-- `art/`: the cover (630x500), the banner (960x320) and a square icon (512x512).
-- `screenshots/`: eleven 1280x720 screenshots, numbered for reference (the upload order
-  is in `PAGE.md`).
-- `trailer/`: the 40-second trailer (`SeaTheyAreAngry-trailer.mp4`) and its thumbnail
-  (`poster.png`). itch only takes a YouTube or Vimeo link: upload the MP4 there first.
-- `gifs/`: six small animated GIFs for the page (each under 2.5 MB); `PAGE.md` says where
-  each goes.
+- `README.txt`: what goes in the download beside the game.
+- `art/`: the cover (630x500), the banner (960x320), a square icon (512x512), and a thumbnail
+  each for YouTube (1280x720) and TikTok (1080x1920).
+- `screenshots/`: twelve, 1920x1080, in the order to upload them.
+- `trailer/`: the gameplay film, the short trailer and the tall one for TikTok. itch only
+  takes a YouTube or Vimeo link: upload them there first.
+- `gifs/`: ten small animated GIFs, each under 2.3 MB.
 
-The downloads themselves are built into `build/itch/` (not kept in git).
+The downloads themselves are built into `build/itch/` (not kept in git). The pictures, films
+and GIFs are made from the game by `tools/trailer/`.

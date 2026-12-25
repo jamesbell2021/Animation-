@@ -161,25 +161,10 @@ func _build_hook() -> void:
 		Geo.box(_hook, Vector3(0.06, 0.06, 2.2), Color(0.3, 0.22, 0.14), Vector3(0.0, 0.0, -1.0))
 	_hook.position = Vector3(0.0, 0.95, 0.0)
 
-# A ring in the keeper's colour under their feet, and their name over their head.
+# A ring in the keeper's colour under their feet, with a point on it where they're aiming,
+# and their name over their head.
 func _build_marks() -> void:
-	_ring = MeshInstance3D.new()
-	var t := TorusMesh.new()
-	t.inner_radius = 0.5
-	t.outer_radius = 0.58
-	t.rings = 24
-	t.ring_segments = 4
-	_ring.mesh = t
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Players.color_of(slot)
-	mat.emission_enabled = true
-	mat.emission = Players.color_of(slot)
-	mat.emission_energy_multiplier = 1.5
-	_ring.material_override = mat
-	_ring.position.y = 0.06
-	_ring.scale.y = 0.3
-	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ring = Look.ring(Players.color_of(slot), 0.54, true)
 	add_child(_ring)
 	_tag = Label3D.new()
 	_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -565,6 +550,7 @@ func _show(delta: float, speed: float) -> void:
 	_legs = lerp_angle(_legs, want_legs, 1.0 - exp(-delta * 16.0))
 	_pose.rotation.y = _legs
 	_gun_pivot.rotation.y = aim_yaw
+	_ring.rotation.y = aim_yaw
 	var twist := clampf(wrapf(aim_yaw - _legs, -PI, PI), -TWIST_MAX, TWIST_MAX) if rolling <= 0.0 else 0.0
 	if rig != null:
 		rig.reverse = back

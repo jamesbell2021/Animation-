@@ -1,7 +1,8 @@
 # v2.2.0: what comes out of the sea, made again
 
 In 2.1.0 the people were modelled again and the things that come for them weren't. Now
-they are, all eight, and they burn, burst and are lit the way their new skins deserve.
+they are, all eight, and they burn, burst and are lit the way their new skins deserve. The
+harbour light is worth waiting for, too.
 
 ## The creatures
 
@@ -30,10 +31,29 @@ they are, all eight, and they burn, burst and are lit the way their new skins de
   too.
 - **The fog bank** runs out to the horizon, and a breaking wave has a torn edge of foam.
 
-## Easier to read
+## Hold the Town
 
-- Hold the Town has a soft dark along the top of the screen, so the wave and the seven can
-  be read against the shops' white signs.
+- **The harbour light blazes.** It throws its whole beam at the quay, a pool of fierce light
+  with the lens's rings swimming in it, and what it catches goes up one after another: the
+  bursts run out through the crowd round it.
+- **A crowd is a crowd.** From overhead they used to show through each other in flat pink;
+  now you see the creatures, and the red shape is only for one behind a house.
+- **The overhead camera is nearer**, and the squid's ink rolls low along the stones.
+- **Tab only turns the piece** while you're building. It was changing your gun as well.
+
+## Less in the way
+
+- "Wave 7" and "The light is ready" are smaller, and higher up. There's no name over you
+  when you're the only one playing, and names are smaller when there are more.
+- A soft dark along the top of the screen, so the wave and the seven can be read against
+  the shops' white signs.
+- The Escape has a small pointer over the rail where something's climbing, amber and then
+  red as it comes over. It had exclamation marks bigger than the creatures.
+- The line about folding the panels away stays on the pause menu.
+
+## And
+
+- The game has an icon: a face you'll get to know.
 
 ## Known
 

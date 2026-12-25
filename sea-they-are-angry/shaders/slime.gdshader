@@ -11,6 +11,7 @@ uniform float now = 0.0;
 // For one that's simply there (a tar trap): this old, always, and this colour.
 uniform float always = -1.0;
 uniform vec4 tint : source_color = vec4(1.0);
+uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 
 varying flat vec2 cell;
 varying float age;
@@ -41,6 +42,9 @@ void fragment() {
 	// Outward from the middle, quickly and then slowly.
 	float edge = 0.5 + 0.42 * exp(-age * 11.0) + 0.02 * exp(-age * 0.8);
 	float there = smoothstep(edge - 0.022, edge + 0.022, s.a);
+	// Past the edge of the quay there's nothing under it, and it doesn't hang in the air.
+	vec4 v = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(depth_tex, SCREEN_UV).r, 1.0);
+	there *= 1.0 - smoothstep(0.10, 0.22, wp.y - (INV_VIEW_MATRIX * vec4(v.xyz / v.w, 1.0)).y);
 	if (there < 0.004) {
 		discard;
 	}

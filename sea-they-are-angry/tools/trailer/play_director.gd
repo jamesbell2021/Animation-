@@ -90,7 +90,7 @@ func _quiet() -> void:
 	if main.hud.get("_prompt_label") is Label:
 		main.hud._prompt_label.modulate.a = 0.0
 	# (Setting the hour puts its news up; the take's begun after that.)
-	if frame - _ready_at < int(take()["warm"]) and main.hud.get("_warn_t") != null:
+	if frame - _ready_at < settling() and main.hud.get("_warn_t") != null:
 		main.hud._warn_t = 0.0
 		main.hud._warn_label.visible = false
 		main.hud._msg_t = 0.0
@@ -245,7 +245,7 @@ func _setup_s_boat() -> void:
 	for i in 4:
 		var b: Boarder = main.spawn_boarder(kinds[i], slots[i])
 		b.state_t = 3.0 - 0.9 * float(i)
-	var x: float = main.travelled + float(take()["warm"]) / FPS * main.SPEED
+	var x: float = main.travelled + settle() * main.SPEED
 	main.spawn_rock(x + 24.0, 1.4, 1.6)
 	main.spawn_rock(x + 27.0, 3.4, 1.2)
 	main.spawn_rock(x + 40.0, -4.6, 1.5)
@@ -360,7 +360,7 @@ func _direct_s_kraken(t: float) -> void:
 	aim(player, e + Vector3(0.0, 0.0, 22.0) * (1.0 - smoothstep(0.2, 2.4, t)))
 	aim_lamp(e + Vector3(0.0, 0.0, 22.0) * (1.0 - smoothstep(0.2, 2.4, t)))
 	if t > 2.4 and not kr.is_blind():
-		kr.lit(Lamp.Mode.FOCUSED, 1.0 / FPS)
+		kr.lit(Lamp.Mode.FOCUSED, 1.0 / fps)
 
 # ---- the fishing evening ----
 
@@ -471,7 +471,7 @@ func _eel_on(t: float, lit: float) -> void:
 	var off := Vector3(-14.0, 0.0, 9.0) * (1.0 - smoothstep(lit - 1.0, lit, t))
 	aim_lamp(head + off)
 	if t > lit:
-		eel.in_light(Lamp.Mode.FOCUSED, 1.0 / FPS)
+		eel.in_light(Lamp.Mode.FOCUSED, 1.0 / fps)
 
 # ---- the story's tall ones ----
 

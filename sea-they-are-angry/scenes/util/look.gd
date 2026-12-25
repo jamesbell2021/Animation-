@@ -143,6 +143,25 @@ const GLOWS := {
 }
 static var _held := {}
 
+## The ring round a keeper's feet, `radius` metres to its line, with a point on it (its own
+## -z: turn it to where they're aiming) if `pointing`.
+static func ring(color: Color, radius: float, pointing: bool = false) -> MeshInstance3D:
+	var q := PlaneMesh.new()
+	q.size = Vector2.ONE * 2.0 * (radius + 0.34)
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/ring.gdshader")
+	m.set_shader_parameter("color", color)
+	m.set_shader_parameter("radius", radius)
+	m.set_shader_parameter("pointing", 1.0 if pointing else 0.0)
+	# After the slime, and whatever else lies about.
+	m.render_priority = 3
+	var mi := MeshInstance3D.new()
+	mi.mesh = q
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position.y = 0.06
+	return mi
+
 static var _point: ImageTexture
 
 ## A small pointer in the air, down at what's under it, the same size on the screen from

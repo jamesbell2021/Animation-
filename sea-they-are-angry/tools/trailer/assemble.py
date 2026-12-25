@@ -10,7 +10,7 @@
 <work_dir> holds <shot>.avi and <shot>.log for every shot used (the log says where the
 usable footage starts: "REC <seconds>"). The output defaults to itch/trailer/, and a
 poster frame is written beside it. Intermediates go in <work_dir>/edit_<name>. Needs
-ffmpeg, ffprobe and Pillow.
+ffmpeg, ffprobe, Pillow and numpy.
 
 An edit is a list of rows (EDITS, below). A row is footage ("shot") or lettering on the
 dark ("card", "title"), and how long it lasts: seconds, or bars of the music it's cut to
@@ -26,6 +26,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+import make_art
+
 ROOT = Path(__file__).resolve().parents[2]
 FPS = 30
 NIGHT = (11, 16, 24)        # #0b1018
@@ -36,6 +38,7 @@ TEXT_FONT = ROOT / "fonts/SpecialElite.ttf"
 AUDIO = ROOT / "audio"
 
 BAR = 4 * 60.0 / 126.0      # one bar of music_finale.ogg (s)
+SLOW = 1.0 / 6.0            # what a take filmed at 180 frames a second is played at
 
 # ---- the edits ----
 # A row: {"shot": take, "in": seconds after its REC mark, "len": how long, ...}, or
@@ -48,6 +51,8 @@ BAR = 4 * 60.0 / 126.0      # one bar of music_finale.ogg (s)
 #   "fade_in", "fade_out": seconds from and to black; "mix": seconds dissolved into it from
 #       the shot before; "eq": an ffmpeg eq= string; "speed": 0.5 is half speed (no sound)
 #   "zoom": 1.1 crops in by a tenth, "zoom_at": (x, y) on what, as fractions
+# On a title: "short" is the name alone; with a "shot", the name comes up over that take (the
+#   end of a film: filmed at 180 frames a second and played at a sixth of the speed).
 # "mark": a name for the moment a row starts, for the music.
 #
 # "music": (file, seconds into it, from mark[+s], to mark[+s], dB, fade in, fade out)
@@ -61,21 +66,20 @@ EDITS["trailer"] = {
         {"card": [("The Board put the harbour light on a clock.", "text", 40)], "len": 1.9},
         {"shot": "fog", "in": 1.7, "len": 2.6, "gain": 4.0},
         {"card": [("The clock stuck.", "title", 76)], "len": 1.3, "mark": "stuck"},
-        {"shot": "hook", "in": 0.35, "len": "1b", "mark": "go"},
+        {"shot": "first", "in": 1.4, "len": "1b", "mark": "go"},
         {"shot": "shotgun", "in": 0.55, "len": "1b"},
+        {"shot": "rescue", "in": 0.9, "len": "1b"},
         {"shot": "fire", "in": 0.4, "len": "1b"},
-        {"shot": "pier", "in": 0.2, "len": "1b"},
-        {"shot": "boat", "in": 0.5, "len": "1b"},
+        {"shot": "build", "in": 6.5, "len": "1b"},
         {"shot": "arm", "in": 0.6, "len": "1.5b"},
-        {"shot": "beam", "in": 0.3, "len": "1.5b"},
         {"shot": "eel", "in": 1.5, "len": "1b"},
         {"card": [("It cannot abide the light.", "title", 64)], "len": "1b"},
+        {"shot": "light", "in": 1.2, "len": "2b"},
         {"shot": "eel", "in": 3.5, "len": "1b"},
         {"shot": "rise", "in": 1.2, "len": "1.5b"},
-        {"shot": "camp", "in": 0.5, "len": "1b"},
         {"shot": "blind", "in": 1.0, "len": "1b"},
         {"shot": "rear", "in": 0.2, "len": "1.5b", "tail": 2.5},
-        {"title": True, "len": "2b+0.7", "mark": "title"},
+        {"title": True, "shot": "a_cover", "in": 0.26, "speed": SLOW, "len": "2b+0.9", "mark": "title"},
     ],
     "music": [("music_harbour_night.ogg", 12.0, "open", "stuck+0.25", -3.0, 1.2, 0.5),
               ("music_finale.ogg", 8 * BAR, "go", "title+3.6", -1.5, 0.02, 2.4)],
@@ -84,7 +88,7 @@ EDITS["trailer"] = {
 
 NAME = 30
 EDITS["gameplay"] = {
-    "size": (1280, 720), "out": "SeaTheyAreAngry-gameplay.mp4", "poster": ("light", 1.6), "tag": "One to four keepers · Windows and Linux",
+    "size": (1280, 720), "out": "SeaTheyAreAngry-gameplay.mp4", "poster": ("light", 3.4), "tag": "One to four keepers · Windows and Linux",
     "rows": [
         # Straight in: four blows, a bar each, and the name.
         {"shot": "shotgun", "in": 0.55, "len": "1b", "mark": "open", "fade_in": 0.1},
@@ -94,19 +98,19 @@ EDITS["gameplay"] = {
         {"title": True, "len": "1b", "short": True},
         # Hold the Town.
         {"shot": "over", "in": 0.2, "len": 8.0, "over": [("Hold the Town", "title", NAME)], "where": "chip", "over_out": 3.4, "mark": "hold"},
-        {"shot": "third", "in": 0.3, "len": 7.0, "over": [("Over the shoulder", "text", 24)], "where": "chip", "over_out": 2.6},
-        {"shot": "first", "in": 0.2, "len": 6.0, "over": [("Or through their eyes", "text", 24)], "where": "chip", "over_out": 2.6},
-        {"shot": "build", "in": 0.0, "len": 9.0, "over": [("Build what they'll have to break", "text", 24)], "where": "chip", "over_out": 3.0},
-        {"shot": "crab", "in": 0.6, "len": 4.4},
-        {"shot": "rescue", "in": 0.0, "len": 3.0, "over": [("Seven people to keep alive", "text", 24)], "where": "chip", "over_out": 2.6},
-        {"shot": "light", "in": 0.4, "len": 3.6, "over": [("And the harbour light", "text", 24)], "where": "chip", "over_out": 2.6},
+        {"shot": "rescue", "in": 0.2, "len": 3.7, "over": [("Seven people to keep alive", "text", 24)], "where": "chip", "over_out": 2.8},
+        {"shot": "crab", "in": 0.9, "len": 4.6, "over": [("Overhead, over the shoulder...", "text", 24)], "where": "chip", "over_out": 2.8},
+        {"shot": "first", "in": 0.2, "len": 6.2, "over": [("...or through their eyes", "text", 24)], "where": "chip", "over_out": 2.8},
+        {"shot": "build", "in": 0.5, "len": 2.4, "over": [("Build what they'll have to break", "text", 24)], "where": "chip"},
+        {"shot": "build", "in": 4.4, "len": 3.8},
+        {"shot": "light", "in": 0.8, "len": 4.4, "over": [("And the harbour light", "text", 24)], "where": "chip", "over_out": 2.8},
         {"shot": "knack", "in": 0.3, "len": 2.6},
         {"shot": "split", "in": 0.4, "len": 5.0, "over": [("Two on one screen, four on a LAN", "text", 24)], "where": "chip", "over_out": 3.2, "tail": 0.6},
         # The story.
-        {"shot": "s_talk", "in": 0.6, "len": 6.6, "over": [("The story", "title", NAME)], "where": "chip", "over_out": 3.4, "mark": "story", "mix": 0.5},
-        {"shot": "s_town", "in": 0.3, "len": 5.4},
-        {"shot": "s_boat", "in": 0.6, "len": 6.4},
-        {"shot": "s_room", "in": 0.2, "len": 4.8},
+        {"shot": "s_talk", "in": 1.2, "len": 5.2, "over": [("The story", "title", NAME)], "where": "chip", "over_out": 3.4, "mark": "story", "mix": 0.5},
+        {"shot": "s_town", "in": 1.4, "len": 4.0},
+        {"shot": "s_boat", "in": 0.8, "len": 6.2},
+        {"shot": "s_room", "in": 0.3, "len": 3.6},
         {"shot": "s_lamp", "in": 0.2, "len": 5.0},
         {"shot": "s_camp", "in": 0.3, "len": 4.4},
         {"shot": "eel", "in": 1.4, "len": 4.2},
@@ -115,7 +119,7 @@ EDITS["gameplay"] = {
         {"shot": "f_cast", "in": 0.3, "len": 3.0, "over": [("An evening's fishing", "title", NAME)], "where": "chip", "over_out": 2.8, "mark": "fish", "mix": 0.8},
         {"shot": "f_fight", "in": 0.4, "len": 3.6},
         {"shot": "f_land", "in": 0.4, "len": 3.2, "tail": 0.8},
-        {"title": True, "len": 4.6, "mark": "title"},
+        {"title": True, "shot": "a_cover", "in": 0.26, "speed": SLOW, "len": 4.7, "mark": "title"},
     ],
     "music": [("music_finale.ogg", 8 * BAR, "open", "hold+0.2", -1.5, 0.02, 0.3),
               ("music_finale.ogg", 0.0, "hold", "story+0.6", -9.0, 0.6, 1.2),
@@ -142,7 +146,7 @@ EDITS["promo"] = {
         {"shot": "t_arm", "in": 0.4, "len": "1b"},
         {"shot": "t_rise", "in": 2.4, "len": "1b"},
         {"shot": "t_blind", "in": 0.4, "len": "1.5b", "tail": 1.6},
-        {"title": True, "len": "1.5b+0.6", "mark": "title"},
+        {"title": True, "shot": "t_end", "in": 0.26, "speed": SLOW, "len": "2b", "mark": "title"},
     ],
     "music": [("music_finale.ogg", 8 * BAR, "open", "title+2.6", -1.0, 0.02, 2.0)],
     "hits": [("foghorn.ogg", "title+0.1", 0.0)],
@@ -192,6 +196,16 @@ def title_png(path: Path, tag: str, short: bool = False) -> None:
         d.line([(W / 2 - 150, H * 0.545), (W / 2 + 150, H * 0.545)], fill=(120, 98, 55), width=2)
         draw_lines(img, [("Keep the light burning.", "text", 34), ("", "text", 14), (tag, "text", 28)], H * 0.68)
     img.save(path)
+
+
+def end_png(path: Path, tag: str) -> None:
+    """The name as the key art has it, to lie over the last shot."""
+    under = [("Keep the light burning.", 0.29), (tag, 0.19)]
+    if H > W:
+        how = dict(title=["Sea They", "Are Angry"], line=0.088, top=0.095, x=0.5, under=under)
+    else:
+        how = dict(title=["Sea They", "Are Angry"], line=0.150, top=0.05, x=0.22, under=under)
+    make_art.lettering((W, H), how).save(path)
 
 
 def poster_png(path: Path) -> None:
@@ -302,7 +316,13 @@ def picture(work: Path, edit: Path, i: int, s: dict, tag: str) -> Path:
     if "fade_out" in o:
         vf.append(f"fade=t=out:st={dur - o['fade_out']:.3f}:d={o['fade_out']}")
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{start:.3f}", "-i", work / f"{o['shot']}.avi"]
-    if "over" in o:
+    if "title" in o:
+        png = edit / f"end_{i:02d}.png"
+        end_png(png, tag)
+        cmd += ["-loop", "1", "-framerate", FPS, "-i", png, "-filter_complex",
+                f"[0:v]{','.join(vf)}[v];[1:v]fade=t=in:st=0.15:d=0.7:alpha=1[t];[v][t]overlay=format=auto,"
+                f"fade=t=out:st={dur - 0.9:.3f}:d=0.9,format=yuv420p[o]", "-map", "[o]"]
+    elif "over" in o:
         png = edit / f"over_{i:02d}.png"
         where = o.get("where", "low")
         over_png(o["over"], where, png)
@@ -439,7 +459,7 @@ def main() -> None:
     print(f"sound: {final['I']:.1f} LUFS integrated, range {final['LRA']:.1f} LU, true peak {final['TP']:.1f} dBTP")
     for s in segs:
         o = s["row"]
-        what = o.get("shot") or ("TITLE" if "title" in o else "card: " + " / ".join(l[0] for l in o["card"]))
+        what = ("TITLE over " if "title" in o and "shot" in o else "") + o.get("shot", "") or ("TITLE" if "title" in o else "card: " + " / ".join(l[0] for l in o["card"]))
         print(f"  {s['start']:6.2f}  {s['frames'] / FPS:5.2f} s  {what}")
     print(json.dumps({k: round(v, 3) for k, v in marks.items()}))
 

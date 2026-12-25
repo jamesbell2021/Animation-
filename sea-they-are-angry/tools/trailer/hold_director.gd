@@ -29,6 +29,7 @@ const HOLD := {
 	"t_taken": {"scene": "hold", "len": 3.4, "warm": 75, "draw": 20, "wave": 0},
 	# ---- the page's cover, banner and icon (make_art.py: stills only) ----
 	"a_cover": {"scene": "hold", "len": 3.4, "warm": 75, "draw": 20, "wave": 0, "gun": "shotgun"},
+	"t_end": {"scene": "hold", "len": 1.4, "warm": 75, "draw": 20, "wave": 0, "gun": "shotgun"},
 	"a_banner": {"scene": "hold", "len": 3.4, "warm": 75, "draw": 20, "wave": 0},
 	"a_icon": {"scene": "hold", "len": 2.4, "warm": 75, "draw": 20, "wave": 0},
 }
@@ -107,7 +108,7 @@ func _common() -> void:
 		g.wave = 6
 		g.level = 7
 		if take().has("lull"):
-			g.phase_t = float(take()["lull"]) + float(take()["warm"]) / FPS
+			g.phase_t = float(take()["lull"]) + settle()
 		else:
 			g.wave = 7
 			g.phase = "wave"
@@ -222,7 +223,7 @@ func _along(game, f) -> Dictionary:
 		# there's room, and a roll when they're nearly on them.
 		var far := 9.0 if best == null else Vector2(best.pos.x - here.x, best.pos.z - here.z).length()
 		var on: Vector3 = v.forward()
-		var side := Vector3(-on.z, 0.0, on.x) * sin(float(frame) / FPS * 2.1 + 1.7 * float(f.slot)) * 0.85
+		var side := Vector3(-on.z, 0.0, on.x) * sin(float(frame) / fps * 2.1 + 1.7 * float(f.slot)) * 0.85
 		var go := side - on * clampf((5.5 - far) / 2.5, 0.0, 1.0) + on * clampf((far - 7.0) / 3.0, 0.0, 1.0) * 0.8
 		c["move"] = Vector2(go.x, go.z).limit_length(1.0)
 		if _roll_now:
@@ -727,9 +728,11 @@ func bring_as(model: String, kind: String, x: float, z: float) -> Object:
 	return bring(kind, x, z)
 
 # The cover: a keeper at the head of the pier, what's coming down it, and the light.
+func _tall() -> bool:
+	return root.size.y > root.size.x
 func _setup_a_cover() -> void:
 	indoors()
-	post(0, -0.55, 6.2, Vector3(0.0, 0.0, 14.0))
+	post(0, -0.3 if _tall() else -0.55, 6.2, Vector3(0.0, 0.0, 14.0))
 	_a["list"] = []
 	for i in 30:
 		var m = bring("drowned", 2.1 * sin(float(i) * 2.4), 8.4 + 0.42 * float(i))
@@ -745,7 +748,13 @@ func _direct_a_cover(t: float) -> void:
 		hands[0]["light"] = true
 	point_at(0, at_quay(0.2, 13.0))
 	hands[0]["fire"] = t > 0.5
-	shoot(at_quay(0.4, 3.5, 1.2), at_quay(-0.1, 13.0, 3.55), 46.0)
+	shoot(at_quay(0.4, 3.5, 1.2), at_quay(-0.1, 13.0, 3.55), 67.0 if _tall() else 46.0)
+
+# The same, for the end of the tall film.
+func _setup_t_end() -> void:
+	_setup_a_cover()
+func _direct_t_end(t: float) -> void:
+	_direct_a_cover(t)
 
 # The banner: the same night, from the other side of the keeper: the pier and the light to
 # the right of them, and dark water to the left for the name.

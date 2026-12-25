@@ -14,9 +14,13 @@ extends SceneTree
 ##   godot --path . --resolution 1280x720 --fixed-fps 30 \
 ##       -s res://tools/trailer/trailer_director.gd -- shot=<name> stills=0.5,2.0 out=/tmp/x
 ##
+## For slow motion, film at more frames a second than the 30 it's cut at, and say so twice
+## (the engine doesn't tell the script): --fixed-fps 180 ... -- shot=<name> fps=180 plays six
+## times slower in the edit ("speed" in assemble.py), and every frame of it is a real one.
+## len=1.1 films only that much of the shot.
+##
 ## Your Continue save and profile are backed up first and put back afterwards.
 
-const FPS := 30.0
 const SAVES := ["user://run.json", "user://profile.json"]
 const DAY := 0
 const DUSK := 1
@@ -43,6 +47,8 @@ const SHOTS := {
 
 var shot := "dusk"
 var frame := 0
+## Frames a second of the take, which is also how often the game moves on.
+var fps := 30.0
 var main: Node
 var player: Player
 var cyc: Node
@@ -56,6 +62,8 @@ var _held: Array[Node] = []
 var _stills: Array[int] = []
 ## Stills: how many frames before each are drawn too (smoke and fog only move when drawn).
 var _lead := 2
+## Seconds of the shot to film, if not all of it (len=...).
+var _len := 0.0
 var _out := ""
 var _opened := false
 
@@ -70,15 +78,29 @@ func scenes() -> Dictionary:
 func take() -> Dictionary:
 	return shots()[shot]
 
+## How long this shot's scene is given to settle, in seconds and in frames ("warm" is in
+## thirtieths of a second).
+func settle() -> float:
+	return float(take()["warm"]) / 30.0
+
+func settling() -> int:
+	return int(round(settle() * fps))
+
 func _initialize() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("fps="):
+			fps = maxf(1.0, float(a.substr(4)))
+			Engine.physics_ticks_per_second = maxi(60, int(fps))
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("shot="):
 			shot = a.substr(5)
 		elif a.begins_with("stills="):
 			for s in a.substr(7).split(","):
-				_stills.append(int(round(float(s) * FPS)))
+				_stills.append(int(round(float(s) * fps)))
 		elif a.begins_with("lead="):
 			_lead = int(a.substr(5))
+		elif a.begins_with("len="):
+			_len = float(a.substr(4))
 		elif a.begins_with("out="):
 			_out = a.substr(4)
 	if not shots().has(shot):
@@ -120,7 +142,7 @@ func _process(_delta: float) -> bool:
 		return false
 	if frame < _ready_at:
 		return false
-	var warm := int(take()["warm"])
+	var warm := settling()
 	var f := frame - _ready_at
 	# While a scene settles, only the last few frames before the take need drawing (with no
 	# graphics card a frame takes a second or more).
@@ -135,16 +157,16 @@ func _process(_delta: float) -> bool:
 			if is_instance_valid(e):
 				e.set_physics_process(false)
 	if f == warm:
-		print("REC %.3f" % (float(frame - 1) / FPS))
+		print("REC %.3f" % (float(frame - 1) / fps))
 		for e in _held:
 			if is_instance_valid(e):
 				e.set_physics_process(true)
-	var t := float(f - warm) / FPS
+	var t := float(f - warm) / fps
 	call("_direct_" + shot, t)
 	_quiet()
 	if not _stills.is_empty():
 		return _still_step(f - warm)
-	return f >= warm + int(float(take()["len"]) * FPS)
+	return f >= warm + int((_len if _len > 0.0 else float(take()["len"])) * fps)
 
 ## The scene's there and somebody's in it.
 func _up(cs: Node) -> bool:
@@ -169,7 +191,7 @@ func _still_step(f: int) -> bool:
 	RenderingServer.render_loop_enabled = want
 	if _stills.has(f - 1):
 		var img := root.get_texture().get_image()
-		var path := _out.path_join("%s_%05.2f.png" % [shot, float(f - 1) / FPS])
+		var path := _out.path_join("%s_%05.2f.png" % [shot, float(f - 1) / fps])
 		img.save_png(path)
 		print("still ", path)
 	return f - 1 >= _stills.max()
@@ -793,7 +815,7 @@ func _direct_blind(t: float) -> void:
 	var off := Vector3(0.0, 0.0, 16.0) * (1.0 - smoothstep(-0.2, 1.1, t))
 	aim_lamp(e + off)
 	if t > 1.1 and not kr.is_blind():
-		kr.lit(Lamp.Mode.FOCUSED, 1.0 / FPS)
+		kr.lit(Lamp.Mode.FOCUSED, 1.0 / fps)
 	if kr.is_blind():
 		kr._lit_t = 0.2
 		if at(0.0, t, "arms"):

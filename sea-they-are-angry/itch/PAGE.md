@@ -1,7 +1,7 @@
 # Sea They Are Angry: the itch.io page
 
 Everything to fill in on itch.io's "Create new project" form, in the form's order, for
-version 2.1.0. The description itself is in `description.html` (open it in a browser,
+version 2.2.0. The description itself is in `description.html` (open it in a browser,
 select all, copy, and paste into itch's description box: the formatting comes with it).
 How to upload the builds is in `UPLOAD.md`. The art is in `art/`, the screenshots in
 `screenshots/`, the videos in `trailer/` and the animated GIFs in `gifs/`.
@@ -32,8 +32,8 @@ Your call. itch lets you set a price, take what people choose to pay, or both (a
 and a suggested price), and change it later.
 
 ## Uploads
-- `SeaTheyAreAngry-2.1.0-windows.zip`: tick **Windows** ("This file will be played on")
-- `SeaTheyAreAngry-2.1.0-linux.zip`: tick **Linux**
+- `SeaTheyAreAngry-2.2.0-windows.zip`: tick **Windows** ("This file will be played on")
+- `SeaTheyAreAngry-2.2.0-linux.zip`: tick **Linux**
 
 (Or push them with butler: see `UPLOAD.md`. butler is better: players get small patches
 for updates and the itch app installs it cleanly.)
@@ -90,47 +90,65 @@ Start as **Draft** to check the page, then **Public**.
 - **Cover image:** `art/cover_630x500.png` (itch's size: 630x500; shown on the browse grid
   and in the itch app)
 - **Banner** (Edit theme, "Banner image"): `art/banner_960x320.png`
-- **Screenshots** (upload in this order; itch shows the first ones beside the description):
-  1. `screenshots/10_kraken_rears_up.png`: the kraken rears up out of the sea at the lighthouse
-  2. `screenshots/02_kirkhaven_at_dusk.png`: Kirkhaven's street lamps at dusk
-  3. `screenshots/05_the_escape_boarders.png`: The Escape: climbers on the Mary Ann's sides
-  4. `screenshots/08_kraken_takes_the_camp.png`: the kraken comes over the camp's wire
-  5. `screenshots/07_the_rock_by_day.png`: the rock by day
-  6. `screenshots/04_fire_on_the_quay.png`: fire on the quay, the flamer's jet
-  7. `screenshots/03_the_seven_of_kirkhaven.png`: the seven of Kirkhaven
-  8. `screenshots/09_kraken_blinded.png`: the kraken blinded by the lamp
-  9. `screenshots/06_the_escape_under_the_light.png`: The Escape, the rock's light ahead
-  10. `screenshots/11_the_keepers_log.png`: a page of the keeper's log
-  11. `screenshots/01_title.png`: the title
-- **Icon** (for social links and embeds, optional): `art/icon_512.png`
+- **Icon** (for social links and embeds, optional): `art/icon_512.png`. The game's own icon
+  is the same picture.
+- **Screenshots** (1920x1080; upload in this order, itch shows the first ones beside the
+  description):
+  1. `screenshots/01_hold_the_town.jpg`: Hold the Town from overhead, a wave coming
+  2. `screenshots/02_over_the_shoulder.jpg`: over the shoulder, Isla Rennie got back and what
+     had her on its way into the harbour
+  3. `screenshots/03_the_harbour_light.jpg`: the harbour light on a crowd of them
+  4. `screenshots/04_through_their_eyes.jpg`: the same quay through a keeper's eyes
+  5. `screenshots/05_the_eel.jpg`: the eel round the tower, the lamp in its face
+  6. `screenshots/06_what_they_have_to_break.jpg`: barricades, spikes and a petrol drum
+  7. `screenshots/07_the_kraken_rises.jpg`: the kraken, in the lightning
+  8. `screenshots/08_the_escape.jpg`: The Escape: an arm over the *Mary Ann*
+  9. `screenshots/09_it_cannot_abide_the_light.jpg`: the lamp in the kraken's eyes
+  10. `screenshots/10_the_seven_of_kirkhaven.jpg`: talking to one of the seven
+  11. `screenshots/11_the_camp.jpg`: the old camp at night
+  12. `screenshots/12_an_evenings_fishing.jpg`: a fish out of the water, off the pier
 
-## The trailer
+## The films
 
-- **File:** `trailer/SeaTheyAreAngry-trailer.mp4` (40 seconds, 1280x720, with sound), and
-  `trailer/poster.png` to use as its thumbnail.
-- **itch.io cannot host the video itself.** The "Gameplay video or trailer" field only
-  takes a link to YouTube or Vimeo. So: upload the MP4 to YouTube (or Vimeo) yourself, set
-  `poster.png` as the thumbnail, and paste the video's link into that field. Until that is
-  done the page has no trailer.
-- A title for the upload: `Sea They Are Angry: trailer`. All the footage is the game
-  itself and all the sound is the game's own music and effects.
+All three are the game itself, with the game's own music and sounds.
+
+| file | what it is | where it goes |
+|---|---|---|
+| `trailer/SeaTheyAreAngry-gameplay.mp4` | how it plays, through the game's own cameras: Hold the Town, the story, the fishing (1280x720) | YouTube, then the page |
+| `trailer/SeaTheyAreAngry-trailer.mp4` | the short trailer (1280x720) | YouTube, then the page |
+| `trailer/SeaTheyAreAngry-tiktok.mp4` | the tall one (1080x1920), cut to the music, with its words kept clear of the buttons | TikTok, YouTube Shorts, Instagram Reels |
+
+- **itch.io cannot host a video itself.** The "Gameplay video or trailer" field only takes a
+  link to YouTube or Vimeo: upload the trailer there first, then paste its link. The
+  gameplay film can go in the description the same way (the editor's video button).
+- **Thumbnails:** `art/thumbnail_1280x720.jpg` for YouTube, `art/vertical_1080x1920.jpg` for
+  TikTok's cover.
+- **Titles for the uploads:** `Sea They Are Angry: trailer`, and `Sea They Are Angry:
+  gameplay (Hold the Town, the story, and an evening's fishing)`.
+- **Words for the TikTok:** `Seven people on the quay. Something coming out of the North Sea.
+  One light it cannot abide. #indiegame #horrorgame #gamedev #lighthouse #scotland`
 
 ## The animated GIFs
 
-Six short loops in `gifs/`, each under 2.5 MB (itch refuses images over 3 MB). Use them in
-either of two places: add them to the screenshot list like any screenshot (itch plays
-them), or put them in the description with the editor's image button, between its
-sections. Two or three in the description is plenty; the rest can go in the screenshots.
+Ten short loops in `gifs/`, each under 2.3 MB (itch refuses images over 3 MB). They can go
+in the screenshot list like any picture (itch plays them), or in the description with the
+editor's image button, between its sections. Three or four in the description is plenty.
 
-1. `gifs/01_kirkhaven_fog.gif`: the fog on the west slip, the lamps going out, the pale
-   eyes coming up out of it. Best at the top of the description, or first screenshot.
-2. `gifs/02_shotgun.gif`: a keeper's shotgun, both barrels, on the quay.
-3. `gifs/03_fire.gif`: a petrol bomb and the flamer on the quay. Beside the weapons text.
-4. `gifs/04_the_escape.gif`: the Mary Ann, climbers on her side. Beside "The Escape".
-5. `gifs/05_the_beam.gif`: the lighthouse beam burning them on the beach.
-6. `gifs/06_the_kraken.gif`: the kraken rearing up at the light. Beside the last act.
+1. `gifs/01_hold_the_town.gif`: the fast game from overhead. Under "Hold the Town".
+2. `gifs/02_the_rescue.gif`: over the shoulder: a boot, and it's in the harbour. Beside
+   "Seven to keep alive".
+3. `gifs/03_the_harbour_light.gif`: the light run through a crowd. The best of them: at the
+   very top of the description.
+4. `gifs/04_through_their_eyes.gif`: first person.
+5. `gifs/05_build_it.gif`: the horde at the barricades, and the drum.
+6. `gifs/06_the_eel.gif`: the eel comes round the tower. Beside "The rock".
+7. `gifs/07_the_escape.gif`: an arm over the boat. Beside "The Escape".
+8. `gifs/08_the_kraken.gif`: it rears up at the light. Beside "The last night".
+9. `gifs/09_the_lamp_in_its_eyes.gif`: and gets the lamp in its face.
+10. `gifs/10_an_evenings_fishing.gif`: a fish landed. Beside the fishing.
 
-The trailer and the GIFs are made by the scripts in `tools/trailer/` (its README says how).
+The pictures, films and GIFs are made by the scripts in `tools/trailer/` (its README says
+how), so a new version can have new ones.
 
 ## Theme suggestion (Edit theme)
 
@@ -138,7 +156,7 @@ The trailer and the GIFs are made by the scripts in `tools/trailer/` (its README
 - Text: `#e8e2d2`; links and buttons: `#f0c46e` (the lamp's gold); headings in the same gold
 - Font: itch's "Crimson Text" or "Lora" sits closest to the game's IM FELL titles
 
-## What's not on the page yet
+## Before it goes public
 
-- **The Windows build has never been run on Windows.** Try it yourself before going
-  public.
+- **The Windows build has never been run on Windows.** Try it yourself first.
+- The trailer needs to be on YouTube or Vimeo before itch can show it.

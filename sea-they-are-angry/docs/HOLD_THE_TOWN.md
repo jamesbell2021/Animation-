@@ -46,7 +46,7 @@ The point of it is the seven villagers (`HordeFolk`), not the ground.
   dead: a shotgun, a Sten, a harpoon gun (through a whole line of them) or the flamer,
   each with so much in it. Tab (X) goes back and forth between it and the revolver.
 - **The harbour light** (E, B) is the big gun. Kills fill its bar (it starts full).
-  Take it and for seven seconds the beam swings from the tower to wherever you aim:
+  Take it and for eight seconds the beam swings from the tower to wherever you aim:
   what it falls on stops, writhes, shrieks, smokes and bursts, and each burst scalds
   the ones beside it. Whatever dies in it leaves nothing standing.
 - **Petrol bombs** (F, LT) are found now and then: a blast and a pool of fire.

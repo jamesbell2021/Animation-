@@ -4,7 +4,7 @@
     python3 tools/trailer/make_gifs.py <work_dir> [out_dir] [name ...]
 
 <work_dir> holds the takes (<shot>.avi, <shot>.log) that
-tools/trailer/trailer_director.gd recorded; out_dir defaults to itch/gifs. Names (the
+tools/trailer/play_director.gd recorded; out_dir defaults to itch/gifs. Names (the
 GIFS keys) make only those. itch.io refuses images over 3 MB, so each GIF is made
 smaller (fewer colours, then narrower, then fewer frames a second) until it is under
 LIMIT. A two-pass palette (palettegen stats_mode=diff, paletteuse bayer dither); if
@@ -22,12 +22,16 @@ LIMIT = 2.3e6   # bytes: itch's limit is 3 MB; the page loads quicker under this
 # loop "pingpong" plays it forward then back (a seamless loop from any footage);
 # "cut" just repeats (for a blow or a blast, which would look wrong backwards).
 GIFS = {
-    "01_kirkhaven_fog": ("fog", 1.5, 3.0, 520, 12, "cut"),
-    "02_shotgun": ("shotgun", 0.5, 2.6, 520, 15, "cut"),
-    "03_fire": ("fire", 1.2, 3.0, 520, 12, "cut"),
-    "04_the_escape": ("boat", 0.4, 2.0, 520, 12, "pingpong"),
-    "05_the_beam": ("beam", 1.0, 3.0, 520, 12, "cut"),
-    "06_the_kraken": ("rear", 0.6, 2.6, 520, 12, "cut"),
+    "01_hold_the_town": ("over", 1.0, 3.2, 520, 12, "cut"),
+    "02_the_rescue": ("rescue", 0.8, 3.0, 520, 12, "cut"),
+    "03_the_harbour_light": ("light", 1.4, 3.2, 520, 12, "cut"),
+    "04_through_their_eyes": ("first", 1.0, 3.0, 520, 12, "cut"),
+    "05_build_it": ("build", 5.4, 3.0, 520, 12, "cut"),
+    "06_the_eel": ("eel", 1.6, 3.4, 520, 12, "cut"),
+    "07_the_escape": ("arm", 0.6, 2.4, 520, 12, "cut"),
+    "08_the_kraken": ("rear", 1.0, 2.6, 520, 12, "cut"),
+    "09_the_lamp_in_its_eyes": ("blind", 0.4, 2.8, 520, 12, "cut"),
+    "10_an_evenings_fishing": ("f_land", 0.6, 2.8, 520, 12, "cut"),
 }
 # Tried in order until the file fits: (colours, width scale, fps scale, bayer scale).
 LADDER = [(128, 1.0, 1.0, 3), (96, 1.0, 1.0, 3), (64, 1.0, 1.0, 3), (64, 0.92, 1.0, 3), (64, 0.92, 0.84, 4), (48, 0.92, 0.84, 4),
