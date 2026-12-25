@@ -1,0 +1,3 @@
+# This game's pictures are small, so they are kept as ordinary files and don't use the account's Git LFS budget.
+# Everything else follows the .gitattributes at the top of the repository; the sounds are still in LFS.
+*.png -filter -diff -merge -text
