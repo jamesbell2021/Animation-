@@ -382,6 +382,20 @@ class Body:
         sk.set_world("foot." + s, foot_q)
         return over
 
+    def hang(self, s, most):
+        """A foot in the air: bent up toward its shin no further than an ankle goes (`most`
+        degrees), eased into that. Kept level under a shin swung up behind, it would lie
+        along it."""
+        sk = self.sk
+        q = sk.L["foot." + s]
+        q = -q if q.w < 0.0 else q
+        over = -most - math.degrees(2.0 * math.atan2(q.x, q.w))
+        soft = 8.0
+        if over <= -soft:
+            return
+        sk.L["foot." + s] = Quaternion(X, rad(over if over > soft else (over + soft) ** 2 / (4.0 * soft))) @ q
+        sk.fk()
+
     def stand_feet(self, spread=0.0, turn_out=6.0):
         over = -1.0
         for s, sx in SIDES:
@@ -444,14 +458,16 @@ class Body:
 
 
 def gripping(b, pose, grip_l, grip_r):
-    """A pose with the hands closed by grip_l and grip_r: degrees, or functions of t."""
+    """A pose with the hands closed by grip_l and grip_r: degrees, (fingers, thumb), or
+    functions of t."""
     def at(v, t):
-        return v(t) if callable(v) else v
+        v = v(t) if callable(v) else v
+        return v if isinstance(v, tuple) else (v,)
 
     def wrapped(t):
         over = pose(t)
-        b.grip("L", at(grip_l, t))
-        b.grip("R", at(grip_r, t))
+        b.grip("L", *at(grip_l, t))
+        b.grip("R", *at(grip_r, t))
         return over
     return wrapped
 
@@ -464,7 +480,7 @@ class Gait:
 
     def __init__(self, body, period, stance, step, drop, bob, lift, strike=14.0, toe_off=30.0,
                  heel=0.12, toe=0.55, runner=False, sway=0.02, list_=3.0, yaw=5.0, lean=3.0,
-                 width=0.0, swing_peak=0.4, kick=0.0, drag=None):
+                 width=0.0, swing_peak=0.4, kick=0.0, drag=None, ankle=None):
         self.b = body
         L = body.leg_len
         self.period, self.stance = period, stance
@@ -477,6 +493,8 @@ class Gait:
         self.width, self.swing_peak, self.kick = width * L, swing_peak, kick * L
         # A dragging leg: {"side": "R", "lift": fraction of lift, "toe": toe-down angle}.
         self.drag = drag or {}
+        # How far (degrees) the swinging foot may bend up toward its shin.
+        self.ankle = ankle
 
     def stance_foot(self, s, u):
         """u 0..1 through the stance: the ankle and the foot's turn."""
@@ -535,8 +553,11 @@ class Gait:
     def legs(self, t):
         over = -1.0
         for s, ph in (("L", 0.0), ("R", 0.5)):
-            a, q = self.foot(s, (t + 1.0 - ph) % 1.0 if ph else t)
+            u = (t + 1.0 - ph) % 1.0 if ph else t
+            a, q = self.foot(s, u)
             over = max(over, self.b.leg(s, a, q))
+            if self.ankle is not None and u > self.stance:
+                self.b.hang(s, self.ankle)
         return over
 
 
@@ -1822,9 +1843,11 @@ def build(name, rig):
     """Author every clip for this character on its rig. Returns the metadata for its
     .anims.json, or None if it has no clips."""
     sk = Skel(rig)
-    if name in KEEPERS:
+    if name in KEEPERS or name.startswith("folk_"):
         import keeper_clips
-        clips, meta = keeper_clips.keeper_set(sk)
+        # Kirkhaven's people move as the keepers do, with nothing in their hands.
+        folk = keeper_clips.FOLK_HANDS.get(name, keeper_clips.EMPTY) if name.startswith("folk_") else None
+        clips, meta = keeper_clips.keeper_set(sk, folk)
     elif name.startswith("drowned"):
         clips, meta = creature_set(sk, "drowned")
     elif name in ("bloated", "smotherer"):

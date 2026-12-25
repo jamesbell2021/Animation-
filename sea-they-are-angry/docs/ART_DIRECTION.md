@@ -1,6 +1,8 @@
 # Art direction
 
-The chosen look is the one in `docs/concept/keepers_reference_sheet.png`: stylised low-poly, faceted clothing folds, hand-painted colour, chunky boots and heavy coats, lit by a cold blue night with a warm lighthouse beam. The project owner picked this over the earlier blockout style ("this style is way better").
+The chosen look began as the one in `docs/concept/keepers_reference_sheet.png`: heavy coats, chunky boots, worn paint and cloth, lit by a cold blue night with a warm lighthouse beam. The project owner picked this over the earlier blockout style ("this style is way better").
+
+Since December 2026 it is **mid-poly and realistic**: the sheet's people, clothes and light, but with real cloth, real faces, textured stone and wet streets rather than facets ("remodel them to be more realistic like the original concept art", "more mid poly, better textured and atmospheric"). Cel shading was considered and turned down: don't bring it back.
 
 ![Keeper reference sheet](concept/keepers_reference_sheet.png)
 
@@ -58,9 +60,13 @@ The creatures and the hammer:
 |---|---|
 | ![storm](screenshots/storm_night.png) | ![flash](screenshots/storm_flash.png) |
 
-| The four keepers, built in Blender | Their faces |
+| The four keepers | Their faces |
 |---|---|
-| ![keepers](screenshots/characters_keepers.png) | ![heads](screenshots/characters_heads.png) |
+| ![keepers](screenshots/characters_keepers.jpg) | ![heads](screenshots/characters_heads.jpg) |
+
+| The seven of Kirkhaven, and Dod Wiseman | Their faces | The old gansey, on each of the four |
+|---|---|---|
+| ![folk](screenshots/characters_folk.jpg) | ![folk's heads](screenshots/characters_folk_heads.jpg) | ![ganseys](screenshots/characters_ganseys.jpg) |
 
 | The drowned: the Bloated, the Smotherer and the three Drowned of the horde, beside a keeper | The Crab, the Squid and the Eel's head |
 |---|---|
@@ -117,10 +123,17 @@ The owner's brief is "a Valheim look". In practice that means simple, faceted lo
 
 Weather and real character models are in (see DECISIONS). Still to do for the full look: foliage variety (heather, thrift, kelp on the shingle) and a sky that shows at the horizon.
 
-### The keepers, remodelled to the sheet
+### The keepers and the town's folk
 
-The four keepers were rebuilt to the reference sheet (`art/source/characters/build_keepers.py`): the sheet's outfits (Callum's peacoat, knit cap and keys; Hamish's wax jacket, belt and hammer; Mairi's checked shirt, satchel and braid; Ewan's smock and life-jacket straps), adult proportions about seven and a half heads tall, hands with fingers, boots with soles and heels. Every surface is flat-shaded facets: each garment is made as a full form with folds pushed into it and then cut down to a few hundred triangles. The paint is flat colour with the light and shade painted in per facet, and no noise textures. A second pass made them heavier (broader shoulders, chunkier boots and hands), hung Callum's coat open over his jumper, pushed Hamish's sleeves up, brought Ewan's hood up round his neck, gave the faces a brow ridge, cheek planes and a square jaw, and painted in wear: patchy colour, worn edges, grime at the boots, knees and cuffs. A third pass rounded them off (smooth-shaded, hard edges only at real creases, about 8,000 triangles each), painted edge wear and grain in the texture, and hung the coat skirts, the hammer, the braid, the satchel, the hood and the strap ends on `sway.*` bones for the game to swing. The line-up and faces above are the new models.
-Weather and real character models are in (see DECISIONS). Still to do for the full look: foliage variety (heather, thrift, kelp on the shingle), and pushing the character script further (cloth folds, more facial detail).
+The four keepers have been made three times: faceted to the sheet, then rounded off, and now (`art/source/characters/build_keepers.py`) as people in real clothes. The outfits are still the sheet's: Callum's peacoat, knit cap and keys; Hamish's wax jacket, belt and hammer; Mairi's checked shirt, satchel and braid; Ewan's smock and orange life-jacket. What changed is how they're made: each garment is cut as cloth with its folds where cloth folds, the heads are sculpted from the landmarks of a real one, and the knit, the seams and the creases are baked from a fine model into a normal map. Coat skirts, the hammer, the braid, the satchel and the hood hang on `sway.*` bones that the game swings.
+
+The seven of Kirkhaven and Dod Wiseman are people of their own, no longer keepers in other colours (`build_townsfolk.py`). From overhead each is told from the rest by one or two big shapes of colour; from a shoulder's height, by a face.
+
+What they're held to:
+
+- **Nothing sticks through.** A coat doesn't show the jumper through it, hands don't draw out into blades round a rifle, straps lie on the clothes they cross. Look at everybody front, back and close to after any change, standing, running and aiming.
+- **Hands hold.** Fingers close round the grip and the fore-end, with the thumb over.
+- **Smooth edges.** A silhouette has no corners in it at the distance a player stands in third person.
 
 ## Seen from a keeper's shoulder (the environment pass of December 2026)
 
@@ -216,16 +229,12 @@ The holm should read as a real North Sea islet beside the lighthouse's crag, and
 |---|---|---|---|
 | Callum MacLeod | Lamp keeper | Navy peacoat, grey beard, knit cap | Brass key |
 | Hamish Fraser | Engineer | Olive wax jacket, red beard, steel-toe boots | Hammer |
-| Mairi Campbell | Gardener and runner | Green jumper, auburn braid, canvas satchel, green wellingtons | Satchel |
-| Ewan Reid | Frontline | Navy smock, orange life-jacket straps, fisherman's jumper | Boathook |
+| Mairi Campbell | Gardener and runner | Green checked shirt, auburn braid, canvas satchel, green wellingtons | Satchel |
+| Ewan Reid | Frontline | Navy smock, orange life-jacket, fisherman's jumper | Boathook |
 
-In-game scale is about 2.0 m. The four map naturally onto player slots P1 to P4, and their roles echo the systems they lean on: the lamp, repairs, the garden, and the boathook. The design rules out classes, so these stay cosmetic unless that decision changes.
+The four map naturally onto player slots P1 to P4, and their roles echo the systems they lean on: the lamp, repairs, the garden, and the boathook. The design rules out classes, so these stay cosmetic unless that decision changes.
 
 Tagline from the sheet: **Four souls. One island. No escape.**
-
-## Rendering the look in Godot
-
-The Blender material in `art/source/stylized_character_material.py` is a hard two-step ramp: a cool shadow tint (0.2, 0.2, 0.25) below 0.35 and a pale light tint (0.9, 0.9, 0.95) above 0.65, output as emission. A Godot equivalent is a small spatial shader whose `light()` function quantises `dot(NORMAL, LIGHT)` into two or three bands, tinted cool in shadow, multiplied by vertex colour. Keep the warm lamp light as a separate, unquantised term so the beam still reads as the brightest thing on screen.
 
 ## Prompt template for more concept sheets
 

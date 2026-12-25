@@ -647,14 +647,21 @@ def die_front(b):
 
 # ---------------------------------------------------------------- the set
 
-def keeper_set(sk):
-    """Every clip for a keeper: (clips, metadata), as animate.humanoid_set gives."""
+# How the hands of Kirkhaven's people (build_townsfolk.py) lie: open and easy, (left, right)
+# as degrees the fingers close, or (fingers, thumb). Mr Baird's left has his bible in it,
+# flat between his fingers and his thumb.
+EMPTY = (16.0, 12.0)
+FOLK_HANDS = {"folk_baird": ((-13.0, 14.0), 12.0)}
+
+
+def keeper_set(sk, hands=None):
+    """Every clip for a keeper: (clips, metadata), as animate.humanoid_set gives. `hands`
+    is how the hands close (left, right) unless a clip says otherwise: left out, the right
+    round the boathook and the left round the lantern's bail."""
     b = A.Body(sk)
     clips = []
     meta = {"clips": {}}
-    # How the hands close unless a clip says otherwise: the right round the boathook, the
-    # left round the lantern's bail.
-    hands = (78.0, 86.0)
+    hands = hands or (78.0, 86.0)
     L = b.leg_len
 
     def add(name, seconds, pose, loop, frames=None, grip=None, **info):
@@ -676,9 +683,9 @@ def keeper_set(sk):
     # a real flight phase. The stride is worked back from the speed, so the clips' own
     # speeds match the game's whatever the keeper's legs.
     run = A.Gait(b, 0.62, 0.23, RUN_SPEED * 0.62 * 0.23 / L, 0.085, 0.05, 0.36, strike=4.0, toe_off=40.0, heel=0.08, toe=0.45, runner=True,
-                 sway=0.012, list_=2.5, yaw=9.0, lean=12.0, kick=0.3)
+                 sway=0.012, list_=2.5, yaw=9.0, lean=12.0, kick=0.3, ankle=14.0)
     sprint = A.Gait(b, 0.54, 0.2, SPRINT_SPEED * 0.54 * 0.2 / L, 0.095, 0.055, 0.44, strike=2.0, toe_off=45.0, heel=0.06, toe=0.4, runner=True,
-                    sway=0.01, list_=2.0, yaw=11.0, lean=17.0, kick=0.36)
+                    sway=0.01, list_=2.0, yaw=11.0, lean=17.0, kick=0.36, ankle=14.0)
     add("idle", 4.0, idle(b), True)
     cyc("walk", cycle(b, walk), walk)
     cyc("run", cycle(b, run, run=True, chest_twist=10.0, head_pitch=6.0), run)

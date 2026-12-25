@@ -1169,3 +1169,12 @@ The game was made to be seen from overhead; the third- and first-person views, a
 - **A beam seen from overhead leaves out what's near the lens**, so a wide one sweeping under the camera isn't a veil over everything.
 - **The jobs list shows the next three**, with a count of the rest; opened by hand it shows them all. A ring on the ground says which keeper is yours when the others are the computer's.
 - **The kick lands when the boot does**: the blow comes 0.09 s into the clip rather than on the key.
+
+## 2026-12-25: people in real clothes
+
+The owner's note on the characters was that they looked generated, that bits stuck through, and that they should be nearer the concept sheet. All sixteen were made again (`art/README.md`, "The people").
+
+- **Realistic, and mid-poly; not cel-shaded.** The owner considered cel shading and turned it down. Cloth is cut and folded as cloth, heads come from the landmarks of a real one, and what's too fine for the triangles (knit, seams, creases) is baked into a normal map from the fine model.
+- **The seven of Kirkhaven and Dod Wiseman have bodies of their own** (`folk_*.glb`), not keepers repainted. Each is told from the rest from overhead by one or two big shapes of colour, and from a shoulder's height by a face.
+- **A gansey is a body, not a tint** (`gansey_*_keeper.glb`): the same person with the coat off. `Outfits.dress` puts its mesh on the keeper's rig, so it keeps their clips; the pack's straps and the quiver's are fitted to it as they are to the coat.
+- **Hands go where hands go on a gun.** With arms of a real length the left hand fell short of the Sten's barrel and the harpoon gun's fore-end and closed on whatever was behind them. The keeper turns further side-on instead of the arm being stretched.

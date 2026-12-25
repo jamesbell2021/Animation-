@@ -157,19 +157,16 @@ func _go() -> void:
 	var gulls = main.gulls
 	check(gulls.present and gulls.about() >= 30, "by day the gulls are about (%d)" % gulls.about())
 	Engine.time_scale = 4.0
-	var standing := false
+	var g0 = null
 	for i in 1500:
 		for g in gulls.birds:
-			if g.is_perched() and g.role == "colony" and not g.afloat:
-				standing = true
-		if standing:
+			# (On the rock itself: some of them stand out on the sea stacks.)
+			if g.is_perched() and g.role == "colony" and not g.afloat and Terrain.on_islet(g.global_position.x, g.global_position.z):
+				g0 = g
+		if g0 != null:
 			break
 		await physics_frame
-	check(standing, "the colony settles on the rock")
-	var g0 = null
-	for g in gulls.birds:
-		if g.is_perched() and g.role == "colony" and not g.afloat:
-			g0 = g
+	check(g0 != null, "the colony settles on the rock")
 	p.global_position = g0.global_position + Vector3(1.0, 0.2, 0.0)
 	await _wait(12)
 	check(not g0.is_perched(), "a keeper walking up puts it up")

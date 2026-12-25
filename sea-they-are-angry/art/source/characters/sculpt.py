@@ -265,10 +265,11 @@ def comb(f, p0, flow, n, step, lift, free=1.0):
     return np.array(pts), np.array(nrm)
 
 
-def lock_mesh(pts, nrm, width, thick, ridge=0.2):
+def lock_mesh(pts, nrm, width, thick, ridge=0.2, under=False):
     """A lock of hair as a blade through pts: `width` and `thick` are functions of t. Its
     face is three planes with the ridge off centre, so it reads as a chiselled clump; it
-    has no underside (it lies on the hair beneath). Returns (vertices, faces)."""
+    has no underside (it lies on the hair beneath) unless `under`, for one that hangs
+    free. Returns (vertices, faces)."""
     n = len(pts)
     verts, faces = [], []
     for i in range(n):
@@ -282,6 +283,9 @@ def lock_mesh(pts, nrm, width, thick, ridge=0.2):
         p = pts[i]
         verts += [p + B * w - N * h * 0.6, p + B * w * (ridge + 0.38) + N * h * 0.85, p + B * w * (ridge - 0.42) + N * h, p - B * w - N * h * 0.6]
     for i in range(n - 1):
-        for j in range(3):
-            faces.append((i * 4 + j + 4, i * 4 + j + 5, i * 4 + j + 1, i * 4 + j))
+        for j in range(4 if under else 3):
+            k = (j + 1) % 4
+            faces.append((i * 4 + j + 4, i * 4 + k + 4, i * 4 + k, i * 4 + j))
+    if under:
+        faces += [(0, 1, 2, 3), (n * 4 - 1, n * 4 - 2, n * 4 - 3, n * 4 - 4)]
     return np.array(verts), faces

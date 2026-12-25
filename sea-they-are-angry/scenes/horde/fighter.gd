@@ -31,8 +31,8 @@ const SWEEP_GRIP := 0.25
 ## butt under the arm.
 const LONG_GUNS := {
 	"shotgun": [Vector3(0.10, 1.20, -0.30), -0.62, 0.07, 1.6],
-	"sten": [Vector3(0.10, 1.13, -0.33), -0.50, 0.0, 1.65],
-	"harpoon": [Vector3(0.17, 1.00, -0.16), -0.62, 0.05, 1.5],
+	"sten": [Vector3(0.08, 1.13, -0.30), -0.70, 0.0, 1.65],
+	"harpoon": [Vector3(0.15, 1.00, -0.12), -0.80, 0.02, 1.5],
 	"flamer": [Vector3(0.17, 0.96, -0.16), -0.55, 0.16, 2.1],
 }
 ## The same from the eye, in first person.
@@ -656,7 +656,7 @@ func _show(delta: float, speed: float) -> void:
 				# Under it, the fingers coming up round the far side. (Seen from the eye,
 				# the hand goes right across.)
 				var across := (fwd * 0.4 + right * 0.9 if eyes != null else fwd * 0.55 + right * 0.8).normalized()
-				rig.hold("L", fore - up * 0.012 * gscale, across, up, Vector3.DOWN - right * 0.5, LONG_GUNS[gun][3] if LONG_GUNS.has(gun) else 1.4)
+				rig.hold("L", fore - up * 0.022 * gscale, across, up, Vector3.DOWN - right * 0.5, LONG_GUNS[gun][3] if LONG_GUNS.has(gun) else 1.4)
 			else:
 				rig.reach_free("L")
 	elif rig != null:

@@ -35,6 +35,7 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import animate  # noqa: E402
 import build_keepers  # noqa: E402
+import build_townsfolk  # noqa: E402
 
 ARGV = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 PREVIEW = "--preview" in ARGV
@@ -2773,8 +2774,10 @@ BUILDERS = {
     "drowned_c": lambda: build_drowned("c"),
     "smotherer": build_smotherer,
 }
-# The four keepers have their own script (faceted, to the concept sheet).
+# The four keepers have their own script (faceted, to the concept sheet), and so have
+# Kirkhaven's people.
 BUILDERS.update(build_keepers.BUILDERS)
+BUILDERS.update(build_townsfolk.BUILDERS)
 
 if __name__ == "__main__":
     for n, fn in BUILDERS.items():

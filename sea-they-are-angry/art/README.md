@@ -2,29 +2,26 @@
 
 ## Characters (rigged, in the game)
 
-Every character is built through one Blender script, `source/characters/build_characters.py` (the four keepers' own builders are in `build_keepers.py` beside it), and loaded by `scenes/util/character_rig.gd`:
+Every character is built through one Blender script, `source/characters/build_characters.py`, and loaded by `scenes/util/character_rig.gd`. The people's own builders are beside it: `build_keepers.py` (the four keepers, and each of them in the gansey), `build_townsfolk.py` (the seven of Kirkhaven and Dod Wiseman), and what both use, `keeper_heads.py` and `sculpt.py`.
 
 ```
 blender -b -P art/source/characters/build_characters.py -- art/characters            # all of them
-blender -b -P art/source/characters/build_characters.py -- art/characters crab squid # just these
+blender -b -P art/source/characters/build_characters.py -- art/characters crab folk_main # just these
 blender -b -P art/source/characters/build_characters.py -- /tmp/out callum_keeper --preview  # with renders
+blender -b -P art/source/characters/build_characters.py -- /tmp/out callum_keeper --look /tmp/out/callum  # the pieces, before any baking: quick
 ```
 
-Blender 4.2 LTS. A full rebuild takes about two minutes on a CPU. After rebuilding, re-import in Godot (`godot --headless --editor --quit --path sea-they-are-angry`).
+Blender 4.2 LTS. The people take the longest: their fine models are baked down. After rebuilding, re-import in Godot (`godot --headless --editor --quit --path sea-they-are-angry`), and for a keeper fit the straps again (below).
 
 | File | What it is | Rig |
 |---|---|---|
-| characters/callum_keeper.glb | Callum MacLeod, lamp keeper: navy peacoat over a cream cable-knit jumper, navy knit cap, grey beard, brass keys, green wellingtons | humanoid |
-| characters/hamish_keeper.glb | Hamish Fraser, engineer: olive wax jacket, belt with a hammer, khaki trousers, steel-toe boots, red hair and beard | humanoid |
+| characters/callum_keeper.glb | Callum MacLeod, principal keeper, in his sixties: navy peacoat over a cream cable-knit jumper, navy knit cap, grey beard, brass keys, green wellingtons | humanoid |
+| characters/hamish_keeper.glb | Hamish Fraser, engineer, a big square man of forty: olive wax jacket, belt with a hammer, khaki trousers, steel-toe boots, red hair and beard | humanoid |
 | characters/mairi_keeper.glb | Mairi Campbell, gardener and runner: green checked shirt, canvas satchel, auburn braid, green wellingtons | humanoid |
-| characters/ewan_keeper.glb | Ewan Reid, the young one: navy smock with its hood down, orange life-jacket straps, dark wellingtons | humanoid |
-| characters/bloated.glb | The Bloated Dead | humanoid |
-| characters/smotherer.glb | The Smotherer | humanoid |
-| characters/crab.glb | The Armoured Crab | body, 6 two-part legs, 2 claws |
-| characters/callum_keeper.glb | Callum MacLeod, principal keeper: navy cable gansey, red watch cap, grey beard | humanoid |
-| characters/hamish_keeper.glb | Hamish Fraser, engineer: boiler suit, rolled sleeves, flat cap | humanoid |
-| characters/mairi_keeper.glb | Mairi Campbell, gardener and runner: waxed jacket, auburn braid, cords, wellies | humanoid |
-| characters/ewan_keeper.glb | Ewan Reid, frontline: yellow oilskin coat and sou'wester | humanoid |
+| characters/ewan_keeper.glb | Ewan Reid, the young one: navy smock with its hood down, orange life-jacket, dark wellingtons | humanoid |
+| characters/gansey_*_keeper.glb | Each of the four in the old gansey (a find in the harbour): the same skeleton, no clips of its own; `Outfits.dress` puts its mesh on the keeper's rig | humanoid |
+| characters/folk_baird.glb, folk_rennie, folk_coull, folk_buchan, folk_geddes, folk_main, folk_duthie | The seven of Kirkhaven (`docs/STORY.md`), each told from the rest from overhead by one or two big shapes of colour | humanoid |
+| characters/folk_wiseman.glb | Dod Wiseman, who skippers the Mary Ann | humanoid |
 | characters/bloated.glb | The Bloated Dead: a drowned man swollen with seawater, a torn oilskin on one shoulder, barnacles, wrack | humanoid |
 | characters/smotherer.glb | The Smotherer: tall, all bone, long black-fingered arms, a mane of wrack to its waist | humanoid |
 | characters/drowned.glb | The Drowned, the horde's rank and file: a torn navy gansey, one sea boot | humanoid |
@@ -37,28 +34,26 @@ Blender 4.2 LTS. A full rebuild takes about two minutes on a CPU. After rebuildi
 | characters/*.json | Points the game needs (eyes, mouth), in the game's model space | |
 | characters/*.anims.json | The clips in each GLB: length, loop, and for walks the real period and speed; where a get-up starts | |
 
-How the script works (the drowned and the creatures; the keepers are below):
-How the script works (the keepers; the creatures are made differently, see below):
+How the script works (what the creatures share; the people and the creatures' own ways are below):
 
 - **Bodies** come from a joint graph through Blender's skin modifier, with a radius per joint and subdivision. The same joints place the armature's bones, so the skeleton always fits.
-- **Heads** are sculpted in code from a dense sphere: the jaw narrows to a chin, with a brow ridge, sunken eye sockets, cheekbones, and (for the drowned) hollow cheeks. Noses, eyelids, ears, brows, beards (a mass plus hanging clumps), hair and hats are added on top.
-- **Clothing** is painted by body region (jumper, trousers, boots, skin), with extra geometry for hems, cuffs, collars, belts, pockets, coat skirts that follow the thighs, boots and soles.
 - **Weights:** bodies get automatic weights; rigid parts are bound to one bone.
-- **Materials** are procedural: two-colour noise with a knit, cable, weave, rib or stripe pattern. Curvature lightens raised edges and darkens creases, the way a hand-painted texture does, and a vertical grade lightens toward the head. Each character is baked with ambient occlusion into one 1024² texture, so it draws with a single material.
 - **Coordinates:** Z up, facing -Y, left is +X (bones named `.L`). Godot sees +Y up, facing +Z; `CharacterRig` turns the model round to face -Z.
 
-### The keepers
+### The people
 
-`build_keepers.py` builds the keepers to `docs/concept/keepers_reference_sheet.png`, faceted and flat-shaded:
+`build_keepers.py` builds the keepers in the clothes of `docs/concept/keepers_reference_sheet.png`, as real cloth on real people. (The first two makings of them were faceted, then rounded; both read as toys close to.)
 
-- **Forms, then facets.** Each garment is a sweep of cross-sections along the bones (a coat is stacked sections that know their own surface, so pockets, buttons, belts and straps are laid on it). Cloth folds are pushed in as ridged noise, then the form is cut down to several hundred triangles. Heads, boots, hair and beards are overlapping shapes fused into one skin first.
-- **Pieces.** A keeper is one mesh of separate pieces (coat, sleeves, trousers, boots, hands with fingers and a thumb, head, hair, kit). Weights come from the joints (`w_torso`, `w_arm`, `w_leg`, `w_boot`), so nothing needs to be watertight.
-- **Paint.** One flat colour per material, times a tone painted on (`paint_tone`): each facet its own, creases darker, raised edges and folds worn lighter, the colour patchy, and grime where it gathers (boot soles and tops, knees, cuffs, hems: `grime_of`). Ambient occlusion is baked on top. The cable knit and the checks are the only patterns.
-- **Parts.** UV2 carries each triangle's part (`PARTS`, the same list as `scenes/people/outfits.gd`): that is how the villagers' outfits repaint or take off a coat, a collar, a satchel.
-- **Rounded off.** Pieces are smooth-shaded, with an edge kept hard only where faces turn more than 40 degrees (`soften`): a fold, a hem, where panels meet. `DETAIL` sets how many triangles each piece keeps.
-- **Wear, in the texture.** A third bake marks where the surface turns sharply; out in the open those edges are rubbed pale, down in a fold they hold the dirt, and a fine grain goes over everything.
+- **Clothes are cut as cloth.** Each garment is a sheet or a tube round the body, with its folds laid on one by one along lines (`sculpt.Fold`): where an elbow or a knee bends, from the armpits, over a belt, stacked on a boot. Coats are open at the front and the hem, with a thickness, an inside and a turned edge; lapels and collars are sheets that roll.
+- **Heads and hands are solid forms** sculpted as one distance field (`keeper_heads.py`, `sculpt.py`) from the landmarks of a real head: eyeballs behind lids, a nose, lips, ears, the jaw, the cords of the neck. What makes each person themselves is a row of numbers in `LOOKS` (how wide the jaw, how deep the eyes, how lined). Hair and beards are overlapping locks combed over the skull.
+- **Fine first, then cut down.** Every piece is made fine, then reduced to its share of triangles. The fine one is kept: its colour, its shading and its relief (knit, rib, seams, creases) are baked from it into the reduced mesh's colour texture and normal map. One mesh, one material.
+- **Pieces.** Each is one mesh of separate pieces (coat, sleeves, trousers, boots, hands with fingers and a thumb, head, hair, kit) on the shared humanoid skeleton. Weights come from the joints, so nothing needs to be watertight, and a hand can close round a rifle without its edge drawing out.
+- **Parts.** UV2 carries each triangle's part (`PARTS`, the same list as `scenes/people/outfits.gd`): that is how an outfit repaints or takes off a coat, a collar, a satchel.
 - **Sway bones.** Cloth and hair that should swing hang on extra bones called `sway.*` (`sway()`, `skirt_bones`): coat skirts, Hamish's hammer, Mairi's braid (a chain of three) and satchel, Ewan's hood and strap ends. Each is parented to the body bone it hangs from and lies along the cloth, tail to the free end; the cloth is weighted to it with a falloff from the attached edge. No clip keys them (`unkey_sway` takes them out of the exported clips): the game swings them.
-- **Size.** Built at 1.76 m and scaled per keeper; about seven and a half heads tall; about 8,000 triangles each.
+- **The ganseys** are the same people with the coat off and the jumper on: the herringbone and the initials are in the relief.
+- **The town's folk** (`build_townsfolk.py`) are made with the same tools on the same skeleton, with the keepers' clips and open hands. Up to eight are on the screen at once, so each is lighter, with more of its texture given to the face: it's what people stop to talk to.
+- **Budgets** (the build prints `TRIS`): a keeper about 16,000 triangles and 2048² textures; a villager about 12,000 and 1024².
+
 ### The creatures: faceted, painted from clay
 
 The creatures follow the concept sheet (`docs/concept/keepers_reference_sheet.png`): angular planes, colour painted by hand with dark creases and worn light edges. They are built the way a low-poly sculptor works (the `lp_` helpers in `build_characters.py`):
@@ -135,7 +130,7 @@ table of finishes such as walnut, blued steel, brass and webbing).
 B="blender -b -P"
 $B art/source/props/build_guns.py  -- art/props/guns           # revolver, shotgun, Sten, harpoon gun, flamer
 $B art/source/props/build_tools.py -- art/props/tools          # boathook, lantern, gas bottle, bomb, hammer, can, arrow, quiver
-$B art/source/props/build_straps.py -- art/props/tools/worn art/characters/callum_keeper.glb   # one keeper's straps
+$B art/source/props/build_straps.py -- art/props/tools/worn art/characters/*_keeper.glb   # every keeper's straps, ganseys and all
 $B art/source/props/render_gun_icons.py -- art/props/guns art/ui/guns                          # the HUD's icons
 ```
 
@@ -144,8 +139,8 @@ $B art/source/props/render_gun_icons.py -- art/props/guns art/ui/guns           
 - Empties mark where hands and other things go: `Grip`, `Fore`, `Tip`, `Hose`, `Back`.
   `Held.prop()` stands the grip on the origin and keeps the rest as markers.
 - **Straps are fitted to each keeper.** `build_straps.py` lays the gas pack's straps and the
-  quiver's on that keeper's own clothes. **Run it again for a keeper whose model changes**,
-  or the straps will float or sink.
+  quiver's on that keeper's own clothes, and on the gansey's. **Run it again for a keeper
+  whose model changes**, or the straps will float or sink.
 - Where each thing is held is in `scenes/player/carry.gd` (the story) and in
   `Fighter.LONG_GUNS` (Hold the Town). The thing is put in place first and the hands go to it.
 
