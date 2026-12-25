@@ -36,9 +36,20 @@ harbour light is worth waiting for, too.
   lightning.
 - **Squall and storm nights on the rock can be seen into**: slate and silver, with the mist
   torn off the ground, where they were one dark navy blue.
-- **So can the Escape**: the *Mary Ann* crosses under low cloud with the moon behind it.
-  Where a great arm means to come down, the water winds itself into a red whirlpool as wide
-  as the blow. It was a flat hoop.
+- **The kraken's fight is framed as a duel.** The camera stands back to hold the tower and
+  the thing come for it in one picture, and its skin can be made out from up there: slate and
+  rust, wet, with weed and barnacles on it. What comes out of it when it's hurt is ropes and
+  gobbets. (It bled pale plastic balls.)
+- **The rock's own lamp lands.** Where the beam comes down there's a blazing pool of it, and
+  what's in it stands out dark and smoking against the light. It was weaker on the ground
+  than the moon.
+- **So can the Escape be seen into**: the *Mary Ann* crosses under low cloud with the moon
+  behind it, trailing her smoke. Where a great arm means to come down the water winds itself
+  into a whirlpool as wide as the blow, foam round a dark throat, that glows red once it's
+  on its way. It was a flat hoop.
+- **And when it lands, the sea stands up**: a wall of white water all along it, a column out
+  of the middle, and then it rains back down. It used to land without a splash. Every other
+  big splash in the game is made of the same water.
 
 ## Hold the Town
 
@@ -51,6 +62,10 @@ harbour light is worth waiting for, too.
 - **The ring round your feet shows on anything**, slime included, and has a point on it the
   way you're aiming. Being hit no longer turns a keeper black and red from head to foot.
 - **Slime stops at the edge of the quay.** It used to hang out over the harbour.
+- **The boathook's swing leaves a bright arc** as wide as its reach, over the shoulder and
+  through your keeper's own eyes too.
+- **Someone being carried off hangs over its shoulder**, kicking and beating on its back.
+  Their legs stuck up stiff in the air.
 - **Tab only turns the piece** while you're building. It was changing your gun as well.
 
 ## Less in the way

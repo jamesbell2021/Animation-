@@ -389,7 +389,7 @@ func _show(v: Folk, delta: float) -> void:
 				v.tag.text = "%s  %s" % [v.title, "(d-pad up)" if HordeInput.on_pad(i) else "[T]"]
 	v.tag.modulate = Color(0.6, 1.0, 0.75) if v.say_t > 0.0 else Outfits.label_colour(v.id)
 
-# Over its shoulder: folded at the waist, kicking and beating on its back.
+# Over its shoulder: folded at the waist, head down its back, kicking and beating on it.
 func _show_carried(v: Folk, delta: float) -> void:
 	var m: Mob = swarm._by_id.get(v.by)
 	if m != null:
@@ -398,21 +398,26 @@ func _show_carried(v: Folk, delta: float) -> void:
 	v.seen = v.pos
 	var fwd := Vector3(-sin(v.yaw), 0.0, -cos(v.yaw))
 	var side := Vector3(-fwd.z, 0.0, fwd.x)
-	# Their own up runs back over the shoulder, and they face the ground.
-	var up := (-fwd * 0.96 + Vector3.UP * 0.18).normalized()
+	var k := sin(_t * 13.0 + float(v.by))
+	# Their own up runs back over the shoulder and down behind it, and they face its back.
+	# (A crab holds them flatter, across its shell.)
+	var flat := m != null and m.kind == "crab"
+	var up := (-fwd * 0.96 + Vector3.UP * 0.1 if flat else -fwd * 0.74 + Vector3.DOWN * (0.62 + 0.05 * k)).normalized()
 	var face := (Vector3.DOWN - up * Vector3.DOWN.dot(up)).normalized()
 	var basis := Basis(up.cross(-face).normalized(), up, -face)
-	var high := 1.5 if m == null or m.kind != "crab" else 1.25
-	v.rig.global_transform = Transform3D(basis, v.pos + Vector3(0.0, high, 0.0) + side * 0.16 - up * 0.98)
+	var high := 1.25 if flat else 1.56
+	v.rig.global_transform = Transform3D(basis, v.pos + Vector3(0.0, high, 0.0) + side * 0.18 + fwd * (0.0 if flat else 0.22) - up * 0.98)
 	v.rig.locomote(0.0)
-	var k := sin(_t * 13.0 + float(v.by))
-	v.rig.layer("thigh.L", Vector3(0.9 + k * 0.45, 0.0, 0.0))
-	v.rig.layer("thigh.R", Vector3(0.9 - k * 0.45, 0.0, 0.0))
-	v.rig.layer("shin.L", Vector3(0.5 - k * 0.4, 0.0, 0.0))
-	v.rig.layer("shin.R", Vector3(0.5 + k * 0.4, 0.0, 0.0))
-	v.rig.layer("spine", Vector3(0.55, 0.0, 0.0))
-	v.rig.layer("upper_arm.L", Vector3(-1.4 + k * 0.6, 0.0, 0.2))
-	v.rig.layer("upper_arm.R", Vector3(-1.4 - k * 0.6, 0.0, -0.2))
+	# (Hips and shoulders bend forward the minus way, knees back the plus.)
+	var hip := -1.0 if flat else -1.85
+	v.rig.layer("thigh.L", Vector3(hip + k * 0.38, 0.0, -0.08))
+	v.rig.layer("thigh.R", Vector3(hip - k * 0.38, 0.0, 0.08))
+	v.rig.layer("shin.L", Vector3(0.55 - k * 0.45, 0.0, 0.0))
+	v.rig.layer("shin.R", Vector3(0.55 + k * 0.45, 0.0, 0.0))
+	v.rig.layer("spine", Vector3(0.35, 0.0, 0.0))
+	v.rig.layer("upper_arm.L", Vector3(-1.9 + k * 0.55, 0.0, 0.35))
+	v.rig.layer("upper_arm.R", Vector3(-1.9 - k * 0.55, 0.0, -0.35))
+	v.rig.layer("head", Vector3(-0.35, 0.3 * sin(_t * 5.0), 0.0))
 	v.tag.position = v.pos + Vector3(0.0, 2.5, 0.0)
 	v.tag.text = v.title + "!"
 	v.tag.modulate = Color(1.0, 0.35, 0.25) if fmod(_t, 0.4) < 0.25 else Color(1.0, 0.85, 0.6)

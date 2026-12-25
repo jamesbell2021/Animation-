@@ -501,7 +501,7 @@ func _setup_t_rise() -> void:
 func _direct_t_rise(t: float) -> void:
 	_direct_rise(t)
 	var k := t / 4.6
-	shoot(mix(Vector3(54.5, 5.4, 9.6), Vector3(55.6, 4.9, 9.0), k), mix(Vector3(68.5, 4.4, 3.8), Vector3(68.5, 8.4, 3.8), k), 68.0)
+	shoot(mix(Vector3(53.0, 6.4, 10.4), Vector3(54.6, 5.4, 9.6), k), mix(Vector3(68.5, 3.0, 3.6), Vector3(68.5, 4.6, 3.6), k), 56.0)
 
 func _setup_t_blind() -> void:
 	_setup_blind()

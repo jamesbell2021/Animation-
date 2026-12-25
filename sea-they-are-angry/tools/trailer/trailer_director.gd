@@ -697,6 +697,9 @@ func _direct_arm(t: float) -> void:
 
 func rock_night(storm: float) -> void:
 	phase(NIGHT, storm)
+	# (Straight to the night, with no dusk to put away what the day had to say.)
+	if main.days != null:
+		main.days._lines.clear()
 	main.lighthouse.lamp._set_state(Lamp.State.BURNING)
 	main.lighthouse.lamp.fuel = Lamp.FUEL_MAX
 	if main.camp != null and main.camp.generator != null:
