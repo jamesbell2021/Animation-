@@ -30,6 +30,7 @@ harbour light is worth waiting for, too.
   veil over the whole picture. Reduced flashing, in Settings, now holds for the cut scenes
   too.
 - **The fog bank** runs out to the horizon, and a breaking wave has a torn edge of foam.
+- **Rain** falls in fine streaks that shine under a lamp and in the flash of a gun.
 
 ## Hold the Town
 
@@ -39,6 +40,9 @@ harbour light is worth waiting for, too.
 - **A crowd is a crowd.** From overhead they used to show through each other in flat pink;
   now you see the creatures, and the red shape is only for one behind a house.
 - **The overhead camera is nearer**, and the squid's ink rolls low along the stones.
+- **The ring round your feet shows on anything**, slime included, and has a point on it the
+  way you're aiming. Being hit no longer turns a keeper black and red from head to foot.
+- **Slime stops at the edge of the quay.** It used to hang out over the harbour.
 - **Tab only turns the piece** while you're building. It was changing your gun as well.
 
 ## Less in the way
@@ -50,6 +54,8 @@ harbour light is worth waiting for, too.
 - The Escape has a small pointer over the rail where something's climbing, amber and then
   red as it comes over. It had exclamation marks bigger than the creatures.
 - The line about folding the panels away stays on the pause menu.
+- The kraken's bar names the part of the fight you're in, and only that. An evening's
+  fishing keeps its words off its dial.
 
 ## And
 

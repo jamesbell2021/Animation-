@@ -19,6 +19,8 @@ const ROLL_SPEED := 13.5
 const ROLL_CD := 0.85
 ## Unhurt for this long after a blow, so a crowd can't empty a keeper in a blink.
 const MERCY := 0.45
+## How long a blow shows on them (s).
+const HURT_SHOWS := 0.28
 const BASE_HP := 100
 const MODEL_SCALE := 0.85
 const GUN_AT := Vector3(0.17, 1.12, -0.34)
@@ -95,6 +97,8 @@ var _flame_light: OmniLight3D
 var _flame_sound: AudioStreamPlayer3D
 var _step_t := 0.0
 var _hurt_t := 0.0
+var _hurt_mat: ShaderMaterial
+var _hurt_shown := false
 var _throw_cd := 0.0
 var _net_pos := Vector3.ZERO
 var _fire_seq := 0
@@ -437,6 +441,27 @@ func _stop_flame() -> void:
 
 # ---- being hit ----
 
+## Red for a moment when they're hit, dying away: all of them from overhead, only their
+## edges from the ground (shaders/struck.gdshader, as in the story).
+func _show_hurt() -> void:
+	var k := clampf(_hurt_t / HURT_SHOWS, 0.0, 1.0) if not Settings.calm_lights else 0.0
+	if k > 0.0:
+		if _hurt_mat == null:
+			_hurt_mat = ShaderMaterial.new()
+			_hurt_mat.shader = load("res://shaders/struck.gdshader")
+			_hurt_mat.set_shader_parameter("color", Color(1.0, 0.13, 0.08))
+		_hurt_mat.set_shader_parameter("strength", 0.85 * k)
+	if (k > 0.0) == _hurt_shown:
+		return
+	_hurt_shown = k > 0.0
+	_overlay()
+
+# What's drawn over their skin: a blow, or their outline through a wall.
+func _overlay() -> void:
+	var mat: ShaderMaterial = _hurt_mat if _hurt_shown else (_outline_mat if _outlined else null)
+	for m in rig.find_children("*", "MeshInstance3D", true, false):
+		(m as MeshInstance3D).material_overlay = mat
+
 func take_hit(amount: int, from: Vector3) -> void:
 	if down or _mercy > 0.0 or (game != null and not game.authority()):
 		return
@@ -446,7 +471,7 @@ func _apply_hit(amount: int, from: Vector3) -> void:
 	amount = maxi(1, roundi(float(amount) * mod("armour")))
 	hp = maxi(0, hp - amount)
 	_mercy = MERCY
-	_hurt_t = 0.25
+	_hurt_t = HURT_SHOWS
 	var away := global_position - from
 	away.y = 0.0
 	if away.length() > 0.05:
@@ -520,8 +545,7 @@ func _see_through(delta: float) -> void:
 		_outline_mat = ShaderMaterial.new()
 		_outline_mat.shader = load("res://shaders/keeper_outline.gdshader")
 		_outline_mat.set_shader_parameter("color", Players.color_of(slot))
-	for m in rig.find_children("*", "MeshInstance3D", true, false):
-		(m as MeshInstance3D).material_overlay = _outline_mat if hidden else null
+	_overlay()
 
 func _show(delta: float, speed: float) -> void:
 	_see_through(delta)
@@ -597,7 +621,7 @@ func _show(delta: float, speed: float) -> void:
 			rig.layer("thigh.R", Vector3.ZERO)
 			rig.layer("shin.R", Vector3.ZERO)
 			rig.layer("hips", Vector3.ZERO)
-		rig.tint(Color(1.0, 0.45, 0.4) if _hurt_t > 0.0 else Color.WHITE)
+		_show_hurt()
 	# What's in hand.
 	var sweeping := _sweep_t > 0.0
 	var hide := rolling > 0.0

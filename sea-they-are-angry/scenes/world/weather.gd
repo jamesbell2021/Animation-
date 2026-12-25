@@ -117,16 +117,10 @@ func _build_rain() -> void:
 	_rain_pm.initial_velocity_max = 30.0
 	_rain_pm.gravity = Vector3(0.0, -12.0, 0.0)
 	_rain_pm.particle_flag_align_y = true
-	var drop := BoxMesh.new()
-	drop.size = Vector3(0.022, 0.75, 0.022)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.72, 0.78, 0.88, 0.32)
-	# (A drop right by the lens is a bar across the picture.)
-	mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-	mat.distance_fade_min_distance = 3.0
-	mat.distance_fade_max_distance = 11.0
+	# (Boxes, they were: a drop near the lens was a grey slab across the picture.)
+	var drop := QuadMesh.new()
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/rain.gdshader")
 	drop.material = mat
 	_rain = GPUParticles3D.new()
 	_rain.name = "Rain"

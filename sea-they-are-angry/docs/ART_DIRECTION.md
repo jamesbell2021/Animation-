@@ -68,11 +68,11 @@ The creatures and the hammer:
 |---|---|---|
 | ![folk](screenshots/characters_folk.jpg) | ![folk's heads](screenshots/characters_folk_heads.jpg) | ![ganseys](screenshots/characters_ganseys.jpg) |
 
-| The drowned: the Bloated, the Smotherer and the three Drowned of the horde, beside a keeper | The Crab, the Squid and the Eel's head |
-|---|---|
-| ![drowned](screenshots/characters_drowned.png) | ![crab and squid](screenshots/characters_crab_squid.png) |
+| A keeper, the three Drowned of the horde, the Smotherer and the Bloated | The Crab and the Squid | Heads, and the Eel's |
+|---|---|---|
+| ![the dead](screenshots/characters_dead.jpg) | ![crab and squid](screenshots/characters_crab_squid.jpg) | ![heads](screenshots/characters_dead_heads.jpg) |
 
-The creatures were remodelled in December 2026 to match the concept sheet: faceted flat-shaded planes instead of smooth clay, colour painted from a detailed sculpt (dark creases, worn light edges), believable anatomy, and silhouettes that read from the game's high camera at night (the Bloated's hanging belly, the Smotherer's long black hands and mane of wrack, the Crab's one great claw, the sou'wester and coat tails of the Drowned). The Drowned, the horde's rank and file, are new, in three looks. How they are built is in `art/README.md`. A second pass the same month smoothed them (broad flesh and shell smooth shaded, hard edges only at creases, plates, claws and teeth), gave them cloth that hangs free with thickness and torn edges (coat tails, the sou'wester's neck flap, hem rags, a net apron, wrack, the Smotherer's mane and shroud), and hung all of it on `sway.*` bones for the game to swing. The other creature pictures on this page (`creature_*.png`, `anim_creatures.png`, the story and weather shots) still show the earlier models.
+The creatures were sculpted anew for v2.2.0, to stand beside people in real clothes: skin over ribs and wasted muscle, faces with the jaw hanging, wool and oilskin that's wet and torn, weed for hair, a crab with barnacles and one great claw, a squid whose skin creeps with colour. Each is a fine sculpt baked down to a mid-poly body on the skeleton it had before, with a colour, a normal and a roughness picture (`art/README.md`, "The creatures: sculpted, then painted"). Each still has to be told from overhead, at night, by one or two big shapes: the Bloated's belly, the Smotherer's long hands and mane of wrack, the Crab's claw, the yellow oilskins among the bare backs. Cloth, hair and weed hang on `sway.*` bones for the game to swing. The other creature pictures on this page (`creature_*.png`, `anim_creatures.png`, the story and weather shots) show earlier models.
 
 | The keepers in the game | The remodelled creatures in the game, on the east beach at night | The Eel coiled on the tower |
 |---|---|---|

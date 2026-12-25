@@ -203,7 +203,8 @@ func _process(delta: float) -> void:
 	Fonts.ink(_prompt, GOLD if a.state == Angler.BITE else PALE)
 	var low := w.y - 92.0
 	if a.state == Angler.FIGHT or a.state == Angler.HAUL:
-		low = w.y - 208.0
+		# (Clear of the gauge, whose top is 188 up.)
+		low = w.y - 250.0
 	_centre(_prompt, w.x * 0.5, low)
 	_centre(_under, w.x * 0.5, low + 33.0)
 	_note_t = maxf(0.0, _note_t - delta)

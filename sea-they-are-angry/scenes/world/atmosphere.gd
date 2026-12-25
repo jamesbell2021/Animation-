@@ -140,7 +140,7 @@ func _build_vignette() -> void:
 shader_type canvas_item;
 uniform float strength = 0.2;
 uniform float grain = 0.03;
-// 0 to 1: rain driving past the camera, as faint slanting streaks.
+// 0 to 1: rain driving past the camera, as faint slanting streaks, soft at their edges.
 uniform float rain = 0.0;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void fragment() {
@@ -151,7 +151,8 @@ void fragment() {
 	vec2 r = vec2(UV.x * 140.0 + UV.y * 30.0, UV.y * 2.6 - TIME * 7.5);
 	float h = hash(vec2(floor(r.x), 3.0));
 	float d = fract(r.y + h * 9.0);
-	float streak = step(0.9, h) * smoothstep(0.0, 0.02, d) * (1.0 - smoothstep(0.02, 0.2, d)) * rain;
+	float thin = exp(-pow((fract(r.x) - 0.5) * 6.0, 2.0));
+	float streak = step(0.9, h) * thin * smoothstep(0.0, 0.03, d) * (1.0 - smoothstep(0.03, 0.34, d)) * rain;
 	vec3 c = mix(vec3(0.0, 0.01, 0.03) + g, vec3(0.75, 0.8, 0.9), streak);
 	COLOR = vec4(c, clamp(v * strength + abs(g) + streak * 0.16, 0.0, 1.0));
 }
