@@ -22,9 +22,17 @@ const MERCY := 0.45
 const BASE_HP := 100
 const MODEL_SCALE := 0.85
 const GUN_AT := Vector3(0.17, 1.12, -0.34)
-## A long gun is held lower and closer, the butt under the arm, the body a little side-on.
-const LONG_GUN_AT := Vector3(0.11, 1.25, -0.27)
-const LONG_GUN_TURN := -0.25
+## How each long gun's held: where its grip is, how far round the body stands to it (rad),
+## how far back along it from its fore-end the other hand may take hold (m), and how far
+## that hand's fingers close (rad: more round a thin one). A shotgun and a Sten go to the
+## shoulder, the butt in the hollow of it; the two heavy ones are fired from the hip, the
+## butt under the arm.
+const LONG_GUNS := {
+	"shotgun": [Vector3(0.10, 1.20, -0.30), -0.62, 0.07, 1.6],
+	"sten": [Vector3(0.10, 1.13, -0.33), -0.50, 0.0, 1.65],
+	"harpoon": [Vector3(0.17, 1.00, -0.16), -0.62, 0.05, 1.5],
+	"flamer": [Vector3(0.17, 0.96, -0.16), -0.55, 0.16, 2.1],
+}
 ## The same from the eye, in first person.
 const EYE_GUN := Vector3(0.13, -0.17, -0.42)
 const EYE_LONG := Vector3(0.12, -0.19, -0.24)
@@ -95,6 +103,8 @@ var _kick_cd := 0.0
 var _kick_t := 0.0
 var _chest_rest := Vector3.INF
 var _gun_follow := Vector3.ZERO
+var _side_on := 0.0
+var _slid := 0.0
 
 func _ready() -> void:
 	add_to_group("fighters")
@@ -550,10 +560,12 @@ func _show(delta: float, speed: float) -> void:
 			var right := Vector3(-fwd.z, 0.0, fwd.x)
 			rig.move_dir = Vector2(v.dot(right), v.dot(fwd)).normalized() if v.length() > 0.5 else Vector2(0.0, 1.0)
 		rig.locomote(speed / MODEL_SCALE if rolling <= 0.0 else 0.0)
-		rig.layer("spine", Vector3(0.0, twist * 0.4, 0.0) if absf(twist) > 0.01 else Vector3.ZERO)
-		var side_on := LONG_GUN_TURN if (_guns[gun] as Node3D).get_meta("two_handed", false) and rolling <= 0.0 and _sweep_t <= 0.0 else 0.0
-		rig.layer("chest", Vector3(0.0, twist * 0.4 + side_on, 0.0) if absf(twist * 0.4 + side_on) > 0.01 else Vector3.ZERO)
-		rig.layer("neck", Vector3(0.0, twist * 0.2, 0.0) if absf(twist) > 0.01 else Vector3.ZERO)
+		# Side-on to a long gun, from the waist up, and the head turned back along it.
+		var side_on: float = LONG_GUNS[gun][1] if LONG_GUNS.has(gun) and rolling <= 0.0 and _sweep_t <= 0.0 else 0.0
+		_side_on = lerpf(_side_on, side_on, 1.0 - exp(-delta * 14.0))
+		for part: Array in [["spine", 0.4, 0.4], ["chest", 0.4, 0.6], ["neck", 0.2, -0.45], ["head", 0.0, -0.55]]:
+			var turn: float = twist * float(part[1]) + _side_on * float(part[2])
+			rig.layer(String(part[0]), Vector3(0.0, turn, 0.0) if absf(turn) > 0.01 else Vector3.ZERO)
 		if rolling > 0.0 and not rig.has_clip("roll"):
 			# No roll clip in this model: tuck and tumble the whole body.
 			var k := 1.0 - rolling / ROLL_TIME
@@ -604,7 +616,7 @@ func _show(delta: float, speed: float) -> void:
 			# Into the gun's own frame (it turns with the aim).
 			follow = _gun_pivot.global_basis.inverse() * d
 			_gun_follow = _gun_follow.lerp(follow, 1.0 - exp(-delta * 18.0))
-	gm.position = (LONG_GUN_AT if long else GUN_AT) + _gun_follow + Vector3(0.0, 0.0, _kick)
+	gm.position = (LONG_GUNS[gun][0] if LONG_GUNS.has(gun) else GUN_AT) + _gun_follow + Vector3(0.0, 0.0, _kick)
 	gm.rotation.x = _kick * 0.9
 	_first_person(delta, gm, long, speed)
 	if rig != null and not hide:
@@ -612,21 +624,18 @@ func _show(delta: float, speed: float) -> void:
 			rig.reach_free()
 		else:
 			# The trigger hand closes on the grip: knuckles forward, palm to the gun. The
-			# other hand cradles a long gun's fore-end from below (the Sten's magazine
-			# from the side).
+			# other hand cradles a long gun's fore-end from below.
 			var fwd := -gm.global_basis.z.normalized() if eyes != null else -_gun_pivot.global_basis.z
 			var right := _gun_pivot.global_basis.x
 			var up := gm.global_basis.y.normalized() if eyes != null else Vector3.UP
 			var gscale := HordeArms.GUN_SCALE
 			rig.hold("R", gm.global_position + right * 0.02 * gscale, (fwd * 0.9 + up * 0.12).normalized(), -right, Vector3.DOWN + right * 0.7, 1.25)
-			if gm.get_meta("two_handed", false):
-				var fore := (gm.get_node("Fore") as Node3D).global_position
-				if gun == "sten":
-					rig.hold("L", fore - right * 0.03, (fwd * 0.5 + right * 0.5 + up * 0.1).normalized(), (right * 0.7 + up * 0.5).normalized(), Vector3.DOWN - right * 0.6, 1.0)
-				else:
-					# (Seen from the eye, the hand goes right across under it.)
-					var across := (fwd * 0.4 + right * 0.9 if eyes != null else fwd * 0.75 + right * 0.45).normalized()
-					rig.hold("L", fore - up * 0.028 * gscale, across, up, Vector3.DOWN - right * 0.5, 1.25 if gun == "flamer" else 1.05)
+			if long:
+				var fore := _fore(gm, delta)
+				# Under it, the fingers coming up round the far side. (Seen from the eye,
+				# the hand goes right across.)
+				var across := (fwd * 0.4 + right * 0.9 if eyes != null else fwd * 0.55 + right * 0.8).normalized()
+				rig.hold("L", fore - up * 0.012 * gscale, across, up, Vector3.DOWN - right * 0.5, LONG_GUNS[gun][3] if LONG_GUNS.has(gun) else 1.4)
 			else:
 				rig.reach_free("L")
 	elif rig != null:
@@ -637,6 +646,20 @@ func _show(delta: float, speed: float) -> void:
 		if _step_t <= 0.0:
 			_step_t = 0.3
 			Audio.sfx("step", global_position, -16.0, 0.2)
+
+# Where the left hand takes hold of a long gun: its fore-end, or as far along it as the arm
+# goes.
+func _fore(gm: Node3D, delta: float) -> Vector3:
+	var at := (gm.get_node("Fore") as Node3D).global_position
+	var back := gm.global_basis.z.normalized()
+	var from := rig.bone_position("upper_arm.L")
+	var far := rig.arm_reach("L")
+	var most: float = LONG_GUNS[gun][2] if LONG_GUNS.has(gun) else 0.0
+	var want := 0.0
+	while want < most and from.distance_to(at + back * (want + 0.03)) > far:
+		want += 0.01
+	_slid = lerpf(_slid, want, 1.0 - exp(-delta * 14.0))
+	return at + back * _slid
 
 # In first person the gun comes up beside the eye and points where they look, with a
 # little weight to it: it lags a turn, rides the stride, and dips as it's changed.

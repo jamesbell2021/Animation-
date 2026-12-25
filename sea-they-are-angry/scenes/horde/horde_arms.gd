@@ -175,8 +175,9 @@ static func kick(f: Fighter, game: Node, real: bool) -> void:
 
 # ---- how they look ----
 
-## How big the guns are drawn against life (a little large, to read from overhead).
-const GUN_SCALE := 1.12
+## How big the guns are drawn. The keepers stand at 0.85 of life here, so this is a little
+## large for them, to read from overhead, and still fits their hands.
+const GUN_SCALE := 0.96
 const GUN_DIR := "res://art/props/guns/%s.glb"
 
 ## A gun to hold (art/props/guns, built by art/source/props/build_guns.py): its grip at
@@ -213,6 +214,9 @@ static func model(kind: String) -> Node3D:
 			p.name = key
 			# In the holder's own space (turned and scaled).
 			p.position = turned.transform * ((marks[key] as Vector3) - grip)
+			if key == "Fore" and kind == "sten":
+				# Round the barrel's jacket, in front of the magazine.
+				p.position = Vector3(0.0, 0.0565, -0.285) * GUN_SCALE
 			n.add_child(p)
 	if not marks.has("Tip"):
 		var t := Node3D.new()

@@ -561,6 +561,9 @@ func _run_sway(delta: float) -> void:
 # ---- hands on things ----
 
 var _reach := {}
+## A shoulder comes this far after a hand that's reaching for something past its arm (m).
+const SHOULDER_GIVE := 0.05
+var _given := {}
 
 ## Put a hand (side "L" or "R") on a point in the world: the shoulder's arm bones are
 ## turned (two-bone IK, over the clips and layers) so the wrist meets it, the elbow
@@ -585,9 +588,22 @@ func reach_free(side: String = "") -> void:
 func reaching() -> bool:
 	return not _reach.is_empty()
 
+## How far a hand goes from its shoulder, in the world: the arm, and what the shoulder
+## gives.
+func arm_reach(side: String) -> float:
+	var u := skeleton.get_bone_global_rest(skeleton.find_bone("upper_arm." + side)).origin
+	var f := skeleton.get_bone_global_rest(skeleton.find_bone("forearm." + side)).origin
+	var h := skeleton.get_bone_global_rest(skeleton.find_bone("hand." + side)).origin
+	return (u.distance_to(f) + f.distance_to(h) - 0.012 + SHOULDER_GIVE) * skeleton.global_basis.get_scale().x
+
 func _run_reach() -> void:
 	if _ragdoll:
 		return
+	# The shoulders back where they belong, whichever reached last time.
+	for side: String in _given:
+		var i := skeleton.find_bone("upper_arm." + side)
+		skeleton.set_bone_pose_position(i, skeleton.get_bone_rest(i).origin)
+	_given.clear()
 	for side in _reach:
 		var r: Array = _reach[side]
 		if r.size() > 3:
@@ -659,6 +675,15 @@ func _ik_arm(side: String, world_pt: Vector3, elbow_world: Vector3, weight: floa
 	var b := rest_f.origin.distance_to(rest_h.origin)
 	var shoulder := skeleton.get_bone_global_pose(ub).origin
 	var to_t := target - shoulder
+	var over := to_t.length() - (a + b - 0.012)
+	if over > 0.0 and weight > 0.0:
+		var give := to_t.normalized() * minf(over, SHOULDER_GIVE) * weight
+		var sp := skeleton.get_bone_parent(ub)
+		var turned := skeleton.get_bone_global_pose(sp).basis if sp >= 0 else Basis.IDENTITY
+		skeleton.set_bone_pose_position(ub, skeleton.get_bone_pose_position(ub) + turned.inverse() * give)
+		_given[side] = true
+		shoulder += give
+		to_t = target - shoulder
 	var d := clampf(to_t.length(), absf(a - b) + 0.02, a + b - 0.01)
 	var dir := to_t.normalized()
 	var x := (d * d + a * a - b * b) / (2.0 * d)
