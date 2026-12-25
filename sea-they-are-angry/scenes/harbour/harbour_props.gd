@@ -357,17 +357,23 @@ static func void_mat() -> StandardMaterial3D:
 static func net_mat() -> StandardMaterial3D:
 	if _shared.has("net"):
 		return _shared["net"]
-	var n := 32
+	# Two lays of twine crossing, soft at their edges: near to, the knots and the twine;
+	# further off it thins to a dark veil (it isn't cut out hard, which went to a
+	# chequerboard of dots a few yards away).
+	var n := 64
 	var img := Image.create(n, n, true, Image.FORMAT_RGBA8)
 	for y in n:
 		for x in n:
-			var strand := (x + y) % 16 < 3 or posmod(x - y, 16) < 3
-			img.set_pixel(x, y, Color(1, 1, 1, 1.0 if strand else 0.0))
+			var a := absf(float(posmod(x + y, 32)) - 16.0)
+			var b := absf(float(posmod(x - y, 32)) - 16.0)
+			var twine := clampf(3.6 - minf(a, b), 0.0, 1.0)
+			var knot := clampf(6.5 - (a + b) * 0.5, 0.0, 1.0)
+			img.set_pixel(x, y, Color(1, 1, 1, maxf(twine, knot)))
 	img.generate_mipmaps()
 	var m := Look.vertex_mat(0.95)
 	m.albedo_texture = ImageTexture.create_from_image(img)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	m.alpha_scissor_threshold = 0.35
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.uv1_scale = Vector3(9.0, 9.0, 9.0)
 	_shared["net"] = m

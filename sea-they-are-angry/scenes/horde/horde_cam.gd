@@ -55,6 +55,7 @@ func setup(n: int) -> void:
 			sub.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 			sub.msaa_3d = root.msaa_3d
 			sub.screen_space_aa = root.screen_space_aa
+			sub.use_debanding = root.use_debanding
 			sub.scaling_3d_mode = root.scaling_3d_mode
 			sub.scaling_3d_scale = root.scaling_3d_scale
 			sub.positional_shadow_atlas_size = root.positional_shadow_atlas_size

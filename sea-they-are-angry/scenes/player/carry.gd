@@ -116,6 +116,17 @@ func _wary() -> bool:
 	var a := keeper.arsenal
 	return a.busy() or keeper._aim_face_t > 0.0 or keeper._swing_t > 0.0 or keeper._near < WARY or _kick > 0.01 or _loose > 0.0 or keeper.manning != null
 
+## What's in their hands.
+func _thing() -> Node3D:
+	var a := keeper.arsenal
+	if a == null:
+		return null
+	return keeper._hook_holder if a.weapon == "hook" else a._models.get(a.weapon)
+
+## Tell their outline, the one that shows through walls, how they stand and what they hold.
+func mask() -> void:
+	Held.mask(keeper._outline_mat, _thing(), keeper.global_position, keeper.rig)
+
 func _place(delta: float) -> void:
 	var k := keeper
 	var a := k.arsenal
@@ -123,7 +134,7 @@ func _place(delta: float) -> void:
 		return
 	var rig := k.rig
 	var w := a.weapon
-	var thing: Node3D = k._hook_holder if w == "hook" else a._models.get(w)
+	var thing := _thing()
 	if w != _was:
 		# Changed: the last thing's put back as the clips hold it, and this one's brought up.
 		_back_in_hand(_was)
@@ -141,8 +152,8 @@ func _place(delta: float) -> void:
 	var away := _away()
 	var taken: bool = rig.shot_playing("upper") and rig.last_shot in TAKES and not (w in ["shotgun", "flamer", "bow"] and rig.last_shot != "flare")
 	_own = move_toward(_own, 1.0 if k.own_eyes() and not away else 0.0, delta * 5.0)
-	if k.outlined() and k._outline_mat != null:
-		Held.mask(k._outline_mat, thing, k.global_position)
+	if k.outlined():
+		mask()
 	if thing == null or not thing.is_visible_in_tree() or away:
 		_let_go(delta, thing)
 		_lamp(delta, true, away)

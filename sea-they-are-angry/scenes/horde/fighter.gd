@@ -610,7 +610,7 @@ func _show(delta: float, speed: float) -> void:
 	if _pack != null:
 		_pack.visible = gun == "flamer" or found == "flamer"
 	if _outlined and _outline_mat != null:
-		Held.mask(_outline_mat, _hook if sweeping else _guns[gun], global_position)
+		Held.mask(_outline_mat, _hook if sweeping else _guns[gun], global_position, rig)
 	if sweeping:
 		var k := 1.0 - _sweep_t / HordeArms.SWEEP_TIME
 		_hook.rotation.y = deg_to_rad(lerpf(95.0, -95.0, k))

@@ -714,6 +714,9 @@ func set_outline(on: bool) -> void:
 		_outline_mat = ShaderMaterial.new()
 		_outline_mat.shader = load("res://shaders/keeper_outline.gdshader")
 		_outline_mat.set_shader_parameter("color", Players.color_of(idx))
+	if on and _carry != null:
+		# (Now, not next frame: it still thinks they stand where it was last put on.)
+		_carry.mask()
 	for m in rig.find_children("*", "MeshInstance3D", true, false):
 		(m as MeshInstance3D).material_overlay = _outline_mat if on else null
 

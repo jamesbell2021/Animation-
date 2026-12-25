@@ -17,6 +17,21 @@ uniform vec3 held_high = vec3(-1.0);
 // camera and inside this is only their own near side.
 uniform vec3 body_at = vec3(0.0, -10000.0, 0.0);
 const float BODY = 0.42;
+// And the parts that swing further out than that, elbow to fingertips and knee to toe.
+uniform vec3 limb_from[4];
+uniform vec3 limb_to[4];
+const float LIMB = 0.16;
+
+bool their_own(vec3 p) {
+	for (int i = 0; i < 4; i++) {
+		vec3 along = limb_to[i] - limb_from[i];
+		float t = clamp(dot(p - limb_from[i], along) / max(dot(along, along), 0.0001), 0.0, 1.0);
+		if (distance(p, limb_from[i] + along * t) < LIMB) {
+			return true;
+		}
+	}
+	return false;
+}
 
 void fragment() {
 	float d = texture(depth_tex, SCREEN_UV).r;
@@ -28,7 +43,7 @@ void fragment() {
 	vec3 front = (INV_VIEW_MATRIX * vec4(v.xyz, 1.0)).xyz;
 	vec3 h = (held_from_world * vec4(front, 1.0)).xyz;
 	vec3 b = front - body_at;
-	if ((all(greaterThan(h, held_low)) && all(lessThan(h, held_high))) || (length(b.xz) < BODY && b.y > -0.2 && b.y < 2.1)) {
+	if ((all(greaterThan(h, held_low)) && all(lessThan(h, held_high))) || (length(b.xz) < BODY && b.y > -0.2 && b.y < 2.1) || their_own(front)) {
 		hidden = 0.0;
 	}
 	float rim = 1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);

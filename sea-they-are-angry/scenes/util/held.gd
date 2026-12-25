@@ -71,11 +71,25 @@ static func wear(rig: CharacterRig, kind: String, straps: String) -> Node3D:
 	rig.attach_at("chest", n, WORN_AT)
 	return n
 
-## Tell a keeper's outline (shaders/keeper_outline.gdshader) where they stand and what's in
-## their hands, so that their own near side, or a gun held out in front of them, isn't
-## taken for a wall that hides them.
-static func mask(outline: ShaderMaterial, thing: Node3D, feet: Vector3) -> void:
+## Elbow to fingertips, knee to toe: the bones at each end, and how much further it goes.
+const LIMBS := [["forearm", "hand", 0.16], ["shin", "foot", 0.08]]
+
+## Tell a keeper's outline (shaders/keeper_outline.gdshader) where they stand, how their
+## arms and legs lie and what's in their hands, so that their own near side, a hand swung
+## out as they run, or a gun held out in front of them, isn't taken for a wall that hides
+## them.
+static func mask(outline: ShaderMaterial, thing: Node3D, feet: Vector3, rig: CharacterRig) -> void:
 	outline.set_shader_parameter("body_at", feet)
+	var from := PackedVector3Array()
+	var to := PackedVector3Array()
+	for part: Array in LIMBS:
+		for side: String in ["L", "R"]:
+			var a := rig.bone_position(part[0] + "." + side)
+			var b := rig.bone_position(part[1] + "." + side)
+			from.append(a)
+			to.append(b + (b - a).normalized() * float(part[2]))
+	outline.set_shader_parameter("limb_from", from)
+	outline.set_shader_parameter("limb_to", to)
 	if thing == null or not thing.is_visible_in_tree():
 		outline.set_shader_parameter("held_low", Vector3.ONE)
 		outline.set_shader_parameter("held_high", -Vector3.ONE)

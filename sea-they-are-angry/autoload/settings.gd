@@ -188,6 +188,12 @@ func apply_graphics() -> void:
 	views.append_array(get_tree().get_nodes_in_group("game_views"))
 	for v in views:
 		var vp := v as Viewport
+		# Edges are smoothed over in the finished picture, which costs next to nothing, and a
+		# dark sky fades without rings in it. (Not multisampling: with it a keeper's outline
+		# through a wall, which reads the depth of what's in front of them, isn't drawn.)
+		vp.msaa_3d = Viewport.MSAA_DISABLED
+		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+		vp.use_debanding = true
 		# Drawn smaller and sharpened back up (FSR) when the scale is below full.
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if s < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
 		vp.scaling_3d_scale = s
