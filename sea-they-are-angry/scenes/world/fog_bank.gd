@@ -11,6 +11,11 @@ extends Node3D
 ## to read from high above, on any graphics setting).
 
 const LAYERS := [0.35, 1.0, 2.1]
+## Its sheets are drawn in turn, lowest first, and before everything else that's
+## see-through (a sheet's sorting_offset: as if it were this far behind where it is, and
+## Atmosphere's sheets of mist half as far). Flames, smoke and spray are nearer than the
+## bank is, and it was being ruled across them in white lines.
+const BEHIND := 4000.0
 ## (To the horizon: from down by the water you'd see where they stop.)
 const SIZE := 1800.0
 ## How far off the shore the bank lies by phase (day, dusk, night, dawn), in metres.
@@ -56,9 +61,9 @@ func _add_sheet(y: float, layer_k: float) -> void:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/fog_bank.gdshader")
 	m.set_shader_parameter("layer", layer_k)
-	m.render_priority = _mats.size()
 	sheet.material_override = m
 	sheet.position = Vector3(20.0, y, -6.0)
+	sheet.sorting_offset = -BEHIND + 100.0 * _mats.size()
 	sheet.visible = false
 	add_child(sheet)
 	_mats.append(m)

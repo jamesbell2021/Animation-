@@ -376,6 +376,19 @@ func _go() -> void:
 	check(g.phase == "won", "and once they're aboard they're away")
 	var dn = load("res://scenes/horde/horde.gd")
 	check(dn != null and g.has_method("to_crossing"), "with the crossing to follow")
+	# From overhead you can see a keeper in the street behind the front row too, over its
+	# roofs, with their lantern turned up for the dark there.
+	var ground = load("res://scenes/util/terrain.gd")
+	for spot: Vector3 in [Vector3(3.6, 0.0, -9.6), Vector3(-9.0, 0.0, -10.5)]:
+		spot.y = ground.height_at(spot.x, spot.z) + 0.1
+		f.global_position = spot
+		g.cam.snap_to(0, spot)
+		await _wait(6)
+		var eye: Camera3D = g.cam.cams[0]
+		var look := PhysicsRayQueryParameters3D.create(eye.global_position, f.global_position + Vector3(0.0, 1.4, 0.0), 4)
+		var hit: Dictionary = eye.get_world_3d().direct_space_state.intersect_ray(look)
+		check(hit.is_empty(), "seen from overhead behind the front row, at %.0f, %.0f%s" % [spot.x, spot.z, "" if hit.is_empty() else ": %s's in the way" % hit.collider.name])
+	check(f._lantern.light_energy > 3.0, "and lit by their own lantern (%.1f)" % f._lantern.light_energy)
 	# The views: overhead, third person, first person, and round.
 	var said: Array = []
 	for i in 3:

@@ -573,6 +573,19 @@ static func _soft_burst(parent: Node, at: Vector3, color: Color, amount: int, li
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 static var _smoulder: GradientTexture1D
+static var _swells_t: CurveTexture
+
+# Smoke spreading as it goes up.
+static func _swells() -> CurveTexture:
+	if _swells_t == null:
+		var c := Curve.new()
+		c.max_value = 3.0
+		c.add_point(Vector2(0.0, 0.5))
+		c.add_point(Vector2(0.25, 1.1))
+		c.add_point(Vector2(1.0, 2.7))
+		_swells_t = CurveTexture.new()
+		_swells_t.curve = c
+	return _swells_t
 
 ## Something going up in flames: billows of fire that burn down to black smoke, burning
 ## scraps thrown out in arcs, and the light of it all round. `size`: its radius (m). (Each
@@ -589,23 +602,27 @@ static func fireball(parent: Node, at: Vector3, size: float = 2.2) -> void:
 	pm.damping_min = 3.0
 	pm.damping_max = 6.0
 	# The smoke comes up out of it, lit red underneath to begin with.
-	var dark := emitter(parent, at + Vector3(0.0, 0.8, 0.0), thick_puff(), Color.WHITE, 16, 2.8, Vector3.UP, 34.0, 1.2, 3.4, -0.9, size * 0.35, size * 0.65, true, true)
+	# (A great many, run together: a few big ones were lumps hanging in the sky.)
+	var dark := emitter(parent, at + Vector3(0.0, 0.8, 0.0), thick_puff(), Color.WHITE, 60, 3.4, Vector3.UP, 20.0, 1.0, 3.6, -0.7, size * 0.30, size * 0.50, true, true)
 	dark.material_override = null
-	dark.explosiveness = 0.7
+	dark.explosiveness = 0.55
+	dark.set_instance_shader_parameter("wisp", 0.72)
+	dark.set_instance_shader_parameter("clears", 0.6)
 	pm = dark.process_material as ParticleProcessMaterial
 	pm.angle_min = -180.0
 	pm.angle_max = 180.0
 	pm.angular_velocity_min = -28.0
 	pm.angular_velocity_max = 28.0
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	pm.emission_sphere_radius = size * 0.25
+	pm.emission_sphere_radius = size * 0.3
+	pm.scale_curve = _swells()
 	if _smoulder == null:
 		var g := Gradient.new()
 		g.set_color(0, Color(0.32, 0.15, 0.06, 0.0))
 		g.set_color(1, Color(0.10, 0.095, 0.09, 0.0))
-		g.add_point(0.10, Color(0.26, 0.13, 0.06, 0.55))
-		g.add_point(0.30, Color(0.10, 0.09, 0.08, 0.75))
-		g.add_point(0.65, Color(0.10, 0.095, 0.09, 0.40))
+		g.add_point(0.08, Color(0.26, 0.13, 0.06, 0.45))
+		g.add_point(0.26, Color(0.10, 0.09, 0.08, 0.50))
+		g.add_point(0.60, Color(0.10, 0.095, 0.09, 0.24))
 		_smoulder = GradientTexture1D.new()
 		_smoulder.gradient = g
 	pm.color_ramp = _smoulder

@@ -45,7 +45,8 @@ SLOW = 1.0 / 6.0            # what a take filmed at 180 frames a second is playe
 # {"card": [(text, "title" | "text", size), ...], "len": ...}, or {"title": True, "len": ...}.
 # On a shot:
 #   "over": [(text, kind, size), ...] lettering over the picture; "where": "low" (lower
-#       left), "chip" (a small name, top left) or "high" (centred, a fifth of the way down)
+#       left), "chip" (a small name, top left; "down": pixels lower, clear of a panel of the
+#       game's) or "high" (centred, a fifth of the way down)
 #   "over_in", "over_out": when it comes and goes (s into the shot; the default is its length)
 #   "gain": dB on the take's own sound; "tail": seconds its sound runs on under what follows
 #   "fade_in", "fade_out": seconds from and to black; "mix": seconds dissolved into it from
@@ -107,7 +108,7 @@ EDITS["gameplay"] = {
         {"shot": "knack", "in": 0.3, "len": 2.6},
         {"shot": "split", "in": 0.4, "len": 5.0, "over": [("Two on one screen, four on a LAN", "text", 24)], "where": "chip", "over_out": 3.2, "tail": 0.6},
         # The story.
-        {"shot": "s_talk", "in": 1.2, "len": 5.2, "over": [("The story", "title", NAME)], "where": "chip", "over_out": 3.4, "mark": "story", "mix": 0.5},
+        {"shot": "s_talk", "in": 1.2, "len": 5.2, "over": [("The story", "title", NAME)], "where": "chip", "down": 66, "over_out": 3.4, "mark": "story", "mix": 0.5},
         {"shot": "s_town", "in": 1.4, "len": 4.0},
         {"shot": "s_boat", "in": 2.3, "len": 6.4},
         {"shot": "s_room", "in": 0.3, "len": 3.6},
@@ -140,7 +141,7 @@ EDITS["promo"] = {
         {"shot": "t_drum", "in": 0.3, "len": "1b", "over": [("Blow it up.", "title", 84)], "where": "high"},
         {"shot": "t_light", "in": 0.2, "len": "1.5b", "over": [("It cannot abide", "title", 84), ("the light.", "title", 84)], "where": "high"},
         {"shot": "t_crab", "in": 0.2, "len": "1b"},
-        {"shot": "t_taken", "in": 0.2, "len": "1b", "over": [("Don't let it take them.", "title", 76)], "where": "high"},
+        {"shot": "t_taken", "in": 0.1, "len": "1b", "over": [("Don't let it take them.", "title", 76)], "where": "high"},
         {"shot": "t_eel", "in": 0.6, "len": "1b"},
         {"shot": "t_eel", "in": 4.6, "len": "0.5b"},
         {"shot": "t_arm", "in": 1.95, "len": "1b"},
@@ -223,7 +224,7 @@ def poster_png(path: Path) -> None:
     img.save(path)
 
 
-def over_png(lines, where: str, path: Path) -> None:
+def over_png(lines, where: str, path: Path, down: int = 0) -> None:
     """Lettering over footage, with a soft dark edge so it reads on anything."""
     k = H / 1920.0 if H > W else 1.0
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -237,7 +238,7 @@ def over_png(lines, where: str, path: Path) -> None:
             spots.append(((W - (box[2] - box[0])) / 2.0 - box[0], y))
             y += size * 1.16
     else:
-        x, y = (40, 34) if where == "chip" else (64, H - 96)
+        x, y = (40, 34 + down) if where == "chip" else (64, H - 96)
         for text, kind, size in lines:
             spots.append((x, y))
             y += size * 1.3
@@ -326,7 +327,7 @@ def picture(work: Path, edit: Path, i: int, s: dict, tag: str) -> Path:
     elif "over" in o:
         png = edit / f"over_{i:02d}.png"
         where = o.get("where", "low")
-        over_png(o["over"], where, png)
+        over_png(o["over"], where, png, int(o.get("down", 0)))
         quick = 0.12 if where == "high" else 0.4
         come = float(o.get("over_in", 0.05 if where == "high" else 0.4)) + s["lead"] / FPS
         go = float(o.get("over_out", dur - 0.1)) + s["lead"] / FPS

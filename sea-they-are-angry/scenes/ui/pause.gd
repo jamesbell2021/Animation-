@@ -53,6 +53,7 @@ func _button(parent: Node, text: String, cb: Callable) -> Button:
 	parent.add_child(b)
 	return b
 
+var _back := false
 ## Set by the fast game (HordeGame): it has no Run of its own, and leaves by its own door.
 var fast_game: Node
 
@@ -62,6 +63,14 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if ev.is_action_pressed("pause") and (Run.active or fast_game != null):
 		toggle()
 		get_viewport().set_input_as_handled()
+	elif ev is InputEventJoypadButton and ev.button_index == JOY_BUTTON_B:
+		# B goes back to the game, once it's let go: pressed, it would be a B in the game too.
+		if ev.pressed:
+			_back = _panel.visible
+		elif _back:
+			_back = false
+			if _panel.visible:
+				toggle()
 
 func toggle() -> void:
 	# On the LAN the night goes on for everyone else: the menu shows, nothing stops.

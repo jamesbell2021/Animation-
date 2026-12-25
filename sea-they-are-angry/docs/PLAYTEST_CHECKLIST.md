@@ -21,7 +21,7 @@ Most of what's below has passed the automated tests but hasn't yet been played b
 
 - [ ] **Settings** (title screen): set the volume, try full screen and a window, and pick the graphics. On a laptop, does Low (or a render scale of 77% or 85%) make it smooth? Does it still look like the game?
 - [ ] **Change a key**, for example Use from F to T. Do the prompts in the game now say [T]? Does putting Use on R swap it with the lamp's key?
-- [ ] **A gamepad**, playing alone: does it work as keeper one straight away? Does the right stick aim, and does moving the mouse take aim back?
+- [ ] **A gamepad**, playing alone: does it work as keeper one straight away? Does the right stick aim, and does moving the mouse take aim back? Can you get through every menu with it (A presses, B goes back)?
 
 ## The first three days
 

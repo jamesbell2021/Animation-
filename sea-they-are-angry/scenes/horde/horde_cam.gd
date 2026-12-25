@@ -8,6 +8,9 @@ extends Node
 ## half a SubViewport on the same world.
 
 const OFFSET := Vector3(0.0, 15.4, 9.1)
+## Up among the houses it looks down steeper: from the usual slant the row in front hides
+## half the street behind it, and whoever's in it.
+const OFFSET_STEEP := Vector3(0.0, 17.5, 4.2)
 const FOV := 42.0
 const LEAD := 3.2
 const FOLLOW := 7.0
@@ -23,6 +26,7 @@ var _attr: Array[CameraAttributesPractical] = []
 var _focus: Array[Vector3] = []
 var _glance: Array[Vector3] = []
 var _glance_t: Array[float] = []
+var _steep: Array[float] = []
 var _containers: Array[SubViewportContainer] = []
 var _subs: Array[SubViewport] = []
 var _line: ColorRect
@@ -84,6 +88,7 @@ func setup(n: int) -> void:
 		views.append(v)
 		_glance.append(Vector3.ZERO)
 		_glance_t.append(0.0)
+		_steep.append(0.0)
 		# The far end of the street goes soft in third person (High graphics only).
 		var at := CameraAttributesPractical.new()
 		at.dof_blur_far_distance = 24.0
@@ -168,6 +173,12 @@ func rect(seat: int) -> Rect2:
 func snap_to(seat: int, p: Vector3) -> void:
 	if seat < _focus.size():
 		_focus[seat] = p
+		_steep[seat] = among(p)
+
+## How far in among the houses a place is, for the overhead view: 0 on the quay and in
+## front of the kirk, 1 in the closes and the back street.
+static func among(p: Vector3) -> float:
+	return smoothstep(-1.5, -5.5, p.z) * smoothstep(-25.0, -21.0, p.z)
 
 var _sheen := -1.0
 
@@ -201,7 +212,8 @@ func _process(delta: float) -> void:
 			_glance_t[i] -= delta
 			want += _glance[i]
 		_focus[i] = _focus[i].lerp(want, 1.0 - exp(-delta * FOLLOW))
-		var off := OFFSET * (SPLIT_PULL if split() else 1.0)
+		_steep[i] = lerpf(_steep[i], among(f.global_position), 1.0 - exp(-delta * 3.0))
+		var off := OFFSET.lerp(OFFSET_STEEP, _steep[i]) * (SPLIT_PULL if split() else 1.0)
 		var over_pos := _focus[i] + off
 		var over_look := _focus[i] + Vector3(0.0, 0.8, 0.0)
 		_attr[i].dof_blur_far_enabled = v.blend > 0.6 and Settings.quality >= 2

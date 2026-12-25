@@ -52,6 +52,14 @@ func _ready() -> void:
 	for a in ["aim_left", "aim_right", "aim_up", "aim_down"]:
 		if not InputMap.has_action(a):
 			InputMap.add_action(a, 0.25)
+	# In menus any pad's A presses and its B goes back. (This Godot gives a pad the moving
+	# about in them, and neither of these.)
+	for row: Array in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]:
+		var ev := InputEventJoypadButton.new()
+		ev.device = -1
+		ev.button_index = row[1]
+		if not InputMap.action_has_event(row[0], ev):
+			InputMap.action_add_event(row[0], ev)
 
 ## Put any gamepad on the first keeper's controls too, or take it off again (in local
 ## co-op the pads belong to the other keepers; see Players.bind_device).

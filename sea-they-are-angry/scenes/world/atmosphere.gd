@@ -124,6 +124,7 @@ func _build_fog() -> void:
 		sm.set_shader_parameter("reach", layer[4])
 		sheet.material_override = sm
 		sheet.position = Vector3(0.0, layer[0], 0.0)
+		sheet.sorting_offset = -FogBank.BEHIND * 0.5 + 100.0 * _sheets.size()
 		sheet.visible = false
 		add_child(sheet)
 		_sheets.append([sheet, sm, float(layer[1])])

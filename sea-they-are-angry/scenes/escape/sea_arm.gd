@@ -97,8 +97,7 @@ func _build() -> void:
 	_swirl_mat = ShaderMaterial.new()
 	_swirl_mat.shader = preload("res://shaders/swirl.gdshader")
 	_swirl_mat.set_shader_parameter("noise", HordeFx.noise())
-	# Over the fog's sheets (FogBank's render_priority is 0 to 2): the place it will come
-	# down must show.
+	# Over the fog and everything else: the place it will come down must show.
 	_swirl_mat.render_priority = 10
 	_swirl = MeshInstance3D.new()
 	var card := PlaneMesh.new()

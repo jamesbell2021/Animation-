@@ -22,14 +22,17 @@ harbour light is worth waiting for, too.
 ## Burning, bursting, and the weather
 
 - **Burnt skin** goes black in plates and glows down the splits between them.
-- **A petrol bomb** goes up in a ball of fire and black smoke, with burning scraps thrown
-  out of it, and the ground it lands on burns.
+- **A petrol bomb** goes up in a ball of fire and a column of black smoke, with burning
+  scraps thrown out of it, and the ground it lands on burns. (Its smoke was a few grey lumps
+  hanging in the sky.)
 - **A blow lights up what it hits** as hard as the blow was, with its skin still showing.
   Things under steady fire used to turn into white cut-outs.
 - **Lightning lights the kraken** when it comes up, and the cloud behind it. It was a grey
   veil over the whole picture. Reduced flashing, in Settings, now holds for the cut scenes
   too.
-- **The fog bank** runs out to the horizon, and a breaking wave has a torn edge of foam.
+- **The fog bank** runs out to the horizon, and lies behind what's in front of it: it used to
+  be ruled in white lines across fire, smoke and spray. A breaking wave has a torn edge of
+  foam.
 - **Rain** falls in fine streaks that shine under a lamp and in the flash of a gun.
 - **The kraken comes in a storm**, always. Its night had the weather of any other, and could
   be a calm one. The storm's low cloud is over the whole of it now, lit from inside by the
@@ -60,6 +63,9 @@ harbour light is worth waiting for, too.
 - **A crowd is a crowd.** From overhead they used to show through each other in flat pink;
   now you see the creatures, and the red shape is only for one behind a house.
 - **The overhead camera is nearer**, and the squid's ink rolls low along the stones.
+- **Go up among the houses and you can still see.** The overhead view looks down steeper over
+  the back street and the closes, and your lantern carries further there. The front row's
+  roofs used to hide the street, you and whatever was after you.
 - **The ring round your feet shows on anything**, slime included, and has a point on it the
   way you're aiming. Being hit no longer turns a keeper black and red from head to foot.
 - **Slime stops at the edge of the quay.** It used to hang out over the harbour.
@@ -89,6 +95,8 @@ harbour light is worth waiting for, too.
 
 ## Less in the way
 
+- **A gamepad works in every menu**: A presses, B goes back. It could move about in them and
+  press nothing.
 - "Wave 7" and "The light is ready" are smaller, and higher up. There's no name over you
   when you're the only one playing, and names are smaller when there are more.
 - A soft dark along the top of the screen, so the wave and the seven can be read against

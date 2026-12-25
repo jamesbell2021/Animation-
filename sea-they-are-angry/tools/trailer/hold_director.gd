@@ -23,6 +23,7 @@ const HOLD := {
 	"t_climb": {"scene": "hold", "len": 3.4, "warm": 75, "draw": 24, "wave": 0},
 	"t_gun": {"scene": "hold", "len": 3.4, "warm": 75, "draw": 20, "wave": 0, "gun": "shotgun"},
 	"t_kick": {"scene": "hold", "len": 3.2, "warm": 75, "draw": 20, "wave": 0},
+	"kick": {"scene": "hold", "len": 3.2, "warm": 75, "draw": 20, "wave": 0},
 	"t_drum": {"scene": "hold", "len": 3.2, "warm": 75, "draw": 20, "wave": 0},
 	"t_light": {"scene": "hold", "len": 4.4, "warm": 75, "draw": 20, "wave": 0},
 	"t_crab": {"scene": "hold", "len": 3.4, "warm": 75, "draw": 20, "wave": 0, "gun": "flamer"},
@@ -176,6 +177,13 @@ func _play(game, f) -> Dictionary:
 		if c["point"] != Vector3.INF:
 			c["point"] = f.global_position + now * ((c["point"] as Vector3) - f.global_position).length()
 	_keep_apart(game, f, c)
+	if shot == "over":
+		# On the quay, where the fight is, whoever they chase up a close.
+		var here: Vector3 = f.global_position
+		if here.z < 1.4:
+			c["move"] = Vector2((c["move"] as Vector2).x, maxf((c["move"] as Vector2).y, 0.5)).limit_length(1.0)
+		if absf(here.x) > 11.0:
+			c["move"] = Vector2(-signf(here.x), (c["move"] as Vector2).y).limit_length(1.0)
 	return c
 
 # Two of them don't stand in each other's boots: one has the west of the quay, one the east.
@@ -622,22 +630,39 @@ func _direct_t_gun(t: float) -> void:
 func _setup_t_kick() -> void:
 	indoors()
 	post(0, 7.0, 3.2, Vector3(7.0, 0.0, 7.0))
-	_a["m"] = bring("drowned", 7.0, 5.6)
-	_a["m2"] = bring("drowned", 5.8, 5.9)
+	# (A little to one side of straight out, so they come down in open water and not behind
+	# the boats.)
+	_a["m"] = bring("drowned", 7.5, 5.2)
+	_a["m2"] = bring("drowned", 6.4, 5.6)
 func _direct_t_kick(t: float) -> void:
+	_kicked(t, at_quay(11.0, 2.8, 0.95), 58.0, 46.0)
+# (The same for a screen that lies down.)
+func _setup_kick() -> void:
+	_setup_t_kick()
+func _direct_kick(t: float) -> void:
+	_kicked(t, at_quay(9.9, 2.5, 1.15), 44.0, 34.0)
+func _kicked(t: float, from: Vector3, wide: float, close: float) -> void:
 	var m = _a["m"]
 	if at(-0.25, t, "go"):
 		let_go()
 	if living(m):
 		point_at(0, m.pos)
-		if t > 0.1 and not _done.has("kick") and Vector2(m.pos.x - g.fighters[0].global_position.x, m.pos.z - g.fighters[0].global_position.z).length() < 1.75:
+		if t > 0.25 and not _done.has("kick") and Vector2(m.pos.x - g.fighters[0].global_position.x, m.pos.z - g.fighters[0].global_position.z).length() < 1.8:
 			_done["kick"] = true
 			hands[0]["kick"] = true
 	elif living(_a["m2"]):
 		point_at(0, _a["m2"].pos)
-	# (Their eye goes out with it over the edge.)
-	var out := smoothstep(0.35, 1.5, t)
-	shoot(mix(at_quay(9.3, 1.7, 0.75), at_quay(8.6, 2.6, 1.25), out), mix(at_quay(6.8, 4.4, 1.15), Vector3(5.4, 1.3, 9.0), out), 60.0)
+	# (From the side, or the boot's behind their own coat; then round after it as it goes
+	# out over the edge, moving up as it turns so that no lamp post comes across it.)
+	var look: Vector3 = _a.get("look", at_quay(7.1, 4.15, 1.15))
+	if m.state == 6 and m.fly_t > 0.05:
+		if not _a.has("away"):
+			_a["away"] = t
+			print("KICKED at %.2f" % t)
+		look = look.lerp(m.arc, 0.2)
+	_a["look"] = look
+	var since := t - float(_a.get("away", 99.0))
+	shoot(mix(from, at_quay(9.0, 4.7, 1.5), smoothstep(0.1, 0.9, since)), look, lerpf(wide, close, smoothstep(0.15, 0.8, since)))
 
 # A petrol drum among them.
 func _setup_t_drum() -> void:

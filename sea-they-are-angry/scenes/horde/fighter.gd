@@ -186,13 +186,22 @@ func _build_marks() -> void:
 		_ring.layers = CharacterRig.marks_bit(seat)
 		_tag.layers = CharacterRig.marks_bit(seat)
 	# A lantern's worth of light, so the keeper and what's at their feet read at night.
-	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.9, 0.76)
-	l.light_energy = 1.3
-	l.omni_range = 6.5
-	l.light_specular = 0.2
-	l.position = Vector3(0.0, 1.9, 0.0)
-	add_child(l)
+	_lantern = OmniLight3D.new()
+	_lantern.light_color = Color(1.0, 0.9, 0.76)
+	_lantern.light_energy = 1.3
+	_lantern.omni_range = 6.5
+	_lantern.light_specular = 0.12
+	_lantern.position = Vector3(0.0, 1.9, 0.0)
+	add_child(_lantern)
+
+var _lantern: OmniLight3D
+
+# It carries further in the closes and the back street, where the moon doesn't come.
+func _light_the_way() -> void:
+	var k := HordeCam.among(global_position)
+	_lantern.light_energy = lerpf(1.3, 4.0, k)
+	_lantern.omni_range = lerpf(6.5, 11.0, k)
+	_lantern.position.y = lerpf(1.9, 2.6, k)
 
 func _build_flame() -> void:
 	_jet = PixelFire.jet(self)
@@ -553,6 +562,7 @@ func _show(delta: float, speed: float) -> void:
 	# (Nobody needs their own name over their head when there's nobody else.)
 	_tag.visible = down or game == null or game.fighters.size() > 1
 	_ring.visible = not down
+	_light_the_way()
 	if down:
 		return
 	if rig != null and rig.is_ragdoll():
