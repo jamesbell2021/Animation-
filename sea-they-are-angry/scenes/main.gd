@@ -816,10 +816,26 @@ func _build_ground() -> void:
 	Props.crate(gear, _on_pad(shed.x + 2.7, shed.z + 0.4), 1.1, 0.45)
 	Props.barrel(gear, _on_pad(shed.x - 2.3, shed.z - 0.5))
 	Props.barrel(gear, _on_pad(shed.x - 2.7, shed.z + 0.2), Color(0.18, 0.2, 0.22))
+	_build_rod()
 	var cottage: Vector3 = _on_pad(Terrain.PADS[0][0], Terrain.PADS[0][1])
 	Props.washing_line(gear, _on_pad(cottage.x + 3.2, cottage.z + 0.6), _on_pad(cottage.x + 2.4, cottage.z + 2.4))
 	gear.finish(_holder("Gear"))
 	thin.finish(_holder("Cordage"), {}, false)
+
+## Which way out from the lighthouse the rod stands (degrees round from south toward the
+## east), on the edge below the garden, with nothing but sea in front of it.
+const ROD_BEARING := 33.0
+
+func _build_rod() -> void:
+	var out := Vector3(sin(deg_to_rad(ROD_BEARING)), 0.0, cos(deg_to_rad(ROD_BEARING)))
+	var r := 12.0
+	while Terrain.walkable(out.x * (r + 0.05), out.z * (r + 0.05)):
+		r += 0.05
+	var spot := FishingSpot.new("off the edge", true)
+	var at := out * (r - 0.12)
+	spot.position = Vector3(at.x, Terrain.height_at(at.x, at.z), at.z)
+	spot.rotation.y = atan2(-out.x, -out.z)
+	add_child(spot)
 
 func _holder(holder_name: String) -> Node3D:
 	var n := Node3D.new()

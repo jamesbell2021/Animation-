@@ -10,7 +10,7 @@ extends "res://scenes/harbour/harbour.gd"
 const SCENE := "res://scenes/fishing/fishing.tscn"
 ## How long the evening is, in seconds.
 const LENGTH := 330.0
-const STAND := Vector2(0.4, 30.24)
+const STAND := HarbourMap.ROD_AT
 const BOX := Vector2(1.55, 30.05)
 const PETER := Vector2(2.75, 30.35)
 ## When the birds go (of the evening, 0 to 1); how long it then waits for a line in the
@@ -158,6 +158,9 @@ func _ready() -> void:
 	get_tree().create_timer(2.6).timeout.connect(func() -> void:
 		if is_inside_tree() and phase == "fishing":
 			_says("start"))
+
+func _build_rod() -> void:
+	pass
 
 func _build_people() -> void:
 	_body = Node3D.new()

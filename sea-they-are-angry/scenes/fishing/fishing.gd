@@ -53,9 +53,9 @@ var _look := Vector3.INF
 var _fov := 55.0
 var _in := 0.0
 
-## Start: whose body and figure, which way the sea is, and where the box stands (INF for
-## none).
-func begin(body: Node3D, rig: CharacterRig, seaward: float, box_at: Vector3 = Vector3.INF) -> void:
+## Start: whose body and figure, which way the sea is, and where a box is to stand for the
+## catch (INF for none), or one that's there already.
+func begin(body: Node3D, rig: CharacterRig, seaward: float, box_at: Vector3 = Vector3.INF, box: Node3D = null) -> void:
 	HordeInput.configure(1)
 	angler = Angler.new()
 	add_child(angler)
@@ -72,8 +72,13 @@ func begin(body: Node3D, rig: CharacterRig, seaward: float, box_at: Vector3 = Ve
 	hud = FishingHud.new()
 	hud.fishing = self
 	add_child(hud)
-	if box_at != Vector3.INF:
-		_build_box(box_at)
+	if box != null:
+		_box = box
+	elif box_at != Vector3.INF:
+		_box = fish_box()
+		add_child(_box)
+		_box.global_position = box_at
+		_box.rotation.y = 0.22
 	_view(0.0)
 	grab_mouse(true)
 
@@ -104,6 +109,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 func _read(delta: float) -> Dictionary:
 	if pilot.is_valid():
 		var p: Dictionary = pilot.call()
+		if may_stop and bool(p.get("stop", false)):
+			_enough()
+			return {}
 		var f := bool(p.get("fire", false))
 		if not p.has("hit"):
 			p["hit"] = f and not _was_fire
@@ -122,6 +130,10 @@ func _read(delta: float) -> Dictionary:
 	_was_fire = fire
 	if bool(c["view"]):
 		first = not first
+	# (On a pad B puts a fish back, so it's only the rod it puts down with nothing on.)
+	if may_stop and _t > 0.4 and ((s == 1 and bool(c["cancel"]) and angler.state == Angler.READY) or (s == 0 and Input.is_action_just_pressed("interact"))):
+		_enough()
+		return {}
 	if HordeInput.on_pad(0):
 		if bool(c["next"]):
 			bait_to(angler.bait + 1)
@@ -258,7 +270,7 @@ func _view(delta: float) -> void:
 		cam.look_at(to, Vector3.UP)
 	if a.rig != null:
 		a.rig.own_view(_in > 0.6)
-		var m := 0xFFFFF & ~(CharacterRig.arms_bit(0) | CharacterRig.arms_bit(1))
+		var m := 0xFFFFF & ~(CharacterRig.arms_bit(0) | CharacterRig.arms_bit(1) | CharacterRig.marks_bit(0) | CharacterRig.marks_bit(1))
 		if _in > 0.6:
 			m = (m | CharacterRig.arms_bit(0)) & ~CharacterRig.body_bit(0)
 		cam.cull_mask = m
@@ -328,13 +340,10 @@ func heaviest() -> Dictionary:
 
 const BOX := Vector3(0.86, 0.22, 0.52)
 
-# An open fish box with ice in the bottom of it.
-func _build_box(at: Vector3) -> void:
-	_box = Node3D.new()
-	_box.name = "CatchBox"
-	add_child(_box)
-	_box.global_position = at
-	_box.rotation.y = 0.22
+## An open fish box with ice in the bottom of it.
+static func fish_box() -> Node3D:
+	var box := Node3D.new()
+	box.name = "CatchBox"
 	var k := MeshKit.new()
 	var c := Color(0.80, 0.42, 0.16)
 	var t := 0.022
@@ -352,7 +361,8 @@ func _build_box(at: Vector3) -> void:
 		var p := Vector3(rng.randf_range(-0.40, 0.40), 0.035 + rng.randf() * 0.022, rng.randf_range(-0.23, 0.23))
 		var r := rng.randf_range(0.014, 0.032)
 		k.box("glass", Vector3(r, r * 0.8, r * 1.2), p, Color(0.86, 0.93, 0.96), Basis.from_euler(Vector3(rng.randf() * 3.0, rng.randf() * 3.0, rng.randf() * 3.0)))
-	k.finish(_box)
+	k.finish(box)
+	return box
 
 ## Lay one in the box (or, if it's too long for it, on the flags beside it).
 func lay(id: String, long: float) -> void:
@@ -364,6 +374,7 @@ func lay(id: String, long: float) -> void:
 	m.set_shader_parameter("lone", Vector4(randf() * TAU, 0.05, 0.05, 1.0))
 	m.set_shader_parameter("bend", randf_range(-0.12, 0.12))
 	mi.material_override = m
+	mi.set_meta("fish", id)
 	_box.add_child(mi)
 	var n := _in_box.size()
 	var is_flat := id in ["plaice", "skate"]
@@ -386,5 +397,7 @@ func lay(id: String, long: float) -> void:
 	if _in_box.size() > IN_BOX:
 		_in_box.pop_front().queue_free()
 
-func stop() -> void:
-	stopped.emit()
+# That's them done. (Not with a fish in their hands: that's kept or put back first.)
+func _enough() -> void:
+	if not angler.state in [Angler.LAND, Angler.SHOW, Angler.STOW]:
+		stopped.emit()

@@ -118,6 +118,14 @@ Chosen on the title screen, kept with the run.
 
 `scenes/world/rowing_boat.gd`: E at the jetty's foot pushes off with that keeper at the oars; anyone who presses E in the next 1.4 s climbs in (up to three). It rows at 2.6 m/s along a channel and lands them at the rock's slip. Rowing out is allowed in DAY or DAWN and only while `Weather.storm_now` is 0.32 or less (the day's level is 0.12 whatever the night was; dawn after a storm night is 0.35, so it is refused then); rowing back is always allowed. The boat hangs on a haul line, so E at either end brings the empty boat across. On the rock: six nests (`scenes/world/gull_nest.gd`), each with 0, 1, 2 or 3 eggs at dawn (25%, 30%, 30%, 15%); E takes them; the colony mobs the taker (harmless). If a person is still out there at dusk the HUD warns. Gulls (`gull_flocks.gd`) fly everywhere by day, fly out to sea at dusk and stay away at night and in a storm. The README says the crossing takes about 12 seconds; the code only gives the speed.
 
+## Fishing
+
+A mini game of its own on the title page (An Evening's Fishing), and a rod standing in each of the story's two places that puts food in the store for some of the day. [FISHING.md](FISHING.md) has all of it.
+
+## Things to find
+
+Twenty-four small things lie about the game's six places (Kirkhaven, the crossing, the rock, the holm, Gull Rock, Hold the Town), four to a place, one of each of four sets: the *Guiding Star* (a boat lost in 1971), the carvings the camp's men made, what the light kept, and the bottles. There's a hidden room or a cache in every place too: a loose stone, a boarded back door, a false floor, a low door on Gull Rock. The seven say what they've noticed if they're asked (`TalkWords`), the logbook keeps what's been found (with its words, and a shape and a hint for what hasn't), and a full set of six gives something in every run after (`Finds.SETS`). On a network each machine keeps its own. [STORY.md](STORY.md) has what they are and whose.
+
 ## Keepers, helpers, co-op and LAN
 
 There are always three keepers. Pick 1 to 3 people on the title; the rest are helpers (`scenes/player/keeper_ai.gd`): the light helper gathers and mends by day, works the lamp at night (or holds the ledge if a person has it), the camp warden fills the generator, mends the camp and climbs the tower facing the danger. Both fight what comes close, revive the downed, fetch a thrown boathook, eat and warm up. Creatures scale with people, not keepers: groups x(1 + 0.5 per extra person), Crab and Eel hp +20% each. Local co-op is on one screen with keyboard and pads (the screen splits when apart); LAN is one person per machine, host-authoritative, up to three, no joining after the start (`autoload/net.gd`, lobby in `scenes/ui/lan_lobby.gd`). The first days' jobs (`scenes/systems/jobs.gd`): a list for the first three nights of eight things, ticked off only by people.

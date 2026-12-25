@@ -20,6 +20,8 @@ const PIER_HALF := 2.6
 const PIER_HEAD_HALF := 5.2
 const PIER_HEAD_FROM := 18.0
 const PIER_END := 31.0
+## Where somebody fishing stands, at the end of it (past the parapet's end).
+const ROD_AT := Vector2(0.4, 30.24)
 const LIGHT_AT := Vector2(0.0, 24.0)
 ## The slipways (x of each centre line), cut seaward from the quay's edge.
 const SLIPS := [-15.0, 15.0]

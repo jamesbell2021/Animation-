@@ -90,6 +90,7 @@ func _ready() -> void:
 	eye = EyeView.new()
 	looking = false
 	through = false
+	away = false
 	_dot = Control.new()
 	_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dot.draw.connect(func() -> void:
@@ -189,6 +190,17 @@ var _lean := 0.0
 func _exit_tree() -> void:
 	let_go()
 
+## Somebody's fishing (FishingSpot): the picture's theirs till they've done. The view they
+## had is there when they come back.
+static var away := false
+
+static func step_aside(on: bool) -> void:
+	away = on
+	looking = false
+	through = false
+	if on and eye != null:
+		eye.let_go()
+
 ## Something else has the camera now (the boat sailing, the sky at the end): stop, and
 ## give back the mouse and the keeper's body.
 func let_go() -> void:
@@ -279,7 +291,7 @@ func _run_view(delta: float) -> void:
 var _held := false
 
 func _input(ev: InputEvent) -> void:
-	if not free_on:
+	if not free_on or away:
 		_dragging = false
 		return
 	if looking and ev is InputEventMouseMotion:
@@ -360,7 +372,7 @@ func split_amount() -> float:
 	return _split
 
 func _process(delta: float) -> void:
-	if main_camera == null:
+	if main_camera == null or away:
 		return
 	var people := _people()
 	if people.is_empty():

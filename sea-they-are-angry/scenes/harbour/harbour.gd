@@ -341,6 +341,13 @@ func _build_ambience(sparse: bool = false) -> void:
 		ambience.lamps.append([l._light.global_position + Vector3(0.0, 0.1, 0.0), l])
 	add_child(ambience)
 
+# Peter Main's rod, at the end of the pier. (An evening's fishing brings its own.)
+func _build_rod() -> void:
+	var spot := FishingSpot.new("off the pier")
+	spot.position = _ground(HarbourMap.ROD_AT.x, HarbourMap.ROD_AT.y)
+	spot.rotation.y = PI
+	add_child(spot)
+
 # The harbour's furniture: bollards and ladders along the quay, creels and fish boxes
 # by the sheds, boats at their moorings and hauled up the strand, the kirkyard.
 func _build_dressing() -> void:
@@ -416,6 +423,7 @@ func _build_dressing() -> void:
 						best = top
 				BoatKit.rope(lines, end, craft.to_local(best), 0.45, BoatKit.ROPE.darkened(0.25), 0.02)
 			lines.build(craft)
+	_build_rod()
 	# The Mary Ann herself lies beside the pier head, plank in, till the last night.
 	boat = ReliefBoat.new()
 	boat.add_to_group("relief_boat")
@@ -961,7 +969,7 @@ func talk_news(id: String) -> String:
 		"geddes":
 			key = ["clear", "squall", "storm"][Weather.tonight()]
 		"main":
-			key = "horn" if Rescue.is_last_night() else "light"
+			key = "horn" if Rescue.is_last_night() else ("light" if Run.heard.has("rod") else "rod")
 	return TalkWords.NEWS.get(key, "")
 
 # Late in the day they make for the kirk.

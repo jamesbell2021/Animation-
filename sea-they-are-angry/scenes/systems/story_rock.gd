@@ -146,7 +146,7 @@ func talk_news(id: String) -> String:
 			var left := Rescue.nights_left()
 			return String(TalkWords.NEWS["nights"]) % ("Tonight's the last of them" if left <= 1 else "%s nights to go" % ["None", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"][clampi(left, 0, 9)])
 		"main":
-			key = "kraken"
+			key = "kraken" if Run.heard.has("rod_here") or Rescue.nights_left() <= 2 else "rod_rock"
 	return TalkWords.NEWS.get(key, "")
 
 func _on_taken(v: Villager) -> void:

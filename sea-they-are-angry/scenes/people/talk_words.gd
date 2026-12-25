@@ -300,6 +300,7 @@ const NEWS := {
 	"storm": "It'll blow a gale tonight. Tie down anything you're fond of.",
 	"horn": "When the horn goes I'll want somebody to walk with. I'm no good near the edge.",
 	"light": "Stay where there's light. I know how that sounds. I mean it, though.",
+	"rod": "There's a rod stood at the end of the pier. It's mine. Have it for an hour, if you've got an hour. They're biting.",
 	# the rock
 	"calm": "The sea's quiet. I'd like to say that's my doing.",
 	"angry": "It's in a temper. You can hear it in the stones.",
@@ -313,6 +314,7 @@ const NEWS := {
 	"no_food": "There's nothing in the store to cook. Potatoes in the beds, or eggs off Gull Rock. I'm not proud.",
 	"fed": "Nobody's gone to bed hungry in this camp, and nobody's going to.",
 	"nights": "%s, by my count. I've a very good count.",
+	"rod_rock": "I've stood a rod out on your rock, on the edge by the garden. There's fish in under there, and we've to eat. It's quiet, too. You might want that.",
 	"kraken": "It let go when the light came round. So that's what I'd do. Put the light in its eyes, and keep it there.",
 	# Hold the Town
 	"wave_kirk": "The doors will hold a while. They'd hold longer if somebody mended them between times.",

@@ -655,8 +655,8 @@ func refresh() -> void:
 		return
 	# Hands busy with a tool, or with the oars (or sitting in the boat): nothing in hand.
 	var working: bool = keeper._job_tool != "" or keeper.riding != null or keeper._ride_layers
-	# Indoors the weapons are put by: no boathook through the shed's wall.
-	var stowed: bool = working or keeper.indoors
+	# Indoors the weapons are put by (no boathook through the shed's wall), and at a rod.
+	var stowed: bool = working or keeper.indoors or keeper.angling != null
 	for w in _models:
 		_models[w].visible = w == weapon and not stowed
 	keeper._hook_holder.visible = weapon == "hook" and keeper.has_hook and not stowed

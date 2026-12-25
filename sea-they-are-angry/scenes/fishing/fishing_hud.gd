@@ -116,6 +116,9 @@ func back_name() -> String:
 func hit_name() -> String:
 	return "RT" if HordeInput.on_pad(0) else "Click"
 
+func stop_name() -> String:
+	return "B" if HordeInput.on_pad(0) else Settings.key_name("interact")
+
 ## A line of news over the prompts, for a few seconds.
 func tell(text: String, seconds: float = 3.2) -> void:
 	_note.text = text
@@ -160,10 +163,12 @@ func _help() -> Array:
 	var green := fishing.landed_n < LEARNT
 	if order != "" or quiet:
 		return [order, ""]
+	var done := "%s puts the rod down." % stop_name() if fishing.may_stop else ""
 	match a.state:
 		Angler.READY:
 			if green and _casts < 4:
-				return ["Hold %s to draw back, and let go to cast" % fire_name(), ("The stick turns you.  The d-pad changes the bait." if HordeInput.on_pad(0) else "The mouse, or A and D, turns you.  1, 2 and 3 change the bait.  V is their own eyes.")]
+				return ["Hold %s to draw back, and let go to cast" % fire_name(), ("The stick turns you.  The d-pad changes the bait.  " if HordeInput.on_pad(0) else "The mouse, or A and D, turns you.  1, 2 and 3 change the bait.  V is their own eyes.  ") + done]
+			return ["", done]
 		Angler.WAIT:
 			if a._nib_t > 0.0:
 				return ["Something's at it.  Wait..." if green else "", ""]

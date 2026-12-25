@@ -144,7 +144,9 @@ func _go() -> void:
 	check(p.aim_dir().dot(CameraDirector.eye.forward()) > 0.99 and gaze.y < -0.05, "looking about turns the view, and the aim with it")
 	from = p.global_position
 	Input.action_press("move_up")
-	await _wait(20)
+	# (By the physics clock: on a busy machine there are fewer drawn frames to a step.)
+	for i in 30:
+		await physics_frame
 	Input.action_release("move_up")
 	went = p.global_position - from
 	went.y = 0.0

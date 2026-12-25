@@ -8,10 +8,13 @@ signal night_progress(t: float)
 var phase: int = Phase.DAY
 var time_left := 0.0
 var running := false
+## How fast the time goes (FishingSpot slows the day while somebody's at the rod).
+var pace := 1.0
 var _duration := 1.0
 
 func start(p: int = Phase.DAY) -> void:
 	running = true
+	pace = 1.0
 	_enter(p)
 
 func stop() -> void:
@@ -51,7 +54,7 @@ func _enter(p: int) -> void:
 func _process(delta: float) -> void:
 	if not running:
 		return
-	time_left -= delta
+	time_left -= delta * pace
 	if phase == Phase.NIGHT:
 		night_progress.emit(progress())
 	if time_left <= 0.0:

@@ -486,6 +486,37 @@ func _talk_step() -> void:
 	if _just("interact"):
 		talking.confirm()
 
+# ---- at a rod (FishingSpot) ----
+
+## Where they're fishing from, while they are: held to the edge, the rod in their hands,
+## and whatever they had in them put by.
+var angling: FishingSpot
+
+func take_rod(spot: FishingSpot) -> void:
+	leave_light()
+	_stop_operating()
+	angling = spot
+	velocity = Vector3.ZERO
+	_target = null
+	_swing_t = 0.0
+	if arsenal != null:
+		arsenal.cease()
+		arsenal.refresh()
+	if rig != null:
+		rig.activity("")
+
+func leave_rod() -> void:
+	angling = null
+	velocity = Vector3.ZERO
+	facing = rotation.y
+	if arsenal != null:
+		arsenal.refresh()
+
+# Something's got hold of them: the rod goes down, whatever's on it.
+func _drop_rod() -> void:
+	if angling != null:
+		angling.put_down()
+
 func _just(a: String) -> bool:
 	if remote:
 		return Net.just(idx, a)
@@ -626,7 +657,7 @@ func _process(delta: float) -> void:
 	# A person's keeper shows through whatever hides them. Alone, the room's roof lifts
 	# instead while they're inside it (Interior), so no outline there.
 	var want := Run.active and not ai and visible and not (Interior.cutaway_mode() and indoors) \
-		and not (CameraDirector.looking and CameraDirector.person == self) and not _below
+		and not (CameraDirector.looking and CameraDirector.person == self) and not _below and angling == null
 	if want:
 		_outline_t -= delta
 		if _outline_t <= 0.0:
@@ -754,6 +785,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if _prone_t > 0.0:
 		_lying(delta)
+		return
+	if angling != null:
+		facing = rotation.y
 		return
 	if in_menu:
 		velocity = Vector3.ZERO
@@ -1684,6 +1718,7 @@ func recoil(v: Vector3) -> void:
 ## Knocked off their feet: a ragdoll for `time` seconds, then they get back up.
 func knock(impulse: Vector3, time: float) -> void:
 	leave_light()
+	_drop_rod()
 	if _inside or rig == null or hp <= 0:
 		return
 	if _job_tool != "":
@@ -1711,6 +1746,7 @@ func _play_stagger(push: Vector3) -> void:
 ## Rocked by a blow but still standing: reels away from it a step, then has control back.
 func stagger_from(away: Vector3) -> void:
 	leave_light()
+	_drop_rod()
 	if not _clips() or _inside or rig.is_ragdoll() or _climb_t >= 0.0:
 		return
 	if _job_tool != "":
@@ -1820,7 +1856,7 @@ func _find_interactable() -> Node:
 func interact_prompt() -> String:
 	if puppet:
 		return net_prompt
-	if riding != null:
+	if riding != null or angling != null:
 		return ""
 	var mate := _downed_mate()
 	if mate != null:
@@ -1878,6 +1914,7 @@ func _update_tag() -> void:
 
 func go_down() -> void:
 	leave_light()
+	_drop_rod()
 	downed = true
 	revive_progress = 0.0
 	_stop_operating()
@@ -1913,6 +1950,7 @@ func take_damage(amount: int, from: Vector3 = Vector3.INF) -> void:
 	amount = maxi(1, roundi(float(amount) * Difficulty.keeper_damage()))
 	if talking != null and is_instance_valid(talking):
 		talking.shut()
+	_drop_rod()
 	hp = maxi(0, hp - amount)
 	var away := global_position - from if from != Vector3.INF else -aim_dir()
 	away.y = 0.0
@@ -2057,6 +2095,7 @@ func board(boat: Node3D) -> void:
 		return
 	boarded = true
 	leave_light()
+	_drop_rod()
 	_stop_operating()
 	arsenal.cease()
 	if downed:
