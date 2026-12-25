@@ -122,8 +122,8 @@ func _build_rain() -> void:
 	mat.albedo_color = Color(0.72, 0.78, 0.88, 0.32)
 	# (A drop right by the lens is a bar across the picture.)
 	mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-	mat.distance_fade_min_distance = 1.5
-	mat.distance_fade_max_distance = 7.0
+	mat.distance_fade_min_distance = 3.0
+	mat.distance_fade_max_distance = 11.0
 	drop.material = mat
 	_rain = GPUParticles3D.new()
 	_rain.name = "Rain"

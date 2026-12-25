@@ -76,5 +76,28 @@ static func cyl_shape(parent: CollisionObject3D, radius: float, height: float, p
 	parent.add_child(cs)
 	return cs
 
+## A square sheet lying over the ground as the ground lies, for something spilt on it.
+## `on` is what it will hang from (its place and turn, in the world), `height` gives the
+## ground's height at (x, z).
+static func skin(on: Transform3D, size: float, height: Callable, middle: Vector3 = Vector3.ZERO, cuts: int = 14, above: float = 0.03) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var back := on.affine_inverse()
+	for j in cuts + 1:
+		for i in cuts + 1:
+			var uv := Vector2(float(i), float(j)) / float(cuts)
+			var p := on * (middle + Vector3((uv.x - 0.5) * size, 0.0, (uv.y - 0.5) * size))
+			st.set_uv(uv)
+			st.set_color(Color.WHITE)
+			st.add_vertex(back * Vector3(p.x, float(height.call(p.x, p.z)) + above, p.z))
+	for j in cuts:
+		for i in cuts:
+			var a := j * (cuts + 1) + i
+			for k: int in [a, a + 1, a + cuts + 1, a + 1, a + cuts + 2, a + cuts + 1]:
+				st.add_index(k)
+	st.generate_normals()
+	st.generate_tangents()
+	return st.commit()
+
 static func flat_dist(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()

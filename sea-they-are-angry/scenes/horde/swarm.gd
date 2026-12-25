@@ -215,6 +215,7 @@ static func _hidden_mat() -> ShaderMaterial:
 	if _hidden_mt == null:
 		_hidden_mt = ShaderMaterial.new()
 		_hidden_mt.shader = load("res://shaders/mob_hidden.gdshader")
+		_hidden_mt.set_shader_parameter("sea_level", Terrain.SEA_LEVEL)
 	return _hidden_mt
 
 static func _eye_mesh() -> SphereMesh:

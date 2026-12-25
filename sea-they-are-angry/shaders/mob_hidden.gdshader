@@ -6,13 +6,15 @@ shader_type spatial;
 render_mode unshaded, depth_test_disabled, depth_draw_never, cull_back, blend_mix, shadows_disabled;
 
 uniform vec4 color : source_color = vec4(0.95, 0.25, 0.2, 0.5);
+// What's still under the sea is not to be seen at all.
+uniform float sea_level = -0.6;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 
 void fragment() {
 	float d = texture(depth_tex, SCREEN_UV).r;
 	vec4 v = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0);
 	v.xyz /= v.w;
-	float hidden = step(VERTEX.z + 1.3, v.z);
+	float hidden = step(VERTEX.z + 1.3, v.z) * step(sea_level + 0.25, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).y);
 	float rim = 1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
 	ALBEDO = color.rgb;
 	ALPHA = hidden * color.a * (0.45 + 0.55 * rim);

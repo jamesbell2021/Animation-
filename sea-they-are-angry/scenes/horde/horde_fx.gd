@@ -33,6 +33,8 @@ var _next_brass := 0
 var field: HordeField
 var _arcs: Array = []
 var _rings: Array = []
+static var _shock: ShaderMaterial
+static var _card: QuadMesh
 
 func _ready() -> void:
 	name = "HordeFx"
@@ -282,25 +284,32 @@ func arc(at: Vector3, dir: Vector3, reach: float, half_deg: float) -> void:
 	mi.global_position = at
 	_arcs.append([mi, 0.16])
 
-## A ring spreading over the ground (a burst, a bomb, a shockwave).
+## A shock spreading over the ground (a burst, a bomb): shaders/shock.gdshader.
 func ring(at: Vector3, radius: float, color: Color, life: float = 0.35) -> void:
+	if _shock == null:
+		_shock = ShaderMaterial.new()
+		_shock.shader = load("res://shaders/shock.gdshader")
+		var n := FastNoiseLite.new()
+		n.seed = 5
+		n.frequency = 0.03
+		var tex := NoiseTexture2D.new()
+		tex.width = 128
+		tex.height = 128
+		tex.seamless = true
+		tex.noise = n
+		_shock.set_shader_parameter("noise", tex)
+		_card = QuadMesh.new()
+		_card.size = Vector2(2.0, 2.0)
+		_card.orientation = PlaneMesh.FACE_Y
 	var mi := MeshInstance3D.new()
-	var t := TorusMesh.new()
-	t.inner_radius = 0.9
-	t.outer_radius = 1.0
-	t.rings = 28
-	t.ring_segments = 4
-	mi.mesh = t
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat.albedo_color = color
-	mi.material_override = mat
+	mi.mesh = _card
+	mi.material_override = _shock
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
-	mi.global_position = at + Vector3(0.0, 0.15, 0.0)
-	mi.scale = Vector3(0.2, 0.2, 0.2)
+	mi.global_position = at + Vector3(0.0, 0.12, 0.0)
+	mi.scale = Vector3(0.2, 1.0, 0.2)
+	mi.set_instance_shader_parameter("tint", color)
+	mi.set_instance_shader_parameter("seed", randf())
 	_rings.append([mi, life, life, radius])
 
 func _process(delta: float) -> void:
@@ -336,8 +345,8 @@ func _process(delta: float) -> void:
 		var mi: MeshInstance3D = r[0]
 		var k := 1.0 - clampf(float(r[1]) / float(r[2]), 0.0, 1.0)
 		var s := lerpf(0.2, float(r[3]), 1.0 - (1.0 - k) * (1.0 - k))
-		mi.scale = Vector3(s, 0.4, s)
-		(mi.material_override as StandardMaterial3D).albedo_color.a = (1.0 - k) * 0.9
+		mi.scale = Vector3(s, 1.0, s)
+		mi.set_instance_shader_parameter("age", k)
 		if float(r[1]) <= 0.0:
 			mi.queue_free()
 			_rings.erase(r)

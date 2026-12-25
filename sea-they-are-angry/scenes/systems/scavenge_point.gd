@@ -49,6 +49,9 @@ func _ready() -> void:
 			Geo.box(_mesh, Vector3(0.9, 0.35, 0.6), COLORS.get(kind, Color.GRAY), Vector3(0.0, 0.175, 0.0))
 	Bake.fold(_mesh)
 	rotation.y = randf() * TAU
+	_settle()
+	if kind == "oil":
+		_slick()
 	Cycle.phase_changed.connect(_on_phase_changed)
 
 # A limb the sea has had for a year: crooked, fluted along its grain, worn smooth and
@@ -212,21 +215,28 @@ func _strap(k: MeshKit, dir: Vector3, l: float, w: float, phase: float, top: flo
 					# Its edges are thin, and the light comes through them.
 					k._corner(st, rows[r][q], n, dir, Vector2.ZERO, col.lightened(0.16) if q == 0 or q == 3 else col.darkened(0.12))
 
-# A rusted oil drum on its side in the shingle, with a rainbow-black slick round it.
+# An oil drum the sea has had for a winter, on its side in the shingle.
 func _build_oil() -> void:
-	var k := MeshKit.new()
-	var lie := Basis(Vector3.BACK, PI * 0.5) * Basis(Vector3.UP, 0.4)
-	var mid := Vector3(0.0, 0.25, 0.0)
-	var paint := Color(0.42, 0.46, 0.5)
-	k.cyl("rust", 0.29, 0.29, 0.84, mid, paint, 20, lie)
-	for y: float in [-0.42, -0.14, 0.14, 0.42]:
-		k.torus("rust", 0.293, 0.016, mid + lie * Vector3(0.0, y, 0.0), Color(0.62, 0.5, 0.44), lie, 20, 5)
-	k.cyl("iron", 0.035, 0.035, 0.04, mid + lie * Vector3(0.17, -0.42, 0.05), Color(0.1, 0.1, 0.1), 8, lie)
-	k.finish(_mesh)
-	var slick := Geo.cyl(_mesh, 0.75, 0.01, Color.WHITE, Vector3(0.15, 0.02, 0.1))
-	var m := Look.flat_mat(Color(0.04, 0.04, 0.05), 0.05)
-	m.metallic = 0.8
-	slick.material_override = m
+	_mesh.add_child(LootLook.piece("res://art/props/defences/drum_wreck.glb", 0.92))
+
+# What has leaked out of it: a black pool, laid over the stones as they lie.
+func _slick() -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = Geo.skin(_mesh.global_transform, 2.5, Terrain.height_at, Vector3(0.2, 0.0, 0.35))
+	mi.material_override = Look.spill(Color(0.055, 0.052, 0.060, 0.97))
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mesh.add_child(mi)
+
+# What lies on a beach lies the way the beach does (not indoors, or on a jetty).
+func _settle() -> void:
+	var p := global_position
+	if absf(p.y - Terrain.height_at(p.x, p.z)) > 0.15:
+		return
+	const R := 0.45
+	var up := Vector3(Terrain.height_at(p.x - R, p.z) - Terrain.height_at(p.x + R, p.z), R * 2.0, Terrain.height_at(p.x, p.z - R) - Terrain.height_at(p.x, p.z + R)).normalized()
+	var lean := minf(Vector3.UP.angle_to(up), 0.5)
+	if lean > 0.02:
+		_mesh.global_basis = Basis(Vector3.UP.cross(up).normalized(), lean) * _mesh.global_basis
 
 # A dented tin of twelve-bore cartridges, a few red cases spilled from it.
 func _build_shells() -> void:

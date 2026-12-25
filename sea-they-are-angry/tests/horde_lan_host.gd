@@ -54,6 +54,7 @@ func _go() -> void:
 	g.scrap = 50
 	check(await _until(func(): return g.build.built.size() == 1, 1800), "it builds a barricade here")
 	check(g.scrap == 47, "for the crew's scrap (%d)" % g.scrap)
+	g.build.damage(g.build.built[0], g.build.built[0].max_hp * 0.5)
 	# The boarded store behind the pub, what's in it, and what the crew's done.
 	for b in get_nodes_in_group("boarded"):
 		b.hurt(1000.0)

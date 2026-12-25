@@ -10,7 +10,9 @@ extends Node3D
 ##   barrel: a drum of petrol. Goes up when it's broken or shot: a blast and a pool of fire.
 ##   tar: a spill three cells square. Slows what wades it; fire sets it burning.
 ##   lamp: an arc lamp on a post. Its light scalds and slows what stands under it.
-## Anything built can be torn down by the horde, and mended for a scrap.
+## Anything built can be torn down by the horde, and mended for a scrap. A barricade shows
+## how it's faring: it loses its top course, then its second, before it goes.
+## The models are art/props/defences (art/source/props/build_defences.py).
 
 signal changed
 
@@ -22,6 +24,10 @@ const PIECES := {
 	"lamp": {"name": "Arc lamp", "cost": 6, "hp": 90, "size": Vector2i(1, 1), "blocks": true, "dps": 9.0, "radius": 4.6, "key": "5"},
 }
 const ORDER := ["barricade", "spikes", "barrel", "tar", "lamp"]
+const MODELS := "res://art/props/defences/%s.glb"
+## A barricade's three courses, from the ground, and how much of it must be left for each
+## to be standing.
+const COURSES := [["barricade_a", 0.0], ["barricade_b", 0.34], ["barricade_c", 0.67]]
 const REACH := 4.5
 const MEND_COST := 1
 const MEND_PART := 0.5
@@ -37,6 +43,7 @@ var swarm: Swarm
 var game: Node
 var built: Array[Built] = []
 var fires: Array = []
+var wreck: HordeWreck
 var _tick := 0.0
 var _next_id := 1
 
@@ -49,6 +56,8 @@ class Built extends RefCounted:
 	var at := Vector3.ZERO
 	var turned := false
 	var node: Node3D
+	## A barricade's courses (COURSES).
+	var courses: Array[MeshInstance3D] = []
 	var owner_build: HordeBuild
 	var life := 0.0
 	var burning := 0.0
@@ -58,6 +67,9 @@ class Built extends RefCounted:
 
 func _ready() -> void:
 	name = "HordeBuild"
+	wreck = HordeWreck.new()
+	wreck.field = field
+	add_child(wreck)
 
 ## The cells a piece would take, centred on a point, turned or not.
 func cells_for(kind: String, at: Vector3, turned: bool) -> Array:
@@ -122,6 +134,18 @@ func place(kind: String, cells: Array, turned: bool, by: int, hp_mult: float = 1
 	b.node = _model(kind, turned)
 	add_child(b.node)
 	b.node.global_position = b.at
+	# (Every other one the other way about, so a wall of them isn't one thing repeated.)
+	if b.id % 2 == 0:
+		b.node.rotation.y += PI
+	match kind:
+		"barricade":
+			for c in b.node.get_children():
+				if c is MeshInstance3D:
+					b.courses.append(c)
+		"tar":
+			# Poured out, it lies as the stones do.
+			(b.node.get_child(0) as MeshInstance3D).mesh = Geo.skin(b.node.global_transform, 5.0, field.height, Vector3.ZERO, 14, 0.045)
+			(b.node.get_child(0) as MeshInstance3D).position = Vector3.ZERO
 	built.append(b)
 	if PIECES[kind]["blocks"]:
 		field.set_built(cells, b, 1.0)
@@ -143,9 +167,27 @@ func damage(b: Built, amount: float) -> void:
 		destroy(b)
 		return
 	_wobble(b)
+	show_damage(b)
 	if PIECES[b.kind]["blocks"]:
 		field.set_built(b.cells, b, b.hp / b.max_hp)
 	changed.emit()
+
+## Which of a barricade's courses are still standing. What has just gone goes as boards.
+func show_damage(b: Built) -> void:
+	for i in b.courses.size():
+		var mi := b.courses[i]
+		var stands := i == 0 or b.hp > b.max_hp * float(COURSES[i][1])
+		if not is_instance_valid(mi) or mi.visible == stands:
+			continue
+		mi.visible = stands
+		if not stands:
+			wreck.boards(b.at + Vector3(0.0, 0.35 * float(i), 0.0), _half(b), 5)
+			Audio.sfx("boards_break", b.at, -3.0, 0.12)
+
+# Half of its length, the way it lies.
+func _half(b: Built) -> Vector3:
+	var size: Vector2i = PIECES[b.kind]["size"]
+	return Vector3(0.0, 0.0, 0.5 * float(size.x)) if b.turned else Vector3(0.5 * float(size.x), 0.0, 0.0)
 
 func _wobble(b: Built) -> void:
 	if not is_instance_valid(b.node):
@@ -163,11 +205,19 @@ func destroy(b: Built) -> void:
 	field.set_built(b.cells, null, 0.0)
 	if is_instance_valid(b.node):
 		b.node.queue_free()
-	if b.kind == "barrel":
-		blast(b.at, b.by, BLAST_RADIUS, BLAST_DMG, "trap")
-	else:
-		FX.splinters(get_parent(), b.at + Vector3(0.0, 0.6, 0.0))
-		Audio.sfx("thunk", b.at, 0.0, 0.15)
+	match b.kind:
+		"barrel":
+			blast(b.at, b.by, BLAST_RADIUS, BLAST_DMG, "trap")
+			wreck.shell(b.at)
+		"tar":
+			pass
+		_:
+			FX.splinters(get_parent(), b.at + Vector3(0.0, 0.6, 0.0))
+			wreck.boards(b.at, _half(b), {"barricade": 9, "spikes": 6, "lamp": 3}[b.kind])
+			Audio.sfx("boards_break", b.at, 0.0, 0.1)
+			if b.kind == "lamp":
+				Audio.sfx("glass", b.at, 0.0, 0.1)
+				FX.sparks(get_parent(), b.at + Vector3(0.0, 1.4, 0.0))
 	changed.emit()
 
 ## A petrol drum (or a bomb) going up.
@@ -219,10 +269,14 @@ func light_fire(at: Vector3, radius: float, seconds: float, by: int) -> void:
 	n.global_position = at
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(at.x * 31.0 + at.z * 17.0)
-	for i in maxi(3, int(radius * 3.0)):
-		var a := rng.randf() * TAU
-		var r := sqrt(rng.randf()) * radius
-		PixelFire.sprite(n, Vector3(cos(a) * r, 0.5, sin(a) * r), Vector2(0.9, 1.5) * rng.randf_range(0.7, 1.3), rng.randf() * 10.0)
+	# Tall in the middle, low and many round the edge.
+	var many := maxi(5, int(radius * 6.5))
+	for i in many:
+		var a := 2.39996 * float(i) + rng.randf_range(-0.4, 0.4)
+		var out := sqrt((float(i) + 0.4) / float(many))
+		var r := out * radius
+		var s := lerpf(1.35, 0.62, out) * rng.randf_range(0.8, 1.25)
+		PixelFire.sprite(n, Vector3(cos(a) * r, 0.44 * s, sin(a) * r), Vector2(1.0, 1.25) * s, rng.randf() * 10.0)
 	var l := OmniLight3D.new()
 	l.light_color = Color(1.0, 0.55, 0.2)
 	l.light_energy = 3.0
@@ -246,6 +300,7 @@ func mend_near(at: Vector3) -> Built:
 
 func mend(b: Built) -> void:
 	b.hp = minf(b.max_hp, b.hp + b.max_hp * MEND_PART)
+	show_damage(b)
 	if PIECES[b.kind]["blocks"]:
 		field.set_built(b.cells, b, b.hp / b.max_hp)
 	Audio.sfx("hammer", b.at, -3.0, 0.1)
@@ -260,6 +315,7 @@ func clear() -> void:
 	for f: Dictionary in fires:
 		(f["node"] as Node).queue_free()
 	fires.clear()
+	wreck.clear()
 
 func _physics_process(delta: float) -> void:
 	for f: Dictionary in fires.duplicate():
@@ -311,54 +367,16 @@ func _model(kind: String, turned: bool) -> Node3D:
 	var n := Node3D.new()
 	if turned:
 		n.rotation.y = PI * 0.5
-	var wood := Look.wood(Color(0.44, 0.33, 0.21), 0.7)
-	var dark := Look.wood(Color(0.24, 0.18, 0.13), 0.7)
-	var iron := Look.flat_mat(Color(0.25, 0.25, 0.27), 0.45)
-	iron.metallic = 0.6
 	match kind:
 		"barricade":
-			# Fish boxes stacked two high, a baulk of timber across, stakes leaning out.
-			for i in 3:
-				var x := float(i - 1) * 0.98
-				_box(n, Vector3(0.92, 0.5, 0.7), Vector3(x, 0.25, 0.0), wood if i != 1 else dark, randf_range(-0.08, 0.08))
-				_box(n, Vector3(0.8, 0.42, 0.6), Vector3(x + randf_range(-0.06, 0.06), 0.72, 0.0), dark if i != 1 else wood, randf_range(-0.2, 0.2))
-			_box(n, Vector3(3.0, 0.16, 0.16), Vector3(0.0, 1.02, 0.12), dark, 0.03)
-			for i in 4:
-				var s := _box(n, Vector3(0.09, 1.5, 0.09), Vector3(-1.2 + float(i) * 0.8, 0.7, 0.42), wood, 0.0)
-				s.rotation.x = 0.55
-			var body := StaticBody3D.new()
-			body.collision_layer = 4
-			body.collision_mask = 0
-			n.add_child(body)
-			Geo.box_shape(body, Vector3(2.9, 1.6, 0.8), Vector3(0.0, 0.8, 0.0))
+			for c: Array in COURSES:
+				n.add_child(LootLook.piece(MODELS % c[0]))
+			Geo.box_shape(_solid(n), Vector3(2.9, 1.6, 0.8), Vector3(0.0, 0.8, 0.0))
 		"spikes":
-			_box(n, Vector3(1.9, 0.08, 1.9), Vector3(0.0, 0.04, 0.0), dark, 0.0)
-			for i in 5:
-				for j in 5:
-					var sp := MeshInstance3D.new()
-					var c := CylinderMesh.new()
-					c.top_radius = 0.0
-					c.bottom_radius = 0.045
-					c.height = 0.5
-					c.radial_segments = 5
-					sp.mesh = c
-					sp.material_override = iron
-					sp.position = Vector3(-0.76 + float(i) * 0.38, 0.3, -0.76 + float(j) * 0.38)
-					sp.rotation = Vector3(randf_range(-0.25, 0.25), 0.0, randf_range(-0.25, 0.25))
-					n.add_child(sp)
+			n.add_child(LootLook.piece(MODELS % "spikes"))
 		"barrel":
-			var drum := Geo.cyl(n, 0.36, 0.95, Color.WHITE, Vector3(0.0, 0.48, 0.0))
-			drum.material_override = Look.flat_mat(Color(0.62, 0.13, 0.1), 0.5)
-			for y: float in [0.2, 0.48, 0.76]:
-				var hoop := Geo.cyl(n, 0.375, 0.04, Color.WHITE, Vector3(0.0, y, 0.0))
-				hoop.material_override = iron
-			var cap := Geo.cyl(n, 0.06, 0.06, Color.WHITE, Vector3(0.18, 0.98, 0.0))
-			cap.material_override = iron
-			var body := StaticBody3D.new()
-			body.collision_layer = 4
-			body.collision_mask = 0
-			n.add_child(body)
-			Geo.cyl_shape(body, 0.4, 1.0, Vector3(0.0, 0.5, 0.0))
+			n.add_child(LootLook.piece(MODELS % "drum"))
+			Geo.cyl_shape(_solid(n), 0.4, 1.0, Vector3(0.0, 0.5, 0.0))
 		"tar":
 			var pool := MeshInstance3D.new()
 			var q := QuadMesh.new()
@@ -366,43 +384,33 @@ func _model(kind: String, turned: bool) -> Node3D:
 			q.orientation = PlaneMesh.FACE_Y
 			pool.mesh = q
 			# The same stuff as the slime (shaders/slime.gdshader), and black.
-			var mat := ShaderMaterial.new()
-			mat.shader = load("res://shaders/slime.gdshader")
-			mat.set_shader_parameter("shapes", Look.mipped("res://art/textures/slime.png"))
-			mat.set_shader_parameter("always", 6.0)
-			mat.set_shader_parameter("tint", Color(0.17, 0.16, 0.17, 0.98))
-			pool.material_override = mat
+			pool.material_override = Look.spill(Color(0.17, 0.16, 0.17, 0.98))
 			pool.position.y = 0.05
 			pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			n.add_child(pool)
 		"lamp":
-			var post := Geo.cyl(n, 0.07, 3.0, Color.WHITE, Vector3(0.0, 1.5, 0.0))
-			post.material_override = iron
-			_box(n, Vector3(0.5, 0.25, 0.5), Vector3(0.0, 0.12, 0.0), dark, 0.0)
-			var head := Geo.cyl(n, 0.3, 0.22, Color.WHITE, Vector3(0.0, 3.05, 0.0), 0.12)
-			head.material_override = iron
-			var glow := Geo.sphere(n, 0.16, Color.WHITE, Vector3(0.0, 2.9, 0.0))
-			glow.material_override = Look.glow_mat(Color(0.85, 0.95, 1.0), 6.0)
+			n.add_child(LootLook.piece(MODELS % "lamp"))
+			var at := LootLook.mark(MODELS % "lamp", "Glow")
+			var glow := Geo.sphere(n, 0.085, Color.WHITE, at)
+			glow.material_override = Look.glow_mat(Color(0.85, 0.95, 1.0), 9.0)
+			glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var l := SpotLight3D.new()
 			l.light_color = Color(0.85, 0.95, 1.0)
 			l.light_energy = 9.0
 			l.spot_range = 7.0
 			l.spot_angle = 58.0
-			l.position = Vector3(0.0, 2.9, 0.0)
+			l.position = at
 			l.rotation.x = -PI * 0.5
 			n.add_child(l)
-			var body := StaticBody3D.new()
-			body.collision_layer = 4
-			body.collision_mask = 0
-			n.add_child(body)
-			Geo.cyl_shape(body, 0.3, 2.0, Vector3(0.0, 1.0, 0.0))
+			Geo.cyl_shape(_solid(n), 0.3, 2.0, Vector3(0.0, 1.0, 0.0))
 	return n
 
-func _box(parent: Node3D, size: Vector3, at: Vector3, mat: Material, yaw: float) -> MeshInstance3D:
-	var mi := Geo.box(parent, size, Color.WHITE, at)
-	mi.material_override = mat
-	mi.rotation.y = yaw
-	return mi
+func _solid(n: Node3D) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.collision_layer = 4
+	body.collision_mask = 0
+	n.add_child(body)
+	return body
 
 ## A see-through copy of a piece to show where it would go.
 func ghost(kind: String, turned: bool) -> Node3D:
@@ -449,6 +457,7 @@ func apply_snap(list: Array) -> void:
 					cells.append(c0 + Vector2i(i, j))
 			b = place(kind, cells, bool(row[3]), -1, 1.0, int(row[0]))
 		b.hp = b.max_hp * float(row[4]) / 100.0
+		show_damage(b)
 		if row[5] and b.burning <= 0.0:
 			ignite(b, -1)
 	for b: Built in built.duplicate():

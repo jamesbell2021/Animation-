@@ -59,6 +59,7 @@ func _go() -> void:
 	var cells: Array = g.build.cells_for("barricade", f.global_position + Vector3(0.0, 0.0, 3.0), false)
 	HNet.send_build("barricade", cells[0], false)
 	check(await _until(func(): return g.build.built.size() == 1, 1800), "a barricade asked for is built on both")
+	check(await _until(func(): return not g.build.built[0].courses[2].visible, 600) and g.build.built[0].courses[1].visible, "and what's broken off it there is off it here")
 	var kegs = null
 	for n in g.get_tree().get_nodes_in_group("boarded"):
 		kegs = n

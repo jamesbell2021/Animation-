@@ -181,6 +181,12 @@ func _go() -> void:
 	g.swarm._begin_blow(raider, g.swarm.KINDS["crab"], at, wall)
 	await _wait(40)
 	check(wall.hp < wall.max_hp, "a crab's claw breaks it down (%d of %d)" % [int(wall.hp), int(wall.max_hp)])
+	build.damage(wall, wall.hp - wall.max_hp * 0.5)
+	check(wall.courses.size() == 3 and wall.courses[1].visible and not wall.courses[2].visible, "half broken, it has lost its top course")
+	check(not build.wreck._flying.is_empty(), "and the boards of it fly")
+	build.mend(wall)
+	build.mend(wall)
+	check(wall.courses[2].visible, "mended, it has it back")
 	build.damage(wall, 9999.0)
 	check(build.built.is_empty() and field.built_at(at.x, at.z) == null, "and when it's gone the way is open")
 	# A petrol drum.
@@ -201,6 +207,9 @@ func _go() -> void:
 		if c.state >= 8:
 			dead += 1
 	check(dead >= 5, "a petrol drum takes a crowd with it (%d of 6)" % dead)
+	check(build.wreck._shells.size() == 1, "its shell goes up")
+	await _wait(150)
+	check(build.wreck._shells.size() == 1 and build.wreck._shells[0][4] >= 0.0 and build.wreck._flying.is_empty(), "and comes down, and the boards lie")
 	check(not build.fires.is_empty(), "and leaves the ground burning")
 	# The harbour light.
 	g.swarm.clear()

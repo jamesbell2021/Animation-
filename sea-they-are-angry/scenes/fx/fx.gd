@@ -6,6 +6,7 @@ extends RefCounted
 static var _drop_mesh: Mesh
 static var _puff_mesh: Mesh
 static var _chunk_mesh: Mesh
+static var _sliver_mesh: Mesh
 ## Water and spit fly as threads, laid along the way they're thrown.
 static var _thread_mesh: Mesh
 
@@ -33,6 +34,11 @@ static func _meshes() -> void:
 	var c := BoxMesh.new()
 	c.size = Vector3(0.1, 0.06, 0.08)
 	_chunk_mesh = c
+	# A sliver of wood: long, thin and pointed.
+	var sl := PrismMesh.new()
+	sl.size = Vector3(0.030, 0.19, 0.012)
+	sl.left_to_right = 0.3
+	_sliver_mesh = sl
 
 static var _soft_mesh: QuadMesh
 static var _soft_tex: ImageTexture
@@ -72,6 +78,8 @@ static func soft_puff() -> QuadMesh:
 	m.vertex_color_use_as_albedo = true
 	m.albedo_texture = _soft_tex
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	# (Or every puff is the one size, whatever it's given, and never grows.)
+	m.billboard_keep_scale = true
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	m.roughness = 1.0
 	m.disable_receive_shadows = true
@@ -83,13 +91,49 @@ static func soft_puff() -> QuadMesh:
 	_soft_mesh.material = m
 	return _soft_mesh
 
-## Smoke from soft puffs: the emitter, with the puffs' own material.
+static var _thick_mesh: QuadMesh
+
+## A puff of something thick, for smoke off a fire and dust off a blast: billows, lit as
+## the lumps they are (shaders/smoke.gdshader).
+static func thick_puff() -> QuadMesh:
+	if _thick_mesh == null:
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/smoke.gdshader")
+		m.set_shader_parameter("puffs", Look.mipped("res://art/textures/smoke.png"))
+		_thick_mesh = QuadMesh.new()
+		_thick_mesh.size = Vector2(1.3, 1.3)
+		_thick_mesh.material = m
+	return _thick_mesh
+
+## How far the view is from being an overhead one (0: overhead, 1: along the ground):
+## thick smoke clears sooner when you're looking down through it.
+static func seen_along(k: float) -> void:
+	(thick_puff().material as ShaderMaterial).set_shader_parameter("overhead", 1.0 - k)
+
+## Smoke that goes on: the emitter, of soft puffs or (`thick`) of billows, with the puffs'
+## own material. It comes and goes gently at either end of a puff's life, and turns.
 static func smoke(parent: Node, at: Vector3, color: Color, amount: int, lifetime: float, dir: Vector3, spread: float,
-		speed_min: float, speed_max: float, lift: float, scale_min: float, scale_max: float) -> GPUParticles3D:
-	var p := emitter(parent, at, soft_puff(), color, amount, lifetime, dir, spread, speed_min, speed_max, -lift, scale_min, scale_max, false, true)
+		speed_min: float, speed_max: float, lift: float, scale_min: float, scale_max: float, thick: bool = false) -> GPUParticles3D:
+	var p := emitter(parent, at, thick_puff() if thick else soft_puff(), color, amount, lifetime, dir, spread, speed_min, speed_max, -lift, scale_min, scale_max, false, true)
 	if p:
 		p.material_override = null
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var pm := p.process_material as ParticleProcessMaterial
+		pm.angle_min = -180.0
+		pm.angle_max = 180.0
+		pm.angular_velocity_min = -16.0
+		pm.angular_velocity_max = 16.0
+		# (A burst's drag would stop it dead a yard up.)
+		pm.damping_min = 0.0
+		pm.damping_max = 0.06
+		var g := Gradient.new()
+		g.set_color(0, Color(color.r, color.g, color.b, 0.0))
+		g.set_color(1, Color(color.r, color.g, color.b, 0.0))
+		g.add_point(0.08, color)
+		g.add_point(0.45, Color(color.r, color.g, color.b, color.a * 0.62))
+		var t := GradientTexture1D.new()
+		t.gradient = g
+		pm.color_ramp = t
 	return p
 
 static func _puff_mesh_ref() -> Mesh:
@@ -393,7 +437,12 @@ static func splinters(parent: Node, at: Vector3) -> void:
 	if not ambient and not Net.fx_gate("splinters", [at]):
 		return
 	_meshes()
-	emitter(parent, at, _chunk_mesh, Color(0.45, 0.34, 0.22, 1.0), 12, 0.8, Vector3.UP, 60.0, 2.0, 4.0, 10.0, 0.6, 1.3)
+	var p := emitter(parent, at, _sliver_mesh, Color(0.42, 0.31, 0.19, 1.0), 18, 0.8, Vector3.UP, 60.0, 2.0, 4.6, 10.0, 0.5, 1.5)
+	if p:
+		var pm := p.process_material as ParticleProcessMaterial
+		pm.particle_flag_align_y = true
+		pm.angular_velocity_min = 0.0
+		pm.angular_velocity_max = 0.0
 
 ## Sparks when the lamp is lit.
 static func sparks(parent: Node, at: Vector3) -> void:
@@ -405,7 +454,12 @@ static func sparks(parent: Node, at: Vector3) -> void:
 ## Continuous chimney smoke.
 static func chimney_smoke(parent: Node, at: Vector3) -> GPUParticles3D:
 	_meshes()
-	return smoke(parent, at, Color(0.66, 0.66, 0.68, 0.38), 24, 4.5, Vector3(0.3, 1.0, 0.1).normalized(), 12.0, 0.4, 0.8, 0.15, 0.6, 1.0)
+	var p := smoke(parent, at, Color(0.50, 0.50, 0.52, 0.55), 26, 5.5, Vector3(0.3, 1.0, 0.1).normalized(), 9.0, 0.5, 0.9, 0.05, 0.55, 1.05, true)
+	if p:
+		# Off down the wind as it rises, and already going when it's first seen.
+		(p.process_material as ParticleProcessMaterial).gravity = Weather.WIND_DIR * 0.16 + Vector3(0.0, 0.05, 0.0)
+		p.preprocess = 5.5
+	return p
 
 ## Spray thrown up where swell hits the rocks.
 static func sea_spray(parent: Node, at: Vector3) -> void:

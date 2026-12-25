@@ -176,6 +176,7 @@ func _process(delta: float) -> void:
 		low = maxf(low, v.blend)
 	if not is_equal_approx(low, _sheen):
 		_sheen = low
+		FX.seen_along(low)
 		for l in get_tree().get_nodes_in_group("street_lamps"):
 			l.set_sheen(low)
 	for i in cams.size():

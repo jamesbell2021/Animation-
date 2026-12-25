@@ -54,6 +54,9 @@ STUFF = {
     "cream": ((0.80, 0.74, 0.60), (0.62, 0.55, 0.42), 0.45, 0.0),
     "stencil": ((0.09, 0.09, 0.10), (0.30, 0.25, 0.19), 0.9, 0.0),
     "straw": ((0.44, 0.35, 0.18), (0.60, 0.50, 0.28), 0.95, 0.0),
+    "hessian": ((0.47, 0.41, 0.29), (0.60, 0.54, 0.40), 0.97, 0.0),
+    "whinstone": ((0.27, 0.27, 0.28), (0.44, 0.44, 0.44), 0.85, 0.0),
+    "enamel": ((0.86, 0.85, 0.80), (0.40, 0.36, 0.32), 0.3, 0.0),
     "straw_loose": ((0.76, 0.65, 0.38), (0.86, 0.77, 0.52), 0.95, 0.0),
     "plaid_red": ((0.60, 0.08, 0.06), (0.60, 0.30, 0.24), 0.42, 0.0),
     "plaid_dark": ((0.07, 0.13, 0.10), (0.30, 0.30, 0.27), 0.42, 0.0),
@@ -123,6 +126,12 @@ class Thing:
         self.name = name
         self.parts = []
         self.marks = {}
+        # Paint, rust or damp laid over the finish: a function (point, normal, stuff) ->
+        # (colour, how much), or None.
+        self.stain = None
+        # Stuffs drawn with another's material once they're painted ({"rope": "cork"}): one
+        # draw call instead of two, for things there are a lot of.
+        self.merge = {}
 
     # ---- parts ----
 
@@ -380,7 +389,15 @@ class Thing:
         me = ob.data
         me.shade_smooth()
         me.set_sharp_from_angle(angle=math.radians(sharp))
-        paint(me)
+        paint(me, stain=self.stain)
+        if self.merge:
+            names = [mm.name for mm in me.materials]
+            for to in set(self.merge.values()):
+                if to not in names:
+                    me.materials.append(material(to))
+                    names.append(to)
+            for p in me.polygons:
+                p.material_index = names.index(self.merge.get(names[p.material_index], names[p.material_index]))
         m = ob.modifiers.new("wn", 'WEIGHTED_NORMAL')
         m.keep_sharp = True
         empties = []
@@ -396,7 +413,7 @@ class Thing:
         return ob, empties
 
 
-def paint(me, rays=28):
+def paint(me, rays=28, stain=None):
     """The corners' colours: the stuff, shaded where the shape shades itself, worn along the
     edges, a little uneven all over."""
     rnd = random.Random(11)
@@ -433,6 +450,10 @@ def paint(me, rays=28):
             patch = noise.noise(co * 34.0) * 0.5 + noise.noise(co * 110.0) * 0.5
             rub = w * min(1.0, max(0.0, 0.62 + patch * 1.1 + rnd.uniform(-0.08, 0.08))) * (0.25 + 0.75 * light)
             c = base[n].lerp(under[n], rub)
+            if stain is not None:
+                over = stain(co, p.normal, n)
+                if over is not None:
+                    c = c.lerp(lin(over[0]), over[1])
             c = c * (0.26 + 0.74 * light ** 1.25) * (1.0 + patch * (0.0 if plain else 0.16))
             col.data[li].color = (min(c.x, 1.0), min(c.y, 1.0), min(c.z, 1.0), 1.0)
     me.color_attributes.active_color = col

@@ -67,6 +67,9 @@ The point of it is the seven villagers (`HordeFolk`), not the ground.
 - **The horde destroys what you build.** Nothing built is a wall to them: it is a long
   way round. Where going round is shorter they go round; where it isn't, they tear it
   down. So a barricade across a wynd holds them there, under your guns, until it gives.
+  You can see how it's faring: it loses its stakes and top course at two thirds, its
+  second course at one third, and the boards lie where they fell (`HordeWreck`). Mended,
+  it has them back. A petrol drum's shell goes up with the blast and comes down burning.
 - Some of each wave are **raiders**: they ignore you and go for the seven, or the kirk doors.
 - Between waves the tide slackens for eighteen seconds: build, mend, and anyone down
   gets up. During a wave a keeper who is down is got up by a mate standing over them.

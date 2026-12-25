@@ -122,6 +122,7 @@ How the game uses them:
 - **The ground:** `shaders/terrain.gdshader` blends grass, dirt, shingle and rock by weights stored in the terrain mesh (`Terrain.layers_at`). The colour comes from the painted vertex colours, and the detail and relief from the textures. Rock is projected from three sides so the cliffs don't smear.
 - **The quay's coping:** `QuayWorks.Stones` builds each stone (rounded edges, a hollow top, a corner gone here and there); the granite is wet when the town is (`shaders/wet_stone.gdshader`).
 - **Slime:** `source/textures/build_slime.py` makes `textures/slime.png`, a sheet of eight shapes (pools, smears, spatter) with their thickness in the alpha, so `shaders/slime.gdshader` can spread a pool, light it and dry it. Hold the Town's stains and its tar trap.
+- **Smoke:** `source/textures/build_smoke.py` makes `textures/smoke.png`, four billowing puffs with the way they face, their folds and their thickness, so `shaders/smoke.gdshader` can light them as lumps and thin them to rags. `FX.thick_puff()`: chimneys, burning buildings, a blast's smoke and dust. `FX.soft_puff()` is still what thin mist and gun smoke are made of.
 - **Buildings and props:** `Look.textured(kind, tint, tile)` projects a texture from three sides in the object's own space, so boxes and cylinders built in code need no UVs. `Look.wood()` and `Look.stone()` wrap it for a painted colour.
 
 ## What's held in the hand
@@ -155,6 +156,7 @@ Same kit, same finishes.
 ```bash
 $B art/source/props/build_loot.py    -- art/props/loot      # sea-glass, scrap, flask, gun crate, glands, jars, driftwood, kelp
 $B art/source/props/build_harbour.py -- art/props/harbour   # the lifebelt on its post
+$B art/source/props/build_defences.py -- art/props/defences # what's built in Hold the Town: a barricade in three courses, spikes, a petrol drum (whole and burst), an arc lamp, a broken board
 ```
 
 - `LootLook.piece("flask", 1.7, rim)` gives one, with its finishes on and a rim of light in its

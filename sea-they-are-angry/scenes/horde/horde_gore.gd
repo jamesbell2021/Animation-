@@ -35,6 +35,7 @@ var _smoke_n := 0
 var _debris: Array[GPUParticles3D] = []
 var _billows: Array[GPUParticles3D] = []
 var _streaks: Array[GPUParticles3D] = []
+var _skirts: Array[GPUParticles3D] = []
 var _lights: Array[OmniLight3D] = []
 var _light_t := PackedFloat32Array()
 ## Slime on the glass: [seat rect-less] blobs the HUD draws (HordeHud reads and ages them).
@@ -92,6 +93,7 @@ func _ready() -> void:
 		smat.albedo_color = Color(5.0, 2.6, 0.9)
 		st.material_override = smat
 		_streaks.append(st)
+		_skirts.append(_skirt())
 		var l := OmniLight3D.new()
 		l.light_color = Color(1.0, 0.6, 0.25)
 		l.omni_range = 16.0
@@ -117,12 +119,22 @@ func _ready() -> void:
 		_fireballs.append([ball, 0.0, 1.0, Color.WHITE])
 	_light_t.resize(BLASTS)
 	for i in SMOKES:
-		var sm := _emitter(puff, 26, 3.4, -1.1, 1.4, 3.4, true)
-		sm.explosiveness = 0.35
-		# Lit, so the fire under it and the lamps show in it.
-		(sm.material_override as StandardMaterial3D).shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-		(sm.material_override as StandardMaterial3D).roughness = 1.0
-		(sm.process_material as ParticleProcessMaterial).spread = 28.0
+		# Thick and black, rolling up off it and spreading: lit, so the fire under it and the
+		# lamps show in it.
+		var sm := _emitter(FX.thick_puff(), 38, 3.6, -1.1, 1.7, 3.2, true)
+		sm.material_override = null
+		sm.explosiveness = 0.74
+		var spm := sm.process_material as ParticleProcessMaterial
+		spm.scale_curve = _swell()
+		spm.angular_velocity_min = -28.0
+		spm.angular_velocity_max = 28.0
+		spm.angle_min = -180.0
+		spm.angle_max = 180.0
+		spm.damping_min = 1.4
+		spm.damping_max = 2.4
+		spm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+		spm.emission_sphere_radius = 0.7
+		spm.color_ramp = _smoulder()
 		_smokes.append(sm)
 	_build_stains()
 	_build_litter()
@@ -171,6 +183,60 @@ func _emitter(mesh: Mesh, amount: int, life: float, gravity: float, s0: float, s
 	p.visibility_aabb = AABB(Vector3(-9, -3, -9), Vector3(18, 16, 18))
 	add_child(p)
 	return p
+
+# The dust and wet a blast drives out along the stones, all round, low.
+func _skirt() -> GPUParticles3D:
+	var p := _emitter(FX.thick_puff(), 30, 1.25, -0.25, 0.8, 1.5, true)
+	p.material_override = null
+	var pm := p.process_material as ParticleProcessMaterial
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	pm.emission_ring_axis = Vector3.UP
+	pm.emission_ring_height = 0.1
+	pm.emission_ring_radius = 1.0
+	pm.emission_ring_inner_radius = 0.6
+	pm.direction = Vector3.UP
+	pm.spread = 8.0
+	pm.initial_velocity_min = 0.1
+	pm.initial_velocity_max = 0.9
+	pm.radial_velocity_min = 7.0
+	pm.radial_velocity_max = 11.5
+	var slow := Curve.new()
+	slow.add_point(Vector2(0.0, 1.0))
+	slow.add_point(Vector2(0.18, 0.42))
+	slow.add_point(Vector2(0.5, 0.10))
+	slow.add_point(Vector2(1.0, 0.02))
+	var ct := CurveTexture.new()
+	ct.curve = slow
+	pm.radial_velocity_curve = ct
+	pm.scale_curve = _swell()
+	pm.angular_velocity_min = -30.0
+	pm.angular_velocity_max = 30.0
+	pm.angle_min = -180.0
+	pm.angle_max = 180.0
+	pm.color = Color(0.36, 0.34, 0.32, 0.62)
+	pm.color_ramp = _smoulder()
+	return p
+
+# Big at once, and still growing as it goes.
+func _swell() -> CurveTexture:
+	var c := Curve.new()
+	c.add_point(Vector2(0.0, 0.35))
+	c.add_point(Vector2(0.12, 0.85))
+	c.add_point(Vector2(1.0, 1.5))
+	var t := CurveTexture.new()
+	t.curve = c
+	return t
+
+# Thick at once, thinning slowly, then gone.
+func _smoulder() -> GradientTexture1D:
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 0.0))
+	g.set_color(1, Color(1, 1, 1, 0.0))
+	g.add_point(0.06, Color(1, 1, 1, 1.0))
+	g.add_point(0.45, Color(1, 1, 1, 0.72))
+	var t := GradientTexture1D.new()
+	t.gradient = g
+	return t
 
 func _fire(p: GPUParticles3D, at: Vector3, dir: Vector3, color: Color, speed: float, spread: float) -> void:
 	var pm := p.process_material as ParticleProcessMaterial
@@ -242,6 +308,9 @@ func blast(at: Vector3, radius: float) -> void:
 	(fb[0] as MeshInstance3D).visible = true
 	_fire(_billows[i], at + Vector3(0.0, 0.6, 0.0), Vector3.UP, Color.WHITE, radius * 2.4, 85.0)
 	_fire(_streaks[i], at + Vector3(0.0, 0.5, 0.0), Vector3.UP, Color.WHITE, 14.0, 70.0)
+	_skirts[i].global_position = at + Vector3(0.0, 0.25, 0.0)
+	_skirts[i].restart()
+	_skirts[i].emitting = true
 	# Near the quay's edge the sea jumps too.
 	if field != null:
 		for n in 4:
@@ -256,7 +325,7 @@ func blast(at: Vector3, radius: float) -> void:
 	_fire(_debris[i], at + Vector3(0.0, 0.4, 0.0), Vector3.UP, Color(0.12, 0.1, 0.09), 13.0, 75.0)
 	var s := _smokes[_smoke_n]
 	_smoke_n = (_smoke_n + 1) % SMOKES
-	_fire(s, at + Vector3(0.0, 0.6, 0.0), Vector3.UP, Color(0.34, 0.33, 0.33, 0.75), 3.6, 28.0)
+	_fire(s, at + Vector3(0.0, 0.9, 0.0), Vector3.UP, Color(0.15, 0.14, 0.135, 0.95), 5.0, 34.0)
 	stain(at, Color(0.02, 0.02, 0.02), radius * 1.5, 0.95)
 	for n in 10:
 		var a := randf() * TAU

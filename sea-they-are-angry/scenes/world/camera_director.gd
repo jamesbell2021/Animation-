@@ -585,6 +585,7 @@ func _ground_view(delta: float, over_look: Vector3) -> void:
 	main_camera.cull_mask = eye.mask()
 	if not is_equal_approx(_sheen, eye.blend):
 		_sheen = eye.blend
+		FX.seen_along(_sheen)
 		for l in get_tree().get_nodes_in_group("street_lamps"):
 			l.set_sheen(_sheen)
 	if looking and up and eye.blend > 0.9:

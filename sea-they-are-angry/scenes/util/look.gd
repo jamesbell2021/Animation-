@@ -171,7 +171,7 @@ static func held_mat(stuff: String, roughness: float, metallic: float) -> Materi
 	m.vertex_color_use_as_albedo = true
 	m.roughness = roughness
 	m.metallic = metallic
-	var kind := "grain" if stuff in GRAIN else "metal" if stuff in METAL else ""
+	var kind := "grain" if stuff in GRAIN else "metal" if stuff in METAL else "hessian" if stuff == "hessian" else ""
 	if kind != "" and ResourceLoader.exists(TEX % [kind, "albedo"]):
 		m.albedo_texture = mipped(TEX % [kind, "albedo"])
 		# (The detail averages about 0.8: lift it back.)
@@ -193,6 +193,16 @@ static func held_mat(stuff: String, roughness: float, metallic: float) -> Materi
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.metallic_specular = 0.8
 	_held[stuff] = m
+	return m
+
+## Something thick and wet that's been spilt and lies there (tar, oil): one of the slime's
+## pools (shaders/slime.gdshader) in this colour, for a flat card or a skin over the ground.
+static func spill(color: Color) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/slime.gdshader")
+	m.set_shader_parameter("shapes", mipped("res://art/textures/slime.png"))
+	m.set_shader_parameter("always", 6.0)
+	m.set_shader_parameter("tint", color)
 	return m
 
 static func flat_mat(color: Color, roughness: float = 0.9) -> StandardMaterial3D:
@@ -248,6 +258,28 @@ static func glint(parent: Node3D, pos: Vector3, color: Color, size: float = 0.32
 	qm.size = Vector2(size, size)
 	q.mesh = qm
 	q.material_override = _glints[key]
+	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	q.position = pos
+	parent.add_child(q)
+	return q
+
+static var _halos := {}
+
+## The light a lamp hangs in the damp round it (shaders/halo.gdshader): no ball, no edge.
+## How strongly it burns: set_instance_shader_parameter("level", ...).
+static func halo(parent: Node3D, pos: Vector3, color: Color, size: float = 2.4, power: float = 1.0) -> MeshInstance3D:
+	var key := "%s %.2f" % [color.to_html(), power]
+	if not _halos.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/halo.gdshader")
+		m.set_shader_parameter("color", color)
+		m.set_shader_parameter("power", power)
+		_halos[key] = m
+	var q := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(size, size)
+	q.mesh = qm
+	q.material_override = _halos[key]
 	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	q.position = pos
 	parent.add_child(q)

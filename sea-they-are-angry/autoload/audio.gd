@@ -58,6 +58,8 @@ const SOUNDS := {
 	"whisper": ["_s_whisper", false],
 	"thunder": ["_s_thunder", false],
 	"hammer": ["_s_hammer", false],
+	"boards_break": ["_s_boards_break", false],
+	"drum_clang": ["_s_drum_clang", false],
 	"squid_click": ["_s_squid_click", false],
 	"squid_squeal": ["_s_squid_squeal", false],
 	"squid_ink": ["_s_squid_ink", false],
@@ -1010,6 +1012,40 @@ func _s_hammer() -> PackedFloat32Array:
 	_mix(thud, ring, 0.35)
 	_mix(thud, click, 0.9)
 	return _gain(thud, 1.1)
+
+# Boards giving way: a run of sharp cracks, the knock of the wood under each, and
+# splinters pattering down after.
+func _s_boards_break() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(_n(0.95))
+	var r := RandomNumberGenerator.new()
+	r.seed = 4410
+	var cracks := [[0.0, 1.0], [0.035, 0.7], [0.085, 0.85], [0.16, 0.5], [0.235, 0.35]]
+	for k in cracks.size():
+		var at := _n(float(cracks[k][0]))
+		var g := float(cracks[k][1])
+		_mix(out, _env(_highpass(_noise(_n(0.09), 4420 + k), 900.0 + 260.0 * float(k)), 0.0004, 62.0), g, at)
+		var f := r.randf_range(170.0, 330.0)
+		_mix(out, _env(_tone(_n(0.16), f, f * 0.82), 0.0008, 34.0), g * 0.75, at)
+		_mix(out, _env(_tone(_n(0.10), f * 2.7, f * 2.5), 0.0006, 52.0), g * 0.3, at)
+	_mix(out, _env(_tone(_n(0.3), 92.0, 48.0), 0.001, 16.0), 0.7)
+	for k in 16:
+		var at := _n(0.24 + 0.62 * float(k) / 16.0 + r.randf_range(0.0, 0.03))
+		_mix(out, _env(_highpass(_noise(_n(0.02), 4440 + k), 2200.0), 0.0004, 210.0), r.randf_range(0.08, 0.24) * (1.0 - float(k) / 20.0), at)
+	return _gain(out, 0.85)
+
+# An empty drum coming down on stone: a hard strike and the hollow steel ringing out of
+# tune with itself, and again as it bounces.
+func _s_drum_clang() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(_n(1.7))
+	for hit: Array in [[0.0, 1.0], [0.31, 0.45], [0.47, 0.22]]:
+		var at := _n(float(hit[0]))
+		var g := float(hit[1])
+		_mix(out, _env(_highpass(_noise(_n(0.05), 4460), 1200.0), 0.0004, 95.0), g * 0.6, at)
+		for p: Array in [[84.0, 0.8, 9.0], [147.0, 0.7, 6.0], [231.0, 0.55, 5.0], [368.0, 0.42, 5.5], [517.0, 0.34, 7.0], [746.0, 0.24, 8.0], [1123.0, 0.15, 11.0], [1688.0, 0.08, 16.0]]:
+			_mix(out, _env(_tone(_n(1.1), float(p[0]), float(p[0]) * 0.996), 0.0008, float(p[2])), g * float(p[1]), at)
+	return _gain(out, 0.42)
 
 func _s_squid_click() -> PackedFloat32Array:
 	var out := PackedFloat32Array()

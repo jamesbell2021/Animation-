@@ -1033,13 +1033,12 @@ func launch_bomb(f: Fighter, to: Vector3) -> void:
 
 func show_bomb(from: Vector3, to: Vector3, by: int, real: bool) -> void:
 	Audio.sfx("swing", from, -2.0, 0.1)
-	var b := MeshInstance3D.new()
-	var c := CylinderMesh.new()
-	c.top_radius = 0.04
-	c.bottom_radius = 0.09
-	c.height = 0.3
-	b.mesh = c
-	b.material_override = Look.glow_mat(Color(1.0, 0.55, 0.2), 2.0)
+	var b := Held.tool("petrolbomb", 1.4)
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(1.0, 0.62, 0.28)
+	glow.light_energy = 1.4
+	glow.omni_range = 4.0
+	b.add_child(glow)
 	add_child(b)
 	b.global_position = from
 	var tw := create_tween()

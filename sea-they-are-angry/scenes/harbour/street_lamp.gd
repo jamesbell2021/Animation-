@@ -80,7 +80,7 @@ func _build() -> void:
 	_light.add_to_group("flicker_lights")
 	add_child(_light)
 	# A halo round the head, so a burning lamp reads from above.
-	_halo = Look.glint(self, _light.position + Vector3(0.0, 0.3, 0.0), SODIUM.lerp(Color.WHITE, 0.2), 0.75)
+	_halo = Look.halo(self, _light.position + Vector3(0.0, 0.12, 0.0), SODIUM, 3.4)
 	_halo.visible = false
 	# A small tell-tale on the fuse box: green when it's switched in.
 	_tell = MeshInstance3D.new()
@@ -159,6 +159,7 @@ func _physics_process(delta: float) -> void:
 	(_tell.material_override as StandardMaterial3D).emission_energy_multiplier = 2.0 if on and hp > 0 else 0.0
 	if _halo != null:
 		_halo.visible = _level > 0.05
+		_halo.set_instance_shader_parameter("level", _level * (1.0 + 0.9 * hot))
 	if not _lit or not Run.active or Net.is_client():
 		return
 	# What stands in its light is slowed and scorched; in the bell's flare, burned.
