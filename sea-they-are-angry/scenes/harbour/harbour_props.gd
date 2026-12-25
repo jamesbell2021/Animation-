@@ -759,20 +759,15 @@ static func bench() -> Node3D:
 	b.build(root)
 	return root
 
-## A lifebelt on its post: a red-and-white ring on a red board. It faces +Z.
+## A lifebelt on its post, with the line to throw after it (art/source/props/build_harbour.py).
+## It faces +Z.
 static func lifebelt_stand() -> Node3D:
 	var root := _root("LifebeltStand")
-	var b := Batch.new()
-	var red := Color(0.72, 0.1, 0.07)
-	var white := Color(0.88, 0.87, 0.82)
-	b.box("paint", Vector3(0.1, 1.75, 0.1), Vector3(0.0, 0.875, 0.0), white)
-	b.box("paint", Vector3(0.104, 0.25, 0.104), Vector3(0.0, 0.3, 0.0), red)
-	b.box("paint", Vector3(0.82, 0.82, 0.05), Vector3(0.0, 1.32, 0.07), red.darkened(0.25))
-	b.box("paint", Vector3(0.9, 0.05, 0.16), Vector3(0.0, 1.755, 0.07), white)
-	b.torus("paint", 0.27, 0.075, Vector3(0.0, 1.32, 0.17), red, Basis(Vector3.RIGHT, PI * 0.5), 16, 6, white, 8)
-	# The heaving line, coiled on a peg under the ring.
-	b.torus("paint", 0.09, 0.03, Vector3(0.0, 0.98, 0.12), Color(0.8, 0.74, 0.55), Basis(Vector3.RIGHT, PI * 0.5), 8, 4)
-	b.build(root)
+	var stand := Look.held((load("res://art/props/harbour/lifebelt.glb") as PackedScene).instantiate() as Node3D)
+	root.add_child(stand)
+	var says := lettering("FOR SAVING LIFE", 0.40, 0.042, Color(0.13, 0.12, 0.12), false)
+	says.position = Vector3(0.0, 0.902, 0.0545)
+	root.add_child(says)
 	return root
 
 ## A headstone: a slab, a rounded top, now and then a ringed cross or a table stone;

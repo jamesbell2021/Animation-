@@ -459,6 +459,7 @@ func _build_stores() -> void:
 	]
 	for r in rows:
 		var sp := ScavengePoint.new(String(r[0]), int(r[1]))
+		sp.bottled = r[0] == "bio"
 		sp.position = _ground(float(r[2]), float(r[3]))
 		add_child(sp)
 	# Ammunition: cartridges from the harbour master's cabinet and arrows from the net

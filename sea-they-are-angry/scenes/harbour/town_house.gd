@@ -477,7 +477,8 @@ func _shop_front(b: HarbourProps.Batch, rng: RandomNumberGenerator) -> void:
 	var win_w := span - post * 3.0 - door_zone
 	var win_x := way * (-span * 0.5 + post + win_w * 0.5)
 	var door_x := way * (span * 0.5 - post - door_zone * 0.5)
-	b.box("paint", Vector3(span, head, 0.06), Vector3(0.0, head * 0.5, 0.03), paint)
+	# (Its face a little in front of the plinth's: in the same place the two would flicker.)
+	b.box("paint", Vector3(span, head, 0.068), Vector3(0.0, head * 0.5, 0.034), paint)
 	for s: float in [0.0, post + win_w, span - post]:
 		b.box("paint", Vector3(post, head, 0.05), Vector3(way * (-span * 0.5 + s + post * 0.5), head * 0.5, 0.08), paint.lightened(0.14))
 	# The window: a sill board, mullions, a transom with toplights over it.

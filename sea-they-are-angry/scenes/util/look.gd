@@ -132,8 +132,15 @@ static func rock_mat() -> StandardMaterial3D:
 ## The finishes of what's held in the hand (art/source/props/kit.py names them), by the
 ## name of the stuff: the detail laid over the colours painted on the model. The rest
 ## (rubber, rope, cloth) are the model's colours alone.
-const GRAIN := ["walnut", "walnut_dark", "ash", "ash_dark"]
+const GRAIN := ["walnut", "walnut_dark", "ash", "ash_dark", "bleached"]
 const METAL := ["blued", "steel", "worn", "iron", "rusty", "brass", "tin", "soot", "red", "red_dark"]
+const GLOWS := {
+	"seaglass": ["seaglass", {"color": Color(0.30, 0.95, 0.84)}],
+	"seaglass_green": ["seaglass", {"color": Color(0.32, 0.92, 0.55)}],
+	"seaglass_blue": ["seaglass", {"color": Color(0.34, 0.78, 1.0)}],
+	"sac": ["sac", {"color": Color(0.30, 0.95, 0.90)}],
+	"glow": ["sac", {"color": Color(0.30, 0.95, 0.90), "skinned": 0.0, "glow": 1.3}],
+}
 static var _held := {}
 
 ## Give a prop from art/props its finishes. Returns it.
@@ -147,9 +154,18 @@ static func held(node: Node3D) -> Node3D:
 				mi.set_surface_override_material(i, held_mat(was.resource_name, was.roughness, was.metallic))
 	return node
 
-static func held_mat(stuff: String, roughness: float, metallic: float) -> StandardMaterial3D:
+static func held_mat(stuff: String, roughness: float, metallic: float) -> Material:
 	if _held.has(stuff):
 		return _held[stuff]
+	# What glows of itself has a shader.
+	if GLOWS.has(stuff):
+		var s := ShaderMaterial.new()
+		s.resource_name = stuff
+		s.shader = load("res://shaders/%s.gdshader" % GLOWS[stuff][0])
+		for key: String in GLOWS[stuff][1]:
+			s.set_shader_parameter(key, GLOWS[stuff][1][key])
+		_held[stuff] = s
+		return s
 	var m := StandardMaterial3D.new()
 	m.resource_name = stuff
 	m.vertex_color_use_as_albedo = true
@@ -266,6 +282,25 @@ static func sparkle(parent: Node3D, pos: Vector3, color: Color, size: float = 0.
 	qm.size = Vector2(size, size)
 	q.mesh = qm
 	q.material_override = m
+	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	q.position = pos
+	parent.add_child(q)
+	return q
+
+static var _twinkles := {}
+
+## A light catching, now and then, on something to pick up (shaders/twinkle.gdshader).
+static func twinkle(parent: Node3D, pos: Vector3, color: Color, size: float = 0.6) -> MeshInstance3D:
+	if not _twinkles.has(color):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/twinkle.gdshader")
+		m.set_shader_parameter("color", color)
+		_twinkles[color] = m
+	var q := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(size, size)
+	q.mesh = qm
+	q.material_override = _twinkles[color]
 	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	q.position = pos
 	parent.add_child(q)

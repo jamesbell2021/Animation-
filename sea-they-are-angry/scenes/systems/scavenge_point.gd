@@ -14,6 +14,8 @@ var amount := 1
 var available := true
 ## Washed up once (an oil drum): gone for good when gathered.
 var once := false
+## Lamp fuel somebody's put up in jars, not found on the shore.
+var bottled := false
 var _mesh: Node3D
 
 func _init(p_kind: String = "driftwood", p_amount: int = 1) -> void:
@@ -37,6 +39,8 @@ func _ready() -> void:
 			_build_notes()
 		"shells":
 			_build_shells()
+		"arrows":
+			_build_arrows()
 		"seaweed":
 			_build_seaweed()
 		"oil":
@@ -164,7 +168,7 @@ func _build_shells() -> void:
 		k.rod("paint", a - d * 0.02, a + d * 0.045, 0.02, Color(0.7, 0.13, 0.1), 10)
 		k.rod("iron", a - d * 0.034, a - d * 0.018, 0.021, Color(0.72, 0.56, 0.22), 10)
 	k.finish(_mesh)
-	Look.glint(_mesh, Vector3(0.0, 0.25, 0.0), Color(1.0, 0.85, 0.6), 0.25)
+	Look.twinkle(_mesh, Vector3(0.0, 0.16, 0.0), Color(1.0, 0.85, 0.6))
 
 # A rusted tin box, its lid off, a sheaf of damp pages in it.
 func _build_notes() -> void:
@@ -175,7 +179,7 @@ func _build_notes() -> void:
 	for i in 5:
 		k.box("paint", Vector3(0.19, 0.004, 0.26), Vector3(0.03 * float(i - 1), 0.115 + 0.009 * float(i), 0.0), Color(0.84, 0.79, 0.64).darkened(0.06 * float(i % 2)), Basis(Vector3.UP, 0.22 * float(i - 2)) * Basis(Vector3.BACK, 0.05 * float(i - 2)))
 	k.finish(_mesh)
-	Look.glint(_mesh, Vector3(0.0, 0.3, 0.0), Color(0.95, 0.9, 0.7), 0.3)
+	Look.twinkle(_mesh, Vector3(0.0, 0.2, 0.0), Color(0.95, 0.9, 0.7))
 
 # A jerrycan of diesel washed up from somewhere, half on its side in the shingle.
 func _build_diesel() -> void:
@@ -192,14 +196,24 @@ func _build_diesel() -> void:
 	k.rod("iron", Vector3(0.0, 0.2, 0.1), Vector3(0.0, 0.265, 0.125), 0.035, Color(0.18, 0.18, 0.17), 10)
 	k.finish(_mesh)
 
+# What glows in the sea's creatures: a clutch of it stuck to the shingle, or, where somebody
+# sells it, four sweetie jars of it in a crate.
 func _build_bio() -> void:
-	Look.rock(_mesh, 44, Vector3(0.7, 0.35, 0.6), Vector3(0.0, 0.05, 0.0), Look.STONE, 0.3)
-	var glow := Look.glow_mat(COLORS["bio"], 3.0)
-	for i in 4:
-		var a := float(i) * 1.7
-		var r := 0.09 + 0.04 * float(i % 2)
-		var g := Geo.sphere(_mesh, r, Color.WHITE, Vector3(sin(a) * 0.25, 0.28 + 0.05 * float(i % 2), cos(a) * 0.2))
-		g.material_override = glow
+	if bottled:
+		_mesh.add_child(LootLook.piece("jars", 1.15))
+		return
+	_mesh.add_child(LootLook.piece("sacs", 1.15))
+
+# Half a dozen arrows, tied.
+func _build_arrows() -> void:
+	for i in 6:
+		var a := Held.tool("arrow")
+		var turn := TAU * float(i) / 6.0
+		a.position = Vector3(cos(turn) * 0.028, 0.045 + sin(turn) * 0.024, 0.32 + 0.02 * float(i % 3))
+		a.rotation = Vector3(0.02 * sin(turn), 0.03 * cos(turn), turn)
+		_mesh.add_child(a)
+	Geo.cyl(_mesh, 0.048, 0.03, Color(0.2, 0.17, 0.13), Vector3(0.0, 0.045, 0.02)).rotation.x = PI * 0.5
+	Look.twinkle(_mesh, Vector3(0.0, 0.16, 0.0), Color(1.0, 0.85, 0.6))
 
 ## A LAN client: there to gather or not, as the host has it.
 func net_set_available(v: bool) -> void:
@@ -217,6 +231,8 @@ func interact_prompt() -> String:
 			return "[E] Pick up the papers (notes for the research desk)"
 		if kind == "shells":
 			return "[E] Pick up the tin of cartridges (%d)" % amount
+		if bottled:
+			return "[E] Take the lamp fuel (%d)" % amount
 		return "[E] Gather %s" % kind
 	return ""
 

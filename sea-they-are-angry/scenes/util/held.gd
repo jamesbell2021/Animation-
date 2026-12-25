@@ -79,16 +79,20 @@ static func mask(outline: ShaderMaterial, thing: Node3D, feet: Vector3) -> void:
 		outline.set_shader_parameter("held_high", -Vector3.ONE)
 		return
 	if not thing.has_meta("room"):
-		var room := AABB()
-		for m in thing.find_children("*", "MeshInstance3D", true, false):
-			var b := _rel(thing, m as Node3D) * (m as MeshInstance3D).get_aabb()
-			room = b if room.size == Vector3.ZERO else room.merge(b)
-		# (The fists round it as well.)
-		thing.set_meta("room", room.grow(0.09))
-	var box: AABB = thing.get_meta("room")
+		thing.set_meta("room", room(thing))
+	# (The fists round it as well.)
+	var box := (thing.get_meta("room") as AABB).grow(0.09)
 	outline.set_shader_parameter("held_from_world", Projection(thing.global_transform.affine_inverse()))
 	outline.set_shader_parameter("held_low", box.position)
 	outline.set_shader_parameter("held_high", box.end)
+
+## The room something takes up, in its own space.
+static func room(thing: Node3D) -> AABB:
+	var all := AABB()
+	for m in thing.find_children("*", "MeshInstance3D", true, false):
+		var b := _rel(thing, m as Node3D) * (m as MeshInstance3D).get_aabb()
+		all = b if all.size == Vector3.ZERO else all.merge(b)
+	return all
 
 ## A tool's mesh whose material has this name (a lantern's glass, its flame), or null.
 static func part(node: Node3D, stuff: String) -> Array:

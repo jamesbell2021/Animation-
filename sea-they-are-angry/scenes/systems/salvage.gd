@@ -1,7 +1,7 @@
 class_name Salvage
 extends Node3D
-## What a creature leaves where it falls: a lump of glowing bio, a twist of scrap, a hank
-## of kelp. It bobs and glints so it can be found at night; a keeper who walks over it
+## What a creature leaves where it falls: a gland still glowing, a twist of scrap, a hank
+## of kelp (LootLook). It bobs and glints so it can be found at night; a keeper who walks over it
 ## picks it up (it drifts to anyone close), and the sea takes back whatever's left at the
 ## next dusk. Anything that drops in the water washes up on the nearest shore.
 ## The host's; on the LAN clients see copies (Net) that pick nothing up.
@@ -106,34 +106,13 @@ func _build() -> void:
 	_model = Node3D.new()
 	add_child(_model)
 	var col: Color = LOOKS.get(kind, Color.WHITE)
-	match kind:
-		"bio":
-			var glow := StandardMaterial3D.new()
-			glow.albedo_color = col
-			glow.emission_enabled = true
-			glow.emission = col
-			glow.emission_energy_multiplier = 2.5
-			var m := MeshInstance3D.new()
-			var sph := SphereMesh.new()
-			sph.radius = 0.13
-			sph.height = 0.22
-			m.mesh = sph
-			m.material_override = glow
-			_model.add_child(m)
-			var light := OmniLight3D.new()
-			light.light_color = col
-			light.light_energy = 0.6
-			light.omni_range = 1.8
-			_model.add_child(light)
-		"scrap":
-			for i in 3:
-				var b := Geo.box(_model, Vector3(0.22, 0.05, 0.12), col, Vector3(randf_range(-0.06, 0.06), 0.03 * float(i), randf_range(-0.06, 0.06)))
-				b.material_override = Look.flat_mat(col.darkened(0.1 * float(i)), 0.5)
-				(b.material_override as StandardMaterial3D).metallic = 0.6
-				b.rotation = Vector3(randf_range(-0.4, 0.4), randf() * TAU, randf_range(-0.4, 0.4))
-		_:
-			for i in 4:
-				var b := Geo.box(_model, Vector3(0.05, 0.05, 0.32), col, Vector3(0.0, 0.02 * float(i), 0.0))
-				b.material_override = Look.flat_mat(col.lightened(0.05 * float(i)), 0.9)
-				b.rotation.y = float(i) * 0.8
-	Look.glint(_model, Vector3(0.0, 0.25, 0.0), col.lightened(0.4), 0.3)
+	var part := LootLook.piece({"bio": "sac", "scrap": "scrap", "seaweed": "kelp"}.get(kind, "sticks"), 1.25, col.lightened(0.3) * 0.7 if kind != "bio" else Color.TRANSPARENT)
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_model.add_child(part)
+	if kind == "bio":
+		var light := OmniLight3D.new()
+		light.light_color = col
+		light.light_energy = 0.6
+		light.omni_range = 1.8
+		_model.add_child(light)
+	Look.twinkle(_model, Vector3(0.0, 0.12, 0.0), col.lightened(0.5), 0.75)

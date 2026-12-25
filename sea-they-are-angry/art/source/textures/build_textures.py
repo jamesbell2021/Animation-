@@ -542,15 +542,30 @@ def tarfelt():
 
 
 def rust():
-    """Corroded steel: drums, the water tank, the generator's housing. Flaking scale and
-    pits, with a little old paint left."""
-    f1, f2, cid, n = voronoi(180, 121, jitter=1.0)
-    flake = np.clip((f2 - f1) / 0.03, 0, 1)
-    h = fbm(1.8, 122) * 0.3 + flake * 0.25 + fbm(0.6, 123) * 0.1
-    col = ramp(0.5 + fbm(1.6, 124) * 0.45 + flake * 0.1, (0.0, (0.20, 0.09, 0.05)), (0.45, (0.39, 0.18, 0.08)), (0.8, (0.56, 0.31, 0.13)), (1.0, (0.62, 0.42, 0.22)))
-    paint = fbm(2.5, 125) > 0.45
-    col = np.where(paint[..., None], np.array([0.25, 0.28, 0.22]) * (0.8 + 0.2 * flake[..., None]), col)
-    return save("rust", shade(col, h, 0.4), h, 0.03)
+    """Corroded steel: drums, the water tank, the generator's housing. Brown and orange
+    bloomed over each other, pitted, scale lifting off in sheets, and a little old paint
+    left with the rust creeping under its edges."""
+    broad = fbm(2.3, 121, 2)
+    bloom = fbm(1.8, 122, 5)
+    mid = fbm(1.3, 123, 10)
+    fine = fbm(0.6, 124, 24)
+    pits = np.clip(-fbm(1.1, 125, 18) * 3.4 - 1.0, 0, 1)
+    t = 0.47 + broad * 0.34 + bloom * 0.30 + mid * 0.16 + fine * 0.10
+    col = ramp(t, (0.0, (0.12, 0.075, 0.06)), (0.32, (0.24, 0.13, 0.085)), (0.58, (0.38, 0.205, 0.11)), (0.8, (0.52, 0.30, 0.15)), (1.0, (0.63, 0.43, 0.25)))
+    col = col * (1 - pits[..., None] * 0.55)
+    # Scale: what's left of it stands a little proud, with a dark line under its edge.
+    s = fbm(2.0, 126, 3) + mid * 0.10
+    scale = np.clip((s - 0.02) / 0.015, 0, 1)
+    under = np.exp(-((s + 0.005) / 0.018) ** 2)
+    col = col * (0.86 + 0.16 * scale[..., None]) * (1 - under[..., None] * 0.35)
+    # The last of the paint.
+    p = fbm(2.1, 127, 3) + mid * 0.13
+    paint = np.clip((p - 0.36) / 0.02, 0, 1)
+    creep = np.exp(-((p - 0.335) / 0.03) ** 2)
+    col = col + creep[..., None] * np.array([0.10, 0.035, 0.0])
+    col = np.where(paint[..., None] > 0, col * (1 - paint[..., None]) + np.array([0.29, 0.31, 0.26]) * (0.9 + fine[..., None] * 0.25) * paint[..., None], col)
+    h = broad * 0.10 + bloom * 0.12 + mid * 0.10 + fine * 0.05 - pits * 0.30 + scale * 0.16 + paint * 0.10
+    return save("rust", shade(col, h, 0.25), h, 0.022)
 
 
 def timber():

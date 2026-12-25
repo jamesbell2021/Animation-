@@ -27,6 +27,7 @@ STUFF = {
     "walnut": ((0.36, 0.21, 0.12), (0.55, 0.36, 0.21), 0.46, 0.0),
     "walnut_dark": ((0.26, 0.15, 0.09), (0.44, 0.28, 0.17), 0.5, 0.0),
     "ash": ((0.60, 0.48, 0.32), (0.74, 0.64, 0.47), 0.72, 0.0),
+    "bleached": ((0.50, 0.45, 0.38), (0.64, 0.60, 0.52), 0.85, 0.0),
     "ash_dark": ((0.40, 0.30, 0.19), (0.58, 0.47, 0.32), 0.7, 0.0),
     "blued": ((0.17, 0.18, 0.22), (0.50, 0.51, 0.54), 0.42, 0.62),
     "steel": ((0.40, 0.41, 0.44), (0.66, 0.67, 0.69), 0.45, 0.62),
@@ -50,7 +51,24 @@ STUFF = {
     "feather": ((0.70, 0.69, 0.66), (0.84, 0.83, 0.80), 0.9, 0.0),
     "cork": ((0.60, 0.44, 0.28), (0.72, 0.58, 0.42), 0.95, 0.0),
     "petrol": ((0.52, 0.30, 0.08), (0.52, 0.30, 0.08), 0.2, 0.0),
-    # (Glass and flame are the game's own: it gives these names their materials.)
+    "cream": ((0.80, 0.74, 0.60), (0.62, 0.55, 0.42), 0.45, 0.0),
+    "stencil": ((0.09, 0.09, 0.10), (0.30, 0.25, 0.19), 0.9, 0.0),
+    "straw": ((0.44, 0.35, 0.18), (0.60, 0.50, 0.28), 0.95, 0.0),
+    "straw_loose": ((0.76, 0.65, 0.38), (0.86, 0.77, 0.52), 0.95, 0.0),
+    "plaid_red": ((0.60, 0.08, 0.06), (0.60, 0.30, 0.24), 0.42, 0.0),
+    "plaid_dark": ((0.07, 0.13, 0.10), (0.30, 0.30, 0.27), 0.42, 0.0),
+    "plaid_deep": ((0.27, 0.05, 0.05), (0.40, 0.25, 0.22), 0.42, 0.0),
+    "plaid_line": ((0.80, 0.66, 0.24), (0.66, 0.56, 0.36), 0.42, 0.0),
+    # (Glass, flame, sea-glass and what glows are the game's own: it gives these names
+    # their materials.)
+    "seaglass": ((0.42, 0.80, 0.74), (0.8, 0.95, 0.9), 0.35, 0.0),
+    "seaglass_green": ((0.40, 0.72, 0.45), (0.8, 0.95, 0.9), 0.35, 0.0),
+    "seaglass_blue": ((0.42, 0.66, 0.85), (0.8, 0.95, 0.9), 0.35, 0.0),
+    "sac": ((0.35, 0.75, 0.75), (0.6, 0.9, 0.9), 0.15, 0.0),
+    "glow": ((0.35, 0.75, 0.75), (0.6, 0.9, 0.9), 0.15, 0.0),
+    "slime": ((0.06, 0.10, 0.10), (0.12, 0.2, 0.2), 0.12, 0.0),
+    "kelp": ((0.17, 0.16, 0.05), (0.36, 0.30, 0.10), 0.22, 0.0),
+    "kelp_pale": ((0.36, 0.29, 0.10), (0.48, 0.40, 0.18), 0.25, 0.0),
     "glass": ((0.9, 0.95, 0.95), (1.0, 1.0, 1.0), 0.08, 0.0),
     "bottle": ((0.20, 0.34, 0.18), (0.3, 0.45, 0.28), 0.1, 0.0),
     "flame": ((1.0, 0.75, 0.35), (1.0, 0.9, 0.6), 0.9, 0.0),
@@ -322,6 +340,19 @@ class Thing:
             profile.append((rr + (cord if i % 2 else cord * 0.25), ln * t))
         return self.lathe(profile, stuff, a, d, sides=16)
 
+    def lump(self, at, size, stuff, rough=0.1, scale=1.0, seed=0, detail=3, rot=(0, 0, 0)):
+        """A round thing that nobody turned: an egg pushed about by noise (`rough`: how far, of
+        its size; `scale`: how many times across it)."""
+        bm = self._new()
+        bmesh.ops.create_icosphere(bm, subdivisions=detail, radius=1.0)
+        off = Vector((seed * 3.7, seed * 1.3, seed * 7.9))
+        for v in bm.verts:
+            v.co = v.co * (1.0 + rough * noise.noise(v.co * scale + off) * 2.0)
+        bmesh.ops.scale(bm, vec=Vector(size), verts=bm.verts)
+        self._place(bm, at, rot)
+        self._layout(bm)
+        return self._part(bm, stuff)
+
     def screw(self, at, out, r=0.004, stuff="steel"):
         """A slotted screw's head standing a hair proud, facing `out`."""
         o = Vector(out).normalized()
@@ -384,7 +415,7 @@ def paint(me, rays=28):
     seen = {}
     for p in me.polygons:
         n = names[p.material_index]
-        plain = n in ("glass", "bottle", "flame")
+        plain = n in ("glass", "bottle", "flame", "sac", "glow") or n.startswith("seaglass")
         q = Vector((0, 0, 1)).rotation_difference(p.normal)
         w = worn.data[p.index].value if worn else 0
         for li, vi in zip(p.loop_indices, p.vertices):

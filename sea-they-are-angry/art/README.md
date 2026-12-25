@@ -145,6 +145,22 @@ $B art/source/props/render_gun_icons.py -- art/props/guns art/ui/guns           
 - Where each thing is held is in `scenes/player/carry.gd` (the story) and in
   `Fighter.LONG_GUNS` (Hold the Town). The thing is put in place first and the hands go to it.
 
+## What's picked up, and the lifebelt
+
+Same kit, same finishes.
+
+```bash
+$B art/source/props/build_loot.py    -- art/props/loot      # sea-glass, scrap, flask, gun crate, glands, jars, driftwood, kelp
+$B art/source/props/build_harbour.py -- art/props/harbour   # the lifebelt on its post
+```
+
+- `LootLook.piece("flask", 1.7, rim)` gives one, with its finishes on and a rim of light in its
+  colour. Each kind's mesh is loaded once and shared.
+- The names `seaglass`, `sac` and `glow` in the kit's table of finishes get a shader each
+  (`Look.GLOWS`): frosted glass, a wet skin with light under it, and what's in the jars.
+- The crate's `Gun` empty is where the gun lies on the straw.
+- `Look.twinkle()` is the small flash that marks something to pick up in the story.
+
 ## Older drop-ins
 
 - `characters/all_four_keepers.glb`: the original four keepers in a lineup, from before the Blender rebuild. Not used by the game.
