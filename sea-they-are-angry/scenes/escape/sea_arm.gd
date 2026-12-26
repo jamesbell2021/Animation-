@@ -105,11 +105,10 @@ func _build() -> void:
 	_glow.light_specular = 0.08
 	_glow.shadow_enabled = false
 	add_child(_glow)
-	# The swirl on the water where it will come down, as wide as the blow. (It was a flat
-	# hoop: from the deck it looked like something out of a box of toys.)
+	# The whirlpool where it will come down, as wide as the blow.
 	_swirl_mat = ShaderMaterial.new()
 	_swirl_mat.shader = preload("res://shaders/swirl.gdshader")
-	_swirl_mat.set_shader_parameter("noise", HordeFx.noise())
+	_swirl_mat.set_shader_parameter("foam_tex", preload("res://art/textures/sea_foam.png"))
 	# Over the fog and everything else: the place it will come down must show.
 	_swirl_mat.render_priority = 10
 	_swirl = MeshInstance3D.new()
