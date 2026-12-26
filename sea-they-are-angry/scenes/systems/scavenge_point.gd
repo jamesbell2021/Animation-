@@ -18,6 +18,11 @@ var once := false
 var bottled := false
 var _mesh: Node3D
 
+## What the sea leaves the most of is the same thing wherever it lies, so it's only made
+## once: every piece of it, as [mesh, material, where, shadow].
+const ALIKE := ["driftwood", "scrap", "seaweed"]
+static var _made := {}
+
 func _init(p_kind: String = "driftwood", p_amount: int = 1) -> void:
 	kind = p_kind
 	amount = p_amount
@@ -26,6 +31,27 @@ func _ready() -> void:
 	add_to_group("interactable")
 	_mesh = Node3D.new()
 	add_child(_mesh)
+	if _made.has(kind):
+		for piece: Array in _made[kind]:
+			var mi := MeshInstance3D.new()
+			mi.mesh = piece[0]
+			mi.material_override = piece[1]
+			mi.transform = piece[2]
+			mi.cast_shadow = piece[3]
+			_mesh.add_child(mi)
+	else:
+		_build()
+		Bake.fold(_mesh)
+		if ALIKE.has(kind):
+			_made[kind] = _mesh.find_children("*", "MeshInstance3D", true, false).map(func(mi: MeshInstance3D) -> Array:
+				return [mi.mesh, mi.material_override, _mesh.global_transform.affine_inverse() * mi.global_transform, mi.cast_shadow])
+	rotation.y = randf() * TAU
+	_settle()
+	if kind == "oil":
+		_slick()
+	Cycle.phase_changed.connect(_on_phase_changed)
+
+func _build() -> void:
 	match kind:
 		"driftwood":
 			_build_driftwood()
@@ -51,12 +77,6 @@ func _ready() -> void:
 			_build_poison()
 		_:
 			Geo.box(_mesh, Vector3(0.9, 0.35, 0.6), COLORS.get(kind, Color.GRAY), Vector3(0.0, 0.175, 0.0))
-	Bake.fold(_mesh)
-	rotation.y = randf() * TAU
-	_settle()
-	if kind == "oil":
-		_slick()
-	Cycle.phase_changed.connect(_on_phase_changed)
 
 # A limb the sea has had for a year: crooked, fluted along its grain, worn smooth and
 # silver, its ends broken and its branches snapped off short.
@@ -151,29 +171,126 @@ func _build_driftwood() -> void:
 	_log(k, 0.75, 0.075, Vector3(-0.15, 0.26, 0.08), -0.35, 5)
 	k.finish(_mesh)
 
-# A buckled hatch cover of rusted plate, a length of pipe and a chain washed up with it.
+# A piece out of some boat's side with its porthole still in it, a wheel out of her winch
+# fallen against it, a length of pipe, and the chain that was washed up with them.
 func _build_scrap() -> void:
 	var k := MeshKit.new()
-	var turn := Basis(Vector3.UP, 0.3) * Basis(Vector3.BACK, 0.14)
-	var at := Vector3(-0.1, 0.18, 0.0)
-	for f: Array in [[Vector3(0.55, 0.03, 0.45), Vector3(0.0, 0.17, 0.0)], [Vector3(0.55, 0.34, 0.03), Vector3(0.0, 0.0, 0.21)], [Vector3(0.55, 0.34, 0.03), Vector3(0.0, 0.0, -0.21)], [Vector3(0.03, 0.34, 0.45), Vector3(0.26, 0.0, 0.0)], [Vector3(0.03, 0.34, 0.45), Vector3(-0.26, 0.0, 0.0)]]:
-		k.bevelled("rust", f[0], at + turn * (f[1] as Vector3), Color(0.8, 0.72, 0.68), turn, 0.01)
-	for i in 8:
-		k.box("rust", Vector3(0.024, 0.024, 0.024), at + turn * Vector3(-0.23 + 0.066 * float(i), 0.14, 0.23), Color(0.6, 0.5, 0.46), turn)
-	k.torus("rust", 0.07, 0.014, at + turn * Vector3(0.05, 0.19, 0.0), Color(0.6, 0.5, 0.46), turn * Basis(Vector3.RIGHT, 0.5), 12, 5)
-	var lean := Basis(Vector3.UP, 0.2) * Basis(Vector3.BACK, 0.17)
-	k.bevelled("iron", Vector3(0.7, 0.03, 0.5), Vector3(0.28, 0.07, 0.16), Color(0.25, 0.25, 0.26), lean, 0.008)
-	for x: float in [-0.25, 0.25]:
-		k.bevelled("rust", Vector3(0.05, 0.05, 0.5), Vector3(0.28, 0.1, 0.16) + lean * Vector3(x, 0.0, 0.0), Color(0.62, 0.56, 0.52), lean, 0.008)
-	var p0 := Vector3(-0.3, 0.09, -0.12)
-	var p1 := Vector3(0.36, 0.09, -0.52)
-	k.rod("rust", p0, p1, 0.065, Color(0.62, 0.58, 0.56), 12)
-	k.rod("rust", p1, p1.lerp(p0, 0.08), 0.09, Color(0.55, 0.5, 0.48), 12)
-	k.rod("paint", p1 + (p1 - p0) * 0.001, p1 + (p1 - p0) * 0.006, 0.05, Color(0.02, 0.02, 0.02), 10)
-	for i in 9:
-		var q := Vector3(0.45 - 0.05 * float(i), 0.04, 0.3 + 0.12 * sin(float(i) * 0.7))
-		k.torus("rust", 0.032, 0.011, q, Color(0.5, 0.42, 0.38), Basis(Vector3.UP, float(i) * 0.7) * Basis(Vector3.RIGHT, 0.2 if i % 2 == 0 else 1.3), 8, 4)
+	_plating(k, Transform3D(Basis(Vector3.UP, 0.22) * Basis(Vector3.RIGHT, -0.62), Vector3(-0.10, 0.0, 0.10)))
+	_cog(k, Vector3(0.40, 0.205, 0.17), Basis(Vector3.UP, -0.42) * Basis(Vector3.RIGHT, 1.12))
+	# The pipe: a bend in it, a flange at the end it came away at.
+	var iron := Color(0.60, 0.55, 0.52)
+	var bend := PackedVector3Array([Vector3(-0.66, 0.055, 0.34), Vector3(-0.12, 0.055, 0.46), Vector3(0.0, 0.075, 0.45), Vector3(0.09, 0.13, 0.41), Vector3(0.12, 0.27, 0.36)])
+	for i in bend.size() - 1:
+		k.rod("rust", bend[i], bend[i + 1], 0.045, iron, 12)
+		k.ball("rust", Vector3.ONE * 0.045, bend[i + 1], iron, 12, 6)
+	var along := (bend[1] - bend[0]).normalized()
+	k.rod("rust", bend[0], bend[0] + along * 0.025, 0.082, iron.darkened(0.1), 14)
+	k.rod("paint", bend[0] - along * 0.002, bend[0], 0.034, Color(0.01, 0.01, 0.01), 12)
+	# And the chain, paid out over the stones.
+	for i in 12:
+		var t := float(i) * 0.062
+		var q := Vector3(0.62 - t, 0.022, 0.44 + 0.09 * sin(t * 9.0))
+		k.torus("rust", 0.030, 0.0095, q, Color(0.52, 0.44, 0.40), Basis(Vector3.UP, 0.7 * cos(t * 9.0)) * Basis.from_scale(Vector3(1.35, 1.0, 1.0)) * Basis(Vector3.RIGHT, 0.12 if i % 2 == 0 else 1.35), 10, 5)
 	k.finish(_mesh)
+
+# A strake and a half of plating, `at` its torn foot: rounded as she was, buckled since, her
+# paint and her boot-top hanging on where the rust hasn't had them.
+func _plating(k: MeshKit, at: Transform3D) -> void:
+	const U := 30
+	const V := 18
+	var pts: Array[PackedVector3Array] = []
+	var left: Array[PackedFloat32Array] = []
+	for j in V + 1:
+		var v := float(j) / float(V)
+		var row := PackedVector3Array()
+		var kept := PackedFloat32Array()
+		for i in U + 1:
+			var u := float(i) / float(U) - 0.5
+			var torn := 0.050 * sin(float(j) * 0.55 + signf(u)) + 0.022 * sin(float(j) * 1.9 + 1.0) + 0.012 * sin(float(j) * 5.3)
+			var top := 0.045 * sin(float(i) * 0.33 + 2.0) + 0.020 * sin(float(i) * 1.1) + 0.012 * sin(float(i) * 2.7) - 0.60 * maxf(0.0, u - 0.18)
+			row.append(Vector3(
+				u * 1.02 + signf(u) * torn * smoothstep(0.36, 0.5, absf(u)),
+				v * 0.70 + top * smoothstep(0.45, 1.0, v),
+				-0.34 * (v - 0.25) * (v - 0.25) + 0.026 * sin(u * 8.0 + 0.6) * sin(v * 5.0 + 0.3) + 0.55 * pow(maxf(0.0, -0.22 - u), 1.25)))
+			kept.append(sin(u * 11.0 + v * 6.0 + 0.7) + 0.8 * sin(u * 23.0 - v * 17.0) + 0.6 * sin(u * 41.0 + v * 37.0 + 2.0) - 2.2 * smoothstep(0.36, 0.5, absf(u)) - 1.4 * smoothstep(0.8, 1.0, v))
+		pts.append(row)
+		left.append(kept)
+	# Which way it faces at each of them.
+	var out: Array[PackedVector3Array] = []
+	for j in V + 1:
+		var row := PackedVector3Array()
+		for i in U + 1:
+			row.append((pts[j][mini(i + 1, U)] - pts[j][maxi(i - 1, 0)]).cross(pts[mini(j + 1, V)][i] - pts[maxi(j - 1, 0)][i]).normalized())
+		out.append(row)
+	for face: float in [1.0, -1.0]:
+		var rows: Array[PackedVector3Array] = []
+		var cols: Array[PackedColorArray] = []
+		for j in V + 1:
+			var row := PackedVector3Array()
+			var tint := PackedColorArray()
+			for n in U + 1:
+				var i := n if face > 0.0 else U - n
+				row.append(at * (pts[j][i] + out[j][i] * 0.007 * face))
+				tint.append(Color(0.86, 0.78, 0.74).darkened(0.30 * (0.5 + 0.5 * sin(float(i) * 0.9 + float(j) * 0.5))))
+			rows.append(row)
+			cols.append(tint)
+		k.skin("rust", rows, cols)
+	# The paint, cut to where the rust stops.
+	var paint: SurfaceTool = k._tool("paint")
+	for j in V:
+		for i in U:
+			for c: Array in [[[i, j], [i + 1, j], [i + 1, j + 1]], [[i, j], [i + 1, j + 1], [i, j + 1]]]:
+				var edge := PackedVector3Array()
+				var lit := PackedVector3Array()
+				for e in 3:
+					var a: Array = c[e]
+					var b: Array = c[(e + 1) % 3]
+					var ka := left[a[1]][a[0]] + 0.35
+					var kb := left[b[1]][b[0]] + 0.35
+					var na := out[a[1]][a[0]]
+					var nb := out[b[1]][b[0]]
+					var pa := pts[a[1]][a[0]] + na * 0.0095
+					var pb := pts[b[1]][b[0]] + nb * 0.0095
+					if ka > 0.0:
+						edge.append(at * pa)
+						lit.append(at.basis * na)
+					if (ka > 0.0) != (kb > 0.0):
+						edge.append(at * pa.lerp(pb, ka / (ka - kb)))
+						lit.append(at.basis * na.lerp(nb, ka / (ka - kb)).normalized())
+				# Her boot-top red, a line of white, and the blue-green of her topsides.
+				var coat := Color(0.20, 0.050, 0.036) if j < 5 else (Color(0.34, 0.335, 0.30) if j < 6 else Color(0.070, 0.155, 0.195))
+				coat = coat.darkened(0.16 + 0.16 * sin(float(i) * 0.7 + float(j) * 0.4))
+				for q in range(1, edge.size() - 1):
+					for e: int in [0, q + 1, q]:
+						k._corner(paint, edge[e], lit[e], at.basis.x, Vector2.ZERO, coat)
+	# Rivets along her frames, and the porthole.
+	for f: int in [4, 25]:
+		for j in range(1, V - 1, 2):
+			k.ball("rust", Vector3(0.012, 0.012, 0.008), at * (pts[j][f] + out[j][f] * 0.010), Color(0.60, 0.50, 0.46), 6, 3)
+	var n: Vector3 = at.basis * out[11][13]
+	var lie := Basis(n.cross(Vector3.FORWARD).normalized(), n, n.cross(Vector3.FORWARD).normalized().cross(n)).orthonormalized()
+	var mid: Vector3 = at * pts[11][13] + n * 0.004
+	k.turned("brass", mid, [[0.150, 0.0], [0.150, 0.014], [0.118, 0.018], [0.110, 0.034], [0.094, 0.034], [0.090, 0.010]], Color(0.34, 0.30, 0.15), 24, lie)
+	k.turned("glass", mid, [[0.092, 0.012], [0.0, 0.016]], Color(0.012, 0.026, 0.028), 20, lie)
+	for i in 8:
+		var a := TAU * float(i) / 8.0
+		k.ball("brass", Vector3.ONE * 0.012, mid + lie * Vector3(cos(a) * 0.134, 0.016, sin(a) * 0.134), Color(0.30, 0.27, 0.14), 7, 4)
+
+# A cast wheel, its teeth worn: standing on edge, its middle at `mid`.
+func _cog(k: MeshKit, mid: Vector3, lie: Basis) -> void:
+	var cast := Color(0.70, 0.62, 0.58)
+	var foot := mid - lie * Vector3(0.0, 0.028, 0.0)
+	k.turned("rust", foot, [[0.140, 0.0], [0.172, 0.0], [0.172, 0.056], [0.140, 0.056], [0.140, 0.0]], cast, 28, lie)
+	k.turned("rust", foot, [[0.0, -0.012], [0.046, -0.012], [0.046, 0.068], [0.020, 0.068], [0.020, 0.030], [0.0, 0.030]], cast, 14, lie)
+	for i in 5:
+		var a := TAU * float(i) / 5.0 + 0.3
+		var d := Vector3(cos(a), 0.0, sin(a))
+		k.timber("rust", mid + lie * (d * 0.040), mid + lie * (d * 0.146), 0.040, 0.022, cast.darkened(0.06), lie * Vector3.UP, 0.006)
+	for i in 18:
+		if i == 11:
+			continue
+		var a := TAU * float(i) / 18.0
+		k.bevelled("rust", Vector3(0.042, 0.052, 0.030), mid + lie * (Vector3(cos(a), 0.0, sin(a)) * 0.188), cast.darkened(0.05), lie * Basis(Vector3.UP, -a), 0.006)
 
 # A heap of wet kelp: straps of weed, frilled at their edges, and their stalks slumped
 # over a rock.
