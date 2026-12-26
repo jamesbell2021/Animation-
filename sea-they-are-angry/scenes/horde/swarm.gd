@@ -144,7 +144,6 @@ var _big: Array[Mob] = []
 var _models := {}
 var _fx_budget := 0.0
 var _field_t := 0.0
-var _field_turn := 0
 var _limps := 0
 
 func _ready() -> void:
@@ -613,6 +612,7 @@ func _physics_process(delta: float) -> void:
 	_voices(delta)
 	_refresh_fields(delta)
 	_rehash()
+	_share_doors(delta)
 	# A copy: a burst can kill others while we walk the list.
 	for m: Mob in mobs.duplicate():
 		_step(m, delta)
@@ -647,34 +647,93 @@ func _voices(delta: float) -> void:
 		return
 	Audio.sfx("squid_click" if m.kind == "squid" else ("crab_scuttle" if m.kind == "crab" else "groan"), m.pos, -9.0, 0.35)
 
+## How often each of the ways through the town is wanted again (seconds).
+const FIELD_EVERY := {&"to_keepers": 0.32, &"to_big": 0.7, &"to_folk": 0.45, &"to_kirk": 1.0, &"to_sea": 1.0}
+## Anything broader than this goes by the wide ways (Mob.girth).
+const BULKY := 0.6
+
+var _asked := {}
+var _bulky := 0
+
 # One field at a time, worked out beside the game (HordeField.ask).
 func _refresh_fields(delta: float) -> void:
 	field.take()
 	_field_t -= delta
 	if _field_t > 0.0 or field.busy():
 		return
-	_field_t = 0.16
-	_field_turn += 1
-	var lane := _field_turn % 6
-	if lane == 0:
-		field.ask(&"to_kirk", field.kirk_cells())
-	elif lane == 3 and folk != null and folk.count(HordeFolk.CARRIED) > 0:
-		field.ask(&"to_sea", field.sea_cells())
-	elif (lane == 2 or lane == 5) and folk != null and not folk.out_points().is_empty():
-		field.ask(&"to_folk", field.cells_near(folk.out_points()))
-	else:
-		var pts: Array = []
-		for f in fighters:
-			if is_instance_valid(f) and not f.down:
-				pts.append(f.global_position)
-		field.ask(&"to_keepers", field.cells_near(pts) if not pts.is_empty() else field.kirk_cells())
+	_field_t = 0.13
+	# The one that's most overdue, of those there's anybody to go by.
+	var out: Array = folk.out_points() if folk != null else []
+	var due := &"to_keepers"
+	var most := 0.0
+	for which: StringName in FIELD_EVERY:
+		if which == &"to_sea" and (folk == null or folk.count(HordeFolk.CARRIED) == 0) or which == &"to_folk" and out.is_empty() or which == &"to_big" and _bulky == 0:
+			continue
+		var late := float(_tick - int(_asked.get(which, -600))) / 60.0 / float(FIELD_EVERY[which])
+		if late > most:
+			most = late
+			due = which
+	_asked[due] = _tick
+	match due:
+		&"to_kirk":
+			field.ask(due, field.kirk_cells())
+		&"to_sea":
+			field.ask(due, field.sea_cells())
+		&"to_folk":
+			field.ask(due, field.cells_near(out))
+		_:
+			var pts: Array = []
+			for f in fighters:
+				if is_instance_valid(f) and not f.down:
+					pts.append(f.global_position)
+			field.ask(due, field.cells_near(pts) if not pts.is_empty() else field.kirk_cells(), due == &"to_big")
+
+## There's one way up to the kirk and it's two abreast: so many may be up at the doors at once,
+## while they stand and when they're down. "Up there" is this near (HordeField's cost); the
+## rest go for the keepers instead, for so long (seconds).
+const AT_DOORS := 6
+const AT_OPEN_DOORS := 3
+const UP_THERE := 118
+const TURNED_AWAY := 14.0
+
+var _up := {}
+var _up_t := 0.0
+
+# Whose turn it is at the kirk's doors: the ones up there already, then the nearest.
+func _share_doors(delta: float) -> void:
+	_up_t -= delta
+	if _up_t > 0.0 or kirk == null:
+		return
+	_up_t = 0.35
+	var most := AT_DOORS if kirk.kirk_hp > 0.0 else AT_OPEN_DOORS
+	var near: Array = []
+	for m in mobs:
+		if not m.raider or m.carry >= 0 or m.state == Mob.EMERGE or m.state >= Mob.FLYING or m.away_t > 0.0:
+			continue
+		var c := field.cost_at(field.to_kirk, m.pos.x, m.pos.z)
+		if c < UP_THERE + 60:
+			near.append([c - (100 if _up.has(m.id) else 0), m])
+	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	_up.clear()
+	for i in near.size():
+		var m: Mob = near[i][1]
+		if i < most:
+			_up[m.id] = true
+		elif int(near[i][0]) < UP_THERE + 20:
+			m.away_t = TURNED_AWAY
+
+func _let_up(m: Mob) -> bool:
+	return m.away_t <= 0.0 and (_up.has(m.id) or field.cost_at(field.to_kirk, m.pos.x, m.pos.z) > UP_THERE)
 
 func _rehash() -> void:
 	_hash.clear()
 	_big.clear()
+	_bulky = 0
 	for m in mobs:
 		if m.state >= Mob.DYING:
 			continue
+		if m.girth > BULKY:
+			_bulky += 1
 		if m.girth > 1.0:
 			_big.append(m)
 		var k := int(floor(m.pos.x / HASH)) * 4096 + int(floor(m.pos.z / HASH))
@@ -850,9 +909,15 @@ func _press(m: Mob, prey: Node3D, prey_d: float) -> void:
 			gap *= 0.7
 		var by := _apart(m.pos, o.pos, o.id, gap)
 		if by != Vector3.ZERO:
-			# (The heavier gives way less; what's coming up over the lip, not at all.)
+			# (The heavier gives way less; what's coming up over the lip, not at all; and
+			# everything makes room for one with somebody over its shoulder.)
 			var ow := float(KINDS[o.kind]["weight"])
-			push += by * (1.0 if o.state == Mob.EMERGE else ow / (w + ow))
+			var share := 1.0 if o.state == Mob.EMERGE else ow / (w + ow)
+			if m.carry >= 0:
+				share *= 0.35 if m.jam < 1.2 else 0.0
+			elif o.carry >= 0:
+				share = 1.0
+			push += by * share
 	if m.girth > 1.0:
 		for o: Mob in _big:
 			if o != m and o.state != Mob.FLYING:
@@ -862,7 +927,10 @@ func _press(m: Mob, prey: Node3D, prey_d: float) -> void:
 		var have := field.room[_cell(m.pos)]
 		if have < need:
 			var out := field.off[_cell(m.pos)]
-			push += Vector3(out.x, 0.0, out.y) * minf(need - have, 0.5)
+			var clear := Vector3(out.x, 0.0, out.y) * minf(need - have, 0.5)
+			# (To the middle of a narrow way, never back out of it.)
+			clear -= m.want * minf(0.0, clear.dot(m.want))
+			push += clear
 	if folk != null and m.carry < 0:
 		for p: Vector3 in folk.out_points():
 			push += _apart(m.pos, p, m.id, m.girth + 0.25)
@@ -879,6 +947,7 @@ func _cell(p: Vector3) -> int:
 func _chase(m: Mob, cfg: Dictionary, delta: float) -> void:
 	_knock(m, delta)
 	m.attack_cd = maxf(0.0, m.attack_cd - delta)
+	m.away_t = maxf(0.0, m.away_t - delta)
 	var prey := _nearest_fighter(m.pos)
 	var prey_d := Geo.flat_dist(m.pos, prey.global_position) if prey != null else INF
 	if m.carry >= 0:
@@ -894,7 +963,7 @@ func _chase(m: Mob, cfg: Dictionary, delta: float) -> void:
 			return
 	var broken: bool = folk != null and kirk != null and kirk.kirk_hp <= 0.0
 	# (With the doors down it's only for those with arms to carry folk off.)
-	var for_kirk := m.raider and prey_d > 3.0 and victim < 0 and (not broken or (taker and folk.count(HordeFolk.INSIDE) > 0))
+	var for_kirk := m.raider and prey_d > 3.0 and victim < 0 and (not broken or (taker and folk.count(HordeFolk.INSIDE) > 0)) and (kirk == null or _let_up(m))
 	# Think every third tick (in turns): which way, and what's in the way.
 	if (m.id + _tick) % 3 == 0:
 		var want := Vector3.ZERO
@@ -911,7 +980,10 @@ func _chase(m: Mob, cfg: Dictionary, delta: float) -> void:
 			want.y = 0.0
 			want = want.normalized()
 		else:
-			want = field.downhill(field.to_kirk if for_kirk or prey == null else field.to_keepers, m.pos.x, m.pos.z)
+			var way := field.to_kirk
+			if not for_kirk and prey != null:
+				way = field.to_big if m.girth > BULKY and not field.to_big.is_empty() else field.to_keepers
+			want = field.downhill(way, m.pos.x, m.pos.z)
 		# (Turned to it, not snapped round: the way goes from square to square.)
 		m.want = want if m.want == Vector3.ZERO or want == Vector3.ZERO else m.want.lerp(want, 0.45).normalized()
 		_press(m, prey, prey_d)
@@ -920,9 +992,15 @@ func _chase(m: Mob, cfg: Dictionary, delta: float) -> void:
 	if for_kirk or prey == null:
 		if kirk != null and Geo.flat_dist(m.pos, kirk_point) < float(cfg["reach"]) + 1.2:
 			if broken:
-				# Nothing between it and them.
+				# Nothing between it and them. (While it waits its turn it stands to one side:
+				# whatever's bringing one of them out comes this way.)
 				if taker and folk.may_take():
 					folk.grab_inside(m)
+				else:
+					var to_side := m.pos.x - kirk_point.x
+					if absf(to_side) < 1.5:
+						_move(m, Vector3((1.0 if to_side > 0.0 or (to_side == 0.0 and m.id % 2 == 0) else -1.0) * m.speed * 0.6 * delta, 0.0, 0.0))
+					_give_way(m, delta)
 				m.moving = 0.0
 				return
 			if m.reel <= 0.0:
@@ -955,6 +1033,8 @@ func _carry(m: Mob, cfg: Dictionary, delta: float) -> void:
 		_press(m, null, INF)
 		_look_ahead(m, cfg)
 	_advance(m, cfg, delta, CARRY_PACE * game_pace)
+	# (Held up in a narrow place by the ones on their way in: in the end it shoulders past.)
+	m.jam = m.jam + delta if m.moving < 0.2 and m.reel <= 0.0 else maxf(0.0, m.jam - delta)
 
 # In with them: off the quay in a step, or on down the slope till the water's over it.
 func _over_the_edge(m: Mob) -> void:

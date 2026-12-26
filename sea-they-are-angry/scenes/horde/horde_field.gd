@@ -33,6 +33,8 @@ var built := PackedInt32Array()
 var built_by: Array = []
 ## Cost to the nearest keeper, and to the kirk door, from each cell.
 var to_keepers := PackedInt32Array()
+## The same, for the big ones: by the wide ways, where there are any.
+var to_big := PackedInt32Array()
 var to_kirk := PackedInt32Array()
 ## And to the nearest villager in the open, to the sea (whoever has one of them), and to
 ## the middle of the quay (the villagers coming down from the kirk).
@@ -49,6 +51,8 @@ var fronts: Array[Array] = []
 ## How far each cell is from whatever can't be walked on (metres, 4 at the most), and which
 ## way is away from it.
 var room := PackedFloat32Array()
+## What it costs a big one to go through each cell, by how narrow it is there.
+var tight := PackedInt32Array()
 var off := PackedVector2Array()
 # Whether the quay's granite lip runs across this column of cells (it stands proud of the paving).
 var _coped := PackedByteArray()
@@ -271,8 +275,10 @@ func _survey_room() -> void:
 		for i in range(1, W - 1):
 			var k := j * W + i
 			off[k] = Vector2(room[k + 1] - room[k - 1], room[k + W] - room[k - W]).normalized() if open[k] == 1 else Vector2.ZERO
+	tight.resize(W * H)
 	for k in W * H:
 		room[k] = clampf(room[k] - 0.5, 0.0, 4.0)
+		tight[k] = 0 if room[k] > 1.05 else (14 if room[k] > 0.7 else 34)
 
 # ---- what's built ----
 
@@ -375,16 +381,23 @@ class Job:
 	var to: PackedInt32Array
 	var step: PackedInt32Array
 	var extra: PackedInt32Array
+	var tight: PackedInt32Array
 	var from: PackedInt32Array
 	var found: PackedInt32Array
 	var task := -1
 
 	func run() -> void:
+		# (A copy: these arrays are the town's own.)
+		if not tight.is_empty():
+			extra = extra.duplicate()
+			for k in tight.size():
+				extra[k] += tight[k]
 		found = HordeField.solve(first, to, step, extra, from)
 
-## Ask for a field again ("to_keepers", "to_folk", "to_kirk", "to_sea"), from these points:
-## it's put in place by take() when it's worked out, a frame or two on.
-func ask(which: StringName, from: PackedInt32Array) -> void:
+## Ask for a field again ("to_keepers", "to_big", "to_folk", "to_kirk", "to_sea"), from these
+## points: it's put in place by take() when it's worked out, a frame or two on. (`wide`: for
+## the big ones, who'd sooner go round than squeeze through.)
+func ask(which: StringName, from: PackedInt32Array, wide: bool = false) -> void:
 	finish()
 	var job := Job.new()
 	job.which = which
@@ -392,6 +405,8 @@ func ask(which: StringName, from: PackedInt32Array) -> void:
 	job.to = _to
 	job.step = _step
 	job.extra = built
+	if wide:
+		job.tight = tight
 	job.from = from
 	job.task = WorkerThreadPool.add_task(job.run, true, "horde field")
 	_job = job

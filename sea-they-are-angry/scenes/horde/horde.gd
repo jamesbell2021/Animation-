@@ -603,7 +603,7 @@ func _rank_on(front: int, kinds: Array, share: float, wait: float, rows: int = 2
 		var x: float = places[i][0]
 		var where: HordeField.Reach = places[i][1]
 		var g: float = girths[i]
-		_coming.append({"kind": kind, "x": x, "where": where, "raider": kind != "squid" and _rng.randf() < share, "hp": hp_mult,
+		_coming.append({"kind": kind, "x": x, "where": where, "raider": kind != "squid" and kind != "crab" and _rng.randf() < share, "hp": hp_mult,
 			"t": wait + BOIL_FIRST[pace] + float(places[i][2]) * ROW_EVERY[pace] + _rng.randf() * 0.5})
 		var span: Vector3 = spans.get(where, Vector3(x - g, x + g, 0.0))
 		spans[where] = Vector3(minf(span.x, x - g), maxf(span.y, x + g), maxf(span.z, float(places[i][2])))

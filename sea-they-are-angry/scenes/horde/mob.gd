@@ -39,6 +39,10 @@ var carry := -1
 var want := Vector3.ZERO
 var sep := Vector3.ZERO
 var moving := 0.0
+## Turned away from the kirk (no room at the doors): seconds before it tries again. And, with
+## one of the seven over its shoulder, how long it has been held up.
+var away_t := 0.0
+var jam := 0.0
 ## What's built in its way, and where it meets it.
 var bar: Object
 var bar_at := Vector3.ZERO
