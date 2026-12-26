@@ -5,7 +5,9 @@ extends SceneTree
 ## back in the sea at a boathook blow and at a shotgun blast; one on deck takes one of the
 ## seven; rocks and arms hurt her hull; her hull at nothing ends the run, and Continue
 ## begins the crossing again with the same carry; and coming in under the light leads on
-## to the rock with the carry as it then stands.
+## to the rock with the carry as it then stands. The sea boils where anything's about to come
+## up out of it, a boarder or an arm; and nothing in the water goes through her: she glances
+## off a rock, and shoves an arm aside.
 ##   godot --headless --path . --script res://tests/slice_escape.gd
 
 var fails := 0
@@ -29,6 +31,20 @@ func _until(cond: Callable, frames: int) -> bool:
 			return true
 		await physics_frame
 	return cond.call()
+
+# The top of a boarder: its highest bone.
+func _top(body: Node) -> float:
+	var top := -INF
+	for sk: Skeleton3D in body.find_children("*", "Skeleton3D", true, false):
+		for i in sk.get_bone_count():
+			top = maxf(top, (sk.global_transform * sk.get_bone_global_pose(i)).origin.y)
+	return top
+
+# How far off the middle of a boil something is, in the boil's own size (1: at its edge).
+func _off_boil(c, p: Vector3) -> float:
+	if not is_instance_valid(c):
+		return INF
+	return Vector2((p.x - c.global_position.x) / c.half.x, (p.z - c.global_position.z) / c.half.y).length()
 
 func _scene_with_player(not_this: Node = null) -> Node:
 	for i in 1500:
@@ -137,6 +153,16 @@ func _go() -> void:
 		k.ai_move = Vector2.ZERO
 	var b: Boarder = esc.spawn_boarder("drowned", 4)
 	check(b.state == &"Swim" and b.clinging() and b.is_in_group("enemies"), "a drowned one swims up alongside")
+	await _wait(1)
+	check(_top(b) < Terrain.SEA_LEVEL and _off_boil(b.get("_boil"), b.global_position) < 0.5, "wholly under the water at first (%.2f m), with the sea on the boil over it" % (Terrain.SEA_LEVEL - _top(b)))
+	var under := {"for": 0.0, "off": 0.0}
+	await _until(func() -> bool:
+		if _top(b) >= Terrain.SEA_LEVEL:
+			return true
+		under["for"] += 1.0 / 60.0
+		under["off"] = maxf(under["off"], _off_boil(b.get("_boil"), b.global_position))
+		return false, 300)
+	check(under["for"] > 0.6 and under["off"] < 1.0, "for %.1f s before its head breaks the surface, and the boil goes along with it" % under["for"])
 	check(await _until(func(): return b.state == &"Climb", 300), "and starts up her side")
 	await _wait(40)
 	var mark: Sprite3D = b.get("_mark")
@@ -202,12 +228,44 @@ func _go() -> void:
 	var rock3: Dictionary = esc.spawn_rock(esc.travelled + 10.0, esc.lateral, 1.4)
 	check(await _until(func(): return rock3["hit"], 300), "a rock in her way, nobody steering round it, strikes her")
 	check(esc.hull == h0 - esc.ROCK_DMG[1], "her hull takes the blow (%d to %d)" % [h0, esc.hull])
+	# It's stone: she goes by it, not over it.
+	var by := {"in": 0.0, "from": esc.lateral, "middle": false}
+	await _until(func() -> bool:
+		var at := Vector3(float(rock3["x"]) - esc.travelled, 0.0, float(rock3["z"]) - esc.lateral)
+		by["in"] = maxf(by["in"], EscapeMap.into_hull(at, 1.4 * 0.85))
+		by["middle"] = by["middle"] or EscapeMap.on_hull(at.x, at.z) and absf(at.z) < EscapeMap.hull_half(at.x)
+		return at.x < EscapeMap.STERN_X - 1.5, 900)
+	check(not by["middle"] and by["in"] < 0.9 and absf(esc.lateral - by["from"]) > 1.0, "and she's put off to one side of it (%.1f m), never over it (%.2f m in at the worst)" % [absf(esc.lateral - by["from"]), by["in"]])
 	var h1: int = esc.hull
 	esc._invuln = 0.0
-	var arm: SeaArm = esc._spawn_arm(esc.travelled + 30.0)
+	var arm: SeaArm = esc._spawn_arm(esc.travelled + 34.0)
+	check(await _until(func(): return is_instance_valid(arm.get("_boil")), 300) and arm.state == &"Lurk" and not arm._inst.visible, "the sea boils ahead before there's anything to see")
+	var brew := {"for": 0.0}
+	await _until(func() -> bool:
+		brew["for"] += 1.0 / 60.0
+		return arm.state != &"Lurk", 300)
+	check(brew["for"] > 1.0 and _off_boil(arm.get("_boil"), arm.global_position) < 0.3, "%.1f s of it, just where the arm comes up" % brew["for"])
 	check(await _until(func(): return arm.state == &"Rear", 600), "a great arm rears up out of the sea ahead")
 	check(await _until(func(): return not is_instance_valid(arm) or arm.state == &"Lie" or arm.state == &"Sink", 600), "and comes down")
 	check(esc.hull == h1 - esc.ARM_DMG[1], "across her: the hull takes it (%d to %d)" % [h1, esc.hull])
+	# One after another at all distances off her course, this side and that, and none steered for.
+	var worst := {"in": 0.0, "n": 0}
+	for off: float in [-3.4, -1.7, 0.0, 1.7, 3.4]:
+		esc._invuln = 60.0
+		var one: SeaArm = esc._spawn_arm(esc.travelled + 27.0)
+		await _until(func(): return not is_instance_valid(one) or one.state != &"Lurk", 300)
+		if not is_instance_valid(one):
+			continue
+		one.escape = esc
+		one.aim.z = esc.lateral + off
+		one.position.z = one.aim.z + one.side * SeaArm.BASE_SIDE
+		worst["n"] += 1
+		await _until(func() -> bool:
+			if not is_instance_valid(one) or one.is_queued_for_deletion():
+				return true
+			worst["in"] = maxf(worst["in"], EscapeMap.into_hull(one.global_position, SeaArm.GIRTH * 0.9))
+			return false, 900)
+	check(worst["n"] == 5 and worst["in"] < 0.35, "and however it lies to her course she shoves it aside, never through it (%.2f m in at the worst of %d)" % [worst["in"], worst["n"]])
 	var arm2: SeaArm = esc._spawn_arm(esc.travelled + 30.0)
 	check(await _until(func(): return arm2.state == &"Rear", 600), "another rears up")
 	arm2.take_damage(200, Vector3.ZERO, p)
