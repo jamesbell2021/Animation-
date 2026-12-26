@@ -62,13 +62,41 @@ func _ready() -> void:
 	for i in 3:
 		var a := TAU * float(i) / 3.0
 		Look.rock(_cairn, 1200 + index * 7 + i, Vector3(0.28, 0.22, 0.24), Vector3(sin(a) * 0.62, 0.04, cos(a) * 0.62), Look.STONE, 0.4)
-	# A rag tied to a stick, so the spot can be found by lantern light.
-	var stick := Geo.box(_cairn, Vector3(0.04, 0.7, 0.04), Look.WOOD, Vector3(0.62, 0.35, 0.0))
-	stick.material_override = Look.flat_mat(Look.WOOD_PALE)
-	var rag := Geo.box(_cairn, Vector3(0.02, 0.16, 0.22), Color.WHITE, Vector3(0.62, 0.62, 0.12))
-	rag.material_override = Look.flat_mat(Color(0.75, 0.2, 0.15), 0.9)
 	Bake.fold(_cairn)
+	_stake()
 	_refresh()
+
+# A driftwood stake with a strip of old red sail tied round it, so that the place can be
+# found by lantern light. Its two torn ends blow about.
+func _stake() -> void:
+	var k := MeshKit.new()
+	var foot := Vector3(0.60, -0.12, 0.0)
+	var top := Vector3(0.655, 0.80, 0.025)
+	var knot := foot.lerp(top, 0.86)
+	k.rod("beam", foot, top, 0.030, Color(0.62, 0.55, 0.45), 9, 0.021)
+	var red := Color(0.58, 0.15, 0.11)
+	for i in 3:
+		k.torus("cloth", 0.027, 0.012, knot + Vector3(0.0, 0.017 * float(i - 1), 0.0), red.darkened(0.07 * float(i)), Basis(Vector3.RIGHT, 0.18 * float(i - 1)), 12, 6)
+	k.ball("cloth", Vector3(0.022, 0.026, 0.020), knot + Vector3(0.0, 0.0, 0.032), red, 9, 6)
+	k.give = func(p: Vector3) -> float: return maxf(p.z - knot.z - 0.035, 0.0) * 1.1
+	# (Which way it blows is the wind shader's; here it's how long each end is, and torn.)
+	for e: Array in [[0.30, 0.085, 0.020, 0.0], [0.21, 0.065, -0.030, 0.35]]:
+		var long: float = e[0]
+		var wide: float = e[1]
+		var pt := func(i: int, side: float) -> Vector3:
+			var u := float(i) / 7.0
+			var w := wide * (0.45 + 0.55 * smoothstep(0.0, 0.3, u)) * (1.0 - 0.35 * u)
+			return knot + Vector3(0.02 * sin(u * 5.0 + float(e[3]) * 6.0), float(e[2]) * u * 2.0 - 0.16 * u * u + side * w * 0.5, 0.034 + long * u)
+		for i in 7:
+			# (Ragged at the end: the last bit is a point.)
+			var a: Vector3 = pt.call(i, 1.0)
+			var b: Vector3 = pt.call(i + 1, 1.0 if i < 6 else -0.2)
+			var c: Vector3 = pt.call(i + 1, -1.0 if i < 6 else -0.6)
+			var d: Vector3 = pt.call(i, -1.0)
+			var col := red.darkened(0.05 * float((i * 5) % 3))
+			k.quad("flag", a, d, c, b, col)
+			k.quad("flag", a, b, c, d, col)
+	k.finish(_cairn)
 
 func set_unlocked(v: bool) -> void:
 	unlocked = v
