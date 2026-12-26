@@ -6,7 +6,7 @@
 |---|---|---|
 | ![a crowd on the quay](itch/screenshots/01_hold_the_town.jpg) | ![the eel round the lighthouse](itch/screenshots/05_the_eel.jpg) | ![the kraken over the camp](itch/screenshots/10_the_storm.jpg) |
 
-There's more in [itch/](itch/README.md): fifteen pictures, a trailer, nearly two minutes of play, a promo for a phone and eleven GIFs, all made from the game by [tools/trailer/](tools/trailer/README.md).
+There's more in [itch/](itch/README.md): sixteen pictures, a trailer, nearly two minutes of play, a promo for a phone and eleven GIFs, all made from the game by [tools/trailer/](tools/trailer/README.md).
 
 **The story.** A lighthouse keeper on a tiny North Sea rock, late 1980s. By day you gather driftwood, scrap, kelp and bioluminescent matter from the shoreline, mend the fences, plant the garden, set traps and refuel the lamp. At dusk the fog and the storm roll in. At night things walk up out of the water toward the light. The lamp's beam slows them; your boathook does the rest. If the lamp goes dark, the run is over. Hold it until the relief boat comes (10 nights on the normal sea, 8 on a calm one, 12 on a raging one) and the keepers sail away: the end of Chapter One. Or stay on the rock for endless nights.
 

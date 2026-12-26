@@ -10,7 +10,7 @@ What they need most is the owner's hands on them, on a real graphics card: every
 
 **The owner's standing wishes**, in their words where it matters: no cel shading ("No I don't like it in this game"); no big pop-ups or crowded menus; realistic, textured, atmospheric; more mess and bigger explosions; a light that is exciting to control; the villagers are who it's about.
 
-**Pushing:** GitHub has refused pushes since 2026-12-25 because the account's Git LFS allowance is spent (everything up to `79c80ee` is there). The owner has to raise it in GitHub's billing settings; then `git push` from this branch sends the rest.
+**Pushing:** GitHub has refused pushes since 2026-12-25 because the account's Git LFS allowance is spent (everything up to `79c80ee` is there). The owner has to raise it in GitHub's billing settings; then `git push` from this branch sends the rest. Until then the code, documents and tests of everything since are on the branch `claude/sea-code-without-new-large-files`, commit by commit but without the models, pictures and films made since (it's a copy to be thrown away once the real branch is up; don't merge it).
 
 Read this first, then `docs/STORY.md`, `docs/DESIGN.md` (the rock), `docs/KIRKHAVEN.md` (the town), `docs/ART_DIRECTION.md` (how the people, creatures and places are made), `docs/DECISIONS.md` (why, newest last), `tools/trailer/README.md` (the films) and `git log`. The cloud session can't push tags: make them, or a release, on GitHub's Releases page.
 
@@ -51,7 +51,7 @@ On a fresh clone, run `./play.sh` (or `play.bat`) or open the project in the edi
 
 ```
 godot --headless --quit --path sea-they-are-angry          # does it load
-GODOT=/path/to/godot sea-they-are-angry/tests/run_all.sh   # every test: 43 slices, both LAN tests, a whole run at 20x
+GODOT=/path/to/godot sea-they-are-angry/tests/run_all.sh   # every test: 45 slices, both LAN tests, a whole run at 20x
 GODOT=/path/to/godot sea-they-are-angry/tests/run_all.sh horde talk    # only those slices
 godot --headless --path sea-they-are-angry --script res://tests/slice_talk.gd    # one by hand (it uses your own saves)
 ```
@@ -91,6 +91,8 @@ These were written to guide plan 2's Phase A and are mostly done; `docs/DESIGN.m
 - **Spawner stagger** is counted down in `_process` rather than with `await`, so a scene reload cannot resume a coroutine on a freed node. Phase D's count scaling and Phase B's spawn-rate multiplier both slot into `_queue_group`.
 
 ## The visual pass (done early, at the owner's request)
+
+**History.** Everything in this section and the next has been made again since: `docs/ART_DIRECTION.md` is how it looks now.
 
 The game already has its Valheim-style look: a raised rocky island, grass, sea, fog, a modelled lighthouse on its knoll, the cottage, shed and garden, and Callum's model as the keeper. Phase C should build on the existing `Cottage` and `Garden` classes (`scenes/structures/`) rather than create new ones; their positions differ from plan 2, see DECISIONS. See `docs/ART_DIRECTION.md` for screenshots and the checklist of what each Valheim trait maps to, and DECISIONS for the details. Keep the look intact while doing phases A to G. `tools/screenshot.gd` renders real frames so changes can be checked by eye; in a headless container it needs `mesa-vulkan-drivers` and `xvfb-run`.
 

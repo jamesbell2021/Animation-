@@ -1,4 +1,6 @@
-# Next milestone (not built in the vertical slice)
+# The first prompt's "next milestone" (all of it built long since)
+
+Kept as it was asked for, to compare with what was made ([ENEMIES.md](ENEMIES.md) says where they differ). What the game needs now is in [HANDOFF.md](../HANDOFF.md).
 
 **Wall-Crawling Squid:** hp 35, dash 4.5 m/s for 1 s then pause 0.6 s, climbs fences (2 s, exposed), targets nearest player then lighthouse, lunge 1.5 m for 10 dmg then retreats 3 m, ink cloud every 8 s (4 m, 5 s, hides enemies inside; beam makes it transparent). Light-averse: wide beam −60% speed; focused beam 15 dmg/s. Night 2+, pairs, spawn opposite the main Bloated group.
 
