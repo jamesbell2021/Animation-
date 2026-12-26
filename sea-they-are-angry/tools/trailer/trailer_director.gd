@@ -375,10 +375,12 @@ func _land_due(t: float) -> void:
 				isle = Vector3(Terrain.HOLM_C.x, 0.0, Terrain.HOLM_C.y)
 			sp._boil(d["at"], int(d["boil"]), isle)
 			continue
-		var before: int = sp.enemies_root.get_child_count()
+		var before: Array = sp.enemies_root.get_children()
 		sp._spawn_one(d["at"], d["kind"], false, camp)
-		if sp.enemies_root.get_child_count() > before:
-			(d["into"] as Array).append(sp.enemies_root.get_child(-1))
+		# (Not the spray it comes up in, which hangs from the same place.)
+		for n in sp.enemies_root.get_children():
+			if n is Enemy and not before.has(n):
+				(d["into"] as Array).append(n)
 
 ## Stand keeper `i` at a spot, facing a point.
 func stand(i: int, pos: Vector3, toward: Vector3) -> Player:
