@@ -14,6 +14,9 @@ signal hurt(f: Fighter, amount: int)
 
 const SPEED := 6.3
 const ACCEL := 60.0
+## How much room a keeper takes up, and how fast (m/s) a crowd can press them back.
+const GIRTH := 0.34
+const PRESSED := 3.6
 const ROLL_TIME := 0.42
 const ROLL_SPEED := 13.5
 const ROLL_CD := 0.85
@@ -286,11 +289,11 @@ func _control(delta: float) -> void:
 	var wish := Vector3(mv.x, 0.0, mv.y).limit_length(1.0)
 	if rolling > 0.0:
 		rolling -= delta
-		velocity = _roll_dir * ROLL_SPEED * (0.55 + 0.45 * clampf(rolling / ROLL_TIME, 0.0, 1.0))
+		velocity = _roll_dir * ROLL_SPEED * pace() * (0.55 + 0.45 * clampf(rolling / ROLL_TIME, 0.0, 1.0))
 	else:
 		if ctl["roll"] and _roll_cd <= 0.0 and not building:
 			_start_roll(wish if wish.length() > 0.2 else aim)
-		var spd := SPEED * mod("speed") * (0.6 if firing and gun == "flamer" else 1.0)
+		var spd := SPEED * pace() * mod("speed") * (0.6 if firing and gun == "flamer" else 1.0)
 		if game != null and game.crowded(self):
 			spd *= 0.72
 		velocity = velocity.move_toward(wish * spd, ACCEL * delta)
@@ -299,7 +302,14 @@ func _control(delta: float) -> void:
 	var before := global_position
 	move_and_slide()
 	velocity -= _push
+	# They take up room: shoulder through a crowd of them, or roll.
+	if game != null and rolling <= 0.0:
+		global_position += (game.swarm.press_on(global_position, GIRTH) * 0.5).limit_length(PRESSED * delta)
 	_keep_on_ground(before)
+
+## How fast everything goes in the pace that's being played (HordeGame.frenzy).
+func pace() -> float:
+	return 1.0 if game == null or game.frenzy else HordeGame.KEEPER_PACE
 
 func _start_roll(dir: Vector3) -> void:
 	rolling = ROLL_TIME

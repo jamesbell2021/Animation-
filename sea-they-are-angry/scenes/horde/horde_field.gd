@@ -43,6 +43,26 @@ var to_quay := PackedInt32Array()
 ## lip, the pier's sides, the slips and the strand.
 var edges: Array[Vector2i] = []
 var kirk_cell := Vector2i.ZERO
+## The sea front in stretches, west to east, each the reaches of it (Reach) they can come up
+## between the bollards and the boats.
+var fronts: Array[Array] = []
+## How far each cell is from whatever can't be walked on (metres, 4 at the most), and which
+## way is away from it.
+var room := PackedFloat32Array()
+var off := PackedVector2Array()
+# Whether the quay's granite lip runs across this column of cells (it stands proud of the paving).
+var _coped := PackedByteArray()
+# How many cells have something built on them.
+var _built_on := 0
+
+## Part of the sea front with nothing in the way: from x to x, up the quay's wall or up a slope.
+class Reach extends RefCounted:
+	var from := 0.0
+	var to := 0.0
+	var wall := true
+	## Where they stand when they're up (z).
+	var top := 0.0
+	var front := 0
 
 func _init() -> void:
 	open.resize(W * H)
@@ -91,6 +111,10 @@ func _init() -> void:
 					break
 	var gate := HarbourMap.KIRK_GATE
 	kirk_cell = nearest_open(Vector2(HarbourMap.KIRK_AT.x, gate.y - 2.5))
+	_coped.resize(W)
+	for i in W:
+		var x := RECT.position.x + (float(i) + 0.5) * CELL
+		_coped[i] = 1 if Terrain.height_at(x, HarbourMap.QUAY_Z + 1.5) < Terrain.SEA_LEVEL - 1.0 else 0
 	survey()
 
 static func centre(i: int, j: int) -> Vector2:
@@ -138,7 +162,117 @@ func height(x: float, z: float) -> float:
 	var k := j * (W + 1) + i
 	var a := lerpf(heights[k], heights[k + 1], u)
 	var b := lerpf(heights[k + W + 1], heights[k + W + 2], u)
+	if z > LIP.x - 1.3 and z < LIP.x and _coped[i] == 1:
+		# Up on the lip.
+		return maxf(lerpf(a, b, v), HarbourMap.QUAY_H) + QuayWorks.COPE_UP * smoothstep(LIP.x - 1.3, LIP.x - 1.05, z)
 	return lerpf(a, b, v)
+
+## The quay's lip: how far out it is (z) and how high it stands (y).
+static var LIP := Vector2(QuayWorks.face_z() + QuayWorks.COPE_OVER, QuayWorks.cope_top())
+
+# ---- the shore ----
+
+# The sea front, sorted into stretches with nothing in the way, and those into fronts.
+func _survey_shore() -> void:
+	fronts = []
+	var tops := {}
+	for e in edges:
+		if not tops.has(e.x) or e.y > int(tops[e.x]):
+			tops[e.x] = e.y
+	var cols := tops.keys()
+	cols.sort()
+	var was: Reach = null
+	var col := -9
+	for i: int in cols:
+		var c := centre(i, int(tops[i]))
+		var wall := c.y < HarbourMap.QUAY_Z
+		if was == null or i != col + 1 or was.wall != wall:
+			var r := Reach.new()
+			r.from = c.x - 0.5
+			r.wall = wall
+			r.top = LIP.x - 0.9 if wall else c.y
+			# (A bollard, or a post, doesn't make another front of it.)
+			if was == null or was.wall != wall or r.from - was.to > 3.5:
+				fronts.append([])
+			r.front = fronts.size() - 1
+			fronts[-1].append(r)
+			was = r
+		was.to = c.x + 0.5
+		if not wall:
+			was.top = minf(was.top, c.y)
+		col = i
+
+## Which stretch of the shore this is on, or null.
+func reach_at(x: float, z: float) -> Reach:
+	for front in fronts:
+		for r: Reach in front:
+			if x >= r.from - 0.6 and x <= r.to + 0.6 and z > r.top - 2.0:
+				return r
+	return null
+
+## Places for a rank of them abreast along a front (`girths`: how much room each takes to
+## either side): [[x, its Reach, its row], ...], the next row starting when one is full.
+## Nowhere `near` any of these points (x, z).
+func abreast(front: int, girths: Array, clear_of: Array, near: float, rng: RandomNumberGenerator) -> Array:
+	var out: Array = []
+	var reaches: Array = fronts[front]
+	var long := 0.0
+	for r: Reach in reaches:
+		long += r.to - r.from + 0.6
+	var need := 0.0
+	for g: float in girths:
+		need += 2.0 * g + 0.2
+	var spare := clampf((long - need) / float(girths.size() + 1), 0.0, 1.5)
+	var row := 0
+	var at := 0
+	var x: float = (reaches[0] as Reach).from - 0.4 + rng.randf() * spare
+	var tries := 0
+	for g: float in girths:
+		while tries < 400:
+			tries += 1
+			var r: Reach = reaches[at]
+			var edge := maxf(0.0, g - 0.7)
+			var cx := maxf(x + g, r.from + edge)
+			if cx > r.to - edge:
+				# On to the next stretch, or the next row.
+				at += 1
+				if at >= reaches.size():
+					at = 0
+					row += 1
+				x = (reaches[at] as Reach).from - 0.4 + rng.randf() * spare
+				continue
+			x = cx + g + rng.randf_range(0.06, 0.3) + rng.randf() * spare
+			var ok := true
+			for p: Vector2 in clear_of:
+				if p.distance_to(Vector2(cx, r.top)) < near:
+					ok = false
+			if ok:
+				out.append([cx, r, row])
+				break
+	return out
+
+# How much room there is about each cell.
+func _survey_room() -> void:
+	room.resize(W * H)
+	off.resize(W * H)
+	for k in W * H:
+		room[k] = 5.0 if open[k] == 1 else 0.0
+	for j in range(1, H - 1):
+		for i in range(1, W - 1):
+			var k := j * W + i
+			if open[k] == 1:
+				room[k] = minf(room[k], minf(minf(room[k - 1], room[k - W]) + 1.0, minf(room[k - W - 1], room[k - W + 1]) + 1.414))
+	for j in range(H - 2, 0, -1):
+		for i in range(W - 2, 0, -1):
+			var k := j * W + i
+			if open[k] == 1:
+				room[k] = minf(room[k], minf(minf(room[k + 1], room[k + W]) + 1.0, minf(room[k + W + 1], room[k + W - 1]) + 1.414))
+	for j in range(1, H - 1):
+		for i in range(1, W - 1):
+			var k := j * W + i
+			off[k] = Vector2(room[k + 1] - room[k - 1], room[k + W] - room[k - W]).normalized() if open[k] == 1 else Vector2.ZERO
+	for k in W * H:
+		room[k] = clampf(room[k] - 0.5, 0.0, 4.0)
 
 # ---- what's built ----
 
@@ -147,10 +281,12 @@ func set_built(cells: Array, who: Object, cost: float) -> void:
 	for c: Vector2i in cells:
 		var k := c.y * W + c.x
 		built[k] = int(BUILT_COST * clampf(cost, 0.05, 1.0)) if who != null else 0
+		if (built_by[k] == null) != (who == null):
+			_built_on += 1 if who != null else -1
 		built_by[k] = who
 
 func built_at(x: float, z: float) -> Object:
-	if not RECT.has_point(Vector2(x, z)):
+	if _built_on <= 0 or not RECT.has_point(Vector2(x, z)):
 		return null
 	var c := cell_of(x, z)
 	var o: Object = built_by[c.y * W + c.x]
@@ -167,6 +303,8 @@ var _job: Job
 
 ## Work out which cells lead to which. Call it again if `open` is changed.
 func survey() -> void:
+	_survey_room()
+	_survey_shore()
 	_first.resize(W * H + 1)
 	_to.clear()
 	_step.clear()

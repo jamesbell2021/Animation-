@@ -22,9 +22,11 @@ const INSIDE := 2
 const CARRIED := 3
 const LOST := 4
 
-## Slower than the Drowned: left alone with one behind them, they're caught.
+## Slower than the Drowned at a run: left alone with one behind them, they're caught.
 const RUN := 3.5
 const STROLL := 4.2
+## How far apart they keep (m), from each other and from a keeper going by.
+const ELBOWS := 0.8
 ## Let go, they can't be seized again for this long.
 const GRACE := 2.0
 const GRAB := 1.35
@@ -66,6 +68,8 @@ var game: Node
 var field: HordeField
 var swarm: Swarm
 var all: Array[Folk] = []
+## How fast they all go, times RUN and STROLL (in the tide nobody goes as fast).
+var pace := 1.0
 var _t := 0.0
 
 func _ready() -> void:
@@ -141,6 +145,13 @@ func nearest_out(at: Vector3, reach: float) -> int:
 			best_d = d
 			best = i
 	return best
+
+## Which of them this one's carrying off (-1: nobody).
+func carried_by(id: int) -> int:
+	for i in all.size():
+		if all[i].state == CARRIED and all[i].by == id:
+			return i
+	return -1
 
 ## Whether the horde may take one more just now (`most`: how many at once).
 func may_take() -> bool:
@@ -269,6 +280,15 @@ func _physics_process(delta: float) -> void:
 func _step(v: Folk, delta: float) -> void:
 	v.grace = maxf(0.0, v.grace - delta)
 	v.moving = 0.0
+	if v.state == OUT and v.did:
+		# Standing about: out of the way of whoever's coming through.
+		var aside := _elbows(v)
+		if aside.length() > 0.02:
+			var p := v.pos + aside.limit_length(1.6 * delta)
+			if field.is_open(p.x, p.z):
+				v.pos = Vector3(p.x, field.height(p.x, p.z), p.z)
+				if v.lead < 0:
+					v.spot = v.pos
 	match v.state:
 		OUT:
 			if v.facing != null and is_instance_valid(v.facing):
@@ -281,14 +301,15 @@ func _step(v: Folk, delta: float) -> void:
 			to.y = 0.0
 			v.out_t += delta
 			# Near enough will do, if something stands in the way of the exact place.
-			if to.length() > 0.6 and v.out_t > 9.0:
-				v.spot = v.pos
+			if to.length() > 0.6 and v.out_t > 11.0 / _stroll():
+				v.spot = _by_themselves(v)
+				v.out_t = 0.0
 			elif to.length() > 0.6:
 				var dir := to.normalized()
 				# Down from the kirk by the wynds, then straight across to their place.
 				if not swarm._clear(v.pos, v.spot):
 					dir = field.downhill(field.to_quay, v.pos.x, v.pos.z)
-				_walk(v, dir, STROLL, delta)
+				_walk(v, dir, STROLL * _stroll(), delta)
 			elif not v.did:
 				v.did = true
 				v.say_t = 3.5
@@ -305,14 +326,57 @@ func _step(v: Folk, delta: float) -> void:
 					v.dawdle = 0.7
 				return
 			v.dawdle = 0.0
-			_walk(v, field.downhill(field.to_kirk, v.pos.x, v.pos.z), RUN, delta)
+			_walk(v, field.downhill(field.to_kirk, v.pos.x, v.pos.z), RUN * pace, delta)
 		CARRIED:
 			var m: Mob = swarm._by_id.get(v.by)
-			if m == null or m.state >= Mob.FLYING:
+			if m == null or m.carry < 0:
 				drop(all.find(v), v.pos)
 				return
 			v.pos = m.pos
 			v.yaw = m.yaw
+
+# (Out into the slack water they go with a will, whatever the pace of the rest.)
+func _stroll() -> float:
+	return lerpf(pace, 1.0, 0.6)
+
+# The nearest place to where this one's got to with nobody else's in it.
+func _by_themselves(v: Folk) -> Vector3:
+	for r in 6:
+		for k in maxi(1, r * 6):
+			var a := float(k) / float(maxi(1, r * 6)) * TAU
+			var p := v.pos + Vector3(cos(a), 0.0, sin(a)) * float(r) * 0.6
+			if not field.is_open(p.x, p.z):
+				continue
+			var free := true
+			for o in all:
+				if o != v and o.state <= RUNNING and minf(Geo.flat_dist(o.spot, p), Geo.flat_dist(o.pos, p)) < 1.0:
+					free = false
+			if free:
+				return Vector3(p.x, field.height(p.x, p.z), p.z)
+	return v.pos
+
+# How far to step, and which way, to keep off the others' toes and out of a keeper's road.
+func _elbows(v: Folk) -> Vector3:
+	var out := Vector3.ZERO
+	for o in all:
+		if o != v and o.state <= RUNNING:
+			out += _off(v, o.pos)
+	for f in game.fighters:
+		if not f.down:
+			out += _off(v, f.global_position)
+	return out
+
+func _off(v: Folk, from: Vector3) -> Vector3:
+	var x := v.pos.x - from.x
+	var z := v.pos.z - from.z
+	var d2 := x * x + z * z
+	if d2 >= ELBOWS * ELBOWS:
+		return Vector3.ZERO
+	var d := sqrt(d2)
+	if d < 0.03:
+		var a := float(all.find(v)) * 2.4
+		return Vector3(cos(a), 0.0, sin(a)) * ELBOWS
+	return Vector3(x / d, 0.0, z / d) * (ELBOWS - d)
 
 # At a keeper's heel.
 func _heel(v: Folk, delta: float) -> void:
@@ -339,7 +403,7 @@ func _heel(v: Folk, delta: float) -> void:
 func _walk(v: Folk, dir: Vector3, speed: float, delta: float) -> void:
 	if dir == Vector3.ZERO:
 		return
-	var p := v.pos + dir * speed * delta
+	var p := v.pos + (dir + _elbows(v) * 1.8).normalized() * speed * delta
 	if not field.is_open(p.x, p.z):
 		# Along whatever's in the way; and square on to it, by the grid's own way round.
 		if absf(dir.x) > 0.2 and field.is_open(p.x, v.pos.z):

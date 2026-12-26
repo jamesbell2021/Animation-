@@ -452,6 +452,20 @@ static func plunge(parent: Node, at: Vector3) -> void:
 			if still != null and still.is_inside_tree():
 				_threads(still, at, Color(0.78, 0.87, 0.9, 0.85), 70, 1.0, Vector3.UP, 9.0, 4.5, 8.0, 9.8, 0.8, 2.2))
 
+## The sea on the boil for so many seconds, where something's about to come up out of it: a
+## patch so long and so wide (`half`: half of each, m), its length lying along `yaw` (Churn).
+static func churn(parent: Node, at: Vector3, yaw: float, half: Vector2, seconds: float) -> void:
+	if not ambient and not Net.fx_gate("churn", [at, yaw, half, seconds]):
+		return
+	if parent == null or not parent.is_inside_tree():
+		return
+	var c := Churn.new()
+	c.half = half
+	c.left = seconds
+	c.position = Vector3(at.x, Terrain.SEA_LEVEL, at.z)
+	c.rotation.y = yaw
+	parent.add_child(c)
+
 ## Something huge coming down flat on the sea: it stands up in a wall all round it, a column
 ## goes up out of the middle, and it falls back as rain on water gone white. (`size` 1: the
 ## great arm, SeaArm; `from`: where the rest of it lies back to.)
@@ -720,15 +734,7 @@ static var _sheet_grow: CurveTexture
 # Water torn up off the sea: a few gouts of it, each one of the four in the picture
 # (shaders/white_water.gdshader), going up whole, tearing into strings and falling back.
 static func _sheet(parent: Node, at: Vector3, size: float, amount: int, out: Vector3 = Vector3.ZERO) -> void:
-	if _sheet_mesh == null:
-		var m := ShaderMaterial.new()
-		m.shader = load("res://shaders/white_water.gdshader")
-		m.set_shader_parameter("bursts", Look.mipped("res://art/textures/whitewater.png"))
-		m.set_shader_parameter("noise", HordeFx.noise())
-		_sheet_mesh = QuadMesh.new()
-		_sheet_mesh.size = Vector2(1.25, 1.5)
-		_sheet_mesh.material = m
-	var p := emitter(parent, at, _sheet_mesh, Color(0.88, 0.93, 0.95, 0.85), amount, 0.95 + 0.25 * size, (Vector3.UP * 2.0 + out).normalized(), 20.0,
+	var p := emitter(parent, at, white_sheet(), Color(0.88, 0.93, 0.95, 0.85), amount, 0.95 + 0.25 * size, (Vector3.UP * 2.0 + out).normalized(), 20.0,
 		1.6 * size + 0.8, 4.6 * size + 0.8, 9.0, 0.55 * size, 1.25 * size, true, true, 0.0, Vector3(0.35, 0.05, 0.35) * size)
 	if p == null:
 		return
@@ -738,6 +744,21 @@ static func _sheet(parent: Node, at: Vector3, size: float, amount: int, out: Vec
 	pm.angular_velocity_max = 25.0
 	pm.angle_min = -16.0
 	pm.angle_max = 16.0
+	pm.scale_curve = sheet_grow()
+
+## A gout of white water torn up off the sea.
+static func white_sheet() -> QuadMesh:
+	if _sheet_mesh == null:
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/white_water.gdshader")
+		m.set_shader_parameter("bursts", Look.mipped("res://art/textures/whitewater.png"))
+		m.set_shader_parameter("noise", HordeFx.noise())
+		_sheet_mesh = QuadMesh.new()
+		_sheet_mesh.size = Vector2(1.25, 1.5)
+		_sheet_mesh.material = m
+	return _sheet_mesh
+
+static func sheet_grow() -> CurveTexture:
 	if _sheet_grow == null:
 		# (Up all at once: it's thrown.)
 		var c := Curve.new()
@@ -747,4 +768,4 @@ static func _sheet(parent: Node, at: Vector3, size: float, amount: int, out: Vec
 		c.add_point(Vector2(1.0, 1.35))
 		_sheet_grow = CurveTexture.new()
 		_sheet_grow.curve = c
-	pm.scale_curve = _sheet_grow
+	return _sheet_grow

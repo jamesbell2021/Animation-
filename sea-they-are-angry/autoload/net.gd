@@ -743,6 +743,8 @@ func _play_fx(name: String, a: Array) -> void:
 			FX.splash(sea, a[0], a[1])
 		"plunge":
 			FX.plunge(sea, a[0])
+		"churn":
+			FX.churn(sea, a[0], a[1], a[2], a[3])
 		"smash":
 			FX.smash(sea, a[0], a[1], a[2])
 		"burst":

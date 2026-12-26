@@ -7,7 +7,7 @@ extends Node
 ##     and whether the trigger is down, 30 times a second: nobody waits on the network
 ##     to walk or turn;
 ##   - the host runs the horde, decides what every shot hits, and sends everyone the
-##     creatures (nine bytes each, 15 times a second), the keepers, and the state of the
+##     creatures (ten bytes each, 15 times a second), the keepers, and the state of the
 ##     run; what's built goes out twice a second;
 ##   - things that happen once (a wave's horn, a crate, a bomb, a level, the end) go as
 ##     reliable events; a client asks the host to build, mend, throw or take a knack.
@@ -62,11 +62,13 @@ func start() -> void:
 		return
 	Net.started = true
 	multiplayer.multiplayer_peer.refuse_new_connections = true
-	_go.rpc()
-	_go()
+	_go.rpc(HordeGame.frenzy)
+	_go(HordeGame.frenzy)
 
+## Into the town, at the host's pace.
 @rpc("authority", "reliable")
-func _go() -> void:
+func _go(frenzy: bool) -> void:
+	HordeGame.frenzy = frenzy
 	Net.started = true
 	Net.fast = true
 	_game = null
@@ -76,8 +78,8 @@ func _go() -> void:
 
 func restart() -> void:
 	if Net.is_host():
-		_go.rpc()
-		_go()
+		_go.rpc(HordeGame.frenzy)
+		_go(HordeGame.frenzy)
 
 func _slot_of(id: int) -> int:
 	for e in Net.lobby:
@@ -183,6 +185,8 @@ func _event(kind: String, a: Array) -> void:
 			g.say(f, String(HordeArms.GUNS[String(a[1])]["name"]))
 		"level":
 			g.level_from_host(int(a[0]))
+		"boil":
+			g.boil(a[0], a[1], float(a[2]))
 		"bomb":
 			g.show_bomb(a[0], a[1], int(a[2]), false)
 		"find":

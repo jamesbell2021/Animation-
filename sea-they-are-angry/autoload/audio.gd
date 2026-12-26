@@ -36,6 +36,7 @@ const SOUNDS := {
 	"thunk": ["_s_thunk", false],
 	"burst": ["_s_burst", false],
 	"splash": ["_s_splash", false],
+	"sea_boil": ["_s_sea_boil", true],
 	"groan": ["_s_groan", false],
 	"sizzle": ["_s_sizzle", false],
 	"crackle": ["_s_crackle", false],
@@ -537,6 +538,33 @@ func _s_burst() -> PackedFloat32Array:
 func _s_splash() -> PackedFloat32Array:
 	var b := _env(_highpass(_lowpass(_noise(_n(0.6), 15), 3500.0), 300.0), 0.01, 7.0)
 	return _gain(b, 1.3)
+
+# The sea on the boil where something's coming up (Churn): a rumble a long way down, froth
+# seething on top of it, and bubbles breaking, big and small, each a note that runs up as it
+# goes.
+func _s_sea_boil() -> PackedFloat32Array:
+	var n := _n(3.4)
+	var b := _gain(_lowpass(_noise(n, 211), 130.0), 2.6)
+	for i in n:
+		b[i] *= 0.75 + 0.25 * sin(float(i) / RATE * TAU * 0.62) + 0.12 * sin(float(i) / RATE * TAU * 5.3)
+	var seethe := _highpass(_lowpass(_noise(n, 212), 3800.0), 900.0)
+	for i in n:
+		seethe[i] *= 0.6 + 0.4 * sin(float(i) / RATE * TAU * 1.7 + 2.0 * sin(float(i) / RATE * TAU * 0.43))
+	_mix(b, seethe, 0.26)
+	var r := RandomNumberGenerator.new()
+	r.seed = 213
+	for k in 120:
+		var at := r.randi() % (n - _n(0.2))
+		var deep := pow(r.randf(), 1.6)
+		var long := _n(lerpf(0.13, 0.03, deep))
+		var f := lerpf(110.0, 900.0, deep) * r.randf_range(0.8, 1.25)
+		var loud := lerpf(0.55, 0.16, deep) * r.randf_range(0.4, 1.0)
+		var ph := 0.0
+		for i in long:
+			var t := float(i) / float(long)
+			ph += TAU * f * (0.75 + 0.9 * t * t) / RATE
+			b[at + i] += sin(ph) * loud * minf(1.0, t * 9.0) * (1.0 - t) * (1.0 - t)
+	return _seamless(_gain(b, 0.75), 0.4)
 
 func _s_groan() -> PackedFloat32Array:
 	var n := _n(1.1)

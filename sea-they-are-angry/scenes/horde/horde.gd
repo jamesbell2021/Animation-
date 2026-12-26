@@ -4,6 +4,11 @@ extends "res://scenes/harbour/harbour.gd"
 ## waves, each bigger than the last, and seven people to keep out of its hands
 ## (HordeFolk: they run for the kirk at the horn, and are carried off to the water).
 ##
+## They come up out of the sea and nowhere else, where it boils: over the quay's wall and up
+## the slips, in ranks, at one of two paces. The tide (the game as it's meant to be): a great
+## many of them, slowly, shoulder to shoulder, and they don't stop. The frenzy: fewer, as
+## fast as they can run.
+##
 ## It is a twin-stick horde fight: run, aim, hold the trigger, sweep the boathook, roll.
 ## The dead leave sea-glass (the crew's levels: each level every keeper picks one of
 ## three knacks) and scrap (barricades, spikes, petrol drums, tar, arc lamps, which the
@@ -33,6 +38,19 @@ const MOST_ALIVE := 150
 ## The crew's level n needs this much sea-glass.
 const XP_BASE := 10
 const XP_STEP := 7
+## In the tide there are this many times as many of them, each leaves so much less, and
+## everybody goes at a walk or a trot: how fast the seven run, and a keeper.
+const TIDE := 1.6
+const FOLK_PACE := 0.68
+const KEEPER_PACE := 0.84
+## The sea boils for so long before they break it (tide, frenzy), the next row comes up so
+## long after the one before, and none come up nearer a keeper than this.
+const BOIL_FIRST := [1.7, 0.9]
+const ROW_EVERY := [2.0, 1.0]
+const CLEAR_OF := 4.5
+## The last few of a wave, with no more to come, hurry.
+const STRAGGLERS := 6
+const HURRY := 1.5
 const PICK_TIME := 14.0
 const START_SCRAP := 8
 const CRATE_EVERY := 55
@@ -41,6 +59,8 @@ const BOMB_CHANCE := 0.02
 
 ## How many play on this machine (1 or 2), set by the title before the scene loads.
 static var local_players := 1
+## The frenzy, not the tide: set by the title, or a LAN's host, before the scene loads.
+static var frenzy := false
 ## Skip the waves' pauses and start at once (tests).
 static var quick := false
 
@@ -85,6 +105,8 @@ var picks: Array = []
 var picks_owed: Array = []
 var pick_t: Array = []
 var _plan: Array = []
+## On their way up: [{kind, x, where (HordeField.Reach), raider, hp, t: seconds till they do}].
+var _coming: Array = []
 var _spawn_t := 0.0
 var _spawn_every := 0.3
 var _kills_to_crate := CRATE_EVERY
@@ -176,6 +198,7 @@ func _ready() -> void:
 	add_child(fx)
 	swarm = Swarm.new()
 	swarm.field = field
+	swarm.frenzy = frenzy
 	swarm.kirk = self
 	swarm.hulls = _boats
 	var kc := HordeField.centre(field.kirk_cell.x, field.kirk_cell.y)
@@ -206,6 +229,7 @@ func _ready() -> void:
 	folk.game = self
 	folk.field = field
 	folk.swarm = swarm
+	folk.pace = 1.0 if frenzy else FOLK_PACE
 	add_child(folk)
 	swarm.folk = folk
 	field.flood_kirk()
@@ -425,7 +449,7 @@ func _read_controls() -> void:
 ## What a wave brings: [[kind, count], ...].
 func wave_plan(n: int) -> Array:
 	var crew_k := 1.0 + 0.65 * float(crew() - 1)
-	var total := (12.0 + 7.0 * float(n) + 0.45 * float(n * n)) * crew_k
+	var total := (12.0 + 7.0 * float(n) + 0.45 * float(n * n)) * crew_k * (1.0 if frenzy else TIDE)
 	var plan := {}
 	var squid := 0.0 if n < 2 else 0.14
 	var bloated := 0.0 if n < 3 else 0.1
@@ -463,12 +487,14 @@ func _run_waves(delta: float) -> void:
 		if phase_t <= 0.0:
 			_begin_wave()
 		return
-	# The wave: bring them up in clumps along the front.
+	# The wave: bring them up in ranks along the front.
 	_spawn_t -= delta
-	if _spawn_t <= 0.0 and not _plan.is_empty() and swarm.alive < MOST_ALIVE:
+	if _spawn_t <= 0.0 and not _plan.is_empty() and swarm.alive + _coming.size() < MOST_ALIVE:
 		_spawn_t = _spawn_every
-		_spawn_clump()
-	if _plan.is_empty() and swarm.alive <= 0:
+		_send_rank()
+	_bring_up(delta)
+	swarm.hurry = HURRY if not frenzy and _plan.is_empty() and _coming.is_empty() and swarm.alive <= STRAGGLERS else 1.0
+	if _plan.is_empty() and _coming.is_empty() and swarm.alive <= 0:
 		_end_wave()
 
 func _begin_wave() -> void:
@@ -481,9 +507,13 @@ func _begin_wave() -> void:
 			_plan.append(String(row[0]))
 		total += int(row[1])
 	_plan.shuffle()
-	var length := clampf(20.0 + 2.5 * float(wave), 20.0, 50.0)
-	_spawn_every = clampf(length / (float(total) / 5.0), 0.35, 4.0)
-	_spawn_t = 0.6
+	if frenzy:
+		var length := clampf(20.0 + 2.5 * float(wave), 20.0, 50.0)
+		_spawn_every = clampf(length / (float(total) / 5.0), 0.35, 4.0)
+	else:
+		var length := clampf(24.0 + 4.0 * float(wave), 24.0, 64.0)
+		_spawn_every = clampf(length / (float(total) / float(_rank_of())), 2.6, 11.0)
+	_spawn_t = 0.3
 	phase_t = 0.0
 	folk.call_in(2 + wave / 3)
 	_fog_to(1.0, 3.0)
@@ -507,11 +537,15 @@ func _wave_line(n: int) -> String:
 		return "Something heavy drags itself up."
 	return ["Get the seven to the kirk.", "Faster ones among them.", "The swollen ones: don't let them close.", "Hold the wynds.", "Pale things, climbing.", "More of them.", "The fog's on the pier.", "Hold.", "Hold.", "Hold.", "Hold."][clampi(n - 1, 0, 10)]
 
-func _spawn_clump() -> void:
-	var spots := _front_cells()
-	if spots.is_empty():
+# About how many come up together.
+func _rank_of() -> int:
+	return 5 if frenzy else 11 + wave / 2
+
+# A rank of them: abreast along one part of the front, where the sea boils first, row behind
+# row, and whatever there's no room for there, along the next.
+func _send_rank() -> void:
+	if field.fronts.is_empty():
 		return
-	var c: Vector2i = spots[_rng.randi() % spots.size()]
 	# As often as not they come up nearest whoever's still out of doors.
 	var out := folk.out_points()
 	# (The first ashore always do, once the first night's taught the way of it.)
@@ -520,40 +554,83 @@ func _spawn_clump() -> void:
 	if hunting:
 		share = 0.3 if _hunted else 0.6
 		_hunted = true
+	# Who it's for: one of the seven, or a keeper (from any side of them).
+	var who := Vector3.INF
 	if hunting:
-		var who: Vector3 = out[_rng.randi() % out.size()]
-		var best := INF
-		for e: Vector2i in spots:
-			var d := HordeField.centre(e.x, e.y).distance_to(Vector2(who.x, who.z)) + _rng.randf() * 5.0
-			if d < best:
-				best = d
-				c = e
-	var hp_mult := 1.0 + 0.07 * float(wave - 1) + 0.12 * float(crew() - 1)
-	var n := mini(_plan.size(), _rng.randi_range(4, 7))
+		who = out[_rng.randi() % out.size()]
+	else:
+		var up := fighters.filter(func(f: Fighter) -> bool: return not f.down)
+		if not up.is_empty():
+			who = (up[_rng.randi() % up.size()] as Fighter).global_position
+	var order := range(field.fronts.size())
+	var far := {}
+	for i: int in order:
+		var from := (field.fronts[i][0] as HordeField.Reach).from
+		var to := (field.fronts[i][-1] as HordeField.Reach).to
+		far[i] = (0.0 if who == Vector3.INF else absf(who.x - clampf(who.x, from, to))) + _rng.randf() * (5.0 if hunting else 26.0)
+	order.sort_custom(func(a: int, b: int) -> bool: return far[a] < far[b])
+	var n := mini(_plan.size(), _rng.randi_range(4, 7) if frenzy else _rng.randi_range(_rank_of() - 2, _rank_of() + 2))
+	var kinds: Array = []
 	for i in n:
-		var kind: String = _plan.pop_back()
-		var p := HordeField.centre(c.x, c.y) + Vector2(_rng.randf_range(-2.2, 2.2), _rng.randf_range(-0.6, 0.6))
-		var cell := field.nearest_open(p)
-		var at := HordeField.centre(cell.x, cell.y) + Vector2(_rng.randf_range(-0.3, 0.3), _rng.randf_range(-0.3, 0.3))
-		var raider := kind != "squid" and _rng.randf() < share
-		swarm.spawn(kind, Vector3(at.x, 0.0, at.y), raider, hp_mult)
+		kinds.append(_plan.pop_back())
+	for i: int in order:
+		if kinds.is_empty():
+			return
+		kinds = _rank_on(i, kinds, share, 0.0)
+	# (Nowhere's clear of the keepers: they'll come with the next.)
+	_plan.append_array(kinds)
 
-# Edge cells neither too near a keeper nor too far: they come up within reach of the
-# fight, but not under anyone's feet.
-func _front_cells() -> Array:
-	var out: Array = []
-	var any: Array = []
-	for e in field.edges:
-		var p := HordeField.centre(e.x, e.y)
-		var nearest := INF
-		for f in fighters:
-			if not f.down:
-				nearest = minf(nearest, Vector2(f.global_position.x, f.global_position.z).distance_to(p))
-		if nearest > 8.0:
-			any.append(e)
-			if nearest < 30.0:
-				out.append(e)
-	return out if not out.is_empty() else any
+# As many of these as there's room for on this front, in no more than so many rows; what's
+# left over.
+func _rank_on(front: int, kinds: Array, share: float, wait: float, rows: int = 2) -> Array:
+	var girths: Array = []
+	for k: String in kinds:
+		girths.append(float(Swarm.KINDS[k]["girth"]))
+	var clear_of: Array = []
+	for f in fighters:
+		if not f.down:
+			clear_of.append(Vector2(f.global_position.x, f.global_position.z))
+	var places := field.abreast(front, girths, clear_of, CLEAR_OF, _rng)
+	var pace := 1 if frenzy else 0
+	var hp_mult := 1.0 + 0.07 * float(wave - 1) + 0.12 * float(crew() - 1)
+	var left: Array = []
+	var spans := {}
+	for i in kinds.size():
+		if i >= places.size() or int(places[i][2]) >= rows:
+			left.append(kinds[i])
+			continue
+		var kind: String = kinds[i]
+		var x: float = places[i][0]
+		var where: HordeField.Reach = places[i][1]
+		var g: float = girths[i]
+		_coming.append({"kind": kind, "x": x, "where": where, "raider": kind != "squid" and _rng.randf() < share, "hp": hp_mult,
+			"t": wait + BOIL_FIRST[pace] + float(places[i][2]) * ROW_EVERY[pace] + _rng.randf() * 0.5})
+		var span: Vector3 = spans.get(where, Vector3(x - g, x + g, 0.0))
+		spans[where] = Vector3(minf(span.x, x - g), maxf(span.y, x + g), maxf(span.z, float(places[i][2])))
+	for where: HordeField.Reach in spans:
+		var span: Vector3 = spans[where]
+		_boil_at(where, span.x, span.y, wait + BOIL_FIRST[pace] + span.z * ROW_EVERY[pace] + (2.4 if pace == 0 else 1.2))
+	return left
+
+# The sea off this stretch of the shore, coming to the boil.
+func _boil_at(where: HordeField.Reach, from: float, to: float, seconds: float) -> void:
+	var z := HordeField.LIP.x + 1.25 if where.wall else swarm.surfaces(where, (from + to) * 0.5)
+	boil(Vector3((from + to) * 0.5, Terrain.SEA_LEVEL, z), Vector2((to - from) * 0.5 + 0.6, 1.35 if where.wall else 1.7), seconds)
+
+## It boils here for so long, on every machine.
+func boil(at: Vector3, half: Vector2, seconds: float) -> void:
+	FX.churn(self, at, 0.0, half, seconds)
+	if HordeNet.is_host():
+		HordeNet.send_event("boil", [at, half, seconds])
+
+# The ones whose time it is: up.
+func _bring_up(delta: float) -> void:
+	for i in range(_coming.size() - 1, -1, -1):
+		var c: Dictionary = _coming[i]
+		c["t"] = float(c["t"]) - delta
+		if float(c["t"]) <= 0.0:
+			_coming.remove_at(i)
+			swarm.come_ashore(c["kind"], c["x"], c["where"], c["raider"], c["hp"])
 
 func _end_wave() -> void:
 	phase = "breath"
@@ -697,9 +774,10 @@ func _last_night(delta: float) -> void:
 				_plan.append(String(row[0]))
 		_plan.shuffle()
 	_spawn_t -= delta
-	if _spawn_t <= 0.0 and swarm.alive < mini(MOST_ALIVE, 70 + int(last_t * 0.4)):
+	if _spawn_t <= 0.0 and swarm.alive + _coming.size() < mini(MOST_ALIVE, 70 + int(last_t * 0.4)):
 		_spawn_t = maxf(0.7, _spawn_every)
-		_spawn_clump()
+		_send_rank()
+	_bring_up(delta)
 	if phase != "wave":
 		return
 	take_hit(KIRK_HP / LAST_DOORS * delta)
@@ -815,16 +893,20 @@ func _on_killed(m: Mob, by: int) -> void:
 		fighters[by].kills += 1
 	light.on_kill(crew())
 	_drop("xp", m.pos, int(cfg["xp"]))
-	if _rng.randf() < float(cfg["scrap"]):
-		_drop("scrap", m.pos, 1 if m.kind != "crab" else 4)
-	if _rng.randf() < FLASK_CHANCE:
+	# (More of them in the tide, and each leaves the less.)
+	var k := 1.0 if frenzy else 1.0 / TIDE
+	if m.kind == "crab":
+		_drop("scrap", m.pos, 4)
+	elif _rng.randf() < float(cfg["scrap"]) * k:
+		_drop("scrap", m.pos, 1)
+	if _rng.randf() < FLASK_CHANCE * k:
 		_drop("health", m.pos, 25)
-	elif _rng.randf() < BOMB_CHANCE:
+	elif _rng.randf() < BOMB_CHANCE * k:
 		_drop("bomb", m.pos, 1)
 	_kills_to_crate -= 1
 	if _kills_to_crate <= 0 or m.kind == "crab":
 		if _kills_to_crate <= 0:
-			_kills_to_crate = CRATE_EVERY + 10 * crew()
+			_kills_to_crate = roundi(float(CRATE_EVERY + 10 * crew()) / k)
 		_drop("crate", m.pos, 1, HordeArms.ORDER[_rng.randi() % HordeArms.ORDER.size()])
 
 func _on_taken(kind: String, value: int, f: Fighter) -> void:
@@ -850,7 +932,7 @@ func _on_taken(kind: String, value: int, f: Fighter) -> void:
 			HordeNet.send_event("gun", [f.slot, gun])
 
 func xp_needed() -> int:
-	return XP_BASE + XP_STEP * (level - 1) + int(0.6 * float((level - 1) * (level - 1)))
+	return roundi(float(XP_BASE + XP_STEP * (level - 1) + int(0.6 * float((level - 1) * (level - 1)))) * (1.0 if frenzy else TIDE))
 
 func add_xp(n: int) -> void:
 	xp += n

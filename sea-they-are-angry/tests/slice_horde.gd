@@ -85,7 +85,17 @@ func _go() -> void:
 	var m = g.swarm.spawn("drowned", Vector3(-10.0, 0.0, 3.0))
 	var start_d: float = m.pos.distance_to(f.global_position)
 	await _wait(150)
-	check(m.pos.distance_to(f.global_position) < start_d - 4.0, "a drowned man runs at the keeper (%.1f m nearer)" % (start_d - m.pos.distance_to(f.global_position)))
+	var nearer: float = start_d - m.pos.distance_to(f.global_position)
+	check(nearer > 2.4 and nearer < 4.6, "a drowned man comes on at a walk (%.1f m nearer)" % nearer)
+	# And in the frenzy, as fast as it can.
+	g.swarm.clear()
+	g.swarm.frenzy = true
+	m = g.swarm.spawn("drowned", Vector3(-14.0, 0.0, 3.0))
+	start_d = m.pos.distance_to(f.global_position)
+	await _wait(150)
+	nearer = start_d - m.pos.distance_to(f.global_position)
+	check(nearer > 7.0, "in the frenzy he runs (%.1f m)" % nearer)
+	g.swarm.frenzy = false
 	# The revolver.
 	g.swarm.clear()
 	m = g.swarm.spawn("drowned", f.global_position + Vector3(6.0, 0.0, 0.0))
@@ -310,7 +320,7 @@ func _go() -> void:
 	g.phase = "breath"
 	g.phase_t = 9999.0
 	g.swarm.clear()
-	ok = await _until(func() -> bool: return folk.count(2) == 7, 1500)
+	ok = await _until(func() -> bool: return folk.count(2) == 7, 2600)
 	check(ok, "and get there, with nothing in the way (%d in)" % folk.count(2))
 	var scrap_was: int = g.scrap
 	folk.let_out()
@@ -336,11 +346,11 @@ func _go() -> void:
 	v0.grace = 0.0
 	thief = g.swarm.spawn("drowned", v0.pos + Vector3(0.4, 0.0, 0.0), true)
 	thief.state = 1
-	ok = await _until(func() -> bool: return v0.state == 4, 1800)
+	ok = await _until(func() -> bool: return v0.state == 4, 2600)
 	check(ok and folk.living() == 6 and g.phase != "lost", "left alone, it takes them into the sea (%d left)" % folk.living())
 	g.phase = "wave"
 	folk.call_in()
-	await _until(func() -> bool: return folk.count(2) == 6, 1500)
+	await _until(func() -> bool: return folk.count(2) == 6, 2600)
 	g.take_hit(99999.0)
 	check(g.phase == "wave", "the kirk doors going isn't the end of it")
 	g._plan = ["drowned"]

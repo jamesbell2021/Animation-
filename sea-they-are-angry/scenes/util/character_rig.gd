@@ -20,6 +20,8 @@ const GET_UP_TIME := 0.55
 ## How long the limp body takes to blend into the first frames of a get-up clip.
 const RAG_TO_CLIP := 0.3
 const LOCO := ["walk", "run", "sprint"]
+## How much faster than its own pace a walk is still a walk.
+const WALK_ON := 1.45
 const TURNS := ["turn_l", "turn_r"]
 const UPPER_SHOTS := ["swing", "swing2", "swing3", "fire", "flare", "hit", "strike", "throw"]
 const FULL_SHOTS := ["getup_back", "getup_front", "lunge", "stagger_back", "stagger_fwd", "slam", "roll", "kick", "claw", "die_back", "die_front", "emerge"]
@@ -59,6 +61,7 @@ var _loco: Array[String] = []
 # Each of those clips' own speed (m/s), and how long its cycle is.
 var _loco_speed := PackedFloat32Array()
 var _loco_period := PackedFloat32Array()
+var _clip_rate := 1.0
 var _activities: Array[String] = []
 var _speed := 0.0
 ## Play the walk and run backwards (backing away from what the keeper faces).
@@ -174,6 +177,7 @@ func _setup_clips(inst: Node3D, info: Dictionary) -> void:
 			a.loop_mode = Animation.LOOP_LINEAR if info[n].get("loop", false) else Animation.LOOP_NONE
 	if clips.is_empty():
 		return
+	_clip_rate = made_at(lib, clips)
 	for n in LOCO:
 		if clips.has(n):
 			_loco.append(n)
@@ -190,6 +194,16 @@ func _setup_clips(inst: Node3D, info: Dictionary) -> void:
 	tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	tree.tree_root = _build_tree(lib)
 	tree.active = true
+
+## How much faster than they're written a model's clips must be run to go as they were made
+## to (`info`: what animate.py says of them): they were made at thirty frames a second and
+## written out at twenty-four, and everybody's feet slid.
+static func made_at(lib: AnimationLibrary, info: Dictionary) -> float:
+	for n: String in info:
+		var made := float(info[n].get("length", 0.0))
+		if made >= 0.8 and lib.has_animation(n):
+			return lib.get_animation(n).length / made
+	return 1.0
 
 func _anim(n: String) -> AnimationNodeAnimation:
 	var a := AnimationNodeAnimation.new()
@@ -409,14 +423,17 @@ func _run_clips(delta: float) -> void:
 		var sp := _loco_speed
 		var per := _loco_period
 		move = clampf(v / (sp[0] * 0.5), 0.0, 1.0)
-		if v <= sp[0] or _loco.size() == 1:
+		if v <= sp[0] * WALK_ON or _loco.size() == 1:
+			# (A walk quickens before it's a run: half of each has no stride of its own, and
+			# the feet slid.)
 			want_blend = 0.0
 			rate = maxf(v / sp[0], 0.45) / per[0]
 		else:
 			var i := 0
 			while i < _loco.size() - 2 and v > sp[i + 1]:
 				i += 1
-			var f := clampf((v - sp[i]) / maxf(sp[i + 1] - sp[i], 0.01), 0.0, 1.0)
+			var from := sp[i] * WALK_ON if i == 0 else sp[i]
+			var f := clampf((v - from) / maxf((sp[i + 1] - from) * (0.6 if i == 0 else 1.0), 0.01), 0.0, 1.0)
 			if v > sp[sp.size() - 1]:
 				i = sp.size() - 2
 				f = 1.0
@@ -449,7 +466,7 @@ func _run_clips(delta: float) -> void:
 		_busy = move_toward(_busy, _busy_want, delta * 4.0)
 		tree.set("parameters/busy/blend_amount", _smooth(_busy))
 		tree.set("parameters/act_ts/scale", _act_speed)
-	tree.advance(delta)
+	tree.advance(delta * _clip_rate)
 	for bone in _layers:
 		var i := skeleton.find_bone(bone)
 		skeleton.set_bone_pose_rotation(i, skeleton.get_bone_pose_rotation(i) * _model_q(bone, _layers[bone]))
@@ -1162,34 +1179,13 @@ func ragdoll_facing() -> Vector3:
 
 ## Lying face up (on its back) or face down, from which way the chest faces.
 func ragdoll_face_up() -> bool:
-	var b: PhysicalBone3D = _limp.bodies.get("chest", _limp.bodies.get("hips")) if _limp != null else null
-	if b == null or not _rest_global.has(String(b.bone_name)):
-		return true
-	var g: Quaternion = _rest_global[String(b.bone_name)]
-	var fwd: Vector3 = b.global_basis.orthonormalized() * (Basis(g).inverse() * Vector3(0.0, 0.0, 1.0))
-	return fwd.y > 0.0
+	return _limp == null or _limp.face_up()
 
 ## How to get up from where the ragdoll lies, with a get-up clip: which clip (off its
 ## back or its front), which way to face, and where to stand the owner so the clip's
 ## first frame lies where the body does. Empty when there's no clip for it.
 func getup_plan() -> Dictionary:
-	if not _ragdoll:
-		return {}
-	var up := ragdoll_face_up()
-	var clip := "getup_back" if up else "getup_front"
-	if not clips.has(clip):
-		return {}
-	var hips := bone_position("hips")
-	var head := bone_position("head")
-	# Off its back it ends facing its feet; off its front, where its head was.
-	var d := (hips - head) if up else (head - hips)
-	d.y = 0.0
-	d = d.normalized() if d.length() > 0.01 else Vector3.FORWARD
-	var off: Array = clips[clip].get("hips", [0.0, 0.0, 0.0])
-	var s := global_basis.get_scale().x
-	var right := d.cross(Vector3.UP)
-	var root := hips - right * float(off[0]) * s + d * float(off[2]) * s
-	return {"clip": clip, "facing": d, "root": Vector3(root.x, hips.y, root.z)}
+	return _limp.rising(clips, global_basis.get_scale().x) if _ragdoll and _limp != null else {}
 
 ## Blend from the ragdoll back into the animated pose. Move the owner to
 ## ragdoll_centre() first: the limp body stays put in the world while it blends.

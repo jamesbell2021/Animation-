@@ -1842,6 +1842,10 @@ def rig_space(v):
 def build(name, rig):
     """Author every clip for this character on its rig. Returns the metadata for its
     .anims.json, or None if it has no clips."""
+    # (Blender writes them out at the scene's rate, which is 24 unless it's told: every clip
+    # came out a quarter too long.)
+    bpy.context.scene.render.fps = FPS
+    bpy.context.scene.render.fps_base = 1.0
     sk = Skel(rig)
     if name in KEEPERS or name.startswith("folk_"):
         import keeper_clips

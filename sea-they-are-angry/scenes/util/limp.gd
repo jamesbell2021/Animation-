@@ -283,6 +283,57 @@ func lies() -> Vector3:
 	d.y = 0.0
 	return d.normalized() if d.length() > 0.01 else Vector3.FORWARD
 
+## Which way the first of its parts looks, flat.
+func faces() -> Vector3:
+	if parts.is_empty():
+		return Vector3.FORWARD
+	var g := _skeleton.get_bone_global_rest(_skeleton.find_bone(parts[0].bone_name)).basis.get_rotation_quaternion()
+	var d := parts[0].global_basis.orthonormalized() * (g.inverse() * Vector3.BACK)
+	d.y = 0.0
+	return d.normalized() if d.length() > 0.05 else Vector3.FORWARD
+
+## Lying on its back, or on its face (which way its chest looks).
+func face_up() -> bool:
+	var bn := "chest" if bodies.has("chest") else "hips"
+	if not bodies.has(bn):
+		return true
+	var g := _skeleton.get_bone_global_rest(_skeleton.find_bone(bn)).basis.get_rotation_quaternion()
+	return ((bodies[bn] as Node3D).global_basis.orthonormalized() * (g.inverse() * Vector3.BACK)).y > 0.0
+
+## How it gets up from where it lies, with a get-up clip (`clips`: what animate.py says of
+## them; `size`: the scale its owner is at): which clip, off its back or its front; which way
+## to face; and where to stand its owner so that the clip's first frame lies where the body
+## does. Empty when there's no clip for it.
+func rising(clips: Dictionary, size: float = 1.0) -> Dictionary:
+	if not bodies.has("hips") or not bodies.has("head"):
+		return {}
+	var up := face_up()
+	var clip := "getup_back" if up else "getup_front"
+	if not clips.has(clip):
+		return {}
+	var hips: Vector3 = bodies["hips"].global_transform * (bodies["hips"] as PhysicalBone3D).body_offset.affine_inverse().origin
+	# Off its back it ends facing its feet; off its front, where its head was.
+	var d := -lies() if up else lies()
+	var off: Array = clips[clip].get("hips", [0.0, 0.0, 0.0])
+	var root := hips - d.cross(Vector3.UP) * float(off[0]) * size + d * float(off[2]) * size
+	return {"clip": clip, "facing": d, "root": Vector3(root.x, hips.y, root.z)}
+
+## Stop it as it lies: the skeleton keeps the pose it has come to, and the weights go. (What
+## was playing on the skeleton must be stopped first, or it'll have it back.)
+func freeze() -> void:
+	if _skeleton != null and is_instance_valid(_skeleton):
+		var here := _skeleton.global_transform.affine_inverse()
+		for k in parts.size():
+			var pb := parts[k]
+			var i := _skeleton.find_bone(pb.bone_name)
+			var p := _skeleton.get_bone_parent(i)
+			var over := _skeleton.get_bone_global_pose(p) if p >= 0 else Transform3D.IDENTITY
+			var own := over.affine_inverse() * (here * pb.global_transform * pb.body_offset.affine_inverse())
+			_skeleton.set_bone_pose_rotation(i, own.basis.get_rotation_quaternion())
+			if k == 0:
+				_skeleton.set_bone_pose_position(i, own.origin)
+	free_parts()
+
 ## Whether it has been lying still for a while.
 func settled() -> bool:
 	return _still > 0.5

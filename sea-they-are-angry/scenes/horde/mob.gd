@@ -4,38 +4,60 @@ extends RefCounted
 ## in one loop and each has only a body (its model) in the scene.
 
 ## States, in order: anything from DYING on is no longer in the fight.
+## Coming up out of the sea: up the quay's wall and over its lip, or wading up a slip.
 const EMERGE := 0
 const CHASE := 1
 const WINDUP := 2
 const RECOVER := 3
 const SWELL := 4
 const STAGGER := 5
-## Kicked: in the air (a ragdoll, or tumbling), then lying where it came down.
+## Off its feet and in the air, limp; then lying where it came down.
 const FLYING := 6
 const DOWN := 7
 const DYING := 8
 
 var id := 0
 var kind := "drowned"
-var state := EMERGE
+var state := CHASE
 ## Seconds left in the state.
 var t := 0.0
 var pos := Vector3.ZERO
 var yaw := 0.0
 var hp := 1
 var max_hp := 1
+## How fast it goes with nothing in its way.
 var speed := 3.0
+## How fat a target it is, and how much room it takes up among the others.
 var radius := 0.4
+var girth := 0.42
 ## Goes for the kirk door, not the keepers (unless one is close).
 var raider := false
 ## Which of the seven it has over its shoulder (HordeFolk.all), or -1.
 var carry := -1
-## Which way it wants to go (thought out every third tick), and how fast it's moving.
+## Which way it wants to go, and what the others (and the walls) push it aside by: thought
+## out every third tick. How fast it's really going.
 var want := Vector3.ZERO
 var sep := Vector3.ZERO
 var moving := 0.0
-## Thrown by a blow: a speed that dies away.
+## What's built in its way, and where it meets it.
+var bar: Object
+var bar_at := Vector3.ZERO
+## Coming ashore: where it will stand, how far it has got (0 to 1), how long it takes, up a
+## wall or up a slope; and how much of it is out of the water (metres).
+var land := Vector3.ZERO
+var rise := 0.0
+var rise_t := 1.0
+var rise_from := 0.0
+var wall := false
+var out := 0.0
+## Shoved by a blow: a speed that dies away. Rocked by it: how far it leans (radians, the way
+## its head has gone) and how fast. Stopped by it: seconds before it comes on again. How much
+## it has taken lately, against what it weighs.
 var knock := Vector3.ZERO
+var lean := Vector2.ZERO
+var lean_v := Vector2.ZERO
+var reel := 0.0
+var shock := 0.0
 var attack_cd := 0.0
 var target: Object
 var target_at := Vector3.ZERO
@@ -49,8 +71,6 @@ var shown_swell := 0.0
 var swell := 0.0
 var size0 := 0.0
 var cook := 0.0
-## How it turns over in the air when it's kicked (rad/s, about this axis).
-var spin := Vector3.ZERO
 ## Boats it has slammed into on its way over the quay.
 var slaps := 0
 var burning := 0.0
@@ -62,30 +82,38 @@ var fade := 0.0
 var toppling := false
 ## Its eyes' beads of light.
 var eyes: Array[MeshInstance3D] = []
-## How it died: thrown which way, and whether there was anything left of it.
+## How it died: thrown which way, how hard, and whether there was anything left of it.
 var death_dir := Vector3.ZERO
+var death_push := 0.0
 var blown := false
-## Kicked into the sea: gone, with a splash and nothing else.
+## Gone into the sea, with a splash and nothing else.
 var sunk := false
-## While it flies: its ragdoll (the ones with a man's bones), or its speed (the rest).
-var rag: CharacterRig
+## Its own bones gone limp (thrown, or dead), or null: and since when.
+var limp: Limp
+var limp_t := 0.0
+## Thrown: the arc it goes by, what's left of its speed, and how high and how long.
 var fly := Vector3.ZERO
 var fly_y := 0.0
 var fly_t := 0.0
-## Where the kick's arc has it, and whether it has come down yet.
 var arc := Vector3.ZERO
 var touched := false
+## A chest kick, not a shot: it bowls the others over, and lands harder.
+var kicked := false
 var bowled := {}
 var last_open := Vector3.ZERO
 
 var body: Node3D
 var mesh: MeshInstance3D
+var skel: Skeleton3D
 var anim: AnimationPlayer
 var clips := {}
+## How much faster than they're written its clips are run (CharacterRig.made_at).
+var clip_rate := 1.0
 var clip := ""
 var shown_flash := 0.0
 var shown_fade := 0.0
-## A LAN client: where the host last had it.
+## A LAN client: where the host last had it, how high off the ground, and how far ashore.
 var net_pos := Vector3.ZERO
 var net_yaw := 0.0
 var net_hp := 8
+var net_more := 0
