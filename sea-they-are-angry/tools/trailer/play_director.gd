@@ -344,6 +344,8 @@ func _direct_s_camp(t: float) -> void:
 
 # The last night: the light in its eyes.
 func _setup_s_kraken() -> void:
+	# (It only ever comes on the last one, with the seven standing to round the tower.)
+	run.night = load("res://scenes/systems/rescue.gd").night()
 	rock_night(0.85)
 	var kr := kraken_up(Kraken.LIGHT_AT, "light")
 	kr.body.face(main.lighthouse.global_position)

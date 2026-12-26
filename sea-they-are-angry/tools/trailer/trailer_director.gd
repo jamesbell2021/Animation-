@@ -765,6 +765,11 @@ func _direct_beam(t: float) -> void:
 func kraken_up(at_point: Vector2, ph: String) -> Kraken:
 	main.story.raise_kraken()
 	var kr: Kraken = main.story.kraken
+	# (The scene of its coming is another shot's: let go of the world, which that holds still.)
+	for c in main.get_children():
+		if c is CanvasLayer and c.get("_bars") is Array and c.has_method("_end"):
+			c.visible = false
+			c._end()
 	kr.global_position = Vector3(at_point.x, Terrain.SEA_LEVEL, at_point.y)
 	kr.body.rise(0.1)
 	kr._enter(ph)
