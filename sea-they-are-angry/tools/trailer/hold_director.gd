@@ -703,11 +703,11 @@ func _direct_t_gun(t: float) -> void:
 # The chest kick: off the quay and into the harbour.
 func _setup_t_kick() -> void:
 	indoors()
-	post(0, 7.0, 3.2, Vector3(7.0, 0.0, 7.0))
-	# (A little to one side of straight out, so they come down in open water and not behind
-	# the boats.)
-	_a["m"] = bring("drowned", 7.5, 5.2)
-	_a["m2"] = bring("drowned", 6.4, 5.6)
+	post(0, 7.0, 2.9, Vector3(7.0, 0.0, 7.0))
+	# (Far enough off that they've to come to the boot: any nearer and it's their blow that
+	# lands first. What they fly into is the boat lying there, and then the water.)
+	_a["m"] = bring("drowned", 7.3, 6.0)
+	_a["m2"] = bring("drowned", 6.3, 6.1)
 func _direct_t_kick(t: float) -> void:
 	# (They give ground before the kick, and an upright picture's narrow: a wide lens, to
 	# have room for both, and close, to be inside the lamp post.)
@@ -721,13 +721,21 @@ func _kicked(t: float, from: Vector3, first: Vector3, wide: float, close: float)
 	var m = _a["m"]
 	if at(-0.4, t, "go"):
 		let_go()
-	if living(m):
-		point_at(0, m.pos)
-		if t > 0.25 and not _done.has("kick") and Vector2(m.pos.x - g.fighters[0].global_position.x, m.pos.z - g.fighters[0].global_position.z).length() < 1.8:
-			_done["kick"] = true
-			hands[0]["kick"] = true
-	elif living(_a["m2"]):
-		point_at(0, _a["m2"].pos)
+	# (Between the two of them, and as soon as the nearer's near enough: both go.)
+	var here: Vector3 = g.fighters[0].global_position
+	var far := INF
+	var mid := Vector3.ZERO
+	var n := 0
+	for o in [m, _a["m2"]]:
+		if living(o):
+			mid += o.pos
+			n += 1
+			far = minf(far, Vector2(o.pos.x - here.x, o.pos.z - here.z).length())
+	if n > 0:
+		point_at(0, mid / float(n))
+	if t > 0.25 and not _done.has("kick") and far < 1.95:
+		_done["kick"] = true
+		hands[0]["kick"] = true
 	# (From the side, or the boot's behind their own coat; then round after it as it goes
 	# out over the edge, moving up as it turns so that no lamp post comes across it.)
 	var look: Vector3 = _a.get("look", first)
