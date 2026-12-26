@@ -110,6 +110,8 @@ Start as **Draft** to check the page, then **Public**.
   13. `screenshots/13_the_camp.jpg`: the old camp at night
   14. `screenshots/14_an_evenings_fishing.jpg`: a fish out of the water, off the pier
   15. `screenshots/15_keep_the_light.jpg`: the rock on a squally night, the lamp on a landing
+  16. `screenshots/16_it_opens_its_eyes.jpg`: the kraken's face, from as near as you'd want to
+     be. Worth dragging up near the top
 
 ## The films
 
@@ -147,7 +149,7 @@ editor's image button, between its sections. Three or four in the description is
 6. `gifs/06_build_it.gif`: the horde at the barricades, and the drum.
 7. `gifs/07_the_eel.gif`: the eel comes round the tower. Beside "The rock".
 8. `gifs/08_the_escape.gif`: an arm over the boat. Beside "The Escape".
-9. `gifs/09_the_kraken.gif`: it rears up at the light. Beside "The last night".
+9. `gifs/09_the_kraken.gif`: it opens its eyes, and rears up. Beside "The last night".
 10. `gifs/10_the_lamp_in_its_eyes.gif`: and gets the lamp in its face.
 11. `gifs/11_an_evenings_fishing.gif`: a fish landed. Beside the fishing.
 

@@ -22,6 +22,10 @@ const PALE := Color(0.92, 0.94, 0.96)
 const RISE_CUT := 1.7
 const RISE_CUT2 := 4.4
 const RISE_CUT3 := 5.7
+## The camp's lamps, behind the lens when it's face to face: enough to see it by. They light
+## nothing but the kraken (on a render layer of its own for as long as this lasts).
+const ITS_LAYER := 1 << 10
+const LAMPLIGHT := 5.0
 ## How long it's held on the roar once it has turned on the camp (seconds): its arms stay
 ## clear of the lens that long and more.
 const HOLD := 2.0
@@ -48,6 +52,7 @@ var _kraken_mode := Node.PROCESS_MODE_INHERIT
 var _director_mode := Node.PROCESS_MODE_INHERIT
 var _hud_was := true
 var _from := Vector3.ZERO
+var _glow: OmniLight3D
 # It has turned on the camp: a moment more, and back to the keepers.
 var _going := false
 ## It's dying where it should be, at the light.
@@ -121,6 +126,15 @@ func _ready() -> void:
 		_flashes = [[RISE_CUT - 0.05, 1.0], [RISE_CUT + 0.25, 0.7], [RISE_CUT2 - 0.05, 0.6], [RISE_CUT3 - 0.05, 1.0], [RISE_CUT3 + 0.2, 0.5]]
 		_cues = [[0.2, "sting_deep", -2.0], [RISE_CUT + 0.2, "thunder", -3.0], [RISE_CUT3 + 0.1, "thunder", -4.0]]
 		kraken.body.open_eyes(RISE_CUT3 + 0.05, 0.4)
+		_glow = OmniLight3D.new()
+		_glow.light_color = Color(1.0, 0.8, 0.55)
+		_glow.omni_range = 18.0
+		_glow.light_energy = 0.0
+		_glow.light_cull_mask = ITS_LAYER
+		_glow.process_mode = Node.PROCESS_MODE_ALWAYS
+		main.add_child(_glow)
+		_glow.global_position = kp + Vector3(-10.8, 4.2, -1.6)
+		_its_layer(true)
 		_line.text = "\"It came up on the ninth night, the size of the holm.\"   November 1944"
 		if kraken.has_signal("phase_changed"):
 			kraken.connect("phase_changed", _on_phase)
@@ -267,6 +281,7 @@ func _frame(delta: float) -> void:
 			at = kp + Vector3(-8.8, 3.05, -1.0).lerp(Vector3(-8.3, 3.0, -0.8), k)
 			on = kp + Vector3(0.0, lerpf(4.8, 5.3, k), 0.0)
 			lens = lerpf(57.0, 52.0, k)
+			_glow.light_energy = LAMPLIGHT
 	_cam.global_position = at + tremble
 	_cam.look_at(on, Vector3.UP)
 	_cam.fov = lens
@@ -282,6 +297,10 @@ func _turn_lights(delta: float, on: Vector3, sharp: float) -> void:
 	for sl: Searchlight in get_tree().get_nodes_in_group("searchlights"):
 		if sl.global_position.distance_to(on) < Searchlight.MAX_RANGE - 6.0:
 			sl.look_to(on, delta, sharp)
+
+func _its_layer(on: bool) -> void:
+	for m: MeshInstance3D in kraken.find_children("*", "MeshInstance3D", true, false):
+		m.layers = m.layers | ITS_LAYER if on else m.layers & ~ITS_LAYER
 
 # If the lamp's burning it's held on it to the end: in its eyes, and then on the water
 # where it was. (Nobody else is turning it: the run's over the moment it starts to die.)
@@ -358,6 +377,10 @@ func _hand_over() -> void:
 
 func _restore() -> void:
 	_light_it(0.0)
+	if _glow != null and is_instance_valid(_glow):
+		_glow.queue_free()
+		if is_instance_valid(kraken):
+			_its_layer(false)
 	if is_instance_valid(kraken) and not dying:
 		kraken.process_mode = _kraken_mode
 	if _paused_here and get_tree() != null:

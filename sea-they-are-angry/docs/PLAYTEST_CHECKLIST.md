@@ -13,7 +13,7 @@ Most of what's below has passed the automated tests but hasn't yet been played b
 - [ ] **V, twice:** over the shoulder, then through their eyes. Can you play a whole wave in each? Which do you settle on?
 - [ ] **Can you see what's happening?** Your own ring in a crowd, who's being carried off and where, the slime on the glass: is there ever too much of it?
 - [ ] **The seven.** Do you go after the ones who are taken? Do you mind when you lose one?
-- [ ] **The kraken** (the end of the story): it comes in a storm now. Can you tell what it's doing? Is it frightening?
+- [ ] **The kraken** (the end of the story): it comes in a storm now, and looks you in the face. Is it frightening, or do you want to skip it (any key does)? Once the fight's on, can you tell what it's doing?
 - [ ] **An Evening's Fishing**, one evening, with the mouse and again with a pad if you have one. Is the pull and slack of a fish clear without being told?
 - [ ] **By ear.** Every sound was made or chosen by a program that can't hear. Which are wrong, too loud or too quiet?
 

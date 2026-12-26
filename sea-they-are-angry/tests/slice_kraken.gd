@@ -64,6 +64,10 @@ func _cine_rise(main: Node, kr: Node3D) -> void:
 	var names0 := _names_showing(main)
 	var mode0: int = main.director.process_mode
 	var c = _cine(main, kr, null, false)
+	var glow = c._glow
+	var own := func() -> int:
+		return kr.find_children("*", "MeshInstance3D", true, false).filter(func(m: Node) -> bool: return (m as MeshInstance3D).layers & KrakenCine.ITS_LAYER != 0).size()
+	var lit_up: int = own.call()
 	check(paused and names0 > 0 and _names_showing(main) == 0 and not main.hud.visible, "as it comes the world holds still, and no names (%d) or cards are in the way" % names0)
 	var open := true
 	var seen := [0, 0, 0]
@@ -96,6 +100,8 @@ func _cine_rise(main: Node, kr: Node3D) -> void:
 	check(room > 1.0, "none of its arms comes across the lens (%.1f m off at the nearest)" % room)
 	check(lids[0] > 0.0 and lids[1] < -0.4, "its eyes are shut as we come to its face, and open (%.2f, %.2f)" % lids)
 	check(lit, "a searchlight has found it")
+	await process_frame
+	check(lit_up > 0 and own.call() == 0 and not is_instance_valid(glow), "the lamplight on its face is put away after (%d parts of it were lit)" % lit_up)
 	var parted := 0.0
 	for h: Vector3 in main.atmosphere.fog._holes():
 		if Vector2(h.x - kr.global_position.x, h.y - kr.global_position.z).length() < 1.0:

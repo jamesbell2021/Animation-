@@ -30,7 +30,7 @@ GIFS = {
     "06_build_it": ("build", 5.4, 3.0, 520, 12, "cut"),
     "07_the_eel": ("eel", 1.6, 3.4, 520, 12, "cut"),
     "08_the_escape": ("arm", 1.5, 2.4, 520, 12, "cut"),
-    "09_the_kraken": ("rear", 1.0, 2.6, 520, 12, "cut"),
+    "09_the_kraken": ("eyes", 0.05, 2.6, 520, 12, "cut"),
     "10_the_lamp_in_its_eyes": ("blind", 0.4, 2.8, 520, 12, "cut"),
     "11_an_evenings_fishing": ("f_land", 0.0, 3.0, 520, 12, "cut"),
 }

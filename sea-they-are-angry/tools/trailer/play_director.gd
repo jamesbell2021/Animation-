@@ -22,6 +22,8 @@ const MORE := {
 	"t_eel": {"scene": "rock", "len": 6.0, "warm": 40, "draw": 20},
 	"t_arm": {"scene": "escape", "len": 4.0, "warm": 30, "draw": 20},
 	"back": {"scene": "rock", "len": 3.8, "warm": 30, "draw": 20},
+	"eyes": {"scene": "rock", "len": 2.9, "warm": 180, "draw": 45},
+	"t_eyes": {"scene": "rock", "len": 2.9, "warm": 180, "draw": 45},
 	"t_rise": {"scene": "rock", "len": 4.6, "warm": 30, "draw": 20},
 	"t_blind": {"scene": "rock", "len": 4.4, "warm": 30, "draw": 20},
 }
@@ -508,10 +510,45 @@ func _direct_back(t: float) -> void:
 	var k := t / 3.8
 	shoot(kp + mix(Vector3(16.6, 4.7, 8.6), Vector3(14.6, 4.4, 7.6), k), kp + mix(Vector3(-5.8, 3.6, -0.9), Vector3(-5.2, 4.3, -0.7), k), 48.0)
 
+# And to its face, as the game does it (KrakenCine): it opens its eyes, and turns on the camp.
+# It comes up in its own six seconds, most of them before the take.
+const EYES_FROM := 5.65
+func _setup_eyes() -> void:
+	_setup_rise()
+func _direct_eyes(t: float) -> void:
+	_coming(t)
+	var kp := Vector3(Kraken.RISE_AT.x, Terrain.SEA_LEVEL, Kraken.RISE_AT.y)
+	var k := clampf(t / 2.4, 0.0, 1.0)
+	shoot(kp + Vector3(-8.8, 3.05, -1.0).lerp(Vector3(-8.3, 3.0, -0.8), k), kp + Vector3(0.0, lerpf(4.8, 5.3, k), 0.0), lerpf(57.0, 52.0, k))
+
+# (On a phone there's room for only the one eye: a little above the middle, and the camera
+# goes up after it, late, as it rears.)
+func _setup_t_eyes() -> void:
+	_setup_rise()
+func _direct_t_eyes(t: float) -> void:
+	_coming(t)
+	var kp := Vector3(Kraken.RISE_AT.x, Terrain.SEA_LEVEL, Kraken.RISE_AT.y)
+	var k := clampf(t / 2.4, 0.0, 1.0)
+	var on := kp + Vector3(-2.65, 2.0, -2.3)
+	if _a.has("kr"):
+		on = (_a["kr"].body.eye_points()[1] as Vector3) + Vector3(0.0, -0.4, 0.25)
+	_a["on"] = (_a.get("on", on) as Vector3).lerp(on, 1.0 - exp(-6.0 / fps))
+	shoot(kp + Vector3(-9.2, 3.3, -0.2).lerp(Vector3(-8.3, 3.2, -0.6), k), _a["on"], lerpf(lerpf(42.0, 39.0, k), 62.0, smoothstep(1.3, 1.75, t)))
+
+func _coming(t: float) -> void:
+	if at(-EYES_FROM, t, "rise"):
+		main.story.raise_kraken()
+		_a["kr"] = main.story.kraken
+		if _a["kr"]._bar != null:
+			_a["kr"]._bar.visible = false
+
 func _setup_t_rise() -> void:
 	_setup_rise()
 func _direct_t_rise(t: float) -> void:
 	_direct_rise(t)
+	# (The searchlight by the camera is turned on it too: its beam would be all there is.)
+	for sl: Searchlight in main.camp.searchlights:
+		sl._cone.visible = sl._cone.visible and sl.global_position.distance_to(cam.global_position) > 12.0
 	var k := t / 4.6
 	shoot(mix(Vector3(53.0, 6.4, 10.4), Vector3(54.6, 5.4, 9.6), k), mix(Vector3(68.5, 3.0, 3.6), Vector3(68.5, 4.6, 3.6), k), 56.0)
 

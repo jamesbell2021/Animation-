@@ -1598,7 +1598,8 @@ func _show_webs(delta: float) -> void:
 		var front := w == 3
 		m.set_shader_parameter("one", a.spine.slice(0, WEB_POINTS))
 		m.set_shader_parameter("two", b.spine.slice(0, WEB_POINTS))
-		m.set_shader_parameter("reach", WEB_REACH * _web_reach[w])
+		# (And not run out along those two arms, where all there'd be of it is a strap.)
+		m.set_shader_parameter("reach", (7.5 if front else WEB_REACH) * _web_reach[w])
 		m.set_shader_parameter("hem", (6.0 if front else 9.6) * _web_reach[w])
 		m.set_shader_parameter("middle", middle)
 		m.set_shader_parameter("clock", _t + float(w))

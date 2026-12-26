@@ -4,7 +4,8 @@ Reworked 2026-12-24 after the owner's "rework the animation cut screens etc, mak
 more atmospheric and impressive". The pencil keeper's log is still the game's way of
 telling its story (it was the owner's idea); what changed is that nothing in it stands
 still or silent any more, and that the fast game and the kraken have set pieces of
-their own. Before and after sheets are in `docs/screenshots/cut_*.jpg`.
+their own. Before and after sheets are in `docs/screenshots/cut_*.jpg` (`cut_kraken.jpg` is
+the kraken's two scenes as they are now).
 
 Everything here can be skipped, and none of it plays headless (tests, CI).
 
@@ -58,12 +59,32 @@ a page's move, weather or sound, change its row.
 
 ## The kraken (`scenes/ui/kraken_cine.gd`, called from `scenes/systems/story_rock.gd`)
 
-- **Its coming**: the world holds (the tree is paused, as for the diary) and the camera
-  goes down to a man's height in a boat off the shore, long lens, bars top and bottom,
-  looking up as it rises for its six seconds, lightning showing it, the diary's line
-  under it. Back to the keepers as it turns on the camp. Any key ends it.
-- **Its death**: the same low camera by the light, watching it go down, held until the
-  existing last look at the clearing sky takes over.
+Staged again on 2026-12-26 the way a creature feature stages its monster: a few shots, cut
+on the lightning, and its face kept till the last of them.
+
+- **Its coming** (8 s). The world holds (the tree is paused, as for the diary); the
+  kraken, the weather, the fog and the searchlights go on. Under the guard tower, the
+  lights out over empty water (`RISE_CUT`, 1.7 s). From out at sea, its back coming up
+  between you and all the camp's lamps (`RISE_CUT2`, 4.4 s). From inside the wire, under the
+  lamps (`RISE_CUT3`, 5.7 s). Then from as near as its arms leave room for: its eyes open,
+  it rears up and roars at the camp, and it's held there two seconds (`HOLD`) before the
+  keepers have their view back. The fog tears open round it as it comes, the sea breaks
+  white where it stands, and the searchlights swing round on to it. The diary's line is
+  under it. Any key ends it.
+- **Its death** (7 s). The tower, the beam in its eyes and all its arms going; then from
+  behind it, over the sound, as it goes down (`DEATH_CUT`, 3.5 s) and there's only the
+  light left standing. That is held until the last look at the clearing sky takes over. The
+  lamp burns on after it into the morning, and is put out once the day has come
+  (`StoryRock.LAMP_OUT`).
+- **In both**: nobody's name over their head, no cards, no rings round feet, and
+  achievements wait till it's over (the group `hush`).
+
+Its arms move the same way every time it comes, so where the last camera can stand was
+worked out from where they go. `tests/slice_kraken.gd` runs both scenes and holds them to it:
+each camera stands in the open, what it's there for is in the picture all the way through,
+no arm comes nearer the lens than a metre, its eyes are shut as we come to its face and open
+after, the light's held on it as it dies, and everything is put back when it's done. Move a
+camera and run that.
 
 ## The end and the credits (`scenes/ui/story_end.gd`)
 

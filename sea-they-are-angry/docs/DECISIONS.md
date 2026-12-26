@@ -1241,3 +1241,16 @@ What a player would have had to put up with, found by looking hard at the footag
 - **Fog is drawn before everything else that's see-through** (`FogBank.BEHIND`, a sorting offset on its sheets and on Atmosphere's). A sheet of fog is a kilometre across and has one place in the queue, so half the time it was painted over flames and spray that stood in front of it. What's solid still comes out of it as it should: only the see-through is put in order by hand.
 - **The overhead view leans over the houses** (`HordeCam.among`): the further in among them a keeper is, the steeper it looks. Cutting the roofs away was the other way to do it, and it makes a doll's house of the town.
 - **A pad's A and B are given to the menus in code** (`InputSetup`): this Godot binds the d-pad and the stick to moving about in them, and nothing to pressing. `tests/slice_pad.gd` goes from the title to a game and back with a pad and nothing else.
+
+## 2026-12-26: the kraken's coming and its end
+
+- **It's shown late, and its face last** (`KrakenCine`; the shots are in `docs/CUTSCENES.md`). One long shot of it coming up gave everything away in its first second, from too far off to be frightening.
+- **The fog draws off from it** (`Kraken.fog_hole`, in the group `fog_lights` with the lamps). It came up inside the bank and was a grey shape in grey. The bank goes on while the world is held, or there'd be no hole till after.
+- **The searchlights turn on it**, on nothing at first: that is what they're there for, and they were still sweeping the grass behind it.
+- **In the last shot the camp's lamps are on its face** (`KrakenCine.LAMPLIGHT`): they're just behind the lens, but far too small to reach, and with the sky's light only on its back its face was black round two bright eyes. The light touches nothing else: for those seconds it's on a render layer of its own.
+- **The lamp burns on after it** (`StoryRock.LAMP_OUT`). It went out the moment the kraken died, in the dark, before the day it had been kept for.
+- **No part of its skin wears another's paint.** Its picture is baked and its normal map is in the model's own space, so where the unwrapped skin lay over itself two places shared one, and wrong triangles of light sat on its brow. `unwrap()` in `build_kraken.py` finds every fold and cuts it out into a piece of its own.
+- **Its weed hangs down, whichever way it holds its head** (`kraken_head.gdshader`). The second UV says how far each point stirs and how many metres of the strap hang free. Turned with the head, they stuck out like blades when it reared.
+- **The web between its arms wears the arms' own hide** (`kraken_web.gdshader`) and is lifted only between them; raised at the arms as well, it came out through them. Before the face it's cut high and doesn't run out along the arms: a strap on each was all there was of it there.
+- **The camp's lamps hang from the fence's posts** (`Camp._post_runs`, which puts up the fence as well). The cable had a spacing of its own, and peaked where nothing held it.
+- **A script error fails the full test run** (`tests/run_all.sh`). An error ends the function it's in and nothing else, so a test that tripped over one went on without the rest of its checks and said it had passed.

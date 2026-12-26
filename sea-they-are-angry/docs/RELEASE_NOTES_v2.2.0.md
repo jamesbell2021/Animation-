@@ -27,22 +27,13 @@ harbour light is worth waiting for, too.
   hanging in the sky.)
 - **A blow lights up what it hits** as hard as the blow was, with its skin still showing.
   Things under steady fire used to turn into white cut-outs.
-- **Lightning lights the kraken** when it comes up, and the cloud behind it. It was a grey
-  veil over the whole picture. Reduced flashing, in Settings, now holds for the cut scenes
-  too.
+- **Reduced flashing**, in Settings, now holds for the lightning in the cut scenes too.
 - **The fog bank** runs out to the horizon, and lies behind what's in front of it: it used to
   be ruled in white lines across fire, smoke and spray. A breaking wave has a torn edge of
   foam.
 - **Rain** falls in fine streaks that shine under a lamp and in the flash of a gun.
-- **The kraken comes in a storm**, always. Its night had the weather of any other, and could
-  be a calm one. The storm's low cloud is over the whole of it now, lit from inside by the
-  lightning.
 - **Squall and storm nights on the rock can be seen into**: slate and silver, with the mist
   torn off the ground, where they were one dark navy blue.
-- **The kraken's fight is framed as a duel.** The camera stands back to hold the tower and
-  the thing come for it in one picture, and its skin can be made out from up there: slate and
-  rust, wet, with weed and barnacles on it. What comes out of it when it's hurt is ropes and
-  gobbets. (It bled pale plastic balls.)
 - **The story's lamps land.** Where the beam comes down there's a blazing pool of it, as big
   as the patch it burns, and what's in it stands out dark and smoking against the light. It
   was weaker on the ground than the moon.
@@ -54,6 +45,25 @@ harbour light is worth waiting for, too.
   of the middle, and then it rains back down. It used to land without a splash. Every other
   big splash in the game is made of the same water. Where the arm stands up out of the sea it
   breaks white round it, and what it brought up with it runs back down its skin.
+
+## The last night
+
+- **It looks at you.** The kraken's coming is staged again: the camp's searchlights out over
+  empty water, its back coming up between you and all the lamps, and then its face, as near
+  as its arms leave room for, opening its eyes. The fog tears open round it, the sea breaks
+  white, and the lights swing round on to it.
+- **The kraken comes in a storm**, always. Its night had the weather of any other, and could
+  be a calm one. The storm's low cloud is over the whole of it now, lit from inside by the
+  lightning, and so is the thing itself.
+- **It's a finer animal**: a face that stands being looked at from up close, weed that hangs
+  off it in straps and drips, and a wet, ragged web of skin between its arms.
+- **The kraken's fight is framed as a duel.** The camera stands back to hold the tower and
+  the thing come for it in one picture, and its skin can be made out from up there: slate and
+  rust, wet, with weed and barnacles on it. What comes out of it when it's hurt is ropes and
+  gobbets. (It bled pale plastic balls.)
+- **It goes down with the lamp on it**: the beam in its eyes and all its arms going, then
+  from behind it, till there's only the light left standing. The lamp burns on into the
+  morning, and is put out once the day has come.
 
 ## Hold the Town
 
@@ -97,6 +107,7 @@ harbour light is worth waiting for, too.
 
 - **A gamepad works in every menu**: A presses, B goes back. It could move about in them and
   press nothing. And on the pier, leaning the rod with the right stick no longer casts it.
+- **Warnings fit the screen.** A long one ran off both sides of it.
 - "Wave 7" and "The light is ready" are smaller, and higher up. There's no name over you
   when you're the only one playing, and names are smaller when there are more.
 - A soft dark along the top of the screen, so the wave and the seven can be read against
@@ -114,7 +125,7 @@ harbour light is worth waiting for, too.
 - The game has an icon: a face you'll get to know.
 - The Creel has its sign up, a lobster and the pot he's just walked out of, and it swings in
   the wind. It was a blank board. The street lamps have proper hoods, and their moths have
-  wings.
+  wings. The camp's string of lamps hangs from the fence's posts.
 
 ## Known
 
