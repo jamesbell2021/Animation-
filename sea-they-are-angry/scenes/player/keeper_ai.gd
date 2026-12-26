@@ -69,6 +69,9 @@ func _init(k: Player = null, r: String = "light") -> void:
 	role = r
 	name = "KeeperAI"
 
+func _enter_tree() -> void:
+	add_to_group("keeper_minds")
+
 func _physics_process(delta: float) -> void:
 	if keeper == null or not is_instance_valid(keeper) or not Run.active:
 		return
@@ -95,6 +98,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_act(delta)
 	_steer(delta)
+	_give_way()
 
 # ---- choosing what to do ----
 
@@ -166,6 +170,13 @@ func _keep_gathering() -> bool:
 		return true
 	return false
 
+# Another helper is seeing to this already: they don't both go for the same thing.
+func _spoken_for(what: Node) -> bool:
+	for m: KeeperAI in get_tree().get_nodes_in_group("keeper_minds"):
+		if m != self and m._task_target == what and m.keeper != null and is_instance_valid(m.keeper) and m.keeper.ai and not m.keeper.downed:
+			return true
+	return false
+
 func _set_task(t: String, target: Node, where: Vector3) -> void:
 	if t != _task or target != _task_target:
 		_dwell = 0.0
@@ -180,14 +191,14 @@ func _day_light() -> void:
 		_set_task("repair", fix, _work_point(fix))
 		return
 	var lamp := keeper.lamp
-	if lamp != null and lamp.fuel < Lamp.FUEL_MAX - 30.0 and lamp.lighthouse.work_kind() == "can":
+	if lamp != null and lamp.fuel < Lamp.FUEL_MAX - 30.0 and lamp.lighthouse.work_kind() == "can" and not _spoken_for(lamp.lighthouse):
 		_set_task("refuel", lamp.lighthouse, KeeperNav.door_point())
 		return
 	if _fetch_salvage(0):
 		return
 	# Nothing to eat in the store: boil what the beds can spare (eggs, kelp past a few).
 	var cot := _cottage()
-	if cot != null and Stock.get_amount("food") == 0 and (Stock.can_afford(Cottage.EGGS_MEAL) or Stock.get_amount("seaweed") >= KELP_KEEP + 3):
+	if cot != null and not _spoken_for(cot) and Stock.get_amount("food") == 0 and (Stock.can_afford(Cottage.EGGS_MEAL) or Stock.get_amount("seaweed") >= KELP_KEEP + 3):
 		_set_task("cook", cot, (cot as Node3D).global_position)
 		return
 	var bed := _garden_to_work()
@@ -212,20 +223,20 @@ const HARBOUR_POSTS := [Vector2(-15.0, 3.0), Vector2(15.0, 3.0), Vector2(26.0, 1
 func _harbour(night: bool) -> void:
 	var lamp := keeper.lamp
 	if night and role == "light" and lamp != null:
-		var taken := lamp.operator != null and is_instance_valid(lamp.operator) and lamp.operator != keeper
+		var taken := (lamp.operator != null and is_instance_valid(lamp.operator) and lamp.operator != keeper) or _spoken_for(lamp)
 		if not taken:
 			_set_task("lamp", lamp, KeeperNav.door_point())
 			return
 	var gen := _generator()
-	if gen != null and gen.work_kind() == "can" and gen.fuel < Generator.FUEL_MAX - Generator.CAN_UNITS:
+	if gen != null and gen.work_kind() == "can" and gen.fuel < Generator.FUEL_MAX - Generator.CAN_UNITS and not _spoken_for(gen):
 		_set_task("generator", gen, gen.global_position + Vector3(0.0, 0.0, 2.4))
 		return
 	# The harbour light: mended when it's been hit (it can't be refuelled till it is),
 	# kept full by day, and never let run dry in the night.
-	if lamp != null and lamp.lighthouse.work_kind() == "hammer" and (not night or lamp.fuel < 40.0 or role == "lamps"):
+	if lamp != null and lamp.lighthouse.work_kind() == "hammer" and (not night or lamp.fuel < 40.0 or role == "lamps") and not _spoken_for(lamp.lighthouse):
 		_set_task("repair", lamp.lighthouse, KeeperNav.door_point())
 		return
-	if lamp != null and lamp.fuel < (25.0 if night else Lamp.FUEL_MAX - 15.0) and lamp.lighthouse.work_kind() == "can":
+	if lamp != null and lamp.fuel < (25.0 if night else Lamp.FUEL_MAX - 15.0) and lamp.lighthouse.work_kind() == "can" and not _spoken_for(lamp.lighthouse):
 		_set_task("refuel", lamp.lighthouse, KeeperNav.door_point())
 		return
 	# The last night, the one who walks the lamps keeps the kirk doors instead: mends
@@ -255,7 +266,7 @@ func _harbour(night: bool) -> void:
 		return
 	if not night:
 		# The bell rope, when there's scrap to spare beyond a lamp's mending.
-		if kirk != null and role == "lamps" and not Run.bell_mended and Stock.get_amount("scrap") >= 3:
+		if kirk != null and role == "lamps" and not Run.bell_mended and Stock.get_amount("scrap") >= 3 and not _spoken_for(kirk):
 			_set_task("bell", kirk, kirk.door_point())
 			return
 		if _fetch_salvage(0):
@@ -295,7 +306,7 @@ func _dark_lamp() -> Node3D:
 	var best: Node3D = null
 	var best_d := INF
 	for l in get_tree().get_nodes_in_group("street_lamps"):
-		if l.on or l.hp <= 0:
+		if l.on or l.hp <= 0 or _spoken_for(l):
 			continue
 		var d := Geo.flat_dist(l.global_position, keeper.global_position)
 		if d < best_d:
@@ -305,19 +316,19 @@ func _dark_lamp() -> Node3D:
 
 func _night_light() -> void:
 	var lamp := keeper.lamp
-	var on_lamp := lamp != null and lamp.operator != null and is_instance_valid(lamp.operator) and lamp.operator != keeper
+	var on_lamp := lamp != null and ((lamp.operator != null and is_instance_valid(lamp.operator) and lamp.operator != keeper) or _spoken_for(lamp))
 	if not on_lamp and lamp != null:
 		_set_task("lamp", lamp, KeeperNav.door_point())
 		return
 	# Somebody else has the lamp: see it doesn't run dry under them.
-	if lamp != null and lamp.fuel < 30.0 and lamp.lighthouse.work_kind() == "can":
+	if lamp != null and lamp.fuel < 30.0 and lamp.lighthouse.work_kind() == "can" and not _spoken_for(lamp.lighthouse):
 		_set_task("refuel", lamp.lighthouse, KeeperNav.door_point())
 		return
 	_set_task("ledge", null, Terrain.ledge_point(POST_S))
 
 func _day_camp() -> void:
 	var gen := _generator()
-	if gen != null and gen.work_kind() != "":
+	if gen != null and gen.work_kind() != "" and not _spoken_for(gen):
 		_set_task("generator", gen, gen.global_position)
 		return
 	# Mend the camp after a raid: the wire, the huts, the greenhouse.
@@ -345,7 +356,7 @@ func _day_camp() -> void:
 func _night_camp() -> void:
 	var gen := _generator()
 	# The camp dark with diesel in the store: get it running first.
-	if gen != null and not gen.running and gen.work_kind() == "can":
+	if gen != null and not gen.running and gen.work_kind() == "can" and not _spoken_for(gen):
 		_set_task("generator", gen, gen.global_position)
 		return
 	var light := _pick_light()
@@ -772,7 +783,7 @@ func _cottage() -> Node:
 # back for mending the garden).
 func _garden_to_work() -> Node3D:
 	for n in get_tree().get_nodes_in_group("interactable"):
-		if n is GardenPlot and n.is_open and n.interact_prompt() != "":
+		if n is GardenPlot and n.is_open and n.interact_prompt() != "" and not _spoken_for(n):
 			var st: int = n.state()
 			if st == GardenPlot.RIPE or (st == GardenPlot.BARE and Stock.get_amount("seaweed") > 1):
 				return n
@@ -782,7 +793,7 @@ func _garden_to_work() -> Node3D:
 func _plot_to_work() -> Node3D:
 	for p in get_tree().get_nodes_in_group("camp_plots"):
 		var s: int = p.state()
-		if s == CampPlot.RIPE or (s == CampPlot.BARE and Stock.get_amount("seeds") > 0):
+		if (s == CampPlot.RIPE or (s == CampPlot.BARE and Stock.get_amount("seeds") > 0)) and not _spoken_for(p):
 			return p
 	return null
 
@@ -813,7 +824,7 @@ func _pick_light() -> Searchlight:
 	var best: Searchlight = null
 	var best_d := INF
 	for sl in lights:
-		if sl.operator != null and sl.operator != keeper:
+		if (sl.operator != null and sl.operator != keeper) or _spoken_for(sl):
 			continue
 		var ref: Vector3 = near.global_position if near != null else Terrain.holm_beach_point(0, 0.8)
 		var d := Geo.flat_dist(sl.global_position, ref)
@@ -840,7 +851,23 @@ func _go(where: Vector3) -> void:
 	_stuck_t = 0.0
 
 func _arrived() -> bool:
-	return _goal != Vector3.INF and _route.size() <= 1 and Geo.flat_dist(keeper.global_position, _goal) <= ARRIVE
+	return _goal != Vector3.INF and _route.size() <= 1 and Geo.flat_dist(keeper.global_position, _goal) <= ARRIVE + _beside(_goal)
+
+# How much further off will do, if somebody's standing there already: beside them.
+func _beside(spot: Vector3) -> float:
+	return 0.55 if Elbows.taken(keeper, spot) else 0.0
+
+# A step aside for whoever they've come up against.
+func _give_way() -> void:
+	if keeper.is_climbing() or keeper.operating or keeper.manning != null:
+		return
+	var by := Elbows.push(keeper, Elbows.MAN, 1.0, Elbows.PEOPLE)
+	if by.length() < 0.05:
+		return
+	var p := keeper.global_position + by.normalized() * 0.3
+	if absf(Terrain.height_at(p.x, p.z) - Terrain.height_at(keeper.global_position.x, keeper.global_position.z)) > 0.5:
+		return
+	keeper.ai_move = (keeper.ai_move + Vector2(by.x, by.z) * 7.0).limit_length(1.0)
 
 func _steer(delta: float) -> void:
 	var p := keeper.global_position
@@ -875,7 +902,7 @@ func _steer(delta: float) -> void:
 	if target != Vector3.INF and _route.size() <= 1 and _task != "fight":
 		# (Nor go to stand under one.)
 		target = _off_the_dead(target)
-	if target == Vector3.INF or Geo.flat_dist(p, target) <= ARRIVE * 0.6:
+	if target == Vector3.INF or Geo.flat_dist(p, target) <= ARRIVE * 0.6 + _beside(target):
 		keeper.ai_move = Vector2.ZERO
 		_look_down -= delta
 		if _look_down <= 0.0:
@@ -914,8 +941,14 @@ func _off_the_dead(p: Vector3) -> Vector3:
 		return p
 	return to
 
-# How they go, `way` being straight there: round one of the dead that's in it, not over it.
+# How they go, `way` being straight there: round one of the dead that's in it, not over it;
+# and round anybody standing in it, or coming the other way.
 func _round_the_dead(p: Vector3, way: Vector2) -> Vector2:
+	var who := Elbows.in_the_way(keeper, way, 1.7, Elbows.MAN * 1.9)
+	if who != Vector3.INF and _task != "fight":
+		var at := Vector2(who.x - p.x, who.z - p.z)
+		var left := way.cross(at)
+		return way.rotated((-1.0 if left > 0.05 else 1.0) * lerpf(1.1, 0.35, clampf((at.length() - 0.6) / 1.1, 0.0, 1.0)))
 	for e in get_tree().get_nodes_in_group("fallen"):
 		var c := (e as Enemy).rig.ragdoll_centre()
 		var to := Vector2(c.x - p.x, c.z - p.z)
@@ -988,7 +1021,7 @@ func _nearest_fixable(holm: bool) -> Node:
 	for s in get_tree().get_nodes_in_group("structures"):
 		if not (s is Structure) or s is Lighthouse:
 			continue
-		if s.work_kind() != "hammer" or Terrain.holm_side(s.global_position.x, s.global_position.z) != holm:
+		if s.work_kind() != "hammer" or Terrain.holm_side(s.global_position.x, s.global_position.z) != holm or _spoken_for(s):
 			continue
 		var d := Geo.flat_dist(s.global_position, keeper.global_position)
 		if d < best_d:
@@ -1001,7 +1034,7 @@ func _nearest_scavenge(holm: bool) -> Node3D:
 	var best: Node3D = null
 	var best_d := INF
 	for sp in get_tree().get_nodes_in_group("interactable"):
-		if not (sp is ScavengePoint) or not sp.available:
+		if not (sp is ScavengePoint) or not sp.available or _spoken_for(sp):
 			continue
 		if Terrain.on_holm(sp.global_position.x, sp.global_position.z) != holm:
 			continue
@@ -1018,7 +1051,7 @@ func _fetch_salvage(island: int) -> bool:
 	var best_d := INF
 	for s in get_tree().get_nodes_in_group("salvage"):
 		var n := s as Node3D
-		if n == null or n.is_queued_for_deletion() or Terrain.island_of(n.global_position.x, n.global_position.z) != island:
+		if n == null or n.is_queued_for_deletion() or Terrain.island_of(n.global_position.x, n.global_position.z) != island or _spoken_for(n):
 			continue
 		var d := Geo.flat_dist(n.global_position, keeper.global_position)
 		if d < best_d:

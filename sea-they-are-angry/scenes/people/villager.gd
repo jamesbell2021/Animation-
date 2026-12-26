@@ -246,9 +246,37 @@ func _set_prey(on: bool) -> void:
 func _dark() -> bool:
 	return Cycle.phase == Cycle.Phase.DUSK or Cycle.phase == Cycle.Phase.NIGHT
 
+## The way they're going (x, z; m/s), for whoever has to get by them (Elbows).
+var going := Vector2.ZERO
+## How fast they move to let somebody by, at the most (m/s).
+const ASIDE := 2.4
+
+## How much of the way they give: hardly any while they're talking, or fighting.
+func gives_way() -> float:
+	return 0.15 if talking != null or fighting else 1.0
+
+# A step out of the way of whoever they've come up against, if there's ground to step on:
+# how fast they went.
+func _give_way(delta: float) -> float:
+	var by := Elbows.push(self, Elbows.MAN, gives_way(), Elbows.PEOPLE)
+	if by.length() < 0.02:
+		return 0.0
+	var step := (by * minf(1.0, delta * 9.0)).limit_length(ASIDE * delta)
+	var p := global_position + step
+	var h := Terrain.height_at(p.x, p.z)
+	if not Terrain.walkable(p.x, p.z) or absf(h - global_position.y) > 0.3:
+		return 0.0
+	var chest := global_position + Vector3(0.0, 1.0, 0.0)
+	var q := PhysicsRayQueryParameters3D.create(chest, chest + by.normalized() * 0.4, 4)
+	if not get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+		return 0.0
+	global_position = Vector3(p.x, h, p.z)
+	return step.length() / delta
+
 func _physics_process(delta: float) -> void:
 	if state == "lost" or state == "aboard" or state == "inside":
 		return
+	var was := global_position
 	_set_prey(exposed() and _dark() and Run.active and not fighting)
 	_help_t = maxf(0.0, _help_t - delta)
 	if Engine.get_physics_frames() % 60 == 0:
@@ -279,6 +307,9 @@ func _physics_process(delta: float) -> void:
 			moving = _speed
 	else:
 		_stand(delta)
+	if visible and is_inside_tree():
+		moving = maxf(moving, _give_way(delta))
+	going = Vector2(global_position.x - was.x, global_position.z - was.z) / maxf(delta, 0.001)
 	if rig != null:
 		rig.rotation.y = _yaw
 		rig.locomote(moving)

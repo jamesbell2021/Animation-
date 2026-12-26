@@ -1,7 +1,8 @@
 extends SceneTree
 ## Nothing goes through anything: creatures go over a fence and round a house, never through,
 ## whether they're coming or going; the camp's gate stands open and solid; one knocked flat gets
-## up where it landed; the dead lie, go out and melt away; and nobody stands in them.
+## up where it landed; the dead lie, go out and melt away; and nobody stands in them, nor in
+## one another.
 ## Run: godot --headless --path . --script res://tests/slice_through.gd
 
 var fails := 0
@@ -254,6 +255,74 @@ func _go() -> void:
 		saw["going"] = maxf(saw["going"], float(f) if f != null else 0.0)
 		return false, 700)
 	check(not is_instance_valid(dead) and saw["going"] > 0.9, "and then it melts away (%.2f), and is gone" % saw["going"])
+
+	# ---- elbow room ----
+	# Two of them set down in the same place, both making for the same thing.
+	var pair := []
+	for i in 2:
+		pair.append(_bring("bloated", _at(-15.0, 0.6), &"Approach"))
+	await _wait(100)
+	saw = {"near": INF}
+	for i in 120:
+		saw["near"] = minf(saw["near"], Geo.flat_dist(pair[0].global_position, pair[1].global_position))
+		await physics_frame
+	check(saw["near"] > 0.7, "two creatures in the same place come apart, and stay so (%.2f m)" % saw["near"])
+	var come := minf(Geo.flat_dist(pair[0].global_position, _at(-15.0, 0.6)), Geo.flat_dist(pair[1].global_position, _at(-15.0, 0.6)))
+	for e in pair:
+		e.queue_free()
+	await _wait(2)
+	check(come > 1.4, "and both get on (%.1f m)" % come)
+	var minds := []
+	for k in get_nodes_in_group("player"):
+		if k.ai:
+			minds.append(k.get_node("KeeperAI"))
+	for m in minds:
+		m._task = ""
+		m._task_target = null
+		m._route.clear()
+		m._goal = Vector3.INF
+		m.set_physics_process(true)
+	var a = minds[0].keeper
+	var b = minds[1].keeper
+	# One spot, and both of them wanting it.
+	a.global_position = _at(45.0, 3.0)
+	b.global_position = _at(45.0, 5.0)
+	var spot := _at(48.5, 4.0)
+	for m in minds:
+		m._think = 99.0
+		m._go(spot)
+	await _wait(150)
+	var off := Geo.flat_dist(a.global_position, b.global_position)
+	check(off > 0.5 and minds[0]._arrived() and minds[1]._arrived(), "two helpers bound for one spot stand beside each other at it (%.2f m)" % off)
+	# Head on.
+	a.global_position = _at(44.0, 4.0)
+	b.global_position = _at(50.0, 4.0)
+	minds[0]._go(_at(50.0, 4.0))
+	minds[1]._go(_at(44.0, 4.0))
+	saw = {"near": INF}
+	var past := await _until(func() -> bool:
+		saw["near"] = minf(saw["near"], Geo.flat_dist(a.global_position, b.global_position))
+		return a.global_position.x > 49.0 and b.global_position.x < 45.0, 300)
+	check(past and saw["near"] > 0.45, "two who meet head on go by each other (%.2f m)" % saw["near"])
+	# On top of the person playing: it's the helper that moves.
+	for m in minds:
+		m._route.clear()
+		m._goal = Vector3.INF
+	p.global_position = _at(47.0, 6.5)
+	p.velocity = Vector3.ZERO
+	await _wait(10)
+	var stood: Vector3 = p.global_position
+	a.global_position = stood + Vector3(0.1, 0.0, 0.0)
+	await _wait(60)
+	check(Geo.flat_dist(a.global_position, p.global_position) > 0.5 and Geo.flat_dist(p.global_position, stood) < 0.03, "a helper makes room for the person playing, and not the other way about (%.2f m)" % Geo.flat_dist(a.global_position, p.global_position))
+	# And there's no sense in both of them going for the same thing.
+	var thing = minds[0]._nearest_scavenge(true)
+	if thing != null:
+		minds[0]._set_task("gather", thing, thing.global_position)
+		minds[1]._set_task("", null, b.global_position)
+		check(minds[1]._nearest_scavenge(true) != thing, "what one helper's gone for the other leaves to them")
+	else:
+		check(false, "something washed up on the holm to gather")
 
 	print("%d passed, %d failed" % [passes, fails])
 	print("ALL PASS" if fails == 0 else "FAILED: %d" % fails)

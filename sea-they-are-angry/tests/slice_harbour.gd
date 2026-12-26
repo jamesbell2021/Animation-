@@ -72,9 +72,14 @@ func _go() -> void:
 	check(main.spawner.night_table(1)[0]["kind"] == "B" and not main.spawner.night_table(5).any(func(e): return e["kind"] == "E"), "its nights start further down the table, and no Eel comes into the harbour")
 
 	# The generator and the lamps.
+	# (The helpers are to leave them to us; and what they've seen to already is undone.)
 	for k in main.players:
 		if k.ai:
 			k.get_node("KeeperAI").process_mode = Node.PROCESS_MODE_DISABLED
+			k.ai_move = Vector2.ZERO
+	for l in main.lamps:
+		l.on = false
+	run.lamps_on.clear()
 	var gen: Generator = main.generator
 	var lamp: StreetLamp = main.lamps[1]
 	check(gen.fuel < 20.0 and not lamp.on and lamp.interact_prompt().begins_with("[E] Switch in"), "the generator is nearly dry and the lamps are switched out")
@@ -97,6 +102,25 @@ func _go() -> void:
 		await physics_frame
 	var fwd: Vector3 = -wv.rig.global_transform.basis.z if wv.rig != null else Vector3.RIGHT
 	check(wv.global_position.x > -5.9 and Vector2(fwd.x, fwd.z).normalized().dot(Vector2(1.0, 0.0)) > 0.8, "a villager walking east faces east")
+	# Two of them going the same way don't walk in one another, and make room for a keeper.
+	var wv2: Villager = main.villagers[1]
+	var was_at2: Vector3 = wv2.global_position
+	var was_state2: String = wv2.state
+	wv.place(Vector3(-6.0, 0.0, 2.6))
+	wv2.place(Vector3(-6.05, 0.0, 2.6))
+	wv.walk_to(Vector3(20.0, 0.0, 2.6))
+	wv2.walk_to(Vector3(20.0, 0.0, 2.6))
+	await _wait(80)
+	var closest := INF
+	for i in 80:
+		closest = minf(closest, Geo.flat_dist(wv.global_position, wv2.global_position))
+		await physics_frame
+	check(closest > 0.42 and wv.global_position.x > -3.0 and wv2.global_position.x > -3.0, "two of them on the same way don't walk in one another (%.2f m)" % closest)
+	wv2.place(was_at2, was_state2)
+	var stood: Vector3 = p.global_position
+	wv.place(p.global_position + Vector3(0.08, 0.0, 0.0))
+	await _wait(60)
+	check(Geo.flat_dist(wv.global_position, p.global_position) > 0.45 and Geo.flat_dist(stood, p.global_position) < 0.03, "and one makes room for a keeper (%.2f m)" % Geo.flat_dist(wv.global_position, p.global_position))
 	wv.place(was_at, was_state)
 	# The boats hauled up the strand are solid, and the paths go round them.
 	var hulls := main.find_children("Hull", "StaticBody3D", true, false).size()

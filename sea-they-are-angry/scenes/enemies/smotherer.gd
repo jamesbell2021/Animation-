@@ -109,6 +109,9 @@ func light_probe_points() -> Array:
 		return []
 	return super.light_probe_points()
 
+func takes_room() -> bool:
+	return super.takes_room() and not state in [&"Climb", &"Smother", &"Fall", &"Stunned"]
+
 func is_on_tower() -> bool:
 	return state == &"Climb" or state == &"Smother"
 

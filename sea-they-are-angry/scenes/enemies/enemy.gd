@@ -28,6 +28,10 @@ const FALL_HURT_FROM := 1.2
 const FALL_DMG_PER_M := 14.0
 const KNOCKBACK := 3.0
 const KNOCKBACK_DECAY := 8.0
+## How hard they shoulder one another aside (m/s for each metre one's into the next), and
+## the most of it.
+const JOSTLE := 7.0
+const JOSTLE_MOST := 1.3
 const DETOUR_TIME := 0.8
 # Heights on the body the lamp tests against its cone: feet, waist, head.
 const LIGHT_PROBE_HEIGHTS := [0.3, 1.0, 1.8]
@@ -562,6 +566,9 @@ func _physics_process(delta: float) -> void:
 	_tip_over(_vault.tilt if _vault != null else 0.0, _vault.pivot if _vault != null else (0.25 if crawls() else Vault.HIPS), delta)
 	velocity += _knock
 	_knock = _knock.move_toward(Vector3.ZERO, KNOCKBACK_DECAY * delta)
+	if takes_room():
+		# They crowd in, but not into each other.
+		velocity += (Elbows.push(self, room(), gives_way(), Elbows.CREATURES) * JOSTLE).limit_length(JOSTLE_MOST)
 	move_and_slide()
 	# Ink hides it, except while the beam is on it.
 	if inked > 0.0:
@@ -924,6 +931,20 @@ func _drop_off() -> void:
 
 func _lift() -> float:
 	return _vault.lift if _vault != null else 0.0
+
+## Whether it has to be gone round by the others of them (Elbows): not while it's coming up
+## out of the sea, lying down, or up in the air.
+func takes_room() -> bool:
+	return hp > 0 and _vault == null and not state in [&"Emerge", &"Ragdoll", &"GetUp", &"Dead"]
+
+## How big round it is, among them.
+func room() -> float:
+	return _girth()
+
+## How much of the way it gives: the big ones little, and one that's busy hardly any.
+func gives_way() -> float:
+	var g := _girth()
+	return clampf(0.25 / (g * g), 0.05, 1.0) * (1.0 if state in [&"Approach", &"Stalk", &"Retreat", &"BackOff"] else 0.15)
 
 func _girth() -> float:
 	if _broad <= 0.0:
