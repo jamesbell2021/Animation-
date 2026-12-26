@@ -45,6 +45,10 @@ func _ready() -> void:
 			_build_seaweed()
 		"oil":
 			_build_oil()
+		"food":
+			_build_food()
+		"poison":
+			_build_poison()
 		_:
 			Geo.box(_mesh, Vector3(0.9, 0.35, 0.6), COLORS.get(kind, Color.GRAY), Vector3(0.0, 0.175, 0.0))
 	Bake.fold(_mesh)
@@ -251,6 +255,49 @@ func _build_shells() -> void:
 		k.rod("iron", a - d * 0.034, a - d * 0.018, 0.021, Color(0.72, 0.56, 0.22), 10)
 	k.finish(_mesh)
 	Look.twinkle(_mesh, Vector3(0.0, 0.16, 0.0), Color(1.0, 0.85, 0.6))
+
+# A creel's worth of fish at the tideline: the basket on its side where the last wave left
+# it, and what was in it slid out over the stones.
+func _build_food() -> void:
+	var k := MeshKit.new()
+	# (Its mouth is toward +x, and downhill.)
+	var lie := Basis(Vector3.UP, 0.15) * Basis(Vector3.BACK, -1.42)
+	var from := Vector3(-0.50, 0.215, 0.0)
+	var cane := Color(0.50, 0.37, 0.20)
+	k.turned("sack", from, [[0.0, 0.0], [0.17, 0.0], [0.20, 0.06], [0.235, 0.36], [0.222, 0.36], [0.185, 0.07], [0.0, 0.03]], cane, 20, lie)
+	for q: Array in [[0.012, 0.175], [0.13, 0.212], [0.245, 0.224], [0.36, 0.232]]:
+		k.torus("rope", float(q[1]), 0.013, from + lie * Vector3(0.0, float(q[0]), 0.0), cane.darkened(0.22), lie, 22, 6)
+	for i in 14:
+		var a := TAU * float(i) / 14.0
+		k.rod("rope", from + lie * Vector3(cos(a) * 0.184, 0.01, sin(a) * 0.184), from + lie * Vector3(cos(a) * 0.236, 0.36, sin(a) * 0.236), 0.0065, cane.darkened(0.30), 5)
+	k.hang("rope", from + lie * Vector3(0.232, 0.34, 0.0), from + lie * Vector3(-0.232, 0.34, 0.0), 0.30, 0.011, Color(0.62, 0.55, 0.40), 9, 6)
+	k.finish(_mesh)
+	for q: Array in [["cod", 0.62, Vector3(0.10, 0.075, 0.03), 0.10], ["haddock", 0.46, Vector3(0.16, 0.060, -0.20), 0.65], ["mackerel", 0.36, Vector3(0.28, 0.045, 0.24), -0.55], ["mackerel", 0.34, Vector3(0.44, 0.042, -0.02), 1.35],
+			["herring", 0.28, Vector3(0.38, 0.036, -0.36), 0.2], ["mackerel", 0.35, Vector3(-0.22, 0.10, 0.05), 0.15], ["herring", 0.27, Vector3(0.52, 0.034, 0.34), 0.95], ["haddock", 0.42, Vector3(-0.16, 0.13, -0.04), -0.12]]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = Gull.parts_of(String(q[0]))["fish"]
+		var m := Shoal.skin(String(q[0]))
+		m.set_shader_parameter("alone", true)
+		m.set_shader_parameter("under", 0.0)
+		m.set_shader_parameter("lone", Vector4(float(q[1]) * 9.0, 0.0, 0.0, 1.0))
+		m.set_shader_parameter("bend", sin(float(q[3]) * 7.0) * 0.14)
+		mi.material_override = m
+		mi.basis = (Basis(Vector3.UP, PI * 0.5 + float(q[3])) * Basis(Vector3.BACK, PI * 0.5 * (1.0 if float(q[3]) > 0.0 else -1.0))).scaled(Vector3.ONE * float(q[1]))
+		mi.position = q[2]
+		_mesh.add_child(mi)
+	Look.twinkle(_mesh, Vector3(0.1, 0.34, 0.0), Color(1.0, 0.95, 0.85))
+
+# The camp's own rat poison: a box of the yellow tins, one of them out of it.
+func _build_poison() -> void:
+	var k := MeshKit.new()
+	var lie := Basis(Vector3.UP, -0.3)
+	Furniture.crate(k, Transform3D(lie, Vector3.ZERO), 0.50, 0.34, 0.17, Color(0.36, 0.38, 0.27))
+	var big := Basis.from_scale(Vector3.ONE * 1.55)
+	for q: Array in [[Vector3(-0.14, 0.015, -0.06), 0.3], [Vector3(0.05, 0.015, -0.07), -0.4], [Vector3(-0.05, 0.015, 0.08), 2.7]]:
+		Furniture.poison(k, Transform3D(lie * Basis(Vector3.UP, float(q[1])) * big, lie * (q[0] as Vector3)))
+	Furniture.poison(k, Transform3D(Basis(Vector3.UP, 0.7) * Basis(Vector3.BACK, PI * 0.5) * Basis(Vector3.UP, 1.4) * big, Vector3(0.40, 0.085, 0.16)))
+	k.finish(_mesh, {"tinware": Look.vertex_mat(0.4)})
+	Look.twinkle(_mesh, Vector3(0.0, 0.30, 0.0), Color(1.0, 0.9, 0.5))
 
 # A rusted tin box, its lid off, a sheaf of damp pages in it.
 func _build_notes() -> void:

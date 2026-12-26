@@ -10,8 +10,12 @@ uniform float froth : hint_range(0.0, 1.0) = 0.0;
 // Half its length and half its width, in metres.
 uniform vec2 half_size = vec2(3.0, 1.4);
 uniform float sea_y = -0.35;
-uniform float calm = 1.0;
 uniform float odd = 0.0;
+// How much of the fog's own light its froth catches.
+uniform float in_fog = 0.0;
+// Another sea than waves.gdshaderinc's (w 1): how high it stands at the middle of it, and how
+// it slopes there, along x and z.
+uniform vec4 lies = vec4(0.0);
 uniform sampler2D foam_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 foam : source_color = vec3(0.56, 0.61, 0.61);
 uniform vec3 deep : source_color = vec3(0.012, 0.035, 0.040);
@@ -22,6 +26,7 @@ varying float risen;
 varying vec3 upward;
 
 #include "res://shaders/waves.gdshaderinc"
+#include "res://shaders/shore.gdshaderinc"
 
 // Water shouldered up from under, in cells `size` across, each going off again and again in
 // its own time and never twice in the same spot. x, how high it stands; y, the white of it
@@ -70,14 +75,16 @@ float lift(vec2 p) {
 void vertex() {
 	spot = VERTEX.xz * 2.0 * half_size * 1.12;
 	vec4 w = MODEL_MATRIX * vec4(spot.x, 0.0, spot.y, 1.0);
-	vec2 slope;
-	float y = sea_swell(w.xz, slope).y * calm;
+	float y = lies.w > 0.5 ? lies.x + dot(lies.yz, w.xz - MODEL_MATRIX[3].xz) : sea_stands(w.xz);
 	risen = lift(spot);
 	float hx = lift(spot + vec2(0.12, 0.0));
 	float hz = lift(spot + vec2(0.0, 0.12));
 	vec3 n = normalize(vec3((risen - hx) / 0.12, 1.0, (risen - hz) / 0.12));
 	upward = normalize((MODEL_MATRIX * vec4(n, 0.0)).xyz);
 	w.y = sea_y + y + 0.05 + risen;
+	// (A hand's breadth nearer than it is, or the sea, whose own points are further apart than
+	// these, comes through it in a wave.)
+	w.xyz += normalize(CAMERA_POSITION_WORLD - w.xyz) * 0.22;
 	VERTEX = (inverse(MODEL_MATRIX) * w).xyz;
 }
 
@@ -108,7 +115,7 @@ void fragment() {
 	float dark = in_ * max(on, froth * 0.35);
 	ALBEDO = mix(deep, foam * mix(0.18, 1.0, f2.r * f2.r) * mix(0.55, 1.0, f1.r), white);
 	float under = in_ * on * (0.10 + 0.95 * max(a.x * a.x, b.x * b.x * 0.6)) * (1.0 - white);
-	EMISSION = sick * under * 0.115 * (0.5 + 1.0 * patchy) + sick * foam * white * on * 0.035;
+	EMISSION = sick * under * 0.115 * (0.5 + 1.0 * patchy) + sick * foam * white * on * 0.035 + foam * vec3(0.66, 0.96, 0.90) * white * in_fog;
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(mix(upward, vec3(0.0, 1.0, 0.0), white * 0.6) + vec3((f1.r - 0.6) * 0.8 + (a.z - a.y) * 0.3, 0.0, (f2.r - 0.6) * 0.8 + (b.z - b.y) * 0.3) * white), 0.0)).xyz);
 	ROUGHNESS = mix(0.10, 0.85, white);
 	SPECULAR = mix(0.6, 0.2, white);

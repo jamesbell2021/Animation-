@@ -471,15 +471,10 @@ static func _stain_mat() -> StandardMaterial3D:
 	return _made["stain"]
 
 # Standing water and wet stone: dark and smooth, so the lamps lie in it at night.
-static func _wet_mat() -> StandardMaterial3D:
+static func _wet_mat() -> ShaderMaterial:
 	if not _made.has("wet"):
-		var m := StandardMaterial3D.new()
-		m.vertex_color_use_as_albedo = true
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		# (As smooth as the wet stone's own standing water, and no smoother: the lamps'
-		# images in it are to shine, not to burn white holes in the street.)
-		m.roughness = 0.10
-		m.metallic_specular = 0.62
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/puddle.gdshader")
 		m.render_priority = -1
 		_made["wet"] = m
 	return _made["wet"]

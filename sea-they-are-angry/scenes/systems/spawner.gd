@@ -4,10 +4,12 @@ extends Node
 const STAGGER := 0.3
 const JITTER := 1.0
 const SPAWN_Y := -0.6
-# The water churns at a landing this long before the first creature surfaces,
+# The water boils at a landing this long before the first creature surfaces,
 # so the keeper at the lamp has time to swing the beam round.
 const OMEN_TIME := 4.0
 const OMEN_EVERY := 0.6
+## The water on the boil there (half its length, across the landing, and half its width, m).
+const BOIL := Vector2(3.2, 2.3)
 # From this night, big groups split between two beaches.
 const SPLIT_FROM_NIGHT := 2
 const SPLIT_MIN := 3
@@ -233,8 +235,8 @@ func _queue_group(entry: Dictionary) -> void:
 		landings.append(points[other])
 	wave_incoming.emit(landings, count)
 	group_warning.emit(kind, landings, raid)
-	for l in landings:
-		_omens.append({"at": l, "left": OMEN_TIME, "tick": 0.0})
+	for l: Vector3 in landings:
+		_boil(l, ceili(float(count) / float(landings.size())) * landings.size(), Vector3.ZERO)
 	for i in count:
 		_pending.append({"at": landings[i % landings.size()], "delay": OMEN_TIME + STAGGER * float(i), "kind": kind, "raid": raid})
 
@@ -248,7 +250,7 @@ func _queue_holm(entry: Dictionary) -> void:
 	var landings: Array = [holm_points[idx]]
 	wave_incoming.emit(landings, count)
 	holm_warning.emit(kind, landings)
-	_omens.append({"at": landings[0], "left": OMEN_TIME, "tick": 0.0})
+	_boil(landings[0], count, Vector3(Terrain.HOLM_C.x, 0.0, Terrain.HOLM_C.y))
 	for i in count:
 		_pending.append({"at": landings[0], "delay": OMEN_TIME + STAGGER * float(i), "kind": kind, "raid": false, "camp": true})
 
@@ -289,6 +291,14 @@ func _process(delta: float) -> void:
 		else:
 			still.append(p)
 	_pending = still
+
+# The sea comes to the boil where they're about to come up, and goes on till they have.
+# (`about`: the middle of the island it's a beach of.)
+func _boil(at: Vector3, count: int, about: Vector3) -> void:
+	_omens.append({"at": at, "left": OMEN_TIME, "tick": 0.0})
+	var out := at - about
+	var yaw := 0.0 if Terrain.chapter == 2 else atan2(out.x, out.z)
+	FX.churn(get_parent(), at, yaw, BOIL, OMEN_TIME + STAGGER * float(count) + Enemy.EMERGE_TIME)
 
 # Bubbles and slaps of water where something is about to come up.
 func _churn(delta: float) -> void:

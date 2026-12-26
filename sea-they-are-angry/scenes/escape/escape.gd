@@ -29,6 +29,8 @@ const MILES := 3.0
 const CHANNEL := 5.5
 const STEER_SPEED := 3.2
 const STEER_ACCEL := 5.5
+## How fast a rock she's struck puts her off to one side of it (m/s).
+const OFF_ROCK := 5.0
 ## Her hull, and what each kind of blow takes off it, by the sea's mood.
 const HULL := [130, 100, 90]
 const ROCK_DMG := [9, 13, 15]
@@ -654,8 +656,10 @@ func _physics_process(delta: float) -> void:
 	lateral_v = move_toward(lateral_v, steer * STEER_SPEED, STEER_ACCEL * delta)
 	lateral += lateral_v * delta
 	if absf(lateral) > CHANNEL:
-		lateral = clampf(lateral, -CHANNEL, CHANNEL)
-		lateral_v = 0.0
+		# (Shoved out past it by a rock, she comes back.)
+		lateral = move_toward(lateral, clampf(lateral, -CHANNEL, CHANNEL), (absf(lateral_v) + 1.5) * delta)
+		if signf(lateral_v) == signf(lateral):
+			lateral_v = 0.0
 	world.position = Vector3(-travelled, 0.0, -lateral)
 	_invuln = maxf(0.0, _invuln - delta)
 	_claims.clear()
@@ -843,9 +847,16 @@ func _rocks_step() -> void:
 		if float(r["surf"]) <= 0.0 and at.x < 40.0:
 			r["surf"] = randf_range(0.6, 1.4)
 			FX.splash(world, at + Vector3(randf_range(-1.0, 1.0) * float(r["r"]), 0.0, randf_range(-1.0, 1.0) * float(r["r"])), 0.5 + float(r["r"]) * 0.3)
-		if not bool(r["hit"]) and EscapeMap.hull_gap(at) < float(r["r"]) * 0.85:
-			r["hit"] = true
-			hull_hit(ROCK_DMG[lvl], at, "rock")
+		# She strikes it, and glances off: it's shoved along her side, or rather she is by it.
+		var into := EscapeMap.into_hull(at, float(r["r"]) * 0.85)
+		if into > 0.0:
+			if not bool(r["hit"]):
+				r["hit"] = true
+				speed = minf(speed, SPEED * 0.55)
+				hull_hit(ROCK_DMG[lvl], at, "rock")
+			var off := -signf(at.z) if absf(at.z) > 0.15 else (-signf(lateral) if lateral != 0.0 else 1.0)
+			lateral += off * minf(into, OFF_ROCK * get_physics_process_delta_time())
+			lateral_v = off * maxf(lateral_v * off, 0.0)
 
 func _on_arm_landed(arm: SeaArm, at: Vector3) -> void:
 	arms.erase(arm)
@@ -1081,6 +1092,8 @@ func _safest(look: float) -> float:
 			var p := (a as SeaArm).impact_point()
 			if p.x < look:
 				seen.append([p.x, p.z + lateral, (a as SeaArm).radius])
+				# (And its root: there's no going between the two.)
+				seen.append([a.global_position.x, a.global_position.z + lateral, 0.9])
 	var wants := finds.helm_wants() if finds != null else NAN
 	if seen.is_empty():
 		# Nothing ahead: back toward the middle, slowly (or in beside what's been sighted).

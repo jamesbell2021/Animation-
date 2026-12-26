@@ -14,14 +14,22 @@ signal landed(arm: SeaArm, at: Vector3)
 
 ## Through the water this far ahead of her (m, her frame) it rears up, and this long
 ## before it reaches her it comes down.
-const RISE_AT := 21.0
+const RISE_AT := 24.5
+## The sea boils where it will come up: from this far short of there, and so big a patch.
+const BOIL_FROM := 6.5
+const BOIL := Vector2(2.7, 2.3)
 const RISE_TIME := 1.1
 const SLAP_TIME := 0.5
 const LIE_TIME := 0.9
 const SINK_TIME := 1.4
 ## Where it rises: this far ahead of where it will land, and off to one side.
-const BASE_AHEAD := 3.0
-const BASE_SIDE := 4.2
+const BASE_AHEAD := 1.2
+const BASE_SIDE := 4.4
+## Where along her it comes down (x, from her middle): on the fore deck, clear of the seven
+## and the wheelhouse, over the rail.
+const LANDS_AT := 4.3
+## How thick it is at the water (its radius): her hull shoves it aside, never through it.
+const GIRTH := 0.95
 ## Its height when reared, and its tube.
 const HEIGHT := 7.5
 const RINGS := 56
@@ -49,7 +57,12 @@ var _tip := Vector3.ZERO
 var _sway := 0.0
 var _rise := 0.0
 var _bubble_t := 0.0
+var _boil: Churn
 var _slap_from := Vector3.ZERO
+# Down across her (and holding on): where its root was, from her, as it took hold.
+var _aboard := false
+var _grip := Vector3.ZERO
+var _let_go := Vector3.ZERO
 
 func _init() -> void:
 	max_hp = 60
@@ -138,6 +151,13 @@ func _physics_process(delta: float) -> void:
 		call(tick, delta)
 	if not is_inside_tree() or is_queued_for_deletion():
 		return
+	if state == &"Lie" and _aboard:
+		# It has hold of her, and is dragged along.
+		global_position = _grip
+	elif state != &"Lurk":
+		var into := EscapeMap.into_hull(global_position, GIRTH)
+		if into > 0.0:
+			global_position.z += _hand() * minf(into, 6.0 * delta)
 	_sway += delta
 	_draw()
 
@@ -156,11 +176,21 @@ func _tick_Lurk(delta: float) -> void:
 	if _bubble_t <= 0.0:
 		_bubble_t = randf_range(0.4, 0.9)
 		FX.splash(get_parent(), _on_sea(impact_point()) + Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0)), 0.3)
+	if _boil == null and impact_point().x <= RISE_AT + BOIL_FROM:
+		_boil = FX.churn(get_parent(), global_position, 0.0, BOIL, BOIL_FROM / 4.5 + RISE_TIME)
+	if is_instance_valid(_boil):
+		_boil.global_position = _on_sea(global_position)
 	if impact_point().x <= RISE_AT:
 		change_state(&"Rise")
 
 func _enter_Rise() -> void:
 	_inst.visible = true
+	# On the side there's less room on, so that the way out from under it is the other way.
+	if escape != null and absf(aim.z) > 1.0 and side != signf(aim.z):
+		side = signf(aim.z)
+		_place_at_aim()
+		if is_instance_valid(_boil):
+			_boil.global_position = _on_sea(global_position)
 	var at := global_position
 	FX.splash(get_parent(), _on_sea(at), 2.4)
 	Audio.sfx("wave_crash", at, 2.0, 0.1)
@@ -174,8 +204,8 @@ func _tick_Rise(_delta: float) -> void:
 func _tick_Rear(_delta: float) -> void:
 	_rise = 1.0
 	var speed_now: float = float(escape.get("speed")) if escape != null else 4.5
-	# Down in time to meet her middle as she comes level.
-	if impact_point().x <= speed_now * SLAP_TIME + 0.4:
+	# Down in time to meet her fore deck as she comes level.
+	if impact_point().x <= speed_now * SLAP_TIME + LANDS_AT:
 		change_state(&"Slap")
 
 func _enter_Slap() -> void:
@@ -184,11 +214,13 @@ func _enter_Slap() -> void:
 
 func _tick_Slap(_delta: float) -> void:
 	if state_t >= SLAP_TIME:
-		var p := impact_point()
+		_aboard = _across()
+		_grip = global_position
+		# (Where the blow falls: on her, however far off she was when it was meant.)
+		var p := _rests() if _aboard else impact_point()
 		# Down across her, it's the sea at her side that goes up: the deck has to show.
-		var aboard := EscapeMap.hull_gap(p) < 0.6
-		var wet := Vector3(p.x, 0.0, side * (EscapeMap.HALF_BEAM + 0.9)) if aboard else p
-		FX.smash(get_parent(), _on_sea(wet), 0.75 if aboard else 1.0, _on_sea(global_position))
+		var wet := Vector3(p.x, 0.0, _hand() * (EscapeMap.HALF_BEAM + 0.9)) if _aboard else p
+		FX.smash(get_parent(), _on_sea(wet), 0.75 if _aboard else 1.0, _on_sea(global_position))
 		Audio.sfx("wave_crash", p, 6.0, 0.05)
 		landed.emit(self, p)
 		change_state(&"Lie")
@@ -199,6 +231,7 @@ func _tick_Lie(_delta: float) -> void:
 
 func _enter_Sink() -> void:
 	remove_from_group("enemies")
+	_let_go = _tip
 
 func _tick_Sink(_delta: float) -> void:
 	_rise = 1.0 - clampf(state_t / SINK_TIME, 0.0, 1.0)
@@ -225,6 +258,24 @@ func _die() -> void:
 
 # ---- how it looks ----
 
+# Which side of her its root is on.
+func _hand() -> float:
+	return signf(global_position.z) if absf(global_position.z) > 0.2 else side
+
+# Whether it comes down across her: she's in under the blow, or between it and its root.
+func _across() -> bool:
+	var p := impact_point()
+	return EscapeMap.hull_gap(p) < radius or (EscapeMap.hull_gap(Vector3(p.x, 0.0, 0.0)) <= 0.0 and signf(p.z) != _hand())
+
+# Where the end of it comes to rest (in the scene's frame, hers): on her fore deck, over the
+# near rail and short of the stay; or on the water, and then clear of her.
+func _rests() -> Vector3:
+	var p := impact_point()
+	if _aboard if state == &"Lie" or state == &"Sink" else _across():
+		return Vector3(clampf(p.x, LANDS_AT - 0.3, LANDS_AT + 0.6), EscapeMap.DECK_Y + 0.18, _hand() * 0.5)
+	var into := EscapeMap.into_hull(p, 0.7)
+	return Vector3(p.x, Terrain.SEA_LEVEL - 0.1, p.z + signf(p.z) * into)
+
 func _draw() -> void:
 	var lurking := state == &"Lurk"
 	var danger := state == &"Rear" or state == &"Rise"
@@ -248,6 +299,15 @@ func _draw() -> void:
 	var root := Vector3(0.0, -2.4, 0.0)
 	var target := to_local(Vector3(sp.x, Terrain.SEA_LEVEL - 0.1, sp.z))
 	var flat := Vector3(target.x, 0.0, target.z)
+	# How it lies when it's down: along the water, or up over her rail and down on her deck.
+	var rest := to_local(_rests())
+	var over := rest.y > 0.0
+	var rb := root.lerp(rest, 0.3) + Vector3(0.0, 2.2, 0.0)
+	var rc := rest * 0.6 + Vector3(0.0, 1.0, 0.0)
+	if over:
+		var rail := to_local(Vector3(0.0, EscapeMap.rail_y(rest.x + global_position.x), 0.0)).y
+		rb = root.lerp(rest, 0.12) + Vector3(0.0, 4.6, 0.0)
+		rc = Vector3(rest.x * 0.6, rail + 2.3, rest.z * 0.6)
 	var h := HEIGHT * _rise
 	var sway := Vector3(sin(_sway * 1.7) * 0.5, sin(_sway * 2.3) * 0.3, cos(_sway * 1.3) * 0.4)
 	var b := root + Vector3(0.0, h * 0.95, 0.0) - flat * 0.1
@@ -257,14 +317,30 @@ func _draw() -> void:
 		&"Slap":
 			var k := clampf(state_t / SLAP_TIME, 0.0, 1.0)
 			k = k * k
-			d = _slap_from.lerp(target, k)
-			c = c.lerp(target * 0.6 + Vector3(0.0, 2.0, 0.0), k)
-			b = b.lerp(root.lerp(target, 0.3) + Vector3(0.0, 3.0, 0.0), k)
-		&"Lie", &"Sink":
-			var sink := (_rise - 1.0) * 2.5
-			d = target + Vector3(0.0, sink, 0.0)
-			c = target * 0.6 + Vector3(0.0, 1.0 + sink, 0.0)
-			b = root.lerp(target, 0.3) + Vector3(0.0, 2.2 + sink, 0.0)
+			d = _slap_from.lerp(rest, k)
+			c = c.lerp(rc + Vector3(0.0, 1.0, 0.0), k)
+			b = b.lerp(rb + Vector3(0.0, 0.8, 0.0), k)
+		&"Lie":
+			# (It lands with a bounce in it.)
+			var give := exp(-state_t * 9.0) * cos(state_t * 22.0)
+			d = rest
+			c = rc + Vector3(0.0, give, 0.0)
+			b = rb + Vector3(0.0, 0.8 * give, 0.0)
+		&"Sink":
+			var k := 1.0 - _rise
+			var sink := Vector3(0.0, -2.5 * k, 0.0)
+			d = rest + sink
+			c = rc + sink
+			b = rb + sink
+			if _aboard:
+				# Off her again: its end drawn up and out over the rail, and then it all goes under
+				# beside her as she leaves it.
+				var off := smoothstep(0.0, 0.55, k)
+				var clear := Vector3(-0.6, -1.4, _hand() * 1.6)
+				sink = Vector3(0.0, -3.6 * smoothstep(0.42, 1.0, k), 0.0)
+				d = _let_go.lerp(clear, off) + Vector3(0.0, sin(off * PI) * 2.6, 0.0) + sink
+				c = rc.lerp(Vector3(0.0, 3.0, _hand() * 1.0), off) + sink
+				b = rb.lerp(Vector3(0.0, 2.6, 0.0), off) + sink
 	_tip = d
 	_bend(root, b, c, d)
 

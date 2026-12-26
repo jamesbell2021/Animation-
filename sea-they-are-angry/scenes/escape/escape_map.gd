@@ -128,6 +128,31 @@ static func slots() -> int:
 static func side_of(p: Vector3) -> float:
 	return -1.0 if p.z < 0.0 else 1.0
 
+## Half her breadth at the waterline here (0 beyond her ends): the same hull as the sea's
+## shader has (escape_sea.gdshader's hull_half).
+static func hull_half(x: float) -> float:
+	var u := (x - (BOW_X + STERN_X) * 0.5) / ((BOW_X - STERN_X) * 0.5)
+	if absf(u) >= 1.0:
+		return 0.0
+	var fw := clampf((u - 0.36) / 0.6, 0.0, 1.0)
+	var aw := clampf((-0.72 - u) / 0.27, 0.0, 1.0)
+	return HALF_BEAM * 0.95 * (1.0 - fw * fw * fw) * lerpf(1.0, 0.6, fw) * sqrt(maxf(0.0, 1.0 - aw * aw))
+
+## How far something round (its middle, and its radius) is into her side: it, or she, has to
+## go that much sideways to be clear. 0 when they don't touch.
+static func into_hull(p: Vector3, r: float) -> float:
+	var over := 0.0
+	for i in 7:
+		var dx := r * (float(i) / 3.0 - 1.0)
+		var h := hull_half(p.x + dx)
+		if h > 0.0:
+			over = maxf(over, h + sqrt(maxf(0.0, r * r - dx * dx)) - absf(p.z))
+	return over
+
+## How high the top of her bulwark stands (it sweeps up toward the bow).
+static func rail_y(x: float) -> float:
+	return DECK_Y + 0.75 + 1.75 * pow(clampf(x / BOW_X, 0.0, 1.0), 2.2)
+
 ## How far a point (on the water) is from her hull's outline, in metres (0 touching).
 static func hull_gap(p: Vector3) -> float:
 	var dx := maxf(0.0, maxf(STERN_X - p.x, p.x - BOW_X))

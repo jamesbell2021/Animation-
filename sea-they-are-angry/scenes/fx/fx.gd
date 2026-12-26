@@ -454,17 +454,20 @@ static func plunge(parent: Node, at: Vector3) -> void:
 
 ## The sea on the boil for so many seconds, where something's about to come up out of it: a
 ## patch so long and so wide (`half`: half of each, m), its length lying along `yaw` (Churn).
-static func churn(parent: Node, at: Vector3, yaw: float, half: Vector2, seconds: float) -> void:
+static func churn(parent: Node, at: Vector3, yaw: float, half: Vector2, seconds: float) -> Churn:
 	if not ambient and not Net.fx_gate("churn", [at, yaw, half, seconds]):
-		return
+		return null
 	if parent == null or not parent.is_inside_tree():
-		return
+		return null
 	var c := Churn.new()
 	c.half = half
 	c.left = seconds
 	c.position = Vector3(at.x, Terrain.SEA_LEVEL, at.z)
+	if parent is Node3D:
+		c.position = (parent as Node3D).global_transform.affine_inverse() * c.position
 	c.rotation.y = yaw
 	parent.add_child(c)
+	return c
 
 ## Something huge coming down flat on the sea: it stands up in a wall all round it, a column
 ## goes up out of the middle, and it falls back as rain on water gone white. (`size` 1: the

@@ -57,6 +57,15 @@ static func set_place(mat: ShaderMaterial, shores: Array, shelter: float = 1.0, 
 		mat.set_shader_parameter("shore_%d" % i, ImageTexture.create_from_image(img))
 		mat.set_shader_parameter("shore_rect_%d" % i, Vector4(r.position.x, r.position.y, r.size.x, r.size.y))
 
+## Give something that lies on the sea by a shore the sea's own pictures of it, so that it
+## goes up and down with the surf (shaders/shore.gdshaderinc).
+static func lend_shores(to: ShaderMaterial) -> void:
+	if _mat == null:
+		return
+	for i in 3:
+		for what: String in ["shore_%d" % i, "shore_rect_%d" % i]:
+			to.set_shader_parameter(what, _mat.get_shader_parameter(what))
+
 ## Tell the sea's material of the rocks standing in the water clear of the shore, each a
 ## Vector3 (x, z, how far out it reaches), inside `rect`: it breaks white round them.
 static func stand_rocks(mat: ShaderMaterial, rect: Rect2, rocks: Array[Vector3]) -> void:

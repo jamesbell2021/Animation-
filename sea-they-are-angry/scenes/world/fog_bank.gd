@@ -31,11 +31,13 @@ var gap := 70.0
 var flood := 0.0
 ## The islands the bank lies round: [centre x, z, half x, half z, yaw] each.
 var isles: Array = []
-## Lights holding it off: any node with `fog_hole() -> Vector3` (x, z, radius; radius 0
-## when it's dark) in the group "fog_lights".
+## What holds it off: any node with `fog_hole() -> Vector3` (x, z, radius; radius 0 when it's
+## dark) in the group "fog_lights". With `fog_open() -> float` too, it's only thinned there,
+## that much (0 to 1).
 var _mats: Array[ShaderMaterial] = []
 var _tongues: Array = []     # [Vector3 at, float age]
 var _tween: Tween
+var _open := PackedFloat32Array()
 ## The first of the flood's sheets among the children (none until add_flood_layers).
 var _flood_from := 9999
 
@@ -122,6 +124,7 @@ func _tongue_radius(age: float) -> float:
 
 func _holes() -> Array[Vector3]:
 	var out: Array[Vector3] = []
+	_open.clear()
 	if not is_inside_tree():
 		return out
 	for n in get_tree().get_nodes_in_group("fog_lights"):
@@ -129,6 +132,7 @@ func _holes() -> Array[Vector3]:
 			var h: Vector3 = n.fog_hole()
 			if h.z > 0.05:
 				out.append(h)
+				_open.append(float(n.fog_open()) if n.has_method("fog_open") else 1.0)
 	return out
 
 func _process(delta: float) -> void:
@@ -152,7 +156,7 @@ func _push() -> void:
 	var holes := _holes()
 	for i in MAX_HOLES:
 		if i < holes.size():
-			hv.append(Vector4(holes[i].x, holes[i].y, holes[i].z, 1.0))
+			hv.append(Vector4(holes[i].x, holes[i].y, holes[i].z, _open[i]))
 		else:
 			hv.append(Vector4(0.0, 0.0, 0.0, 0.0))
 	var wind := Weather.wind_now

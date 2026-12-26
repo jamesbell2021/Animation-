@@ -6,7 +6,9 @@ extends Node3D
 ## froth thins out and is gone, and so is it.
 ##
 ## A strip of it, so long and so wide: off a quay wall, along a beach, round a landing.
-## (FX.churn makes one; the horde's and the story's creatures come up through it.)
+## (FX.churn makes one; the horde's and the story's creatures come up through it.) It rides
+## the sea it's in: the story's own (SeaWaves), or that of whatever it's somewhere under that
+## has a `sea_height(x, z)`: the Escape, where it goes astern with the water.
 
 ## How quickly it comes to the boil, and goes off it (seconds).
 const COMING := 1.1
@@ -15,6 +17,9 @@ const LIES := 4.0
 ## How many drops there are in the air for each square metre of it, and no more than so many.
 const DROPS := 34.0
 const MOST_DROPS := 640
+## Longer than this (half of it, m) it's along a wall, in the lamps' light. Shorter, it's off a
+## beach in the fog, and its froth catches the glow of that.
+const LONG := 5.0
 
 ## Half its length (along its own x) and half its width (z).
 var half := Vector2(2.0, 1.5)
@@ -23,6 +28,7 @@ var left := 3.0
 
 var _on := 0.0
 var _froth := 0.0
+var _sea: Node
 var _mat: ShaderMaterial
 var _spray: GPUParticles3D
 var _gouts: GPUParticles3D
@@ -30,24 +36,34 @@ var _mist: GPUParticles3D
 var _sound: AudioStreamPlayer3D
 
 static var _plane: PlaneMesh
+static var _small: PlaneMesh
 
 func _ready() -> void:
 	add_to_group("churn")
+	add_to_group("fog_lights")
 	if _plane == null:
 		_plane = PlaneMesh.new()
 		_plane.size = Vector2.ONE
 		_plane.subdivide_width = 111
 		_plane.subdivide_depth = 17
+		_small = PlaneMesh.new()
+		_small.size = Vector2.ONE
+		_small.subdivide_width = 31
+		_small.subdivide_depth = 23
+	_sea = get_parent()
+	while _sea != null and not _sea.has_method("sea_height"):
+		_sea = _sea.get_parent()
 	_mat = ShaderMaterial.new()
 	_mat.shader = load("res://shaders/churn.gdshader")
 	_mat.render_priority = 2
 	_mat.set_shader_parameter("half_size", half)
 	_mat.set_shader_parameter("sea_y", Terrain.SEA_LEVEL)
-	_mat.set_shader_parameter("calm", SeaWaves.calm_at(global_position.x, global_position.z))
+	SeaWaves.lend_shores(_mat)
 	_mat.set_shader_parameter("odd", randf() * 40.0)
+	_mat.set_shader_parameter("in_fog", 0.0 if half.x >= LONG else 0.34)
 	_mat.set_shader_parameter("foam_tex", Look.mipped("res://art/textures/sea_foam.png"))
 	var sheet := MeshInstance3D.new()
-	sheet.mesh = _plane
+	sheet.mesh = _plane if half.x >= LONG else _small
 	sheet.material_override = _mat
 	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sheet.custom_aabb = AABB(Vector3(-half.x - 1.0, -1.5, -half.y - 1.0), Vector3(half.x * 2.0 + 2.0, 3.0, half.y * 2.0 + 2.0))
@@ -77,6 +93,14 @@ func _ready() -> void:
 		if _sound.stream != null:
 			_sound.play(randf() * _sound.stream.get_length())
 	_show(0.0)
+
+## The fog lying on the sea is torn open over it (FogBank): x, z and how far across; and how
+## far open it is.
+func fog_hole() -> Vector3:
+	return Vector3(global_position.x, global_position.z, half.x * 1.5 if half.x < LONG else 0.0)
+
+func fog_open() -> float:
+	return smoothstep(0.0, 0.8, maxf(_on, _froth))
 
 func _emitter(mesh: Mesh, color: Color, amount: int, lifetime: float, spread: float, slow: float, fast: float, gravity: float, small: float, large: float, box: Vector3) -> GPUParticles3D:
 	var pm := ParticleProcessMaterial.new()
@@ -114,7 +138,16 @@ func _process(delta: float) -> void:
 func _show(_delta: float) -> void:
 	_mat.set_shader_parameter("on", smoothstep(0.0, 1.0, _on))
 	_mat.set_shader_parameter("froth", _froth)
-	var y := SeaWaves.y(global_position) - global_position.y
+	var y := 0.0
+	if _sea != null:
+		var c := global_position
+		var h: float = _sea.call("sea_height", c.x, c.z)
+		var hx: float = _sea.call("sea_height", c.x + 1.0, c.z)
+		var hz: float = _sea.call("sea_height", c.x, c.z + 1.0)
+		_mat.set_shader_parameter("lies", Vector4(h, hx - h, hz - h, 1.0))
+		y = Terrain.SEA_LEVEL + h - c.y
+	else:
+		y = SeaWaves.y(global_position) - global_position.y
 	for p: GPUParticles3D in [_spray, _gouts, _mist]:
 		p.emitting = _on > 0.12 and left > 0.0
 		p.amount_ratio = clampf(_on, 0.05, 1.0)

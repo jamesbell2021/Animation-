@@ -12,7 +12,10 @@ extends Enemy
 ## "bloated" (the Bloated's, slow, heavy, and it bursts). It lives in the boat's frame,
 ## which never moves: everything it stands on is EscapeMap's.
 
-const SWIM_TIME := 2.2
+const SWIM_TIME := 2.9
+## The sea boils over it before its head breaks the surface: so long, and so big a patch of it.
+const UNDER := 0.9
+const BOIL := Vector2(1.55, 1.25)
 const BOARD_TIME := 0.55
 const GRAB_RANGE := 1.05
 const GRAB_TIME := 1.3
@@ -52,6 +55,7 @@ var _strike_t := 0.0
 var _struck := false
 var _splash_t := 0.0
 var _off := false
+var _boil: Churn
 var _prey: Node3D = null
 var _mark: Sprite3D
 
@@ -82,6 +86,8 @@ func _ready() -> void:
 	# Out in the water off her quarter, coming up alongside.
 	_from = p + Vector3(-2.6, 0.0, _side * 2.6)
 	global_position = _from
+	# (It goes with it while it swims, keeping up with her; after that, astern with the water.)
+	_boil = FX.churn(escape.get("world") if escape != null else get_parent(), _from, 0.0, BOIL, SWIM_TIME)
 	change_state(&"Swim")
 
 # It comes out of the water its own way (Swim).
@@ -188,9 +194,12 @@ func _tick_Swim(delta: float) -> void:
 	face(to - _from if k < 0.8 else Vector3(0.0, 0.0, -_side), k >= 0.8)
 	velocity = Vector3.ZERO
 	var tall := 1.7 if kind == "bloated" else 1.85
-	_hang(Terrain.SEA_LEVEL - tall + 0.35 + sin(state_t * 3.0) * 0.08)
+	var up := smoothstep(UNDER - 0.3, UNDER + 0.5, state_t)
+	_hang(Terrain.SEA_LEVEL - tall + lerpf(-0.9, 0.35, up) + sin(state_t * 3.0) * 0.08)
+	if is_instance_valid(_boil):
+		_boil.global_position = Vector3(global_position.x, Terrain.SEA_LEVEL, global_position.z)
 	_splash_t -= delta
-	if _splash_t <= 0.0:
+	if _splash_t <= 0.0 and up > 0.2:
 		_splash_t = 0.35
 		FX.splash(get_parent(), Vector3(global_position.x, Terrain.SEA_LEVEL, global_position.z), 0.35)
 	if state_t >= SWIM_TIME:

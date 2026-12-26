@@ -15,15 +15,6 @@ uniform vec3 crest_color : source_color = vec3(0.075, 0.170, 0.145);
 uniform vec3 foam_color : source_color = vec3(0.60, 0.64, 0.64);
 uniform sampler2D ripple_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D foam_tex : filter_linear_mipmap_anisotropic, repeat_enable;
-// How far off the shore is, in up to three places: pictures of it baked from the ground
-// (Terrain.shore_picture), metres, negative ashore, and the rect each covers (x, z,
-// width, depth).
-uniform sampler2D shore_0 : filter_linear, repeat_disable;
-uniform sampler2D shore_1 : filter_linear, repeat_disable;
-uniform sampler2D shore_2 : filter_linear, repeat_disable;
-uniform vec4 shore_rect_0 = vec4(9000.0, 9000.0, 1.0, 1.0);
-uniform vec4 shore_rect_1 = vec4(9000.0, 9000.0, 1.0, 1.0);
-uniform vec4 shore_rect_2 = vec4(9000.0, 9000.0, 1.0, 1.0);
 // The rocks and stacks standing in it (SeaWaves.stand_rocks): metres off the nearest, and
 // the rect the picture covers.
 uniform sampler2D rocks : filter_linear, repeat_disable;
@@ -50,6 +41,8 @@ instance uniform float level_sheet = 0.0;
 uniform float night_glow = 0.0;
 
 #include "res://shaders/waves.gdshaderinc"
+// (How far off the shore is, and the waves breaking on it.)
+#include "res://shaders/shore.gdshaderinc"
 
 varying vec3 world_pos;
 // Where this water was before the waves moved it.
@@ -57,26 +50,6 @@ varying vec2 still;
 varying float lift;
 // The slope of the little mirrors on it, for the sun and the moon to catch (view space).
 varying vec3 mirrors;
-
-float off_one(sampler2D map, vec4 r, vec2 p) {
-	vec2 uv = (p - r.xy) / r.zw;
-	vec2 outside = max(max(-uv, uv - vec2(1.0)), vec2(0.0)) * r.zw;
-	return textureLod(map, clamp(uv, vec2(0.0), vec2(1.0)), 0.0).r + length(outside);
-}
-
-// How far out from the nearest shore: negative ashore.
-float shore_dist(vec2 p) {
-	return min(min(off_one(shore_0, shore_rect_0, p), off_one(shore_1, shore_rect_1, p)), off_one(shore_2, shore_rect_2, p));
-}
-
-// (How much of the sea gets in: waves.gdshaderinc's shelter_at.)
-// The breaking wave at p, `sd` metres off: its height, before it falls over.
-float surf_height(vec2 p, float sd, float ph) {
-	float stand = smoothstep(8.5, 1.9, sd) * smoothstep(0.1, 1.5, sd);
-	float c = 0.5 + 0.5 * sin(ph);
-	// Long flat troughs between narrow crests.
-	return pow(c, 3.2) * stand * surf_size(ph) * surf_run(p) * (0.17 + 0.52 * min(storm, 1.0)) * pow(shelter_at(p), 2.0);
-}
 
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;

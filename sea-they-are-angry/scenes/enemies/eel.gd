@@ -24,6 +24,8 @@ const NECK_END := 1.0
 # How far round the tower the head is ahead of the last coil, in radians.
 const NECK_ANGLE := 1.15
 const ANNOUNCE_TIME := 8.0
+## How big a patch of the sea boils over it till it comes (half its length and width, m).
+const BOIL := Vector2(3.9, 3.2)
 const SURGE_TIME := 3.0
 const COIL_TIME := 20.0
 const COIL_TIME_SOLO := 25.0
@@ -380,6 +382,7 @@ func _enter_Emerge() -> void:
 func _enter_Announce() -> void:
 	global_position = lighthouse.global_position if lighthouse else Vector3.ZERO
 	Audio.sfx("eel_announce", origin, 2.0, 0.0)
+	FX.churn(get_parent(), origin, atan2(origin.x, origin.z), BOIL, ANNOUNCE_TIME + 1.2)
 	Audio.horn([3.0], -2.0)
 	Events.message.emit("The water is moving.")
 
