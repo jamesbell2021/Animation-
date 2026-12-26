@@ -113,6 +113,7 @@ func _go() -> void:
 	_catching()
 	_seal_and_shoal()
 	await _buttons()
+	await _pad()
 	await _ends()
 	print("ALL PASS" if fails == 0 else "FAILED %d" % fails)
 	quit(1 if fails > 0 else 0)
@@ -351,6 +352,92 @@ func _buttons() -> void:
 	check(f.first, "V looks out of their own eyes")
 	for i in 4:
 		await physics_frame
+	_hands({})
+
+# A pad's own sticks and buttons.
+func _axis(axis: JoyAxis, v: float) -> void:
+	var ev := InputEventJoypadMotion.new()
+	ev.axis = axis
+	ev.axis_value = v
+	Input.parse_input_event(ev)
+	Input.flush_buffered_events()
+
+func _push(b: JoyButton) -> void:
+	for down in [true, false]:
+		var ev := InputEventJoypadButton.new()
+		ev.button_index = b
+		ev.pressed = down
+		Input.parse_input_event(ev)
+		for i in 3:
+			await physics_frame
+
+# The evening on a pad: the trigger casts, strikes and winds in, a stick only leans, and B
+# puts it back.
+func _pad() -> void:
+	a._undress()
+	a._go(A.READY)
+	a.turn = 0.0
+	f.pilot = Callable()
+	_axis(JOY_AXIS_RIGHT_X, 1.0)
+	for i in 20:
+		await physics_frame
+	check(a.state == A.READY and a.turn > 0.1, "on a pad a stick turns them, and doesn't cast (%.2f)" % a.turn)
+	_axis(JOY_AXIS_RIGHT_X, 0.0)
+	var was: int = a.bait
+	await _push(JOY_BUTTON_DPAD_RIGHT)
+	check(a.bait == (was + 1) % 3, "the d-pad changes the bait")
+	check(f.hud.fire_name() == "RT" and f.hud.hit_name() == "RT" and f.hud.back_name() == "B", "and the words are for a pad")
+	_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	for i in 40:
+		await physics_frame
+	var drawn: bool = a.state == A.DRAW and a.power > 0.3
+	_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	for i in 6:
+		await physics_frame
+	check(drawn and a.state == A.FLY, "the trigger draws the rod back, and let go it's cast")
+	# A whole fish, by the trigger and the stick.
+	var n := got.size()
+	var held := false
+	var leant := 0.0
+	var clock: float = day.clock
+	for i in 60 * 300:
+		var want := false
+		var lean := 0.0
+		match a.state:
+			A.READY:
+				want = a._st > 0.3
+			A.DRAW:
+				want = a.power < 0.6
+			A.BITE:
+				want = a._st > 0.3
+			A.FIGHT:
+				want = a.tension < 0.85 and a._mode != "run"
+				lean = -float(a.side)
+		if want != held:
+			held = want
+			_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0 if want else 0.0)
+		if lean != leant:
+			leant = lean
+			_axis(JOY_AXIS_LEFT_X, lean)
+		_on(DT * 1.5)
+		day.clock = clock
+		if got.size() > n:
+			break
+	check(got.size() > n, "one's struck, played and landed with it (%s)" % (got.back()["id"] if got.size() > n and got.back().has("id") else "?"))
+	_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	_axis(JOY_AXIS_LEFT_X, 0.0)
+	_on(4.0, func() -> bool: return a.state == A.SHOW and a._st > 1.0)
+	var back := put_back.size()
+	await _push(JOY_BUTTON_B)
+	check(put_back.size() == back + 1, "and B puts it back")
+	var key := InputEventKey.new()
+	key.keycode = KEY_SHIFT
+	key.physical_keycode = KEY_SHIFT
+	Input.parse_input_event(key)
+	for i in 3:
+		await physics_frame
+	a._undress()
+	a._go(A.READY)
 	_hands({})
 
 # ---- the end of it, three ways ----

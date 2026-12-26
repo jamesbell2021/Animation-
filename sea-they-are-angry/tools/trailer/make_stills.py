@@ -27,19 +27,20 @@ LIMIT = 2.4e6   # bytes: itch's limit is 3 MB
 # name: (shot, seconds after its take starts, frames drawn before it)
 STILLS = {
     "01_hold_the_town": ("over", 3.0, 40),
-    "02_over_the_shoulder": ("rescue", 1.75, 40),
+    "02_over_the_shoulder": ("rescue", 2.7, 40),
     "03_the_harbour_light": ("light", 3.4, 45),
     "04_through_their_eyes": ("first", 2.1, 40),
     "05_the_eel": ("eel", 4.6, 40),
     "06_what_they_have_to_break": ("build", 7.4, 45),
-    "07_the_kraken_rises": ("rise", 3.6, 40),
-    "08_the_escape": ("arm", 2.45, 40),
-    "09_the_storm": ("rear", 2.6, 40),
-    "10_it_cannot_abide_the_light": ("blind", 1.6, 30),
-    "11_the_seven_of_kirkhaven": ("s_talk", 3.6, 20),
-    "12_the_camp": ("s_camp", 1.5, 30),
-    "13_an_evenings_fishing": ("f_land", 2.0, 20),
-    "14_keep_the_light": ("s_lamp", 3.0, 40),
+    "07_kick_it_back_in": ("kick", 0.96, 30),
+    "08_the_kraken_rises": ("rise", 3.6, 40),
+    "09_the_escape": ("arm", 2.45, 40),
+    "10_the_storm": ("rear", 2.6, 40),
+    "11_it_cannot_abide_the_light": ("blind", 1.6, 30),
+    "12_the_seven_of_kirkhaven": ("s_talk", 3.6, 20),
+    "13_the_camp": ("s_camp", 1.5, 30),
+    "14_an_evenings_fishing": ("f_land", 2.0, 20),
+    "15_keep_the_light": ("s_lamp", 3.0, 40),
 }
 
 

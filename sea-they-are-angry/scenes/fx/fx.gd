@@ -607,7 +607,6 @@ static func fireball(parent: Node, at: Vector3, size: float = 2.2) -> void:
 	dark.material_override = null
 	dark.explosiveness = 0.55
 	dark.set_instance_shader_parameter("wisp", 0.72)
-	dark.set_instance_shader_parameter("clears", 0.6)
 	pm = dark.process_material as ParticleProcessMaterial
 	pm.angle_min = -180.0
 	pm.angle_max = 180.0

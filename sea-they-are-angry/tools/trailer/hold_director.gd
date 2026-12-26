@@ -635,13 +635,15 @@ func _setup_t_kick() -> void:
 	_a["m"] = bring("drowned", 7.5, 5.2)
 	_a["m2"] = bring("drowned", 6.4, 5.6)
 func _direct_t_kick(t: float) -> void:
-	_kicked(t, at_quay(11.0, 2.8, 0.95), 58.0, 46.0)
+	# (They give ground before the kick, and an upright picture's narrow: a wide lens, to
+	# have room for both, and close, to be inside the lamp post.)
+	_kicked(t, at_quay(10.0, 3.4, 0.9), at_quay(7.0, 3.17, 1.1), 74.0, 46.0)
 # (The same for a screen that lies down.)
 func _setup_kick() -> void:
 	_setup_t_kick()
 func _direct_kick(t: float) -> void:
-	_kicked(t, at_quay(9.9, 2.5, 1.15), 44.0, 34.0)
-func _kicked(t: float, from: Vector3, wide: float, close: float) -> void:
+	_kicked(t, at_quay(9.9, 2.5, 1.15), at_quay(7.1, 4.15, 1.15), 44.0, 34.0)
+func _kicked(t: float, from: Vector3, first: Vector3, wide: float, close: float) -> void:
 	var m = _a["m"]
 	if at(-0.25, t, "go"):
 		let_go()
@@ -654,12 +656,12 @@ func _kicked(t: float, from: Vector3, wide: float, close: float) -> void:
 		point_at(0, _a["m2"].pos)
 	# (From the side, or the boot's behind their own coat; then round after it as it goes
 	# out over the edge, moving up as it turns so that no lamp post comes across it.)
-	var look: Vector3 = _a.get("look", at_quay(7.1, 4.15, 1.15))
+	var look: Vector3 = _a.get("look", first)
 	if m.state == 6 and m.fly_t > 0.05:
 		if not _a.has("away"):
 			_a["away"] = t
 			print("KICKED at %.2f" % t)
-		look = look.lerp(m.arc, 0.2)
+		look = look.lerp(m.arc, 0.28 if _tall() else 0.2)
 	_a["look"] = look
 	var since := t - float(_a.get("away", 99.0))
 	shoot(mix(from, at_quay(9.0, 4.7, 1.5), smoothstep(0.1, 0.9, since)), look, lerpf(wide, close, smoothstep(0.15, 0.8, since)))

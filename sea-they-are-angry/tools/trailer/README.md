@@ -40,7 +40,8 @@ xvfb-run -a -s "-screen 0 ${size}x24" godot --path . --resolution $size \
 (On a PC with a screen, leave out the `xvfb-run ...` part.) The shots:
 
 - **Hold the Town** (`hold_director.gd`): `over third first build light crab rescue split
-  knack`, played by the bot in `tools/horde_bot.gd` in the wave the table names.
+  knack`, played by the bot in `tools/horde_bot.gd` in the wave the table names; and `kick`,
+  staged.
 - **The story and the fishing, as played** (`play_director.gd`): `s_talk s_town s_boat
   s_room s_lamp s_camp s_kraken f_cast f_fight f_land`.
 - **The story, filmed** (`trailer_director.gd`, and `eel`): `dusk fog hook shotgun fire

@@ -121,7 +121,9 @@ func _read(delta: float) -> Dictionary:
 		return p
 	var c := HordeInput.read(0, Vector3.ZERO, Vector3.INF)
 	var s := 1 if HordeInput.on_pad(0) else 0
-	var fire: bool = bool(c["fire"]) or Input.is_action_pressed(HordeInput.act(s, "roll"))
+	# (The trigger itself: in the fast game the right stick pushed over fires as well, and
+	# here it only leans the rod.)
+	var fire: bool = Input.is_action_pressed(HordeInput.act(s, "fire")) or Input.is_action_pressed(HordeInput.act(s, "roll"))
 	var keys: float = (c["move"] as Vector2).x
 	if absf((c["stick"] as Vector2).x) > absf(keys):
 		keys = (c["stick"] as Vector2).x

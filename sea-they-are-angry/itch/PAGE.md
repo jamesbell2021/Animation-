@@ -95,20 +95,21 @@ Start as **Draft** to check the page, then **Public**.
 - **Screenshots** (1920x1080; upload in this order, itch shows the first ones beside the
   description):
   1. `screenshots/01_hold_the_town.jpg`: Hold the Town from overhead, a wave coming
-  2. `screenshots/02_over_the_shoulder.jpg`: over the shoulder, Isla Rennie got back and what
-     had her on its way into the harbour
+  2. `screenshots/02_over_the_shoulder.jpg`: over the shoulder, Isla Rennie got back and more
+     of them coming for her
   3. `screenshots/03_the_harbour_light.jpg`: the harbour light on a crowd of them
   4. `screenshots/04_through_their_eyes.jpg`: the same quay through a keeper's eyes
   5. `screenshots/05_the_eel.jpg`: the eel round the tower, the lamp in its face
   6. `screenshots/06_what_they_have_to_break.jpg`: barricades, spikes and a petrol drum
-  7. `screenshots/07_the_kraken_rises.jpg`: the kraken coming up out of the sea at the camp's wire
-  8. `screenshots/08_the_escape.jpg`: The Escape: an arm over the *Mary Ann*
-  9. `screenshots/09_the_storm.jpg`: the kraken reared up, the sky lit behind it
-  10. `screenshots/10_it_cannot_abide_the_light.jpg`: the lamp in the kraken's eyes
-  11. `screenshots/11_the_seven_of_kirkhaven.jpg`: talking to one of the seven
-  12. `screenshots/12_the_camp.jpg`: the old camp at night
-  13. `screenshots/13_an_evenings_fishing.jpg`: a fish out of the water, off the pier
-  14. `screenshots/14_keep_the_light.jpg`: the rock on a squally night, the lamp on a landing
+  7. `screenshots/07_kick_it_back_in.jpg`: the chest kick, and two of them off the quay
+  8. `screenshots/08_the_kraken_rises.jpg`: the kraken coming up out of the sea at the camp's wire
+  9. `screenshots/09_the_escape.jpg`: The Escape: an arm over the *Mary Ann*
+  10. `screenshots/10_the_storm.jpg`: the kraken reared up, the sky lit behind it
+  11. `screenshots/11_it_cannot_abide_the_light.jpg`: the lamp in the kraken's eyes
+  12. `screenshots/12_the_seven_of_kirkhaven.jpg`: talking to one of the seven
+  13. `screenshots/13_the_camp.jpg`: the old camp at night
+  14. `screenshots/14_an_evenings_fishing.jpg`: a fish out of the water, off the pier
+  15. `screenshots/15_keep_the_light.jpg`: the rock on a squally night, the lamp on a landing
 
 ## The films
 
@@ -132,22 +133,23 @@ All three are the game itself, with the game's own music and sounds.
 
 ## The animated GIFs
 
-Ten short loops in `gifs/`, each under 2.3 MB (itch refuses images over 3 MB). They can go
+Eleven short loops in `gifs/`, each under 2.3 MB (itch refuses images over 3 MB). They can go
 in the screenshot list like any picture (itch plays them), or in the description with the
 editor's image button, between its sections. Three or four in the description is plenty.
 
 1. `gifs/01_hold_the_town.gif`: the fast game from overhead. Under "Hold the Town".
 2. `gifs/02_the_rescue.gif`: over the shoulder: a boot, and it's in the harbour. Beside
    "Seven to keep alive".
-3. `gifs/03_the_harbour_light.gif`: the light run through a crowd. The best of them: at the
+3. `gifs/03_the_kick.gif`: the same boot from the side, and two of them in the harbour.
+4. `gifs/04_the_harbour_light.gif`: the light run through a crowd. The best of them: at the
    very top of the description.
-4. `gifs/04_through_their_eyes.gif`: first person.
-5. `gifs/05_build_it.gif`: the horde at the barricades, and the drum.
-6. `gifs/06_the_eel.gif`: the eel comes round the tower. Beside "The rock".
-7. `gifs/07_the_escape.gif`: an arm over the boat. Beside "The Escape".
-8. `gifs/08_the_kraken.gif`: it rears up at the light. Beside "The last night".
-9. `gifs/09_the_lamp_in_its_eyes.gif`: and gets the lamp in its face.
-10. `gifs/10_an_evenings_fishing.gif`: a fish landed. Beside the fishing.
+5. `gifs/05_through_their_eyes.gif`: first person.
+6. `gifs/06_build_it.gif`: the horde at the barricades, and the drum.
+7. `gifs/07_the_eel.gif`: the eel comes round the tower. Beside "The rock".
+8. `gifs/08_the_escape.gif`: an arm over the boat. Beside "The Escape".
+9. `gifs/09_the_kraken.gif`: it rears up at the light. Beside "The last night".
+10. `gifs/10_the_lamp_in_its_eyes.gif`: and gets the lamp in its face.
+11. `gifs/11_an_evenings_fishing.gif`: a fish landed. Beside the fishing.
 
 The pictures, films and GIFs are made by the scripts in `tools/trailer/` (its README says
 how), so a new version can have new ones.
