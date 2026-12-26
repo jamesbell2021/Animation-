@@ -503,7 +503,7 @@ func surfaces(where: HordeField.Reach, x: float) -> float:
 
 # How far out its head goes under (z).
 func _wade_from(m: Mob, cfg: Dictionary) -> float:
-	var deep := Terrain.SEA_LEVEL - float(cfg["tall"]) - 0.05
+	var deep := Terrain.SEA_LEVEL - float(cfg["tall"]) - 0.2
 	var z := m.land.z
 	while z < 33.0 and field.height(m.land.x, z) > deep:
 		z += 0.25

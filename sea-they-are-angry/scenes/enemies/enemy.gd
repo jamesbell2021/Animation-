@@ -10,6 +10,8 @@ const EMERGE_TIME := 1.6
 const WADE_MULT := 0.5
 const WADE_STATES := [&"Approach", &"Stalk"]
 const EMERGE_DEPTH := -0.6
+## How tall it stands (m), for it to be all under water when it first comes up.
+const STATURE := 2.05
 const FENCE_HIT_INTERVAL := 1.0
 const FENCE_HIT_DMG := 10
 const RETREAT_MULT := 2.0
@@ -738,9 +740,16 @@ func face(dir: Vector3, snap: bool = false) -> void:
 func ground_y() -> float:
 	return Terrain.height_at(global_position.x, global_position.z)
 
+## How far down it starts from, to have nothing of it showing.
+var _from_under := EMERGE_DEPTH
+
 func _enter_Emerge() -> void:
 	velocity = Vector3.ZERO
-	position.y = ground_y() + EMERGE_DEPTH
+	var g := ground_y()
+	_from_under = EMERGE_DEPTH
+	if g < Terrain.SEA_LEVEL - 0.3:
+		_from_under = minf(EMERGE_DEPTH, Terrain.SEA_LEVEL - STATURE - g)
+	position.y = g + _from_under
 	var surface := Vector3(global_position.x, Terrain.SEA_LEVEL, global_position.z)
 	FX.splash(get_parent(), surface, 1.0)
 	Audio.sfx("splash", surface, -4.0)
@@ -749,7 +758,7 @@ func _enter_Emerge() -> void:
 func _tick_Emerge(_delta: float) -> void:
 	velocity = Vector3.ZERO
 	var g := ground_y()
-	position.y = lerpf(g + EMERGE_DEPTH, g, clampf(state_t / EMERGE_TIME, 0.0, 1.0))
+	position.y = lerpf(g + _from_under, g, clampf(state_t / EMERGE_TIME, 0.0, 1.0))
 	if state_t >= EMERGE_TIME:
 		position.y = g
 		_in_water = false

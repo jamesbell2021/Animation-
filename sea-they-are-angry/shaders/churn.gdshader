@@ -57,13 +57,16 @@ vec3 heave(vec2 p, float size, float rate, float s) {
 	return best;
 }
 
-// How far inside it a point is: 1 well in, 0 at its ragged edge.
-// (The ends of it run out in a metre or so, however long it is; its sides wander.)
-float inside(vec2 p) {
+// How far out from the middle of it a point is: 1 at its edge, or thereabouts, for that's all
+// rags. (The ends of it run out in a metre or so, however long it is; its sides wander.)
+float outward(vec2 p) {
 	vec2 q = vec2(max(0.0, abs(p.x) - max(0.0, half_size.x - half_size.y)) / half_size.y, p.y / half_size.y);
-	float r = length(q);
-	r += 0.66 * (sea_rags(p * 0.55 + vec2(TIME * 0.2, odd)) - 0.5) + 0.38 * (sea_rags(p * 1.5 - vec2(odd, TIME * 0.5)) - 0.5) + 0.12 * (sea_noise(p * 4.3 + vec2(TIME, odd)) - 0.5);
-	return 1.0 - smoothstep(0.42, 1.0, r);
+	return length(q) + 0.62 * (sea_rags(p * 0.55 + vec2(TIME * 0.2, odd)) - 0.5) + 0.46 * (sea_rags(p * 1.5 - vec2(odd, TIME * 0.5)) - 0.5) + 0.22 * (sea_rags(p * 4.3 + vec2(TIME, odd)) - 0.5);
+}
+
+// How far inside it: 1 well in, 0 at the edge.
+float inside(vec2 p) {
+	return 1.0 - smoothstep(0.42, 1.0, outward(p));
 }
 
 float lift(vec2 p) {
@@ -73,7 +76,8 @@ float lift(vec2 p) {
 }
 
 void vertex() {
-	spot = VERTEX.xz * 2.0 * half_size * 1.12;
+	// (The sheet's half as wide again as it is, all round, or its straight sides cut the rags off.)
+	spot = VERTEX.xz * 2.0 * (half_size + vec2(half_size.y * 0.5));
 	vec4 w = MODEL_MATRIX * vec4(spot.x, 0.0, spot.y, 1.0);
 	float y = lies.w > 0.5 ? lies.x + dot(lies.yz, w.xz - MODEL_MATRIX[3].xz) : sea_stands(w.xz);
 	risen = lift(spot);
@@ -89,7 +93,10 @@ void vertex() {
 }
 
 void fragment() {
-	float in_ = inside(spot);
+	float r = outward(spot);
+	float in_ = 1.0 - smoothstep(0.42, 1.0, r);
+	// The froth drifts off it a way, thinning as it goes.
+	float off = 1.0 - smoothstep(0.55, 1.28, r);
 	vec3 a = heave(spot + odd, 0.86, 1.15, 3.0);
 	vec3 b = heave(spot + odd + 11.0, 0.42, 1.8, 9.0);
 	vec3 c = heave(spot + odd + 23.0, 0.20, 2.7, 17.0);
@@ -109,7 +116,7 @@ void fragment() {
 	float cover = in_ * on * hard * (0.16 + 0.60 * patchy + burst * 0.85 + ring * 0.70 - glass * 0.62);
 	float white = smoothstep(1.10 - cover, 1.48 - cover, thick * 0.85 + lace * 0.34) * smoothstep(0.0, 0.12, cover);
 	// What it leaves lies in lace, and thins.
-	float rest = in_ * froth;
+	float rest = max(in_, off * 0.8) * max(froth, on * 0.8);
 	white = max(white, smoothstep(1.28 - rest * 0.72, 1.62 - rest * 0.72, lace + 0.18 * f1.b) * 0.8 * smoothstep(0.02, 0.25, rest));
 	white = clamp(white, 0.0, 1.0);
 	float dark = in_ * max(on, froth * 0.35);
@@ -119,5 +126,5 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(mix(upward, vec3(0.0, 1.0, 0.0), white * 0.6) + vec3((f1.r - 0.6) * 0.8 + (a.z - a.y) * 0.3, 0.0, (f2.r - 0.6) * 0.8 + (b.z - b.y) * 0.3) * white), 0.0)).xyz);
 	ROUGHNESS = mix(0.10, 0.85, white);
 	SPECULAR = mix(0.6, 0.2, white);
-	ALPHA = clamp(max(white, 0.80 * smoothstep(0.0, 0.5, dark)), 0.0, 1.0);
+	ALPHA = clamp(max(white, 0.80 * smoothstep(0.03, 0.85, dark)), 0.0, 1.0);
 }

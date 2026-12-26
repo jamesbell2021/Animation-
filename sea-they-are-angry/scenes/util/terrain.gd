@@ -251,6 +251,35 @@ static func beach_point(i: int, t: float, lateral: float = 0.0) -> Vector3:
 	p.y = height_at(p.x, p.z)
 	return p
 
+## Water deep enough to hide whatever's going to come up out of it (m).
+const DEEP := 1.2
+
+## The nearest place to `p` where the sea's as deep as that for `broad` metres round: `p` itself
+## when it is, as it is off most beaches. (The rock's east beach looks across a gully to the
+## holm, and there's hardly a yard of water in the most of that.)
+static func deep_by(p: Vector3, broad: float = 1.4) -> Vector3:
+	var out := 0.0
+	while out < 16.0:
+		var best := p
+		var least := INF
+		var n := maxi(1, int(out * 5.0))
+		for i in n:
+			var a := TAU * float(i) / float(n)
+			var q := p + Vector3(sin(a), 0.0, cos(a)) * out
+			var top := height_at(q.x, q.z)
+			for k in 8:
+				var b := TAU * float(k) / 8.0
+				top = maxf(top, height_at(q.x + sin(b) * broad, q.z + cos(b) * broad))
+				if top > SEA_LEVEL - DEEP:
+					break
+			if top < least:
+				least = top
+				best = q
+		if least <= SEA_LEVEL - DEEP:
+			return Vector3(best.x, height_at(best.x, best.z), best.z)
+		out += 0.5
+	return p
+
 ## Half width of beach i's walkable shingle at t.
 static func beach_half_width(t: float) -> float:
 	return lerpf(BEACH_MOUTH, BEACH_NECK, smoothstep(0.2, 0.85, t))

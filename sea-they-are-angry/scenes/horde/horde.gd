@@ -51,6 +51,8 @@ const ROW_EVERY := [1.8, 1.0]
 const CLEAR_OF := 4.5
 ## From how near by a keeper's view turns to it, and for how long.
 const BOIL_SEEN := 17.0
+## Half as wide as this (m), and no wider, at the foot of the quay's wall.
+const WALL_BOIL := 1.35
 const BOIL_LOOK := 2.6
 ## The tide comes in surges, a mass of them on one part of the shore and then another: the
 ## next so long after the last (twice that while most of the last are still standing), or as
@@ -638,11 +640,11 @@ func _rank_on(front: int, kinds: Array, share: float, wait: float, rows: int = 2
 # The sea off this stretch of the shore, coming to the boil.
 func _boil_at(where: HordeField.Reach, from: float, to: float, seconds: float) -> void:
 	var z := HordeField.LIP.x + 1.25 if where.wall else swarm.surfaces(where, (from + to) * 0.5)
-	boil(Vector3((from + to) * 0.5, Terrain.SEA_LEVEL, z), Vector2((to - from) * 0.5 + (0.2 if where.wall else 0.5), 1.35 if where.wall else 1.7), seconds)
+	boil(Vector3((from + to) * 0.5, Terrain.SEA_LEVEL, z), Vector2((to - from) * 0.5 + (0.2 if where.wall else 0.9), WALL_BOIL if where.wall else 2.2), seconds)
 
 ## It boils here for so long, on every machine.
 func boil(at: Vector3, half: Vector2, seconds: float) -> void:
-	FX.churn(self, at, 0.0, half, seconds)
+	FX.churn(self, at, 0.0, half, seconds, half.y < WALL_BOIL + 0.1)
 	if HordeNet.is_host():
 		HordeNet.send_event("boil", [at, half, seconds])
 	# Whoever's near, with nothing on their hands, looks round at it.

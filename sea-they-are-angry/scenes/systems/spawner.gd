@@ -236,9 +236,9 @@ func _queue_group(entry: Dictionary) -> void:
 	wave_incoming.emit(landings, count)
 	group_warning.emit(kind, landings, raid)
 	for l: Vector3 in landings:
-		_boil(l, ceili(float(count) / float(landings.size())) * landings.size(), Vector3.ZERO)
+		_boil(_deep(l), ceili(float(count) / float(landings.size())) * landings.size(), Vector3.ZERO)
 	for i in count:
-		_pending.append({"at": landings[i % landings.size()], "delay": OMEN_TIME + STAGGER * float(i), "kind": kind, "raid": raid})
+		_pending.append({"at": _deep(landings[i % landings.size()]), "delay": OMEN_TIME + STAGGER * float(i), "kind": kind, "raid": raid})
 
 # A group for the camp: one of the holm's beaches, all of them making for the camp.
 func _queue_holm(entry: Dictionary) -> void:
@@ -250,9 +250,16 @@ func _queue_holm(entry: Dictionary) -> void:
 	var landings: Array = [holm_points[idx]]
 	wave_incoming.emit(landings, count)
 	holm_warning.emit(kind, landings)
-	_boil(landings[0], count, Vector3(Terrain.HOLM_C.x, 0.0, Terrain.HOLM_C.y))
+	_boil(_deep(landings[0]), count, Vector3(Terrain.HOLM_C.x, 0.0, Terrain.HOLM_C.y))
 	for i in count:
-		_pending.append({"at": landings[0], "delay": OMEN_TIME + STAGGER * float(i), "kind": kind, "raid": false, "camp": true})
+		_pending.append({"at": _deep(landings[0]), "delay": OMEN_TIME + STAGGER * float(i), "kind": kind, "raid": false, "camp": true})
+
+# Where they come up for a landing: the nearest water to it that's deep enough to hide them.
+var _deeps := {}
+func _deep(landing: Vector3) -> Vector3:
+	if not _deeps.has(landing):
+		_deeps[landing] = Terrain.deep_by(landing, JITTER * 1.4)
+	return _deeps[landing]
 
 ## How many come ashore for a row of the table: more with more people playing (x1.5 per
 ## extra keeper, halves rounded up), and fewer or more with the difficulty.

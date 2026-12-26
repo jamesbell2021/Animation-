@@ -454,12 +454,14 @@ static func plunge(parent: Node, at: Vector3) -> void:
 
 ## The sea on the boil for so many seconds, where something's about to come up out of it: a
 ## patch so long and so wide (`half`: half of each, m), its length lying along `yaw` (Churn).
-static func churn(parent: Node, at: Vector3, yaw: float, half: Vector2, seconds: float) -> Churn:
+## `wall`: it's at the foot of one, and spouts up over the top of it.
+static func churn(parent: Node, at: Vector3, yaw: float, half: Vector2, seconds: float, wall: bool = false) -> Churn:
 	if not ambient and not Net.fx_gate("churn", [at, yaw, half, seconds]):
 		return null
 	if parent == null or not parent.is_inside_tree():
 		return null
 	var c := Churn.new()
+	c.wall = wall
 	c.half = half
 	c.left = seconds
 	c.position = Vector3(at.x, Terrain.SEA_LEVEL, at.z)
