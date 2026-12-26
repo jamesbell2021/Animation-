@@ -596,11 +596,12 @@ def lid(upper):
 def beak(upper):
     """One half of the parrot's beak: a hooked horn wedge. Its hinge is at the origin;
     it bites along -Z."""
+    # (Fine enough to be looked up at from a yard off, which the cut scene does.)
     rings = []
-    n = 10
+    n, long = 26, 15
     k = 1.0 if upper else -1.0
-    for i in range(7):
-        u = i / 6
+    for i in range(long):
+        u = i / (long - 1)
         if upper:
             c = np.array([0.0, 0.34 + 0.18 * math.sin(u * 2.4) - 0.72 * u ** 3, -0.1 - 1.55 * u + 0.12 * u ** 4])
             w, h = 0.72 * (1 - u) ** 0.6 + 0.02, 0.5 * (1 - u) ** 0.7 + 0.02
@@ -614,7 +615,7 @@ def beak(upper):
             y = y if y > 0 else y * 0.35
             rings.append(c + np.array([x * w * (1.0 + 0.12 * abs(x) ** 6), (y * (1.0 + 0.25 * max(0.0, 1 - abs(x) * 3))) * h * k, 0.0]))
     rings = [r * 1.45 for r in rings]
-    f = lathe(7, n, (True, True))
+    f = lathe(long, n, (True, True))
     if upper:
         f = [q[::-1] for q in f]
     return make("beak_upper" if upper else "beak_lower", rings, f, BEAK)
