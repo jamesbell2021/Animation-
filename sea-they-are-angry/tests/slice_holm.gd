@@ -67,7 +67,9 @@ func _go() -> void:
 	Input.action_release("move_left")
 	check(Terrain.in_camp(p.global_position.x, p.global_position.z), "a keeper walks across the bridge and in at the camp gate (at %s)" % p.global_position)
 	check(low < a.y - 0.3, "the deck sags under them (down to %.2f)" % low)
-	check(max_sway > 0.03, "their steps set it swaying (%.2f m)" % max_sway)
+	# (Each step pushes it by chance, one way or the other: a crossing swings it 7 cm as a
+	# rule, and once in fifty less than 3. The wind of a calm day moves it 4 mm.)
+	check(max_sway > 0.015, "their steps set it swaying (%.3f m)" % max_sway)
 	# And back again.
 	for i in 600:
 		Input.action_press("move_left" if dir2.x > 0.0 else "move_right")
