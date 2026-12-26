@@ -33,7 +33,7 @@ const RELOAD_TIME := 1.6
 ## How hard a barrel shoves what it hits (Player.hit_push), scaled by the share of the
 ## pellets that found it: point-blank (within CLOSE) and from further off.
 const SHOT_PUSH_CLOSE := 3.0
-const SHOT_PUSH_FAR := 1.2
+const SHOT_PUSH_FAR := 1.9
 # The flamer: a roaring tongue of burning bio. Whatever's in it stops and burns, and
 # burns on after; a tank lasts about six seconds, and refills from the store's bio.
 const FLAME_RANGE := 5.5

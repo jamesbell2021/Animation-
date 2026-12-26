@@ -505,7 +505,7 @@ func go_down() -> void:
 	_gun_pivot.visible = false
 	collision_layer = 0
 	if rig != null:
-		rig.ragdoll(Vector3(0.0, 2.0, 0.0) + _push, "chest")
+		rig.ragdoll((Vector3(0.0, 1.0, 0.0) + (_push * 0.7).limit_length(5.0)) * rig.body_weight(), "chest")
 	died.emit(self)
 
 func get_up(fraction: float = 0.5) -> void:

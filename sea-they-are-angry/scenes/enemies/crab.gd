@@ -178,7 +178,9 @@ func flip(time: float) -> void:
 	_flipping = true
 	_set_claw_hot(0.0)
 	var side := Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0)).normalized()
-	knock_down(Vector3(0.0, 6.0, 0.0) * rig.mass * 3.0 + side * rig.mass * 4.0, time)
+	# Up off its feet and over, half a turn by the time it's down.
+	knock_down(Vector3(0.0, 3.4, 0.0) + side * 0.8, time)
+	rig.tumble(Vector3.UP.cross(side) * PI / 0.68)
 	_flipping = false
 
 func can_ragdoll() -> bool:

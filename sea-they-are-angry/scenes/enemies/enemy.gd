@@ -65,8 +65,18 @@ var _stagger_len := 0.0
 const LAYER := 1 << 10
 
 var rig: CharacterRig
-const HIT_IMPULSE := 3.0
-const SHOVE_IMPULSE := 5.5
+## How a blow throws one it takes off its feet, along the blow and up, in metres a second
+## (over the square root of its mass), and how much more for each unit of the blow's push: one
+## that's knocked flat, and one that's killed. Off a ledge it goes at SHOVE_THROW.
+const FLOOR_THROW := 1.8
+const FLOOR_THROW_PUSH := 1.5
+const FLOOR_LIFT := 1.6
+const KILL_THROW := 2.4
+const KILL_THROW_PUSH := 1.5
+const KILL_LIFT := 1.3
+const KILL_LIFT_PUSH := 0.35
+const SHOVE_THROW := 5.0
+const SHOVE_LIFT := 1.2
 const KNOCKDOWN_TIME := 0.8
 const CORPSE_TIME := 5.0
 # A blow shows before the body goes limp: the stagger plays this long first.
@@ -192,11 +202,12 @@ func _look_at_keeper() -> void:
 func can_ragdoll() -> bool:
 	return true
 
-## Knocked flat: the blow shows, then a ragdoll for `time` seconds, then it gets up
-## and carries on.
-func knock_down(impulse: Vector3, time: float = KNOCKDOWN_TIME) -> void:
+## Knocked flat, sent off at `thrown` (m/s): the blow shows, then a ragdoll for `time`
+## seconds, then it gets up and carries on.
+func knock_down(thrown: Vector3, time: float = KNOCKDOWN_TIME) -> void:
 	if rig == null or hp <= 0:
 		return
+	var impulse := thrown * rig.body_weight()
 	if state == &"Ragdoll":
 		rig.ragdoll(impulse, "chest")
 		_rag_left = maxf(_rag_left, time * 0.5)
@@ -225,6 +236,8 @@ func _react_shot(push: Vector3) -> void:
 
 ## A blow it keeps its feet through: it reels back a step (if it's light enough to
 ## move), stops what it was doing for a moment, then carries on.
+const REEL := 1.6
+
 func hit_reaction(from_dir: Vector3) -> void:
 	var flat := Vector3(from_dir.x, 0.0, from_dir.z).normalized()
 	var light := mass < SHOVE_MAX_MASS
@@ -236,7 +249,7 @@ func hit_reaction(from_dir: Vector3) -> void:
 	if not light:
 		return
 	var travel := float(rig.clips.get("stagger_back", {}).get("travel", 0.3)) if rig != null else 0.3
-	_knock = flat * sqrt(2.0 * KNOCKBACK_DECAY * travel)
+	_knock = flat * sqrt(2.0 * KNOCKBACK_DECAY * travel * REEL)
 	stagger(HIT_STAGGER_TIME)
 
 func _enter_Ragdoll() -> void:
@@ -301,12 +314,13 @@ func _on_got_up() -> void:
 	if back == &"Approach":
 		replan()
 
-## Dead: the body goes limp and lies there, then sinks away.
-func _ragdoll_corpse(impulse: Vector3 = Vector3.ZERO) -> bool:
+## Dead: the body goes limp, sent off at `thrown` (m/s), and lies there, then sinks away.
+func _ragdoll_corpse(thrown: Vector3 = Vector3.ZERO) -> bool:
 	if rig == null:
 		return false
 	if net_id > 0 and Net.is_host():
-		Net.relay_corpse(net_id, impulse)
+		Net.relay_corpse(net_id, thrown)
+	var impulse := thrown * rig.body_weight()
 	remove_from_group("enemies")
 	collision_layer = 0
 	collision_mask = 0
@@ -354,7 +368,7 @@ func net_apply(a: Array) -> void:
 		_net_shot = seq
 		var rag := flags & 1 != 0
 		if rag and not rig.is_ragdoll():
-			rig.ragdoll(Vector3(0.0, 4.0, 0.0) * mass, "chest")
+			rig.ragdoll(Vector3(0.0, 0.8, 0.0) * rig.body_weight(), "chest")
 		elif not rag and rig.is_ragdoll() and not rig.is_getting_up():
 			rig.get_up(CharacterRig.GET_UP_TIME)
 	_net_apply_extra(a[10])
@@ -929,14 +943,12 @@ func is_vulnerable() -> bool:
 ## is heavy: it shoves harder, wears footing down twice, and lands with a bigger stop.
 const HEAVY_PUSH := 2.0
 ## Extra slide (m/s, divided by the creature's mass) for each unit of push above 1.
-const PUSH_SLIDE := 2.2
-const MAX_SLIDE := 6.0
-## A kill's ragdoll impulse (x the rig's mass): along the blow and up, more with the push.
-const KILL_FLING := 0.8
-const KILL_FLING_PUSH := 1.2
-const KILL_LIFT := 0.8
-const KILL_LIFT_PUSH := 0.4
-const KILL_IMPULSE := 6.0
+const PUSH_SLIDE := 3.0
+const MAX_SLIDE := 7.5
+## One too heavy to be driven back is rocked on its feet: this fast, and so much more for
+## each unit of push (m/s).
+const ROCK := 0.9
+const ROCK_PUSH := 0.55
 # The way the killing blow travelled and how hard (for the corpse's fling in _die).
 var _kill_push := Vector3.ZERO
 
@@ -966,8 +978,10 @@ func take_damage(amount: int, from_dir: Vector3 = Vector3.ZERO, source: Node = n
 		var floored := shoved or (_poise >= poise_hits and can_ragdoll())
 		if floored:
 			_poise = 0
-			var p := (out * SHOVE_IMPULSE + Vector3(0.0, 1.2, 0.0)) if shoved else (flat * HIT_IMPULSE * clampf(push, 1.0, 2.0) + Vector3(0.0, 1.0, 0.0))
-			knock_down(p * rig.mass * 10.0)
+			if shoved:
+				knock_down(out * SHOVE_THROW + Vector3.UP * SHOVE_LIFT)
+			else:
+				knock_down((flat * (FLOOR_THROW + FLOOR_THROW_PUSH * push) + Vector3.UP * FLOOR_LIFT) / sqrt(maxf(mass, 0.5)))
 		if state != &"Ragdoll" and not rig.is_ragdoll():
 			hit_reaction(from_dir)
 			_slide(flat, push)
@@ -997,17 +1011,23 @@ func take_damage(amount: int, from_dir: Vector3 = Vector3.ZERO, source: Node = n
 # further the harder the blow (a full-draw arrow, a point-blank barrel); a heavy one
 # barely moves.
 func _slide(flat: Vector3, push: float) -> void:
-	if push <= 1.0 or flat == Vector3.ZERO:
+	if flat == Vector3.ZERO:
+		return
+	if mass >= SHOVE_MAX_MASS:
+		if push >= 1.0 and mass < 20.0:
+			_knock = flat * (ROCK + ROCK_PUSH * push)
+		return
+	if push <= 1.0:
 		return
 	_knock = (_knock + flat * PUSH_SLIDE * (push - 1.0) / maxf(mass, 0.5)).limit_length(MAX_SLIDE)
 
-## The impulse a corpse goes down with: up, and along the killing blow if there was one.
-func _corpse_impulse() -> Vector3:
-	if _kill_push == Vector3.ZERO or rig == null:
-		return Vector3(0.0, 20.0, 0.0)
+## How a corpse is sent off (m/s): along the killing blow and up, or only dropping.
+func _corpse_throw() -> Vector3:
+	if _kill_push == Vector3.ZERO:
+		return Vector3(0.0, 0.5, 0.0)
 	var p := _kill_push.length()
 	var along := _kill_push / p
-	return (along * (KILL_FLING + KILL_FLING_PUSH * p) + Vector3.UP * (KILL_LIFT + KILL_LIFT_PUSH * p)) * rig.mass * KILL_IMPULSE
+	return (along * (KILL_THROW + KILL_THROW_PUSH * p) + Vector3.UP * (KILL_LIFT + KILL_LIFT_PUSH * p)) / sqrt(maxf(mass, 0.5))
 
 ## A blow landing: the creature flashes pale for a moment, so the hit reads.
 const FLASH_TIME := 0.09
@@ -1047,7 +1067,7 @@ func _on_hit() -> void:
 func _die() -> void:
 	_drop_salvage()
 	Events.enemy_killed.emit(self)
-	if not _ragdoll_corpse(_corpse_impulse()):
+	if not _ragdoll_corpse(_corpse_throw()):
 		queue_free()
 
 ## Virtual: what it leaves where it falls, as [kind, amount, chance] (Salvage).

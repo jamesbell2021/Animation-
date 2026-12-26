@@ -18,6 +18,9 @@ const KICK_ARC_DEG := 45.0
 const KICK_CD := 1.0
 const KICK_DMG := 12
 const KICK_MOST := 2
+## How the boot sends one off (m/s, over the square root of its mass): along, and up.
+const KICK_THROW := 8.0
+const KICK_LIFT := 4.0
 const INTERACT_RANGE := 2.2
 # The boathook and interactions only reach things on roughly the keeper's own level,
 # so nothing is struck or repaired through the crag's walls.
@@ -55,8 +58,9 @@ const THROW_RANGE := 10.0
 const THROW_CD := 1.0
 const HIT_IMPULSE := 3.0
 const HIT_DOWN_TIME := 0.7
-# Roughly the ragdoll's mass, to turn a shove (m/s) into an impulse.
-const RAG_MASS := 30.0
+# What the keeper's body weighs as a ragdoll (CharacterRig.body_weight), to turn a shove
+# (m/s) into an impulse.
+const RAG_MASS := 41.5
 const BASE_HP := Balance.KEEPER_HP
 # The flare gun: two shots, reloaded at the cottage.
 const FLARES_MAX := Balance.KEEPER_FLARES_MAX
@@ -1258,7 +1262,7 @@ func _boot_in() -> void:
 		if not is_instance_valid(e) or e.hp <= 0 or e.rig == null or not e.can_ragdoll():
 			continue
 		e.rig.max_speed = 22.0
-		e.knock_down((Vector3(dir.x, 0.0, dir.z).normalized() * 9.0 + Vector3(0.0, 4.0, 0.0)) * e.rig.mass * 10.0, 1.8)
+		e.knock_down((Vector3(dir.x, 0.0, dir.z).normalized() * KICK_THROW + Vector3(0.0, KICK_LIFT, 0.0)) / sqrt(maxf(e.mass, 0.8)), 1.8)
 	if n > 0 and not _boot_ai:
 		Achievements.count("kicks", n)
 		Audio.sfx("thunk", global_position, 2.0, 0.15)
@@ -1908,7 +1912,7 @@ func go_down() -> void:
 	collision_layer = 0
 	if rig != null:
 		_rag_t = 0.0
-		rig.ragdoll(-aim_dir() * 40.0 + Vector3(0.0, 20.0, 0.0), "chest")
+		rig.ragdoll((-aim_dir() * 1.3 + Vector3(0.0, 0.6, 0.0)) * RAG_MASS, "chest")
 	else:
 		var tw := create_tween()
 		tw.tween_property(_pose, "rotation:x", deg_to_rad(-80.0), 0.35)
@@ -1958,7 +1962,7 @@ func take_damage(amount: int, from: Vector3 = Vector3.INF) -> void:
 		_stop_operating()
 		if Players.count() <= 1:
 			if rig != null:
-				rig.ragdoll(Vector3(0.0, 15.0, 0.0), "chest")
+				rig.ragdoll((-aim_dir() * 1.0 + Vector3(0.0, 0.5, 0.0)) * RAG_MASS, "chest")
 			Run.end_run("The keeper has fallen.")
 			return
 		go_down()
@@ -2164,7 +2168,7 @@ func net_apply(a: Array) -> void:
 		_net_shot = seq
 		var rag := flags & 4 != 0
 		if rag and not rig.is_ragdoll():
-			rig.ragdoll(Vector3(0.0, 6.0, 0.0) * RAG_MASS * 0.2, "chest")
+			rig.ragdoll(Vector3(0.0, 0.9, 0.0) * RAG_MASS, "chest")
 		elif not rag and rig.is_ragdoll() and not rig.is_getting_up():
 			rig.get_up(CharacterRig.GET_UP_TIME)
 	if downed != was_down:

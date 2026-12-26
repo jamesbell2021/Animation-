@@ -488,5 +488,5 @@ func _knock_off(from_dir: Vector3, source: Node, amount: int, overboard: bool = 
 			FX.splash(parent, at, 1.3)
 			Audio.sfx("splash", at, 0.0, 0.15))
 	var push := out * 5.0 + Vector3(0.0, 3.0 if overboard else 1.5, 0.0)
-	if rig == null or not _ragdoll_corpse(push * rig.mass * 10.0):
+	if rig == null or not _ragdoll_corpse(push):
 		queue_free()

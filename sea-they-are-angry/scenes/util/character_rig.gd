@@ -16,7 +16,6 @@ extends Node3D
 signal got_up
 
 const DIR := "res://art/characters/%s.glb"
-const RAGDOLL_LAYER := 32
 const GET_UP_TIME := 0.55
 ## How long the limp body takes to blend into the first frames of a get-up clip.
 const RAG_TO_CLIP := 0.3
@@ -37,32 +36,18 @@ const TURN_FULL := 1.6
 const TURN_SCUTTLE := 0.3
 # Blends in and out of actions follow this curve (slow in, slow out), not a straight line.
 static var _ease_curve: Curve
-# Bodies that start against rock get shoved out hard: never let a limb fly.
-const MAX_SPEED := 7.0
-const MAX_SPIN := 14.0
-## Past these a ragdoll is flying apart, not falling (see _physics_process).
-const BLOWUP_SPEED := 40.0
-const BLOWUP_SPIN := 150.0
-# Per-bone physics for humanoids: capsule radius, cone swing and twist limits (degrees).
-const HUMANOID := {
-	"hips": [0.13, 0, 0], "spine": [0.12, 25, 10], "chest": [0.14, 25, 10], "neck": [0.06, 30, 20], "head": [0.1, 35, 25],
-	"upper_arm": [0.06, 80, 30], "forearm": [0.05, 70, 10], "hand": [0.045, 40, 10],
-	"thigh": [0.08, 60, 15], "shin": [0.065, 70, 5], "foot": [0.05, 30, 5],
-}
-
 var skeleton: Skeleton3D
 var mesh: MeshInstance3D
 var material: StandardMaterial3D
-var physics := HUMANOID
+## What it's made of when it goes limp (Limp): its parts, what a unit of weight is, how
+## thick they are beside a keeper's, and the fastest it may be sent.
+var physics := Limp.HUMANOID
 var mass := 2.5
-## The fastest a ragdoll's parts may go (a kicked creature is let fly; the rest are not).
-var max_speed := MAX_SPEED
-## Scales the capsules for bigger or smaller bodies than a keeper.
+var max_speed := Limp.MAX_SPEED
 var thickness := 1.0
 var _rest := {}
 var _rest_global := {}
-var _sim: PhysicalBoneSimulator3D
-var _bodies := {}
+var _limp: Limp
 var _getting_up := false
 var _ragdoll := false
 ## Named points from the model's build (eyes, mouth), in this rig's space.
@@ -518,11 +503,13 @@ func _setup_sway() -> void:
 			break
 		_sway.append({"bone": i, "len": length, "tip": Vector3.INF, "vel": Vector3.ZERO})
 
-func _run_sway(delta: float) -> void:
-	if _sway.is_empty() or _ragdoll or delta <= 0.0:
+func _run_sway(delta: float, limp: bool = false) -> void:
+	if _sway.is_empty() or _ragdoll != limp or delta <= 0.0:
 		return
 	var xf := skeleton.global_transform
 	var scale := xf.basis.get_scale().x
+	# (A limp body's hair and rags lie on the ground it lies on, not through it.)
+	var floor_y := _limp.lowest() - 0.04 if limp and _limp != null else -INF
 	for s: Dictionary in _sway:
 		var i: int = s["bone"]
 		var parent := skeleton.get_bone_parent(i)
@@ -545,6 +532,9 @@ func _run_sway(delta: float) -> void:
 		vel += Vector3.DOWN * SWAY_GRAVITY * delta * 0.25
 		vel *= maxf(0.0, 1.0 - SWAY_DAMP * delta)
 		tip += vel * delta * 6.0
+		if tip.y < floor_y:
+			tip.y = floor_y
+			vel *= 0.6
 		# It is as long as it is, and swings only so far from rest.
 		var dir := (tip - origin).normalized() if tip.distance_to(origin) > 0.0001 else rest_dir
 		var ang := rest_dir.angle_to(dir)
@@ -1007,8 +997,7 @@ func _own_parts(mi: MeshInstance3D) -> ArrayMesh:
 
 ## How fast the ragdoll's hips are moving (settled when small).
 func ragdoll_speed() -> float:
-	var b: PhysicalBone3D = _bodies.get("hips")
-	return b.linear_velocity.length() if b else 0.0
+	return _limp.parts[0].linear_velocity.length() if _limp != null and not _limp.parts.is_empty() else 0.0
 
 func _physics_process(delta: float) -> void:
 	if _rag_wait >= 0.0:
@@ -1017,35 +1006,13 @@ func _physics_process(delta: float) -> void:
 			_go_limp(_rag_impulse, _rag_bone)
 	if tree != null:
 		_run_clips(delta)
-	if not _ragdoll:
-		return
-	# A body caught in the ground or wrenched by a joint can fling itself apart in one step
-	# (parts measured spinning at over 1,000 rad/s): then the whole ragdoll is stilled at
-	# once, before it is seen, and settles from there.
-	var wild := false
-	for b in _bodies.values():
-		var pb := b as PhysicalBone3D
-		if pb.linear_velocity.length() > maxf(BLOWUP_SPEED, max_speed * 2.0) or pb.angular_velocity.length() > BLOWUP_SPIN:
-			wild = true
-			break
-	for b in _bodies.values():
-		var pb := b as PhysicalBone3D
-		if wild:
-			# Stop the whirling; let it keep falling (a body knocked off the lantern still
-			# has to reach the ground).
-			pb.angular_velocity = Vector3.ZERO
-			if pb.linear_velocity.length() > max_speed:
-				pb.linear_velocity = pb.linear_velocity.normalized() * max_speed
-			continue
-		if pb.linear_velocity.length() > max_speed:
-			pb.linear_velocity = pb.linear_velocity.normalized() * max_speed
-		if pb.angular_velocity.length() > MAX_SPIN:
-			pb.angular_velocity = pb.angular_velocity.normalized() * MAX_SPIN
+	if _ragdoll and _limp != null:
+		_limp.step(delta)
 
 ## Where a bone is in the world right now (follows the ragdoll too).
 func bone_position(bone: String) -> Vector3:
-	if _ragdoll and _bodies.has(bone):
-		return (_bodies[bone] as Node3D).global_position
+	if _ragdoll and _limp != null and _limp.bodies.has(bone):
+		return (_limp.bodies[bone] as Node3D).global_position
 	var i := skeleton.find_bone(bone)
 	if i < 0:
 		return global_position
@@ -1126,7 +1093,8 @@ func ragdoll(impulse: Vector3 = Vector3.ZERO, at_bone: String = "chest", react: 
 		_rag_impulse += impulse
 		return
 	if _ragdoll and not _getting_up:
-		_push(impulse, at_bone)
+		if _limp != null:
+			_limp.push(impulse, at_bone)
 		return
 	if react > 0.0 and not _ragdoll and tree != null:
 		_rag_wait = react
@@ -1138,19 +1106,41 @@ func ragdoll(impulse: Vector3 = Vector3.ZERO, at_bone: String = "chest", react: 
 
 func _go_limp(impulse: Vector3, at_bone: String) -> void:
 	_getting_up = false
-	if _sim == null:
-		_build_bodies()
-	_sim.influence = 1.0
-	_sim.physical_bones_start_simulation()
+	if _limp == null:
+		_limp = Limp.new()
+		_limp.physics = physics
+		_limp.mass = mass
+		_limp.thickness = thickness
+		_limp.build(skeleton)
+		_limp.after = func() -> void: _run_sway(get_process_delta_time(), true)
+	_limp.max_speed = max_speed
 	_ragdoll = true
-	_push(impulse, at_bone)
+	# It goes on the way it was going.
+	_limp.start(_vel.limit_length(4.0))
+	_limp.push(impulse, at_bone)
+	if _rag_spin != Vector3.ZERO:
+		_limp.tumble(_rag_spin)
+		_rag_spin = Vector3.ZERO
 
-func _push(impulse: Vector3, at_bone: String) -> void:
-	if impulse == Vector3.ZERO:
-		return
-	var b: PhysicalBone3D = _bodies.get(at_bone, _bodies.get("hips"))
-	if b:
-		b.apply_central_impulse(impulse)
+## What it weighs when it's limp: a blow of this much (kg·m/s) for every metre a second it's
+## to be sent off at.
+func body_weight() -> float:
+	if _weighs <= 0.0:
+		for bn: String in _rest:
+			var part := bn.split(".")[0]
+			if physics.has(part):
+				_weighs += float(Limp.WEIGHTS.get(part, Limp.WEIGHT_ELSE))
+	return _weighs * mass
+
+var _weighs := 0.0
+var _rag_spin := Vector3.ZERO
+
+## Turn it over as it goes (rad/s): now if it's limp, or as soon as it is.
+func tumble(spin: Vector3) -> void:
+	if _ragdoll and _limp != null and _rag_wait < 0.0 and not _getting_up:
+		_limp.tumble(spin)
+	else:
+		_rag_spin = spin
 
 ## Where the ragdoll's hips have come to rest, in the world.
 func ragdoll_centre() -> Vector3:
@@ -1172,7 +1162,7 @@ func ragdoll_facing() -> Vector3:
 
 ## Lying face up (on its back) or face down, from which way the chest faces.
 func ragdoll_face_up() -> bool:
-	var b: PhysicalBone3D = _bodies.get("chest", _bodies.get("hips"))
+	var b: PhysicalBone3D = _limp.bodies.get("chest", _limp.bodies.get("hips")) if _limp != null else null
 	if b == null or not _rest_global.has(String(b.bone_name)):
 		return true
 	var g: Quaternion = _rest_global[String(b.bone_name)]
@@ -1218,10 +1208,10 @@ func get_up(time: float = GET_UP_TIME, clip: String = "") -> void:
 	var tw := create_tween()
 	if clip != "" and clips.has(clip) and tree != null:
 		shot(clip)
-		tw.tween_property(_sim, "influence", 0.0, RAG_TO_CLIP).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_limp.sim, "influence", 0.0, RAG_TO_CLIP).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 		tw.tween_interval(maxf(0.0, clip_length(clip) - RAG_TO_CLIP - 0.2))
 	else:
-		tw.tween_property(_sim, "influence", 0.0, time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_property(_limp.sim, "influence", 0.0, time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_callback(_stood)
 
 func _stood() -> void:
@@ -1237,61 +1227,7 @@ func _stood() -> void:
 func stay_down() -> void:
 	_getting_up = false
 
-func _build_bodies() -> void:
-	_sim = PhysicalBoneSimulator3D.new()
-	skeleton.add_child(_sim)
-	for i in skeleton.get_bone_count():
-		var bn := skeleton.get_bone_name(i)
-		var spec: Array = physics.get(bn.split(".")[0], [])
-		if spec.is_empty():
-			continue
-		var length := 0.14
-		for c in skeleton.get_bone_children(i):
-			length = skeleton.get_bone_rest(c).origin.length()
-			break
-		var pb := PhysicalBone3D.new()
-		pb.bone_name = bn
-		_sim.add_child(pb)
-		var root := _parent_body_bone(i) == ""
-		pb.joint_type = PhysicalBone3D.JOINT_TYPE_NONE if root else PhysicalBone3D.JOINT_TYPE_CONE
-		pb.body_offset = Transform3D(Basis(), Vector3(0.0, length * 0.5, 0.0))
-		pb.joint_offset = Transform3D(Basis(), Vector3(0.0, -length * 0.5, 0.0))
-		if not root:
-			pb.set("joint_constraints/swing_span", float(spec[1]))
-			pb.set("joint_constraints/twist_span", float(spec[2]))
-			pb.set("joint_constraints/softness", 0.8)
-		var col := CollisionShape3D.new()
-		var cap := CapsuleShape3D.new()
-		cap.radius = float(spec[0]) * thickness * 0.85
-		cap.height = maxf(length + cap.radius * 0.5, cap.radius * 2.05)
-		col.shape = cap
-		pb.add_child(col)
-		var part := bn.split(".")[0]
-		# The small end parts (feet, hands) are light and thin, and against the trunk they
-		# spun out of control (over 800 rad/s, the foot whirling on the shin) when a body
-		# went down on paving: heavier and more damped they stay with the limb.
-		var end := part in ["foot", "hand", "fingers", "thumb", "toe"]
-		var mid := part in ["shin", "forearm"]
-		pb.mass = mass * (1.6 if part in ["hips", "chest", "spine"] else (1.0 if end else 0.8 if mid else 0.6))
-		pb.collision_layer = RAGDOLL_LAYER
-		pb.collision_mask = 1 | 4
-		pb.friction = 0.9
-		pb.linear_damp = 0.4
-		pb.angular_damp = 9.0 if end else (5.0 if mid else 2.5)
-		_bodies[bn] = pb
-
-# The nearest ancestor that has a body, or "" for the root of the ragdoll.
-func _parent_body_bone(i: int) -> String:
-	var p := skeleton.get_bone_parent(i)
-	while p >= 0:
-		if physics.has(skeleton.get_bone_name(p).split(".")[0]):
-			return skeleton.get_bone_name(p)
-		p = skeleton.get_bone_parent(p)
-	return ""
-
 func _free_bodies() -> void:
-	if _sim:
-		_sim.physical_bones_stop_simulation()
-		_sim.queue_free()
-		_sim = null
-	_bodies.clear()
+	if _limp != null:
+		_limp.free_parts()
+		_limp = null

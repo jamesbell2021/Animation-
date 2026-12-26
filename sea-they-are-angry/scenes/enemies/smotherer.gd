@@ -247,7 +247,7 @@ func harpooned(by: Node) -> void:
 		var r := maxf(Vector2(global_position.x - lh.x, global_position.z - lh.z).length(), _tower_radius(global_position.y - lh.y) + 0.15)
 		global_position = Vector3(lh.x, global_position.y, lh.z) + out * r
 		_height = 0.0
-		knock_down((out * 2.5 + Vector3(0.0, 0.4, 0.0)) * rig.mass * 10.0, 1.5)
+		knock_down(out * 2.0 + Vector3(0.0, 0.3, 0.0), 1.5)
 		_resume_state = &"Approach"
 		take_damage(HARPOON_DMG, Vector3.ZERO, null)
 		return
