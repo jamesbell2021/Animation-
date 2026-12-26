@@ -34,6 +34,12 @@ var girth := 0.42
 var raider := false
 ## Which of the seven it has over its shoulder (HordeFolk.all), or -1.
 var carry := -1
+## What it's after, thought out every third tick: the nearest keeper, one of the seven (as
+## `carry`), or the kirk's doors. Whether it has arms to carry anybody off with.
+var prey: Node3D
+var victim := -1
+var for_kirk := false
+var taker := false
 ## Which way it wants to go, and what the others (and the walls) push it aside by: thought
 ## out every third tick. How fast it's really going.
 var want := Vector3.ZERO
@@ -114,6 +120,11 @@ var clips := {}
 ## How much faster than they're written its clips are run (CharacterRig.made_at).
 var clip_rate := 1.0
 var clip := ""
+## How closely it's being watched: 1 from near by, 2 from far off, 0 by nobody. And how long
+## since it was last moved on, and its clip (Swarm: the unwatched take their turns).
+var seen := 1
+var step_t := 0.0
+var anim_t := 0.0
 var shown_flash := 0.0
 var shown_fade := 0.0
 ## A LAN client: where the host last had it, how high off the ground, and how far ashore.

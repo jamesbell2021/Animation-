@@ -286,6 +286,8 @@ func _make_body(m: Mob) -> void:
 	var players := inst.find_children("*", "AnimationPlayer", true, false)
 	if not players.is_empty():
 		m.anim = players[0]
+		# (Run from _animate.)
+		m.anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 		if not info.has("looped"):
 			# (The library is the model's, not this one body's: once is enough.)
 			info["looped"] = true
@@ -377,6 +379,7 @@ func _new(kind: String, raider: bool, hp_mult: float) -> Mob:
 	# (Little between them in the tide: they come on together.)
 	m.speed *= randf_range(0.9, 1.12) if frenzy else randf_range(0.94, 1.07)
 	m.raider = raider
+	m.taker = kind in HordeFolk.TAKERS
 	return m
 
 func _fit(m: Mob) -> void:
@@ -613,12 +616,68 @@ func _physics_process(delta: float) -> void:
 	_refresh_fields(delta)
 	_rehash()
 	_share_doors(delta)
+	# (What they all want to know, asked once.)
+	_out = folk.out_points() if folk != null else []
+	_may_take = folk != null and folk.may_take()
+	_broken = folk != null and kirk != null and kirk.kirk_hp <= 0.0
+	_inside = folk != null and folk.count(HordeFolk.INSIDE) > 0
+	_watch()
 	# A copy: a burst can kill others while we walk the list.
 	for m: Mob in mobs.duplicate():
-		_step(m, delta)
+		m.step_t += delta
+		# (Walking along where nobody's looking: a third as often, a third of them at a time.)
+		if m.seen == 0 and m.state == Mob.CHASE and m.reel <= 0.0 and (m.id + _tick) % 3 != 0:
+			continue
+		var dt := m.step_t
+		m.step_t = 0.0
+		_step(m, dt)
 		if is_instance_valid(m.body):
-			_place(m, delta)
+			_place(m, dt)
 	_clear_the_dead()
+	_animate(delta)
+
+## The cameras it's all seen by (HordeCam's); a film's own is found.
+var cams: Array[Camera3D] = []
+
+var _out: Array = []
+var _may_take := false
+var _broken := false
+var _inside := false
+var _views: Array = []
+
+# Who's in anybody's view: a third of them asked each tick.
+func _watch() -> void:
+	_views.clear()
+	var seen: Array = cams.duplicate()
+	var now := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if now != null and not now in seen:
+		seen.append(now)
+	for c: Camera3D in seen:
+		if is_instance_valid(c) and c.is_inside_tree():
+			# (As wide as its corners, and a bit.)
+			_views.append([c.global_position, -c.global_basis.z, cos(minf(deg_to_rad(c.fov) * 1.08 + 0.2, 1.5))])
+	for m in mobs:
+		if (m.id + _tick) % 3 != 1:
+			continue
+		m.seen = 0
+		for v: Array in _views:
+			var to: Vector3 = m.pos - v[0]
+			var d := to.length()
+			if d < 5.0 or to.dot(v[1]) > d * float(v[2]):
+				m.seen = 1 if d < 26.0 else maxi(m.seen, 2)
+				if m.seen == 1:
+					break
+
+# Their clips are run from here, not each by itself: every tick for the ones near enough to
+# be looked at, one tick in two further off, one in four where nobody's looking.
+func _animate(delta: float) -> void:
+	for m in mobs:
+		if m.anim == null or not m.anim.is_playing():
+			continue
+		m.anim_t += delta
+		if (m.id + _tick) % (m.seen if m.seen > 0 else 4) == 0:
+			m.anim.advance(m.anim_t)
+			m.anim_t = 0.0
 
 # So many bodies may lie about: past that the oldest go.
 func _clear_the_dead() -> void:
@@ -931,8 +990,8 @@ func _press(m: Mob, prey: Node3D, prey_d: float) -> void:
 			# (To the middle of a narrow way, never back out of it.)
 			clear -= m.want * minf(0.0, clear.dot(m.want))
 			push += clear
-	if folk != null and m.carry < 0:
-		for p: Vector3 in folk.out_points():
+	if m.carry < 0:
+		for p: Vector3 in _out:
 			push += _apart(m.pos, p, m.id, m.girth + 0.25)
 	if prey != null and prey_d < m.girth + KEEPER_GIRTH and prey_d > 0.01:
 		var away := m.pos - prey.global_position
@@ -944,57 +1003,63 @@ func _cell(p: Vector3) -> int:
 	var c := HordeField.cell_of(p.x, p.z)
 	return c.y * HordeField.W + c.x
 
+# What it's after, and which way that is.
+func _think(m: Mob, cfg: Dictionary) -> void:
+	m.prey = _nearest_fighter(m.pos)
+	var prey := m.prey
+	var prey_d := Geo.flat_dist(m.pos, prey.global_position) if prey != null else INF
+	m.victim = folk.nearest_out(m.pos, INF if m.raider else HordeFolk.GRAB + 1.5) if m.taker and _may_take else -1
+	# (With the doors down it's only for those with arms to carry folk off.)
+	m.for_kirk = m.raider and prey_d > 3.0 and m.victim < 0 and (not _broken or (m.taker and _inside)) and (kirk == null or _let_up(m))
+	var want := Vector3.ZERO
+	if m.victim >= 0:
+		var at: Vector3 = folk.all[m.victim].pos
+		if Geo.flat_dist(at, m.pos) < 6.0 and _clear(m.pos, at):
+			want = at - m.pos
+			want.y = 0.0
+			want = want.normalized()
+		else:
+			want = field.downhill(field.to_folk, m.pos.x, m.pos.z)
+	elif not m.for_kirk and prey != null and prey_d < STRAIGHT and _clear(m.pos, prey.global_position):
+		want = prey.global_position - m.pos
+		want.y = 0.0
+		want = want.normalized()
+	else:
+		var way := field.to_kirk
+		if not m.for_kirk and prey != null:
+			way = field.to_big if m.girth > BULKY and not field.to_big.is_empty() else field.to_keepers
+		want = field.downhill(way, m.pos.x, m.pos.z)
+	# (Turned to it, not snapped round: the way goes from square to square.)
+	m.want = want if m.want == Vector3.ZERO or want == Vector3.ZERO else m.want.lerp(want, 0.45).normalized()
+	_press(m, prey, prey_d)
+	_look_ahead(m, cfg)
+
 func _chase(m: Mob, cfg: Dictionary, delta: float) -> void:
 	_knock(m, delta)
 	m.attack_cd = maxf(0.0, m.attack_cd - delta)
 	m.away_t = maxf(0.0, m.away_t - delta)
-	var prey := _nearest_fighter(m.pos)
-	var prey_d := Geo.flat_dist(m.pos, prey.global_position) if prey != null else INF
 	if m.carry >= 0:
 		_carry(m, cfg, delta)
 		return
-	# One of the seven within its grasp, and arms to carry them with.
-	var taker: bool = folk != null and m.kind in HordeFolk.TAKERS
-	var victim := -1
-	if taker and folk.may_take():
-		victim = folk.nearest_out(m.pos, INF if m.raider else HordeFolk.GRAB + 1.5)
-		if victim >= 0 and m.reel <= 0.0 and Geo.flat_dist(folk.all[victim].pos, m.pos) < HordeFolk.GRAB:
-			folk.grab(victim, m)
-			return
-	var broken: bool = folk != null and kirk != null and kirk.kirk_hp <= 0.0
-	# (With the doors down it's only for those with arms to carry folk off.)
-	var for_kirk := m.raider and prey_d > 3.0 and victim < 0 and (not broken or (taker and folk.count(HordeFolk.INSIDE) > 0)) and (kirk == null or _let_up(m))
-	# Think every third tick (in turns): which way, and what's in the way.
+	# (Every third tick, in turns.)
 	if (m.id + _tick) % 3 == 0:
-		var want := Vector3.ZERO
-		if victim >= 0:
-			var at: Vector3 = folk.all[victim].pos
-			if Geo.flat_dist(at, m.pos) < 6.0 and _clear(m.pos, at):
-				want = at - m.pos
-				want.y = 0.0
-				want = want.normalized()
-			else:
-				want = field.downhill(field.to_folk, m.pos.x, m.pos.z)
-		elif not for_kirk and prey != null and prey_d < STRAIGHT and _clear(m.pos, prey.global_position):
-			want = prey.global_position - m.pos
-			want.y = 0.0
-			want = want.normalized()
-		else:
-			var way := field.to_kirk
-			if not for_kirk and prey != null:
-				way = field.to_big if m.girth > BULKY and not field.to_big.is_empty() else field.to_keepers
-			want = field.downhill(way, m.pos.x, m.pos.z)
-		# (Turned to it, not snapped round: the way goes from square to square.)
-		m.want = want if m.want == Vector3.ZERO or want == Vector3.ZERO else m.want.lerp(want, 0.45).normalized()
-		_press(m, prey, prey_d)
-		_look_ahead(m, cfg)
+		_think(m, cfg)
+	var prey := m.prey as Fighter if is_instance_valid(m.prey) else null
+	if prey != null and prey.down:
+		prey = null
+	var prey_d := Geo.flat_dist(m.pos, prey.global_position) if prey != null else INF
+	# One of the seven within its grasp.
+	if m.victim >= 0 and m.reel <= 0.0 and Geo.flat_dist(folk.all[m.victim].pos, m.pos) < HordeFolk.GRAB:
+		if folk.all[m.victim].state <= HordeFolk.RUNNING and folk.may_take():
+			folk.grab(m.victim, m)
+			return
 	# The kirk door.
-	if for_kirk or prey == null:
+	if m.for_kirk or prey == null:
 		if kirk != null and Geo.flat_dist(m.pos, kirk_point) < float(cfg["reach"]) + 1.2:
-			if broken:
+			if _broken:
 				# Nothing between it and them. (While it waits its turn it stands to one side:
 				# whatever's bringing one of them out comes this way.)
-				if taker and folk.may_take():
+				if m.taker and _inside and folk.may_take():
 					folk.grab_inside(m)
 				else:
 					var to_side := m.pos.x - kirk_point.x
@@ -1933,6 +1998,7 @@ func _carrying(m: Mob) -> bool:
 func _show_puppets(delta: float) -> void:
 	_tick += 1
 	_rehash()
+	_watch()
 	for m: Mob in mobs.duplicate():
 		m.flash = maxf(0.0, m.flash - delta * 7.0)
 		match m.state:
@@ -1958,6 +2024,7 @@ func _show_puppets(delta: float) -> void:
 			m.t = maxf(0.0, m.t - delta)
 		_place(m, delta)
 	_clear_the_dead()
+	_animate(delta)
 
 # Thrown, on the host: its middle's drawn along to where it is there.
 func _puppet_flight(m: Mob, delta: float) -> void:

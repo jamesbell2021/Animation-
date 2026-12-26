@@ -38,16 +38,25 @@ const MOST_ALIVE := 150
 ## The crew's level n needs this much sea-glass.
 const XP_BASE := 10
 const XP_STEP := 7
-## In the tide there are this many times as many of them, each leaves so much less, and
-## everybody goes at a walk or a trot: how fast the seven run, and a keeper.
-const TIDE := 1.6
+## In the tide there are this many times as many of them (on the first night, and from the
+## seventh on), each leaves so much less, and everybody goes at a walk or a trot: how fast
+## the seven run, and a keeper.
+const TIDE := [1.8, 2.1]
 const FOLK_PACE := 0.68
 const KEEPER_PACE := 0.84
 ## The sea boils for so long before they break it (tide, frenzy), the next row comes up so
 ## long after the one before, and none come up nearer a keeper than this.
 const BOIL_FIRST := [1.7, 0.9]
-const ROW_EVERY := [2.0, 1.0]
+const ROW_EVERY := [1.8, 1.0]
 const CLEAR_OF := 4.5
+## The tide comes in surges, a mass of them on one part of the shore and then another: the
+## next so long after the last (twice that while most of the last are still standing), or as
+## soon as this little of it's left. (On the last night they don't stop: so many, so often.)
+const SURGE_EVERY := 14.0
+const SURGE_STANDS := 0.7
+const SURGE_SPENT := 0.3
+const LAST_RANK := 17
+const LAST_EVERY := 3.0
 ## The last few of a wave, with no more to come, hurry.
 const STRAGGLERS := 6
 const HURRY := 1.5
@@ -109,6 +118,8 @@ var _plan: Array = []
 var _coming: Array = []
 var _spawn_t := 0.0
 var _spawn_every := 0.3
+## How many come up together (tide).
+var _surge := 12
 var _kills_to_crate := CRATE_EVERY
 var _rng := RandomNumberGenerator.new()
 var _build_kind: Array = []
@@ -248,6 +259,7 @@ func _ready() -> void:
 	cam.targets = seats
 	for i in seats.size():
 		cam.snap_to(i, seats[i].global_position)
+	swarm.cams = cam.cams
 	var hud_script = load("res://scenes/horde/horde_hud.gd")
 	if hud_script != null:
 		hordehud = hud_script.new()
@@ -447,9 +459,13 @@ func _read_controls() -> void:
 # ---- the waves ----
 
 ## What a wave brings: [[kind, count], ...].
+# How many times the frenzy's number, on the nth night (or for the nth level).
+func _many(n: int) -> float:
+	return 1.0 if frenzy else lerpf(TIDE[0], TIDE[1], clampf(float(n - 1) / 6.0, 0.0, 1.0))
+
 func wave_plan(n: int) -> Array:
 	var crew_k := 1.0 + 0.65 * float(crew() - 1)
-	var total := (12.0 + 7.0 * float(n) + 0.45 * float(n * n)) * crew_k * (1.0 if frenzy else TIDE)
+	var total := (12.0 + 7.0 * float(n) + 0.45 * float(n * n)) * crew_k * _many(n)
 	var plan := {}
 	var squid := 0.0 if n < 2 else 0.14
 	var bloated := 0.0 if n < 3 else 0.1
@@ -488,7 +504,10 @@ func _run_waves(delta: float) -> void:
 			_begin_wave()
 		return
 	# The wave: bring them up in ranks along the front.
-	_spawn_t -= delta
+	var left := swarm.alive + _coming.size()
+	_spawn_t -= delta if frenzy or float(left) < float(_surge) * SURGE_STANDS else delta * 0.5
+	if not frenzy and left < int(float(_surge) * SURGE_SPENT):
+		_spawn_t = minf(_spawn_t, 1.0)
 	if _spawn_t <= 0.0 and not _plan.is_empty() and swarm.alive + _coming.size() < MOST_ALIVE:
 		_spawn_t = _spawn_every
 		_send_rank()
@@ -510,9 +529,12 @@ func _begin_wave() -> void:
 	if frenzy:
 		var length := clampf(20.0 + 2.5 * float(wave), 20.0, 50.0)
 		_spawn_every = clampf(length / (float(total) / 5.0), 0.35, 4.0)
+	elif wave >= WAVES:
+		_surge = LAST_RANK
+		_spawn_every = LAST_EVERY
 	else:
-		var length := clampf(24.0 + 4.0 * float(wave), 24.0, 64.0)
-		_spawn_every = clampf(length / (float(total) / float(_rank_of())), 2.6, 11.0)
+		_surge = ceili(float(total) / float(2 + wave / 3))
+		_spawn_every = SURGE_EVERY
 	_spawn_t = 0.3
 	phase_t = 0.0
 	folk.call_in(2 + wave / 3)
@@ -537,12 +559,8 @@ func _wave_line(n: int) -> String:
 		return "Something heavy drags itself up."
 	return ["Get the seven to the kirk.", "Faster ones among them.", "The swollen ones: don't let them close.", "Hold the wynds.", "Pale things, climbing.", "More of them.", "The fog's on the pier.", "Hold.", "Hold.", "Hold.", "Hold."][clampi(n - 1, 0, 10)]
 
-# About how many come up together.
-func _rank_of() -> int:
-	return 5 if frenzy else 11 + wave / 2
-
-# A rank of them: abreast along one part of the front, where the sea boils first, row behind
-# row, and whatever there's no room for there, along the next.
+# So many of them together: abreast along one part of the front, where the sea boils first, row
+# behind row, and whatever there's no room for there, along the next.
 func _send_rank() -> void:
 	if field.fronts.is_empty():
 		return
@@ -569,14 +587,14 @@ func _send_rank() -> void:
 		var to := (field.fronts[i][-1] as HordeField.Reach).to
 		far[i] = (0.0 if who == Vector3.INF else absf(who.x - clampf(who.x, from, to))) + _rng.randf() * (5.0 if hunting else 26.0)
 	order.sort_custom(func(a: int, b: int) -> bool: return far[a] < far[b])
-	var n := mini(_plan.size(), _rng.randi_range(4, 7) if frenzy else _rng.randi_range(_rank_of() - 2, _rank_of() + 2))
+	var n := mini(_plan.size(), _rng.randi_range(4, 7) if frenzy else _surge)
 	var kinds: Array = []
 	for i in n:
 		kinds.append(_plan.pop_back())
 	for i: int in order:
 		if kinds.is_empty():
 			return
-		kinds = _rank_on(i, kinds, share, 0.0)
+		kinds = _rank_on(i, kinds, share, 0.0, 2 if frenzy else 3)
 	# (Nowhere's clear of the keepers: they'll come with the next.)
 	_plan.append_array(kinds)
 
@@ -894,7 +912,7 @@ func _on_killed(m: Mob, by: int) -> void:
 	light.on_kill(crew())
 	_drop("xp", m.pos, int(cfg["xp"]))
 	# (More of them in the tide, and each leaves the less.)
-	var k := 1.0 if frenzy else 1.0 / TIDE
+	var k := 1.0 / _many(wave)
 	if m.kind == "crab":
 		_drop("scrap", m.pos, 4)
 	elif _rng.randf() < float(cfg["scrap"]) * k:
@@ -932,7 +950,7 @@ func _on_taken(kind: String, value: int, f: Fighter) -> void:
 			HordeNet.send_event("gun", [f.slot, gun])
 
 func xp_needed() -> int:
-	return roundi(float(XP_BASE + XP_STEP * (level - 1) + int(0.6 * float((level - 1) * (level - 1)))) * (1.0 if frenzy else TIDE))
+	return roundi(float(XP_BASE + XP_STEP * (level - 1) + int(0.6 * float((level - 1) * (level - 1)))) * _many(level))
 
 func add_xp(n: int) -> void:
 	xp += n

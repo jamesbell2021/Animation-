@@ -8,8 +8,47 @@ extends RefCounted
 
 static var _roll_t := {}
 static var _built := {}
+# Where each was a moment ago, how long it's been walking on the spot, and which way it's
+# trying instead (up against a wall, or a stack of creels).
+static var _was := {}
+static var _stuck := {}
+static var _round := {}
+
+# The nearest it could hit from here: not the far side of a house.
+static func _in_sight(swarm: Swarm, here: Vector3, reach: float) -> Mob:
+	var best: Mob = null
+	var best_d := reach
+	for o in swarm.mobs:
+		if o.state >= Mob.DYING or not swarm._shows(o):
+			continue
+		var d := Geo.flat_dist(o.pos, here)
+		if d < best_d and (d < 2.0 or swarm._clear(here, o.pos)):
+			best_d = d
+			best = o
+	return best
 
 static func ctl(game: Node, f: Fighter) -> Dictionary:
+	var c := _what_now(game, f)
+	var key := f.get_instance_id()
+	var here := f.global_position
+	var way: Vector2 = c["move"]
+	if way != Vector2.ZERO and Geo.flat_dist(here, _was.get(key, Vector3.INF)) < 0.02:
+		_stuck[key] = float(_stuck.get(key, 0.0)) + 1.0 / 60.0
+	else:
+		_stuck[key] = maxf(0.0, float(_stuck.get(key, 0.0)) - 1.0 / 120.0)
+	_was[key] = here
+	if float(_stuck[key]) > 0.35:
+		_stuck[key] = 0.0
+		_round[key] = [way.rotated((1.0 if randf() < 0.5 else -1.0) * randf_range(1.3, 2.4)), 0.8]
+	if _round.has(key):
+		_round[key][1] = float(_round[key][1]) - 1.0 / 60.0
+		if float(_round[key][1]) <= 0.0:
+			_round.erase(key)
+		elif way != Vector2.ZERO:
+			c["move"] = _round[key][0]
+	return c
+
+static func _what_now(game: Node, f: Fighter) -> Dictionary:
 	var c := HordeInput.blank()
 	var swarm: Swarm = game.swarm
 	var here := f.global_position
@@ -49,7 +88,7 @@ static func ctl(game: Node, f: Fighter) -> Dictionary:
 				var by: Vector3 = game.field.downhill(game.field.to_sea, here.x, here.z) if not swarm._clear(here, o.pos) else a.normalized()
 				c["move"] = Vector2(by.x, by.z)
 			return c
-	var m := swarm.nearest(here, 26.0)
+	var m := _in_sight(swarm, here, 24.0)
 	var key := f.get_instance_id()
 	_roll_t[key] = float(_roll_t.get(key, 0.0)) - 1.0 / 60.0
 	if m == null and game.phase == "wave" and swarm.nearest(game.swarm.kirk_point, 9.0) != null:
