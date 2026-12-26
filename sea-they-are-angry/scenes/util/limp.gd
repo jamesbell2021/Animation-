@@ -40,6 +40,8 @@ const DRAG_DOWN := 18.0
 const LIMIT_RATE := 14.0
 const LIMIT_SPEED := 9.0
 const LET_GO := 0.32
+## A joint that goes further sideways than this is a ball in a socket (radians).
+const BALL := 0.6
 ## How broad each part is taken to be, at least, when it comes to turning it (metres).
 const BROAD := 0.19
 ## What each part weighs, times the body's `mass`. (The small end parts are heavier than
@@ -394,12 +396,23 @@ func step(delta: float) -> void:
 		var bent := s * (2.0 * atan2(sl, swing.w) / sl) if sl > 0.0001 else Vector3.ZERO
 		var f := bent.dot(j.axis)
 		var a := bent.dot(j.side)
-		var over := j.axis * (clampf(f, j.lo, j.hi) - f) + j.side * (clampf(a, -j.wide, j.wide) - a) + Vector3.UP * (clampf(twisted, -j.twist, j.twist) - twisted)
+		var to_f := clampf(f, j.lo, j.hi)
+		var to_a := clampf(a, -j.wide, j.wide)
+		if j.wide > BALL:
+			# A shoulder or a hip goes as far as it can one way or the other, not both at once.
+			var r := Vector2(f / (j.hi if f >= 0.0 else -j.lo), a / j.wide).length()
+			if r > 1.0:
+				to_f = f / r
+				to_a = a / r
+		# (Swung right round, there's no telling how far it's twisted: put right for that, an arm
+		# flung up behind the head was wrung one way and the other for as long as it lay there.)
+		var sure := smoothstep(0.30, 0.65, tl)
+		var over := j.axis * (to_f - f) + j.side * (to_a - a) + Vector3.UP * (clampf(twisted, -j.twist, j.twist) - twisted) * sure
 		# The muscles let go in a moment, not at once; the back is never quite slack.
 		if tone > 0.0:
 			want = want.lerp(rest * _turn_vector(j.first * d.inverse()) * 12.0, tone * 0.5)
 		elif j.stiff > 0.0:
-			want -= rest * (bent + Vector3.UP * twisted) * j.stiff
+			want -= rest * (bent + Vector3.UP * twisted * sure) * j.stiff
 		var ol := over.length()
 		if ol > 0.001:
 			var way := rest * (over / ol)

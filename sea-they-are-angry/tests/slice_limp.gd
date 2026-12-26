@@ -13,7 +13,7 @@ const EACH := 8
 ## anything may still be moving after three seconds (m/s).
 const APART := 0.10
 const WHIRL := 9.5
-const WHIRL_FOR := 1.6
+const WHIRL_FOR := 1.2
 const STILL := 0.6
 
 var fails := 0
@@ -70,7 +70,7 @@ func _go() -> void:
 			rig.position = Vector3(float(k) * 16.0 - 60.0, 0.0, float(row) * 16.0 - 50.0)
 			rig.rotation.y = float(k) * 1.7
 			rig.locomote([0.0, 1.5, 3.5][k % 3])
-			all.append({"kind": kind, "rig": rig, "from": rig.position, "apart": 0.0, "whirl": 0, "k": k, "way": Vector3.ZERO})
+			all.append({"kind": kind, "rig": rig, "from": rig.position, "apart": 0.0, "whirl": 0, "was": {}, "k": k, "way": Vector3.ZERO})
 		row += 1
 	for i in 15:
 		await physics_frame
@@ -88,9 +88,14 @@ func _go() -> void:
 			if limp == null:
 				continue
 			a["apart"] = maxf(a["apart"], _apart(limp, a["rig"].skeleton))
+			# (How far each part has really turned since the last tick.)
 			var most := 0.0
+			var was: Dictionary = a["was"]
 			for pb: PhysicalBone3D in limp.parts:
-				most = maxf(most, pb.angular_velocity.length())
+				var q := pb.global_basis.get_rotation_quaternion()
+				if was.has(pb):
+					most = maxf(most, q.angle_to(was[pb]) * 60.0)
+				was[pb] = q
 			if most > WHIRL:
 				a["whirl"] += 1
 	for kind: String in KINDS:
