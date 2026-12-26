@@ -49,6 +49,9 @@ const KEEPER_PACE := 0.84
 const BOIL_FIRST := [1.7, 0.9]
 const ROW_EVERY := [1.8, 1.0]
 const CLEAR_OF := 4.5
+## From how near by a keeper's view turns to it, and for how long.
+const BOIL_SEEN := 17.0
+const BOIL_LOOK := 2.6
 ## The tide comes in surges, a mass of them on one part of the shore and then another: the
 ## next so long after the last (twice that while most of the last are still standing), or as
 ## soon as this little of it's left. (On the last night they don't stop: so many, so often.)
@@ -585,7 +588,7 @@ func _send_rank() -> void:
 	for i: int in order:
 		var from := (field.fronts[i][0] as HordeField.Reach).from
 		var to := (field.fronts[i][-1] as HordeField.Reach).to
-		far[i] = (0.0 if who == Vector3.INF else absf(who.x - clampf(who.x, from, to))) + _rng.randf() * (5.0 if hunting else 26.0)
+		far[i] = (0.0 if who == Vector3.INF else absf(who.x - clampf(who.x, from, to))) + _rng.randf() * (5.0 if hunting else (26.0 if frenzy else 16.0))
 	order.sort_custom(func(a: int, b: int) -> bool: return far[a] < far[b])
 	var n := mini(_plan.size(), _rng.randi_range(4, 7) if frenzy else _surge)
 	var kinds: Array = []
@@ -623,8 +626,10 @@ func _rank_on(front: int, kinds: Array, share: float, wait: float, rows: int = 2
 		var g: float = girths[i]
 		_coming.append({"kind": kind, "x": x, "where": where, "raider": kind != "squid" and kind != "crab" and _rng.randf() < share, "hp": hp_mult,
 			"t": wait + BOIL_FIRST[pace] + float(places[i][2]) * ROW_EVERY[pace] + _rng.randf() * 0.5})
-		var span: Vector3 = spans.get(where, Vector3(x - g, x + g, 0.0))
-		spans[where] = Vector3(minf(span.x, x - g), maxf(span.y, x + g), maxf(span.z, float(places[i][2])))
+		# (A wall's all one, and boils from end to end; a slip's as wide as it is.)
+		var here: HordeField.Reach = field.fronts[front][0] if where.wall else where
+		var span: Vector3 = spans.get(here, Vector3(x - g, x + g, 0.0))
+		spans[here] = Vector3(minf(span.x, x - g), maxf(span.y, x + g), maxf(span.z, float(places[i][2])))
 	for where: HordeField.Reach in spans:
 		var span: Vector3 = spans[where]
 		_boil_at(where, span.x, span.y, wait + BOIL_FIRST[pace] + span.z * ROW_EVERY[pace] + (2.4 if pace == 0 else 1.2))
@@ -633,13 +638,22 @@ func _rank_on(front: int, kinds: Array, share: float, wait: float, rows: int = 2
 # The sea off this stretch of the shore, coming to the boil.
 func _boil_at(where: HordeField.Reach, from: float, to: float, seconds: float) -> void:
 	var z := HordeField.LIP.x + 1.25 if where.wall else swarm.surfaces(where, (from + to) * 0.5)
-	boil(Vector3((from + to) * 0.5, Terrain.SEA_LEVEL, z), Vector2((to - from) * 0.5 + 0.6, 1.35 if where.wall else 1.7), seconds)
+	boil(Vector3((from + to) * 0.5, Terrain.SEA_LEVEL, z), Vector2((to - from) * 0.5 + (0.2 if where.wall else 0.5), 1.35 if where.wall else 1.7), seconds)
 
 ## It boils here for so long, on every machine.
 func boil(at: Vector3, half: Vector2, seconds: float) -> void:
 	FX.churn(self, at, 0.0, half, seconds)
 	if HordeNet.is_host():
 		HordeNet.send_event("boil", [at, half, seconds])
+	# Whoever's near, with nothing on their hands, looks round at it.
+	for i in seats.size():
+		var f: Fighter = seats[i]
+		if not is_instance_valid(f) or f.down or cam == null or cam.looking(i):
+			continue
+		var to := Vector3(clampf(f.global_position.x, at.x - half.x, at.x + half.x), 0.0, at.z) - f.global_position
+		to.y = 0.0
+		if to.length() < BOIL_SEEN and swarm.nearest(f.global_position, 8.0) == null:
+			cam.glance(i, to, minf(to.length(), 4.0), BOIL_LOOK)
 
 # The ones whose time it is: up.
 func _bring_up(delta: float) -> void:

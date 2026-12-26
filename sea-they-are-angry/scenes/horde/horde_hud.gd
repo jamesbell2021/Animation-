@@ -8,6 +8,7 @@ const GOLD := Color(1.0, 0.8, 0.45)
 const PALE := Color(0.9, 0.93, 0.96)
 const DIM := Color(0.62, 0.68, 0.74)
 const RED := Color(0.95, 0.3, 0.26)
+const FROTH := Color(0.74, 0.92, 0.88)
 
 var game: HordeGame
 
@@ -21,6 +22,7 @@ var _scrap: Label
 var _combo: Label
 var _banner: Label
 var _banner_sub: Label
+var _banner_dark: TextureRect
 var _banner_t := 0.0
 var _hint: Label
 var _light_bar: ProgressBar
@@ -112,7 +114,13 @@ func _ready() -> void:
 	_combo.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_combo.position = Vector2(190.0, 28.0)
 	_root.add_child(_combo)
-	# (High up, clear of the fight, and no bigger than it needs to be.)
+	# (High up, clear of the fight, and no bigger than it needs to be. A breath of dark behind
+	# it, for a white wall's no place to read off.)
+	_banner_dark = _shade(Vector2(820.0, 190.0), 0.62)
+	_banner_dark.set_anchors_preset(Control.PRESET_CENTER)
+	_banner_dark.position = Vector2(-410.0, -329.0)
+	_banner_dark.modulate.a = 0.0
+	_root.add_child(_banner_dark)
 	_banner = _label(40, PALE)
 	_banner.set_anchors_preset(Control.PRESET_CENTER)
 	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -210,12 +218,32 @@ func _draw_arrows() -> void:
 		marks.append([game.swarm.kirk_point + Vector3(0.0, 1.6, 0.0), GOLD, "The kirk"])
 	if game.phase == "flee":
 		marks.append([game.board_point() + Vector3(0.0, 1.0, 0.0), GOLD, "The Mary Ann"])
+	for at: Vector3 in _boiling():
+		marks.append([at, FROTH, "The sea boils"])
 	for i in game.seats.size():
 		var r: Rect2 = game.cam.rect(i)
 		for m: Array in marks:
-			_draw_mark(r, i, m[0], m[1], m[2])
+			_draw_mark(r, i, m[0], m[1], m[2], m[1] != FROTH)
 
-func _draw_mark(r: Rect2, seat: int, at: Vector3, col: Color, text: String) -> void:
+# Where they're about to come up: one place for each stretch of the shore.
+func _boiling() -> Array:
+	var out: Array = []
+	for c: Churn in get_tree().get_nodes_in_group("churn"):
+		if c.left <= 0.0:
+			continue
+		var at := c.global_position
+		var with := -1
+		for i in out.size():
+			if Geo.flat_dist(out[i], at) < 14.0:
+				with = i
+		if with < 0:
+			out.append(at)
+		else:
+			out[with] = (out[with] as Vector3).lerp(at, 0.5)
+	return out
+
+# `over`: when it's on the screen, a mark over it as well.
+func _draw_mark(r: Rect2, seat: int, at: Vector3, col: Color, text: String, over: bool = true) -> void:
 	var cam: Camera3D = game.cam.cams[seat]
 	var p: Vector2 = game.cam.to_screen(seat, at)
 	var mid := r.get_center()
@@ -224,7 +252,9 @@ func _draw_mark(r: Rect2, seat: int, at: Vector3, col: Color, text: String) -> v
 	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() / 90.0)
 	var c := Color(col.r, col.g, col.b, pulse)
 	var inner := r.grow_individual(-46.0, -112.0, -46.0, -96.0)
-	if inner.has_point(p):
+	if not over and r.has_point(p) or inner.has_point(p):
+		if not over:
+			return
 		# On the screen: a mark standing over them.
 		var q := p + Vector2(0.0, -46.0 - 5.0 * sin(Time.get_ticks_msec() / 120.0))
 		_arrow(q, Vector2.DOWN, 13.0, c)
@@ -239,7 +269,10 @@ func _draw_mark(r: Rect2, seat: int, at: Vector3, col: Color, text: String) -> v
 	_arrow(e, dir, 20.0, c)
 	var f := ThemeDB.fallback_font if Fonts.logbook() == null else Fonts.logbook()
 	var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	# (On the inner side of the arrow: beside it at the sides, over or under it at top and bottom.)
 	var t := e - dir * 34.0 + Vector2(-w * 0.5, 6.0)
+	if absf(dir.x) * inner.size.y > absf(dir.y) * inner.size.x:
+		t = Vector2(e.x + 28.0 if dir.x < 0.0 else e.x - 28.0 - w, e.y + 6.0)
 	t.x = clampf(t.x, r.position.x + 8.0, r.end.x - w - 8.0)
 	_arrows.draw_string_outline(f, t, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 6, Color(0.0, 0.0, 0.0, 0.85))
 	_arrows.draw_string(f, t, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, col)
@@ -250,6 +283,25 @@ func _arrow(at: Vector2, dir: Vector2, s: float, c: Color) -> void:
 	var back := PackedVector2Array([at + dir * s * 1.35, at - dir * s * 0.72 + n * s * 1.08, at - dir * s * 0.72 - n * s * 1.08])
 	_arrows.draw_colored_polygon(back, Color(0.0, 0.0, 0.0, 0.7 * c.a))
 	_arrows.draw_colored_polygon(pts, c)
+
+# A soft patch of dark, thinning out to nothing all round.
+func _shade(size: Vector2, dark: float) -> TextureRect:
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.35, 0.7, 1.0])
+	ramp.colors = PackedColorArray([Color(0.01, 0.02, 0.04, dark), Color(0.01, 0.02, 0.04, dark * 0.78), Color(0.01, 0.02, 0.04, dark * 0.25), Color(0.01, 0.02, 0.04, 0.0)])
+	var tex := GradientTexture2D.new()
+	tex.gradient = ramp
+	tex.width = 128
+	tex.height = 64
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	var t := TextureRect.new()
+	t.texture = tex
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.size = size
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t
 
 func _dusk(height: float, dark: float) -> TextureRect:
 	var ramp := Gradient.new()
@@ -548,6 +600,7 @@ func _process(delta: float) -> void:
 	var a := clampf(_banner_t / 0.5, 0.0, 1.0)
 	_banner.modulate.a = a
 	_banner_sub.modulate.a = a
+	_banner_dark.modulate.a = a
 	_hint.text = ""
 	if game.wave <= 1 and game.time < 26.0 and _end == null:
 		_hint.text = "Left stick move · right stick aim and fire · LB boathook · RB kick · A roll · Y build · LT bomb" if HordeInput.on_pad(0) and game.seats.size() == 1 \

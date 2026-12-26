@@ -513,7 +513,8 @@ func _wade_from(m: Mob, cfg: Dictionary) -> float:
 func _rise(m: Mob, delta: float) -> void:
 	var cfg: Dictionary = KINDS[m.kind]
 	var was := m.out
-	m.rise = minf(1.0, m.rise + delta / maxf(0.1, m.rise_t))
+	if not m.held:
+		m.rise = minf(1.0, m.rise + delta / maxf(0.1, m.rise_t))
 	if m.wall:
 		_climb(m, cfg)
 	else:
@@ -526,6 +527,35 @@ func _rise(m: Mob, delta: float) -> void:
 	if was < 0.15 and m.out >= 0.15:
 		_fx_splash(Vector3(m.pos.x, Terrain.SEA_LEVEL, m.pos.z + (0.4 if m.wall else 0.0)))
 
+## So much room (metres) between one on the wall and the next below it.
+const LADDER := 1.5
+
+# Nobody climbs up through whoever's above: they hang on till there's room.
+func _queue_up() -> void:
+	if _tick % 3 != 0:
+		return
+	var on: Array[Mob] = []
+	for m in mobs:
+		if m.state == Mob.EMERGE and m.wall:
+			on.append(m)
+	for m in on:
+		m.held = false
+		var h := _how_high(m)
+		for o in on:
+			if o == m or absf(o.land.x - m.land.x) > (m.girth + o.girth) * 0.85:
+				continue
+			var gap := _how_high(o) - h
+			if gap < LADDER and (gap > 0.0 or (gap == 0.0 and o.id < m.id)):
+				m.held = true
+				break
+
+# How far up the wall it is, measured from where it starts to haul itself over (metres).
+func _how_high(m: Mob) -> float:
+	var cfg: Dictionary = KINDS[m.kind]
+	var haul := _haul_time(cfg)
+	var t := m.rise * m.rise_t - (m.rise_t - haul)
+	return t * _climb_speed(cfg) if t < 0.0 else t / haul * 2.2
+
 # How it hangs on the wall and comes over the lip, so far into it: hand over hand till its
 # arms are over, then on its belly across the edge, its legs swinging up after it, and up.
 func _climb(m: Mob, cfg: Dictionary) -> void:
@@ -534,6 +564,8 @@ func _climb(m: Mob, cfg: Dictionary) -> void:
 	var t := m.rise * m.rise_t
 	var up := m.rise_t - haul
 	var speed := _climb_speed(cfg)
+	# (Held up, it paws at the stones.)
+	var going := speed * (0.35 if m.held else 1.0)
 	var upright := _climbs_upright(m)
 	var c := HANG
 	var pitch := PI * 0.5
@@ -543,12 +575,12 @@ func _climb(m: Mob, cfg: Dictionary) -> void:
 	if t < up:
 		var under := (up - t) * speed
 		if upright:
-			_play(m, "climb", speed / maxf(0.2, float(m.clips["climb"].get("rise", 0.9))) if m.clips.has("climb") else 1.0, 0.0)
+			_play(m, "climb", going / maxf(0.2, float(m.clips["climb"].get("rise", 0.9))) if m.clips.has("climb") else 1.0, 0.0)
 			root = Vector3(m.land.x, stood - under, lip.x + CLIMB_OFF)
 			pitch = 0.0
 			m.out = root.y + CLIMB_REACH - 0.25 - Terrain.SEA_LEVEL
 		else:
-			_play(m, "walk", speed / maxf(0.2, float(m.clips.get("walk", {}).get("speed", 1.0))) / maxf(0.2, float(m.clips.get("walk", {}).get("period", 1.0))), 0.0)
+			_play(m, "walk", going / maxf(0.2, float(m.clips.get("walk", {}).get("speed", 1.0))) / maxf(0.2, float(m.clips.get("walk", {}).get("period", 1.0))), 0.0)
 			root = Vector3(m.land.x, lip.y + HANG - under, lip.x)
 			m.out = root.y + float(cfg["front"]) - Terrain.SEA_LEVEL
 	else:
@@ -622,6 +654,7 @@ func _physics_process(delta: float) -> void:
 	_broken = folk != null and kirk != null and kirk.kirk_hp <= 0.0
 	_inside = folk != null and folk.count(HordeFolk.INSIDE) > 0
 	_watch()
+	_queue_up()
 	# A copy: a burst can kill others while we walk the list.
 	for m: Mob in mobs.duplicate():
 		m.step_t += delta

@@ -41,10 +41,11 @@ vec3 heave(vec2 p, float size, float rate, float s) {
 			float d = length(g - cc - o);
 			float grow = smoothstep(0.0, 0.42, a);
 			float r = mix(0.16, 0.60, grow);
-			float dome = grow * (1.0 - smoothstep(0.42, 0.60, a)) * sqrt(max(0.0, 1.0 - d * d / (r * r)));
-			float gone = smoothstep(0.40, 0.52, a) * (1.0 - smoothstep(0.55, 1.0, a));
-			float wide = 0.50 + 0.75 * max(a - 0.42, 0.0);
-			float by = (d - wide) / 0.10;
+			float up = max(0.0, 1.0 - d * d / (r * r));
+			float dome = grow * (1.0 - smoothstep(0.42, 0.60, a)) * up * (1.5 - 0.5 * up);
+			float gone = smoothstep(0.42, 0.50, a) * (1.0 - smoothstep(0.52, 0.94, a));
+			float wide = 0.34 + 0.70 * max(a - 0.42, 0.0);
+			float by = (d - wide) / 0.09;
 			best = max(best, vec3(dome, gone * smoothstep(wide, wide * 0.25, d), gone * exp(-by * by)));
 		}
 	}
@@ -52,11 +53,12 @@ vec3 heave(vec2 p, float size, float rate, float s) {
 }
 
 // How far inside it a point is: 1 well in, 0 at its ragged edge.
+// (The ends of it run out in a metre or so, however long it is; its sides wander.)
 float inside(vec2 p) {
-	vec2 q = abs(p) / half_size;
-	float r = pow(q.x * q.x * q.x + q.y * q.y * q.y, 0.3333);
-	r += 0.42 * (sea_noise(p * 1.15 + vec2(TIME * 0.5, odd)) - 0.5) + 0.16 * (sea_noise(p * 3.1 - vec2(odd, TIME * 0.9)) - 0.5);
-	return 1.0 - smoothstep(0.58, 1.0, r);
+	vec2 q = vec2(max(0.0, abs(p.x) - max(0.0, half_size.x - half_size.y)) / half_size.y, p.y / half_size.y);
+	float r = length(q);
+	r += 0.62 * (sea_noise(p * 0.62 + vec2(TIME * 0.22, odd)) - 0.5) + 0.34 * (sea_noise(p * 1.7 - vec2(odd, TIME * 0.6)) - 0.5) + 0.12 * (sea_noise(p * 4.3 + vec2(TIME, odd)) - 0.5);
+	return 1.0 - smoothstep(0.42, 1.0, r);
 }
 
 float lift(vec2 p) {
@@ -90,22 +92,24 @@ void fragment() {
 	vec3 f2 = texture(foam_tex, vec2(-spot.y, spot.x) * 1.30 - warp * 0.16 - vec2(TIME * 0.21, odd)).rgb;
 	float thick = f1.r * 0.45 + f2.r * 0.55;
 	float lace = max(f1.g, f2.g * 0.7);
-	float burst = max(max(a.y, b.y * 0.9), c.y * 0.8);
-	float ring = max(max(a.z, b.z * 0.8), c.z * 0.6);
+	float burst = max(max(a.y, b.y * 0.7), c.y * 0.35);
+	float ring = max(max(a.z, b.z * 0.65), c.z * 0.3);
 	// It gathers in the hollows between the domes, and runs off the tops of them till they break.
 	float glass = max(a.x, b.x * 0.75);
 	float patchy = sea_noise(spot * 0.85 - vec2(TIME * 0.7, odd)) * 0.6 + sea_noise(spot * 2.3 + vec2(odd, TIME * 1.4)) * 0.4;
-	float cover = in_ * on * (0.24 + 0.62 * patchy + burst * 0.42 + ring * 0.34 - glass * 0.55);
-	float white = smoothstep(1.06 - cover, 1.44 - cover, thick * 0.85 + lace * 0.34) * smoothstep(0.0, 0.12, cover);
+	// (Harder in some places than others.)
+	float hard = 0.62 + 0.5 * sea_noise(spot * 0.38 + vec2(odd, TIME * 0.35));
+	float cover = in_ * on * hard * (0.16 + 0.60 * patchy + burst * 0.85 + ring * 0.70 - glass * 0.62);
+	float white = smoothstep(1.10 - cover, 1.48 - cover, thick * 0.85 + lace * 0.34) * smoothstep(0.0, 0.12, cover);
 	// What it leaves lies in lace, and thins.
 	float rest = in_ * froth;
-	white = max(white, smoothstep(1.02 - rest * 0.9, 1.3 - rest * 0.9, lace + 0.18 * f1.b) * 0.85 * smoothstep(0.02, 0.25, rest));
+	white = max(white, smoothstep(1.28 - rest * 0.72, 1.62 - rest * 0.72, lace + 0.18 * f1.b) * 0.8 * smoothstep(0.02, 0.25, rest));
 	white = clamp(white, 0.0, 1.0);
 	float dark = in_ * max(on, froth * 0.35);
 	ALBEDO = mix(deep, foam * mix(0.18, 1.0, f2.r * f2.r) * mix(0.55, 1.0, f1.r), white);
-	float under = in_ * on * (0.30 + 1.25 * max(a.x, b.x * 0.7)) * (1.0 - white);
-	EMISSION = sick * under * 0.42 + sick * foam * white * on * 0.035;
-	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(upward + vec3((f1.r - 0.6) * 1.1 + a.z - a.y, 0.0, (f2.r - 0.6) * 1.1 + b.z - b.y) * white), 0.0)).xyz);
+	float under = in_ * on * (0.10 + 0.95 * max(a.x * a.x, b.x * b.x * 0.6)) * (1.0 - white);
+	EMISSION = sick * under * 0.115 * (0.5 + 1.0 * patchy) + sick * foam * white * on * 0.035;
+	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(mix(upward, vec3(0.0, 1.0, 0.0), white * 0.6) + vec3((f1.r - 0.6) * 0.8 + (a.z - a.y) * 0.3, 0.0, (f2.r - 0.6) * 0.8 + (b.z - b.y) * 0.3) * white), 0.0)).xyz);
 	ROUGHNESS = mix(0.10, 0.85, white);
 	SPECULAR = mix(0.6, 0.2, white);
 	ALPHA = clamp(max(white, 0.80 * smoothstep(0.0, 0.5, dark)), 0.0, 1.0);

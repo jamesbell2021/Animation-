@@ -25,12 +25,25 @@ void vertex() {
 	feet = MODEL_MATRIX[3].y;
 }
 
-void fragment() {
-	float d = texture(depth_tex, SCREEN_UV).r;
-	vec4 v = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0);
+// Whether something tall stands between here and it.
+float walled(sampler2D depths, vec2 uv, float z, mat4 from_clip, mat4 to_world) {
+	vec4 v = from_clip * vec4(uv * 2.0 - 1.0, texture(depths, uv).r, 1.0);
 	v.xyz /= v.w;
-	float hidden = step(VERTEX.z + 1.3, v.z) * step(sea_level + 0.25, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).y);
-	hidden *= step(feet + TALLEST, (INV_VIEW_MATRIX * vec4(v.xyz, 1.0)).y);
+	return step(z + 1.3, v.z) * step(feet + TALLEST, (to_world * vec4(v.xyz, 1.0)).y);
+}
+
+void fragment() {
+	float hidden = step(sea_level + 0.25, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).y);
+	hidden *= walled(depth_tex, SCREEN_UV, VERTEX.z, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX);
+	if (hidden > 0.0) {
+		// (A lamp-post's not a wall: it's got to be something wide. They came out striped with red.)
+		vec2 by = vec2(0.02 * VIEWPORT_SIZE.y / VIEWPORT_SIZE.x, 0.02);
+		float across = walled(depth_tex, SCREEN_UV + vec2(by.x, 0.0), VERTEX.z, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX)
+				+ walled(depth_tex, SCREEN_UV - vec2(by.x, 0.0), VERTEX.z, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX);
+		float down = walled(depth_tex, SCREEN_UV + vec2(0.0, by.y), VERTEX.z, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX)
+				+ walled(depth_tex, SCREEN_UV - vec2(0.0, by.y), VERTEX.z, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX);
+		hidden *= min(1.0, across) * min(1.0, down);
+	}
 	float rim = 1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
 	ALBEDO = color.rgb;
 	ALPHA = hidden * from_above * color.a * (0.45 + 0.55 * rim);

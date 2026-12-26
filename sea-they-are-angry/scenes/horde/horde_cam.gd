@@ -13,6 +13,8 @@ const OFFSET := Vector3(0.0, 15.4, 9.1)
 const OFFSET_STEEP := Vector3(0.0, 17.5, 4.2)
 const FOV := 42.0
 const LEAD := 3.2
+## On the quay it looks a little out to sea: it's from there that everything comes.
+const SEAWARD := 2.7
 const FOLLOW := 7.0
 ## Split, each half is narrow: stand further back so as much ground shows.
 const SPLIT_PULL := 1.22
@@ -172,8 +174,11 @@ func rect(seat: int) -> Rect2:
 
 func snap_to(seat: int, p: Vector3) -> void:
 	if seat < _focus.size():
-		_focus[seat] = p
+		_focus[seat] = p + _seaward(p)
 		_steep[seat] = among(p)
+
+static func _seaward(p: Vector3) -> Vector3:
+	return Vector3(0.0, 0.0, SEAWARD * smoothstep(-8.0, -2.0, p.z) * smoothstep(12.0, 7.0, p.z))
 
 ## How far in among the houses a place is, for the overhead view: 0 on the quay and in
 ## front of the kirk, 1 in the closes and the back street.
@@ -199,7 +204,7 @@ func _process(delta: float) -> void:
 		var roll := cam.rotation.z
 		var v := views[i]
 		# From overhead.
-		var want := f.global_position
+		var want := f.global_position + _seaward(f.global_position)
 		if not f.down and not v.looking():
 			var lead := f.aim * LEAD
 			if f.point != Vector3.INF:

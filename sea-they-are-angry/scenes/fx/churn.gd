@@ -14,7 +14,7 @@ const GOING := 1.5
 const LIES := 4.0
 ## How many drops there are in the air for each square metre of it, and no more than so many.
 const DROPS := 34.0
-const MOST_DROPS := 420
+const MOST_DROPS := 640
 
 ## Half its length (along its own x) and half its width (z).
 var half := Vector2(2.0, 1.5)
@@ -36,8 +36,8 @@ func _ready() -> void:
 	if _plane == null:
 		_plane = PlaneMesh.new()
 		_plane.size = Vector2.ONE
-		_plane.subdivide_width = 47
-		_plane.subdivide_depth = 15
+		_plane.subdivide_width = 111
+		_plane.subdivide_depth = 17
 	_mat = ShaderMaterial.new()
 	_mat.shader = load("res://shaders/churn.gdshader")
 	_mat.render_priority = 2

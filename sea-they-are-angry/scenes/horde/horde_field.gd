@@ -243,7 +243,8 @@ func abreast(front: int, girths: Array, clear_of: Array, near: float, rng: Rando
 				if at >= reaches.size():
 					at = 0
 					row += 1
-				x = (reaches[at] as Reach).from - 0.4 + rng.randf() * spare
+				# (Every other row comes up between the ones before.)
+				x = (reaches[at] as Reach).from - 0.4 + rng.randf() * spare + (g if row % 2 == 1 else 0.0)
 				continue
 			x = cx + g + rng.randf_range(0.06, 0.3) + rng.randf() * spare
 			var ok := true

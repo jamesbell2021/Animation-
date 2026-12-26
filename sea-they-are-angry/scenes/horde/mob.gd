@@ -59,6 +59,8 @@ var rise := 0.0
 var rise_t := 1.0
 var rise_from := 0.0
 var wall := false
+## Hanging on under another that's still on its way over the top.
+var held := false
 var out := 0.0
 ## Shoved by a blow: a speed that dies away. Rocked by it: how far it leans (radians, the way
 ## its head has gone) and how fast. Stopped by it: seconds before it comes on again. How much
