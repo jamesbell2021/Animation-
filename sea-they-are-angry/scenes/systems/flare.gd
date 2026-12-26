@@ -55,7 +55,7 @@ func _physics_process(delta: float) -> void:
 	var left := BURN_TIME - (_t - FLIGHT_TIME)
 	_light.light_energy = (5.5 + 1.5 * sin(_t * 31.0) * sin(_t * 13.0)) * clampf(left, 0.0, 1.0)
 	for e in get_tree().get_nodes_in_group("enemies"):
-		if e is Enemy and e.has_method("in_light") and Geo.flat_dist(e.global_position, global_position) <= LIGHT_R:
+		if e is Enemy and e.has_method("in_light") and Geo.flat_dist(e.global_position, global_position) <= LIGHT_R and not KrakenPart.put_by(e):
 			e.lit_this_frame = true
 			e.inked = 0.0
 			e.in_light(Lamp.Mode.WIDE, delta)

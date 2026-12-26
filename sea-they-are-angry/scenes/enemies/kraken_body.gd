@@ -94,7 +94,9 @@ const EYE_GLOW := 0.8
 ## How long a blink takes (s).
 const BLINK := 0.3
 const MILKY := Color(0.60, 0.64, 0.66)
-const ICHOR := Color(0.42, 0.58, 0.55)
+## What runs in it: dark, and blue-green in a light. (Any paler and a burst of it seen from
+## above was a frost fern.)
+const ICHOR := Color(0.13, 0.27, 0.25)
 # Blinded, its hide blanches: every colour on it is multiplied toward this.
 const BLANCH := Color(1.25, 1.22, 1.16)
 
@@ -1745,15 +1747,18 @@ func _step_white(delta: float) -> void:
 		var arm := _arms[i]
 		_through[i] = Vector3(0.0, 0.0, -100.0)
 		if not arm.showing or arm.spine.is_empty():
-			arm.mat.set_shader_parameter("water", -100.0)
+			arm.mat.set_shader_parameter("water", Vector4(0.0, -100.0, 0.0, 1.0))
 			continue
 		for r in range(1, SPINE):
 			if arm.spine[r - 1].y < Terrain.SEA_LEVEL and arm.spine[r].y >= Terrain.SEA_LEVEL:
 				var p := arm.spine[r]
 				_through[i] = Vector3(p.x, p.z, lerpf(1.0, 0.15, float(r) / float(SPINE - 1)) * arm.bent)
 				if posmod(i, 3) == _frame % 3:
-					arm.mat.set_shader_parameter("water", Terrain.SEA_LEVEL + SeaWaves.height(p.x, p.z))
+					arm.mat.set_shader_parameter("water", Vector4(p.x, Terrain.SEA_LEVEL + SeaWaves.height(p.x, p.z), p.z, _through[i].z))
 				break
+		# (All of it clear of the water, or all under.)
+		if _through[i].z < -50.0:
+			arm.mat.set_shader_parameter("water", Vector4(0.0, -100.0, 0.0, 1.0))
 	SeaWaves.stand_beast(Vector2(mid.x, mid.z), yaw, _round, _through, _white)
 
 # ---- water and spray ----

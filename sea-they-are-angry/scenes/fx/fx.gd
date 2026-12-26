@@ -514,9 +514,9 @@ static func spray(parent: Node, at: Vector3, dir: Vector3, color: Color) -> void
 static func gout(parent: Node, at: Vector3, dir: Vector3, color: Color) -> void:
 	_meshes()
 	for k in 2:
-		var p := emitter(parent, at, _thread_mesh, Color(color.r, color.g, color.b, 0.97), 22 if k == 0 else 40, 1.1, dir, 34.0 + 14.0 * float(k), 3.0, 8.5 + 2.0 * float(k), 9.0, 0.7, 1.6)
+		var p := emitter(parent, at, _thread_mesh, Color(color.r, color.g, color.b, 0.97), 22 if k == 0 else 40, 1.1, dir, 34.0 + 14.0 * float(k), 2.0, 8.5 + 2.0 * float(k), 9.0, 0.45, 1.6)
 		if p:
-			p.draw_pass_1 = flying("slime", 0.06, 0.62, 0.0022) if k == 0 else flying("slime", 0.028, 0.34, 0.0012)
+			p.draw_pass_1 = flying("slime", 0.06, 0.44, 0.0022) if k == 0 else flying("slime", 0.028, 0.24, 0.0012)
 			p.explosiveness = 0.86
 
 ## Where a blow lands: a quick pale spark-burst and a spit of droplets thrown on along

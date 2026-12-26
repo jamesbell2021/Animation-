@@ -208,14 +208,14 @@ func _ready() -> void:
 		tip.arm = i
 		add_child(tip)
 		tip.top_level = true
-		tip.global_position = HIDE
+		tip.put(Vector3.INF)
 		_tips.append(tip)
 	for i in HEAD_SPOTS:
 		var spot := KrakenPart.new()
 		spot.kraken = self
 		add_child(spot)
 		spot.top_level = true
-		spot.global_position = HIDE
+		spot.put(Vector3.INF)
 		_head.append(spot)
 	_bar = preload("res://scenes/enemies/kraken_bar.gd").new()
 	_bar.kraken = self
@@ -387,7 +387,7 @@ func _recoil(arm: int, why: String) -> void:
 	_arm_shy[arm] = SHY_TIME
 	_arm_lit[arm] = 0.0
 	_arm_sting[arm] = 0
-	_tips[arm].global_position = HIDE
+	_tips[arm].put(Vector3.INF)
 	recoils += 1
 	_slam_t = maxf(_slam_t, 1.0)
 	Audio.sfx("kraken_sever", body.arm_tip(arm), -2.0, 0.15)
@@ -470,7 +470,7 @@ func _sever(arm: int) -> void:
 	_arm_back[arm] = ARM_REGROW
 	body.sever(arm)
 	body.set_wound(arm, Vector3.INF)
-	_tips[arm].global_position = HIDE
+	_tips[arm].put(Vector3.INF)
 	Audio.sfx("kraken_sever", body.arm_tip(arm), 6.0, 0.05)
 	if arm == _grip_arm:
 		_grip_arm = -1
@@ -904,10 +904,10 @@ func _place_parts() -> void:
 		var a := deg_to_rad(lerpf(-70.0, 70.0, float(i) / float(maxi(_head.size() - 1, 1))))
 		var p := global_position + f.rotated(Vector3.UP, a) * HEAD_SPOT_R
 		p.y = maxf(Terrain.height_at(p.x, p.z), Terrain.SEA_LEVEL) + HEAD_SPOT_Y
-		_head[i].global_position = p if up else HIDE
+		_head[i].put(p if up else Vector3.INF)
 	for i in _tips.size():
 		var at := _arm_ground_point(i)
-		_tips[i].global_position = at if at != Vector3.INF else HIDE
+		_tips[i].put(at, stage == 1 and body.arm_out(i))
 		var mark := at if stage >= 2 else Vector3.INF
 		body.set_wound(i, mark)
 		if mark != Vector3.INF and stage == 2 and not _told_cut:

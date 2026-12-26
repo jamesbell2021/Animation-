@@ -36,10 +36,18 @@ func _gather() -> Array:
 	var mid := rect.size * 0.5
 	var inner := rect.grow(-INSET)
 	var bins := {}
+	var beast := false
 	for e in get_tree().get_nodes_in_group("enemies"):
-		if not (e is Enemy) or e.hp <= 0 or not e.visible:
+		if not (e is Enemy) or e.hp <= 0 or not e.visible or KrakenPart.put_by(e):
 			continue
 		var at: Vector3 = (e as Node3D).global_position + Vector3(0.0, 1.0, 0.0)
+		# The kraken's one, however many places there are on its head to hit. (It was 7.)
+		var its_head: bool = e is KrakenPart and e.arm < 0
+		if its_head:
+			if beast or not is_instance_valid(e.kraken):
+				continue
+			beast = true
+			at = (e.kraken as Node3D).global_position + Vector3(0.0, 3.0, 0.0)
 		var behind := cam.is_position_behind(at)
 		var sp := cam.unproject_position(at)
 		if not behind and inner.has_point(sp):
@@ -52,7 +60,7 @@ func _gather() -> Array:
 		var ang := d.angle()
 		var b := int(floor((ang + PI) / TAU * BINS)) % BINS
 		var dist := cam.global_position.distance_to(at)
-		var big: bool = e is Eel or e is Crab
+		var big: bool = e is Eel or e is Crab or its_head
 		if not bins.has(b):
 			bins[b] = {"dir": Vector2.ZERO, "n": 0, "big": false, "dist": INF}
 		bins[b]["dir"] += d.normalized()

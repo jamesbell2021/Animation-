@@ -16,6 +16,24 @@ func _ready() -> void:
 	collision_mask = 0
 	state = &"Kraken"
 
+## Where a weapon can get at it just now, or nowhere (Vector3.INF): then it's put out of the
+## way, and unless a light could find it all the same (`by_light`: an arm up over the water) it
+## isn't among the creatures that anything looks for. (Out of the way is deep under the
+## lighthouse, and what measured on the flat took it for something at the tower's foot: a
+## helper turned a searchlight down on it through the floor.)
+func put(at: Vector3, by_light: bool = false) -> void:
+	var here := at != Vector3.INF
+	global_position = at if here else Kraken.HIDE
+	here = here or by_light
+	if here and not is_in_group("enemies"):
+		add_to_group("enemies")
+	elif not here and is_in_group("enemies"):
+		remove_from_group("enemies")
+
+## Out of the way (see `put`): nowhere to aim at.
+static func put_by(e: Node3D) -> bool:
+	return e.global_position.y < Kraken.HIDE.y * 0.5
+
 func _build() -> void:
 	pass
 

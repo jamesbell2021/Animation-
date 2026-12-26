@@ -110,6 +110,12 @@ def puff(seed):
     rag = fbm(rng, N, 5, 4, 0.55)
     dens = dens * np.clip(0.86 + 0.42 * rag, 0.15, 1.2)
     dens = np.clip(dens, 0.0, 1.0) * (1.0 - smoothstep(0.62, 0.99, r))
+    # Thin at the edges, never in the middle: one of the four was a ring with a hole in it,
+    # and thrown on its own (a squid's ink, over the water) that's what it looked like.
+    all_ = dens.sum()
+    mx, my = (dens * x0).sum() / all_, (dens * y0).sum() / all_
+    heart = 1.0 - smoothstep(0.12, 0.46, np.sqrt((x0 - mx) ** 2 + (y0 - my) ** 2) - 0.05 * rag)
+    dens = np.maximum(dens, dens + (0.84 - dens) * heart)
     dens = blur(dens, 3)
     return np.dstack([nx * 0.5 + 0.5, ny * 0.5 + 0.5, fold, dens])
 

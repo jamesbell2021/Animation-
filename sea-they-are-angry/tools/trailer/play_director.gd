@@ -347,6 +347,7 @@ func _setup_s_kraken() -> void:
 	# (It only ever comes on the last one, with the seven standing to round the tower.)
 	run.night = load("res://scenes/systems/rescue.gd").night()
 	rock_night(0.85)
+	main.story._stand_to()
 	var kr := kraken_up(Kraken.LIGHT_AT, "light")
 	kr.body.face(main.lighthouse.global_position)
 	if kr._bar != null:
@@ -560,4 +561,4 @@ func _direct_t_blind(t: float) -> void:
 	_direct_blind(t)
 	var e := eyes_mid(_a["kr"])
 	var k := t / 4.4
-	shoot(mix(Vector3(5.2, 7.2, 11.0), Vector3(6.4, 6.6, 9.6), k), e + mix(Vector3(-1.5, -1.0, 0.0), Vector3(-1.0, -0.4, 0.0), k), 62.0)
+	shoot(mix(Vector3(5.8, 6.6, 10.2), Vector3(7.0, 6.1, 8.8), k), e + mix(Vector3(-1.4, 2.4, 0.0), Vector3(-1.0, 3.0, 0.0), k), 62.0)

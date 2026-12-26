@@ -657,7 +657,7 @@ func _bomb_point() -> Vector3:
 	var best: Node3D = null
 	var best_d := BOMB_RANGE
 	for e in get_tree().get_nodes_in_group("enemies"):
-		if not _live(e):
+		if not _live(e) or KrakenPart.put_by(e):
 			continue
 		var to: Vector3 = e.global_position - keeper.global_position
 		to.y = 0.0

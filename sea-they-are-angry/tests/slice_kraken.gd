@@ -187,6 +187,7 @@ func _go() -> void:
 	var kr: Kraken = story.kraken
 	check(kr != null and kr.phase == "rise" and kr.hp == kr.max_hp and kr.max_hp >= Kraken.BASE_HP * 0.5, "it rises off the east of the holm (%d)" % kr.max_hp)
 	check(kr.fighters.size() == 6 and kr.eye_points().is_empty(), "the survivors are its enemies too; its eyes are still under")
+	check((kr._head + kr._tips).all(func(p): return not p.is_in_group("enemies")), "and there's nothing of it for anything to take for a creature")
 	var stages: Array = []
 	kr.stage_changed.connect(func(n: int) -> void: stages.append(n))
 	Engine.time_scale = 6.0
@@ -209,6 +210,17 @@ func _go() -> void:
 		arms_up += 1 if p.z > 0.0 else 0
 	check(arms_up >= 3, "and round its arms where they come up through it (%d)" % arms_up)
 	check(kr.camp_had >= 3, "what is left of the camp stands when it comes (%d)" % kr.camp_had)
+	# From the light it's off the side of the picture: one arrow for it, however many places
+	# there are on it to hit, and none for what's still under the water.
+	var its := 0
+	var arms_ashore := 0
+	for p in kr._tips:
+		arms_ashore += 0 if KrakenPart.put_by(p) else 1
+	var pointed := 0
+	for m: Array in main.hud.markers._gather():
+		its += 1 if m[3] else 0
+		pointed += int(m[2])
+	check(its == 1 and pointed <= 1 + arms_ashore, "one arrow points to it, at the edge of the picture (%d marked, %d arms ashore)" % [pointed, arms_ashore])
 
 	# Stage 1: fire drives an arm back over the wire.
 	var hut0: Node3D = main.camp.buildings["mess"]
@@ -226,6 +238,8 @@ func _go() -> void:
 	await _wait(60)
 	check(kr.hp < hp_f - 20 and kr._burning > 0.0, "and it burns (%d -> %d)" % [hp_f, kr.hp])
 	check(kr._free_arm(hut0.global_position) != fa, "a burnt arm won't come again for a while")
+	var gone_under: bool = not kr.body.arm_out(fa)
+	check(kr._tips[fa].light_probe_points().is_empty() == gone_under and kr._tips[fa].is_in_group("enemies") != gone_under, "and once it's under there's nothing there to aim at")
 	var fb := -1
 	for i in 8:
 		if i != fa and kr.body.arm_out(i) and not kr.body.arm_recoiling(i):

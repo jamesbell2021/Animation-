@@ -700,6 +700,9 @@ func _work_light(delta: float) -> void:
 			sl.toggle_mode()
 		return
 	var probes: Array = _lamp_target.light_probe_points()
+	if probes.is_empty() and not _lamp_target.is_in_group("enemies"):
+		# (An arm that's gone back under: the light stays where it was till they've thought.)
+		return
 	var at: Vector3 = probes[0] if not probes.is_empty() else _lamp_target.global_position
 	keeper._lamp_point = at + Vector3(_lamp_error, 0.0, _lamp_error)
 	var on_target := sl.aim_point() != Vector3.INF and Geo.flat_dist(sl.aim_point(), at) < 1.8
