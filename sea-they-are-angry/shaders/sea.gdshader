@@ -93,7 +93,7 @@ void fragment() {
 	float sd = shore_dist(still);
 	// It ends in a ragged edge where it meets the land: up the beach from there it's the
 	// wash the ground itself draws (waves.gdshaderinc's sea_wash).
-	if (sd < -0.35 - 0.3 * sea_noise(still * 1.7)) {
+	if (sd < -0.35 - 0.3 * sea_rags(still * 1.7)) {
 		discard;
 	}
 	float st = clamp(storm, 0.0, 1.2);
@@ -121,7 +121,7 @@ void fragment() {
 	// ---- the surf ----
 	float ph = surf_phase(still, sd);
 	// (The foam's front is torn, not a line ruled along the crest.)
-	float torn = ph + (sea_noise(still * 1.3) - 0.5) * 0.9 + (sea_noise(still * 3.7) - 0.5) * 0.6 + (texture(foam_tex, still * 0.61).r - 0.5) * 0.7;
+	float torn = ph + (sea_rags(still * 1.1) - 0.5) * 1.0 + (sea_rags(still * 3.1) - 0.5) * 0.65 + (texture(foam_tex, still * 0.61).r - 0.5) * 0.7;
 	float age = surf_age(torn);
 	// (And comes in over a hand's breadth, not all at once.)
 	float over = smoothstep(0.0, 0.03, age);
@@ -163,7 +163,7 @@ void fragment() {
 	// drains back into lace as it drops.
 	vec2 ruv = (world_pos.xz - rocks_rect.xy) / rocks_rect.zw;
 	if (min(ruv.x, ruv.y) > 0.0 && max(ruv.x, ruv.y) < 1.0) {
-		float o = texture(rocks, ruv).r + (sea_noise(still * 1.6) - 0.5) * 0.4;
+		float o = texture(rocks, ruv).r + (sea_rags(still * 1.6) - 0.5) * 0.45;
 		if (o < 4.0) {
 			float up = smoothstep(-0.2, 0.32, lift);
 			float c = smoothstep(0.75 + 0.8 * up + 1.3 * st, 0.0, o) * (0.55 + 0.45 * up);
@@ -187,7 +187,7 @@ void fragment() {
 			for (int j = 0; j < 8; j++) {
 				o = min(o, (length(world_pos.xz - beast_arms[j].xy) - beast_arms[j].z) * 1.8);
 			}
-			o += (sea_noise(still * 0.8 + vec2(sea_t * 0.5, 0.0)) - 0.5) * 1.6 + (sea_noise(still * 2.3 - vec2(0.0, sea_t * 0.9)) - 0.5) * 0.8;
+			o += (sea_rags(still * 0.55 + vec2(sea_t * 0.35, 0.0)) - 0.5) * 2.6 + (sea_rags(still * 1.9 - vec2(0.0, sea_t * 0.8)) - 0.5) * 1.3 + (f1.r - 0.5) * 0.9;
 			// It spreads outwards: the same foam twice over, each starting again while the other's
 			// at its strongest.
 			vec2 out_ = d / max(length(d), 0.1);

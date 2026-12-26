@@ -27,6 +27,14 @@ float sea_noise(vec2 p) {
 	return mix(mix(sea_hash(i), sea_hash(i + vec2(1.0, 0.0)), f.x), mix(sea_hash(i + vec2(0.0, 1.0)), sea_hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
+// The same, for a ragged edge: twice over, each turned its own way, so that the squares it's
+// laid out on don't show as straight sides to things.
+float sea_rags(vec2 p) {
+	vec2 a = vec2(0.80 * p.x - 0.60 * p.y, 0.60 * p.x + 0.80 * p.y);
+	vec2 b = vec2(0.34 * p.x + 0.94 * p.y, 0.34 * p.y - 0.94 * p.x) * 1.37 + 11.3;
+	return clamp((sea_noise(a) + sea_noise(b) - 1.0) * 0.7 + 0.5, 0.0, 1.0);
+}
+
 float shelter_at(vec2 p) {
 	return mix(sea_shelter.x, 1.0, smoothstep(sea_shelter.y, sea_shelter.z, p.y));
 }
@@ -103,7 +111,7 @@ vec3 sea_wash(vec3 w, float level, sampler2D foam_map) {
 	float reach = (0.15 + 0.46 * clamp(storm, 0.0, 1.2)) * shelter_at(w.xz);
 	// Up in a rush, down in its own time.
 	float run = age < 0.24 ? sin(age / 0.24 * 0.5 * SEA_PI) : pow(max(cos((age - 0.24) / 0.76 * 0.5 * SEA_PI), 0.0), 1.4);
-	float ragged = (sea_noise(w.xz * 2.1) - 0.5) * 0.07 + (sea_noise(w.xz * 6.0) - 0.5) * 0.03;
+	float ragged = (sea_rags(w.xz * 1.8) - 0.5) * 0.08 + (sea_rags(w.xz * 5.2) - 0.5) * 0.035;
 	float each = surf_size(ph) * surf_run(w.xz);
 	float h = reach * each * run + ragged - 0.02;
 	float soaked = 1.0 - smoothstep(reach * 0.8, reach * 1.25, up + ragged);

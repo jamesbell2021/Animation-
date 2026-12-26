@@ -62,7 +62,7 @@ vec3 heave(vec2 p, float size, float rate, float s) {
 float inside(vec2 p) {
 	vec2 q = vec2(max(0.0, abs(p.x) - max(0.0, half_size.x - half_size.y)) / half_size.y, p.y / half_size.y);
 	float r = length(q);
-	r += 0.62 * (sea_noise(p * 0.62 + vec2(TIME * 0.22, odd)) - 0.5) + 0.34 * (sea_noise(p * 1.7 - vec2(odd, TIME * 0.6)) - 0.5) + 0.12 * (sea_noise(p * 4.3 + vec2(TIME, odd)) - 0.5);
+	r += 0.66 * (sea_rags(p * 0.55 + vec2(TIME * 0.2, odd)) - 0.5) + 0.38 * (sea_rags(p * 1.5 - vec2(odd, TIME * 0.5)) - 0.5) + 0.12 * (sea_noise(p * 4.3 + vec2(TIME, odd)) - 0.5);
 	return 1.0 - smoothstep(0.42, 1.0, r);
 }
 
