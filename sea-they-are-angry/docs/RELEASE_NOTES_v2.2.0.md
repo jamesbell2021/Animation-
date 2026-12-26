@@ -60,7 +60,8 @@ harbour light is worth waiting for, too.
 - **The kraken's fight is framed as a duel.** The camera stands back to hold the tower and
   the thing come for it in one picture, and its skin can be made out from up there: slate and
   rust, wet, with weed and barnacles on it. What comes out of it when it's hurt is ropes and
-  gobbets. (It bled pale plastic balls.)
+  gobbets. (It bled pale plastic balls.) A helper on a searchlight keeps it on what's above
+  the water, and not on an arm that has gone back under.
 - **It goes down with the lamp on it**: the beam in its eyes and all its arms going, then
   from behind it, till there's only the light left standing. The lamp burns on into the
   morning, and is put out once the day has come.
@@ -117,8 +118,9 @@ harbour light is worth waiting for, too.
 - What's washed up or wanted on the rock has the same small pointer, and none of it shows at
   night. From the ground it was a gold cone the size of a dustbin.
 - The line about folding the panels away stays on the pause menu.
-- The kraken's bar names the part of the fight you're in, and only that. An evening's
-  fishing keeps its words off its dial.
+- The kraken's bar names the part of the fight you're in, and only that. When it's out of
+  the picture there's one gold arrow to it, not one for every place it can be hit.
+- An evening's fishing keeps its words off its dial.
 
 ## And
 
