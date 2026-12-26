@@ -1724,7 +1724,15 @@ func _fall(m: Mob, dir: Vector3, push: float, off_wall: bool = false) -> void:
 		# In the air or on the ground already.
 		m.limp.push(go * m.limp.weight() * 0.6)
 		return
-	if _slacken(m, go * 0.55):
+	if go == Vector3.ZERO:
+		# Nothing struck it (fire, the light, a spike in the foot): its own way carries it on,
+		# and over on its face. It went straight down, as if the quay had swallowed it.
+		var on := Vector3(-sin(m.yaw), 0.0, -cos(m.yaw))
+		if _slacken(m, on * randf_range(1.2, 1.9) / sqrt(w)):
+			if m.limp.physics == Limp.HUMANOID:
+				m.limp.tumble(Vector3.UP.cross(on) * randf_range(1.0, 1.7) + Vector3.UP * randf_range(-0.5, 0.5))
+			return
+	elif _slacken(m, go * 0.55):
 		m.limp.push(go * m.limp.weight() * 0.45)
 		if push >= 3.0:
 			m.limp.fling(dir, clampf(push / 6.0, 0.4, 1.0))
