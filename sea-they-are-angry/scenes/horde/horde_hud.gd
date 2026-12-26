@@ -220,10 +220,15 @@ func _draw_arrows() -> void:
 		marks.append([game.board_point() + Vector3(0.0, 1.0, 0.0), GOLD, "The Mary Ann"])
 	for at: Vector3 in _boiling():
 		marks.append([at, FROTH, "The sea boils"])
+	var f := ThemeDB.fallback_font if Fonts.logbook() == null else Fonts.logbook()
+	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() / 90.0)
 	for i in game.seats.size():
-		var r: Rect2 = game.cam.rect(i)
-		for m: Array in marks:
-			_draw_mark(r, i, m[0], m[1], m[2], m[1] != FROTH)
+		for d: Dictionary in lay_marks(i, marks, f):
+			var col: Color = d["col"]
+			_arrow(d["at"], d["way"], d["size"], Color(col.r, col.g, col.b, pulse))
+			if d["text"] != "":
+				_arrows.draw_string_outline(f, d["words"], d["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 6, Color(0.0, 0.0, 0.0, 0.85))
+				_arrows.draw_string(f, d["words"], d["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, col)
 
 # Where they're about to come up: one place for each stretch of the shore.
 func _boiling() -> Array:
@@ -242,41 +247,65 @@ func _boiling() -> Array:
 			out[with] = (out[with] as Vector3).lerp(at, 0.5)
 	return out
 
-# `over`: when it's on the screen, a mark over it as well.
-func _draw_mark(r: Rect2, seat: int, at: Vector3, col: Color, text: String, over: bool = true) -> void:
-	var cam: Camera3D = game.cam.cams[seat]
-	var p: Vector2 = game.cam.to_screen(seat, at)
+## Where each mark ([place, colour, words]) goes on a seat's part of the screen: an arrow at its
+## edge with the words beside it, or for one that's in sight a mark standing over it (not for
+## the sea: that's plain to see). No words are laid on top of others: two of the same thing side
+## by side are one arrow, or one line for the both of them, and different ones move apart.
+func lay_marks(seat: int, marks: Array, f: Font) -> Array:
+	var out: Array = []
+	var r: Rect2 = game.cam.rect(seat)
 	var mid := r.get_center()
-	if cam.is_position_behind(at):
-		p = mid + (mid - p).normalized() * r.size.length()
-	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() / 90.0)
-	var c := Color(col.r, col.g, col.b, pulse)
-	# (Clear of the line that says which key does what, while it's there.)
-	var inner := r.grow_individual(-46.0, -112.0, -46.0, -96.0 if _hint.text == "" else -152.0)
-	if not over and r.has_point(p) or inner.has_point(p):
-		if not over:
-			return
-		# On the screen: a mark standing over them.
-		var q := p + Vector2(0.0, -46.0 - 5.0 * sin(Time.get_ticks_msec() / 120.0))
-		_arrow(q, Vector2.DOWN, 13.0, c)
-		return
-	var dir := (p - mid).normalized()
-	var k := INF
-	if absf(dir.x) > 0.001:
-		k = minf(k, inner.size.x * 0.5 / absf(dir.x))
-	if absf(dir.y) > 0.001:
-		k = minf(k, inner.size.y * 0.5 / absf(dir.y))
-	var e := inner.get_center() + dir * k
-	_arrow(e, dir, 20.0, c)
-	var f := ThemeDB.fallback_font if Fonts.logbook() == null else Fonts.logbook()
-	var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-	# (On the inner side of the arrow: beside it at the sides, over or under it at top and bottom.)
-	var t := e - dir * 34.0 + Vector2(-w * 0.5, 6.0)
-	if absf(dir.x) * inner.size.y > absf(dir.y) * inner.size.x:
-		t = Vector2(e.x + 28.0 if dir.x < 0.0 else e.x - 28.0 - w, e.y + 6.0)
-	t.x = clampf(t.x, r.position.x + 8.0, r.end.x - w - 8.0)
-	_arrows.draw_string_outline(f, t, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 6, Color(0.0, 0.0, 0.0, 0.85))
-	_arrows.draw_string(f, t, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, col)
+	var cam: Camera3D = game.cam.cams[seat]
+	# (Clear of the lines that say which key does what, while they're there.)
+	var foot := 96.0 if _hint.text == "" else 152.0
+	if (game.seats[seat] as Fighter).building:
+		foot = 186.0
+	var inner := r.grow_individual(-46.0, -112.0, -46.0, -foot)
+	for m: Array in marks:
+		var at: Vector3 = m[0]
+		var p: Vector2 = game.cam.to_screen(seat, at)
+		if cam.is_position_behind(at):
+			p = mid + (mid - p).normalized() * r.size.length()
+		if m[1] == FROTH and r.has_point(p):
+			continue
+		if inner.has_point(p):
+			var bob := Vector2(0.0, -46.0 - 5.0 * sin(Time.get_ticks_msec() / 120.0))
+			out.append({"at": p + bob, "way": Vector2.DOWN, "size": 13.0, "col": m[1], "text": "", "edge": false})
+			continue
+		var dir := (p - mid).normalized()
+		var k := INF
+		if absf(dir.x) > 0.001:
+			k = minf(k, inner.size.x * 0.5 / absf(dir.x))
+		if absf(dir.y) > 0.001:
+			k = minf(k, inner.size.y * 0.5 / absf(dir.y))
+		var e := inner.get_center() + dir * k
+		var text: String = m[2]
+		var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+		# (On the inner side of the arrow: beside it at the sides, over or under it at top and bottom.)
+		var t := e - dir * 34.0 + Vector2(-w * 0.5, 6.0)
+		if absf(dir.x) * inner.size.y > absf(dir.y) * inner.size.x:
+			t = Vector2(e.x + 28.0 if dir.x < 0.0 else e.x - 28.0 - w, e.y + 6.0)
+		t.x = clampf(t.x, r.position.x + 8.0, r.end.x - w - 8.0)
+		var box := Rect2(t.x - 4.0, t.y - 17.0, w + 8.0, 23.0)
+		var there := out.filter(func(o: Dictionary) -> bool: return o["edge"])
+		var same := there.filter(func(o: Dictionary) -> bool: return o["says"] == m[2])
+		if same.any(func(o: Dictionary) -> bool: return e.distance_to(o["at"]) < 46.0):
+			continue
+		if same.any(func(o: Dictionary) -> bool: return o["text"] != "" and box.intersects(o["box"])):
+			text = ""
+		for n in 6:
+			if text == "" or not _covers(box, there):
+				break
+			box.position.y += -23.0 if e.y > mid.y else 23.0
+		out.append({"at": e, "way": dir, "size": 20.0, "col": m[1], "text": text, "edge": true, "says": m[2],
+			"words": box.position + Vector2(4.0, 17.0), "box": box})
+	return out
+
+static func _covers(box: Rect2, others: Array) -> bool:
+	for o: Dictionary in others:
+		if o["text"] != "" and box.intersects(o["box"]):
+			return true
+	return false
 
 func _arrow(at: Vector2, dir: Vector2, s: float, c: Color) -> void:
 	var n := Vector2(-dir.y, dir.x)

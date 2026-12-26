@@ -43,6 +43,39 @@ func _until(cond: Callable, frames: int) -> bool:
 		await physics_frame
 	return cond.call()
 
+# The arrows at the screen's edge: no words over other words, nor over the building line.
+func _edge_marks(g: Node, f: Node) -> void:
+	var hud = g.hordehud
+	var font: Font = load("res://scenes/util/fonts.gd").logbook()
+	if font == null:
+		font = ThemeDB.fallback_font
+	var k: Vector3 = f.global_position
+	var sea: Color = hud.FROTH
+	var one: Array = hud.lay_marks(0, [[k + Vector3(-34.0, 0.0, 3.0), sea, "The sea boils"], [k + Vector3(-34.0, 0.0, 3.6), sea, "The sea boils"]], font)
+	check(one.size() == 1, "two boils side by side: one arrow (%d)" % one.size())
+	var worst := 0
+	var low := 0.0
+	var foot := 0.0
+	for build: bool in [false, true]:
+		f.building = build
+		for turn in 24:
+			var way := Vector3(sin(TAU * turn / 24.0), 0.0, cos(TAU * turn / 24.0)) * 36.0
+			var side := Vector3(way.z, 0.0, -way.x).normalized()
+			var marks: Array = []
+			for n in 4:
+				marks.append([k + way + side * (float(n) * 2.2 - 3.3), sea if n % 2 == 0 else hud.RED, "The sea boils" if n % 2 == 0 else ["Nan Buchan", "Tam Geddes"][n / 2]])
+			var laid: Array = hud.lay_marks(0, marks, font)
+			for i in laid.size():
+				for j in i:
+					if laid[i]["text"] != "" and laid[j]["text"] != "" and laid[i]["box"].intersects(laid[j]["box"]):
+						worst += 1
+				if build and laid[i]["text"] != "":
+					low = maxf(low, laid[i]["box"].end.y)
+	f.building = false
+	foot = g.cam.rect(0).end.y - 150.0
+	check(worst == 0, "and wherever they are, no words lie over others (%d do)" % worst)
+	check(low <= foot, "nor on the line that says what can be built (%.0f, and it starts at %.0f)" % [low, foot])
+
 func _go() -> void:
 	var splash := root.get_node_or_null("StudioSplash")
 	if splash != null:
@@ -68,6 +101,7 @@ func _go() -> void:
 	check(g.fighters.size() == 1 and g.seats.size() == 1, "one keeper, one seat")
 	check(field.edges.size() > 40, "the sea front has places to come up (%d)" % field.edges.size())
 	check(field.is_open(f.global_position.x, f.global_position.z), "the keeper stands on open ground")
+	_edge_marks(g, f)
 	# The flow field.
 	for i in 3:
 		g.swarm._refresh_fields(1.0)
