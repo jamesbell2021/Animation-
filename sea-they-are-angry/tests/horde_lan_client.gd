@@ -56,10 +56,15 @@ func _go() -> void:
 	check(await _until(func(): return g.swarm.kills >= 1, 3600), "and dies here when it dies there")
 	check(await _until(func(): return g.scrap == 50, 3600), "the crew's scrap comes from the host (%d)" % g.scrap)
 	var f = g.seats[0]
-	var cells: Array = g.build.cells_for("barricade", f.global_position + Vector3(0.0, 0.0, 3.0), false)
+	# (By them, wherever there's nothing standing on the quay already.)
+	var cells: Array = []
+	for by: Vector3 in [Vector3(0, 0, 3), Vector3(0, 0, -3), Vector3(3, 0, 2), Vector3(-3, 0, 2), Vector3(3, 0, -2), Vector3(-3, 0, -2), Vector3(5, 0, 0), Vector3(-5, 0, 0)]:
+		cells = g.build.cells_for("barricade", f.global_position + by, false)
+		if g.build.why_not("barricade", cells, 50, 1.0) == "":
+			break
 	HNet.send_build("barricade", cells[0], false)
 	check(await _until(func(): return g.build.built.size() == 1, 1800), "a barricade asked for is built on both")
-	check(await _until(func(): return not g.build.built[0].courses[2].visible, 600) and g.build.built[0].courses[1].visible, "and what's broken off it there is off it here")
+	check(await _until(func(): return not g.build.built.is_empty() and not g.build.built[0].courses[2].visible, 600) and g.build.built[0].courses[1].visible, "and what's broken off it there is off it here")
 	var kegs = null
 	for n in g.get_tree().get_nodes_in_group("boarded"):
 		kegs = n

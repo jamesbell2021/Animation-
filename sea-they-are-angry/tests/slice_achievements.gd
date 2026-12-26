@@ -297,14 +297,17 @@ func _hold() -> void:
 	g.swarm.clear()
 	g.scrap = 60
 	var build = g.build
+	# (Where there's nothing standing on the quay already.)
 	var at := Vector3(-14.0, 0.0, 2.0)
-	g.place(f, "spikes", build.cells_for("spikes", at, false), false)
+	while at.x > -24.0 and (build.why_not("spikes", build.cells_for("spikes", at, false), 60, 1.0) != "" or build.why_not("barrel", build.cells_for("barrel", at, false), 60, 1.0) != ""):
+		at.x -= 1.0
+	check(g.place(f, "spikes", build.cells_for("spikes", at, false), false), "spikes set down (at %.0f, %.0f)" % [at.x, at.z])
 	m = _mob(g, build.built[0].at, 6)
 	await _until(func() -> bool: return m.state >= 8, 200)
 	check(A.so_far("trapped") == 1, "spikes: a trap (%d)" % A.so_far("trapped"))
 	build.clear()
 	g.swarm.clear()
-	g.place(f, "barrel", build.cells_for("barrel", at, false), false)
+	check(g.place(f, "barrel", build.cells_for("barrel", at, false), false), "and a drum")
 	for i in 3:
 		_mob(g, at + Vector3(cos(float(i) * 2.1), 0.0, sin(float(i) * 2.1)) * 1.6)
 	build.damage(build.built[0], 999.0)
