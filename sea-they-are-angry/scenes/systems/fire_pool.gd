@@ -37,6 +37,7 @@ func _ready() -> void:
 	_light.omni_range = RADIUS * 3.5
 	_light.position = Vector3(0.0, 0.8, 0.0)
 	add_child(_light)
+	PixelFire.catching(_flames, 0.0)
 
 func is_burning() -> bool:
 	return _t < LIFE
@@ -44,7 +45,9 @@ func is_burning() -> bool:
 func _physics_process(delta: float) -> void:
 	_t += delta
 	var left := clampf((LIFE - _t) / 1.5, 0.0, 1.0)
-	_light.light_energy = (3.5 + randf_range(-0.7, 0.7)) * left
+	if _t < PixelFire.CATCHING + 0.1:
+		PixelFire.catching(_flames, _t)
+	_light.light_energy = (3.5 + randf_range(-0.7, 0.7)) * left * PixelFire.leap(_t)
 	for f in _flames:
 		f.set_instance_shader_parameter("fade", left)
 		f.visible = left > 0.02

@@ -288,13 +288,16 @@ func light_fire(at: Vector3, radius: float, seconds: float, by: int) -> void:
 	fires.append({"node": n, "at": at, "r": radius, "t": seconds, "by": by, "flames": flames, "light": l, "age": 0.0})
 	_flicker(fires[-1], 0.0)
 
-## A fire takes hold, wavers and dies down.
+## A fire leaps up, wavers and dies down.
 func _flicker(f: Dictionary, delta: float) -> void:
 	f["age"] = float(f["age"]) + delta
 	var age: float = f["age"]
-	var k := smoothstep(0.0, 0.25, age + 0.08) * smoothstep(0.0, 1.3, float(f["t"]))
+	var left := smoothstep(0.0, 1.3, float(f["t"]))
+	var k := left * PixelFire.leap(age)
+	if age < PixelFire.CATCHING + 0.1:
+		PixelFire.catching(f["flames"], age)
 	for m: MeshInstance3D in f["flames"]:
-		m.set_instance_shader_parameter("fade", k)
+		m.set_instance_shader_parameter("fade", left)
 	var waver := 0.75 + 0.17 * sin(age * 11.0 + float(f["r"])) + 0.13 * sin(age * 23.7) + 0.08 * sin(age * 41.0)
 	(f["light"] as OmniLight3D).light_energy = 3.4 * k * waver
 

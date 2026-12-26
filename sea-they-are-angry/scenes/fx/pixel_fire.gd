@@ -47,7 +47,38 @@ static func sprite(parent: Node, pos: Vector3, size: Vector2, seed_value: float)
 	mi.scale = Vector3(size.x, size.y, 1.0)
 	parent.add_child(mi)
 	mi.set_instance_shader_parameter("seed", seed_value)
+	mi.set_meta("wide", size.x)
+	mi.set_meta("tall", size.y)
+	mi.set_meta("foot", pos.y - FOOT * size.y)
 	return mi
+
+## How far below its middle a standing fire's foot is, as a share of its height.
+const FOOT := 0.42
+## How long after it's lit a fire is still finding its height (s).
+const CATCHING := 0.75
+
+## How high a fire stands `age` seconds after it's lit, as a share of its height: up with a
+## rush, over the top, and back. (Lit at its full height, it was there between one frame and
+## the next.)
+static func leap(age: float) -> float:
+	return smoothstep(-0.02, 0.15, age) * (1.0 + 0.30 * smoothstep(0.55, 0.12, age))
+
+## Stand one of sprite()'s fires at `share` of its height, its foot where it was. (Barely
+## lit it's narrow too: squashed flat, it was a bright line along the ground.)
+static func stand(mi: MeshInstance3D, share: float) -> void:
+	var tall: float = float(mi.get_meta("tall")) * maxf(share, 0.02)
+	mi.scale = Vector3(float(mi.get_meta("wide")) * maxf(smoothstep(0.0, 0.5, share), 0.01), tall, 1.0)
+	mi.position.y = float(mi.get_meta("foot")) + FOOT * tall
+
+## A spill catching: `fires` from sprite() and bed(), around the middle of the node they're on.
+## It runs out from the middle, leaping up as it goes.
+static func catching(fires: Array[MeshInstance3D], age: float) -> void:
+	for mi in fires:
+		if mi.has_meta("tall"):
+			stand(mi, leap(age - 0.05 * Vector2(mi.position.x, mi.position.z).length()))
+		else:
+			var out := lerpf(0.3, 1.0, smoothstep(0.0, 0.22, age))
+			mi.scale = Vector3(out, 1.0, out)
 
 ## Fuel burning on the ground, `radius` metres out from `parent`, which stands at `at`:
 ## laid to the ground (`height` gives it, for an x and a z), and none of it over an edge.

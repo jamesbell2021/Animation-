@@ -539,6 +539,7 @@ func change_state(s: StringName) -> void:
 
 func _physics_process(delta: float) -> void:
 	if puppet:
+		_tend_fire(delta)
 		_puppet_step(delta)
 		return
 	state_t += delta
@@ -600,9 +601,21 @@ func set_alight(t: float) -> void:
 func poison(t: float) -> void:
 	poisoned = maxf(poisoned, t)
 
-## Show it burning (or not): flames licking up it, dying down as the fire does.
+var _fire_left := 0.0
+var _fire_up := 0.0
+
+## It's burning for `left` seconds more (or not at all).
 func _show_fire(left: float) -> void:
-	if left <= 0.0:
+	_fire_left = left
+
+# Flames licking up it: they catch, and die down as the fire does. (Shown and hidden, they were
+# there from one frame to the next, and gone the same way.)
+func _tend_fire(delta: float) -> void:
+	var lit := _fire_left > 0.0
+	if not lit and _fire_up <= 0.0:
+		return
+	_fire_up = move_toward(_fire_up, 1.0 if lit else 0.0, delta / (0.30 if lit else 0.55))
+	if _fire_up <= 0.0:
 		for f in _fire_fx:
 			f.visible = false
 		return
@@ -614,9 +627,11 @@ func _show_fire(left: float) -> void:
 		for side: float in [-1.0, 1.0]:
 			var small := size * Vector2(0.7, 0.72)
 			_fire_fx.append(PixelFire.sprite(self, Vector3(side * size.x * 0.28, small.y * 0.42, side * 0.12), small, sd + side * 3.1))
+	var k := smoothstep(0.0, 1.0, _fire_up)
 	for f in _fire_fx:
 		f.visible = true
-		f.set_instance_shader_parameter("fade", clampf(left / 0.8, 0.6, 1.0))
+		PixelFire.stand(f, lerpf(0.2, 1.0, k))
+		f.set_instance_shader_parameter("fade", clampf(_fire_left / 0.8, 0.6, 1.0) * minf(k * 1.6, 1.0))
 
 ## Virtual: how big its flames are when it burns (wide, tall).
 func fire_size() -> Vector2:
@@ -624,6 +639,7 @@ func fire_size() -> Vector2:
 
 func _afflictions(delta: float) -> void:
 	_show_fire(on_fire if hp > 0 else 0.0)
+	_tend_fire(delta)
 	if (on_fire <= 0.0 and poisoned <= 0.0) or hp <= 0:
 		return
 	if state == &"Emerge" or state == &"Retreat" and _in_water:
