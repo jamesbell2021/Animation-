@@ -41,7 +41,7 @@ STILLS = {
     "13_the_camp": ("s_camp", 1.5, 30),
     "14_an_evenings_fishing": ("f_land", 2.0, 20),
     "15_keep_the_light": ("s_lamp", 3.0, 40),
-    "16_it_opens_its_eyes": ("eyes", 2.1, 60),
+    "16_it_opens_its_eyes": ("eyes", 1.6, 60),
 }
 
 
