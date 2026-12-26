@@ -22,7 +22,7 @@ uniform float soft = 1.2;
 uniform vec4 isles[3];              // centre x, z, half extents x, z
 uniform float isle_yaw[3];
 uniform vec4 tongues[4];            // x, z, radius, strength
-uniform vec4 holes[16];             // x, z, radius, strength
+uniform vec4 holes[16];             // x, z, radius, strength (2 more: and seen into, below)
 uniform sampler2D depth_tex : hint_depth_texture, filter_linear_mipmap;
 
 varying vec3 world;
@@ -83,20 +83,37 @@ void fragment() {
 		float r = tongues[i].z * (0.75 + 0.5 * big);
 		m = max(m, tongues[i].w * (1.0 - smoothstep(r * 0.45, r, d)));
 	}
-	// Held off by lights.
+	// What's behind this bit of it.
+	float depth = textureLod(depth_tex, SCREEN_UV, 0.0).r;
+	vec4 view = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
+	view.xyz /= view.w;
+	vec2 seen = (INV_VIEW_MATRIX * vec4(view.xyz, 1.0)).xz;
+	// Held off by lights. (And where the sea's boiling, out of the way of whoever's looking
+	// at it too. From low down that was through the fog this side of the hole: what came up
+	// was as white as the fog, in the middle of black water.)
 	for (int i = 0; i < 16; i++) {
 		float d = distance(p, holes[i].xy);
 		float r = holes[i].z * (0.85 + 0.3 * fine);
-		m *= 1.0 - holes[i].w * (1.0 - smoothstep(r * 0.6, r, d));
+		float open = holes[i].w;
+		float from = 0.6;
+		if (open > 1.5) {
+			open = (open - 2.0) * 0.94;
+			float d2 = distance(seen, holes[i].xy);
+			if (min(d, d2) < r * 1.5) {
+				// (Torn, and the rags of it trailing over the water.)
+				vec2 q = d2 < d ? seen : p;
+				float rags = fbm(q * vec2(0.42, 0.62) + vec2(t * 0.22, -t * 0.13)) * 0.65 + vnoise(q * 1.9 - vec2(t * 0.5, 0.0)) * 0.35;
+				d = min(d, d2) + (rags - 0.47) * holes[i].z * 1.5;
+				from = 0.42;
+			}
+		}
+		m *= 1.0 - open * (1.0 - smoothstep(r * from, r, d));
 	}
 	float wisps = smoothstep(0.30, 0.62, body);
 	// The higher sheets are thinner and more broken.
 	float thin = mix(1.0, 0.42, layer);
 	float a = m * mix(0.55 + 0.45 * wisps, wisps, layer) * thin;
 	// Soft where it meets the ground and the water.
-	float depth = textureLod(depth_tex, SCREEN_UV, 0.0).r;
-	vec4 view = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
-	view.xyz /= view.w;
 	float behind = clamp((VERTEX.z - view.z) / soft, 0.0, 1.0);
 	// Lit from within: the thick of it glows, slowly breathing.
 	float pulse = 0.9 + 0.1 * sin(t * 0.55 + big * 6.0);

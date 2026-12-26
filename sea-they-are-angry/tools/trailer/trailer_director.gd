@@ -33,7 +33,7 @@ const SCENES := {"harbour": "res://scenes/harbour.tscn", "escape": "res://scenes
 ## before the take starts (creatures rise, lights ease in).
 const SHOTS := {
 	"dusk": {"scene": "harbour", "len": 4.5, "warm": 20},
-	"fog": {"scene": "harbour", "len": 5.0, "warm": 45},
+	"fog": {"scene": "harbour", "len": 5.0, "warm": 90},
 	"hook": {"scene": "harbour", "len": 3.6, "warm": 45},
 	"shotgun": {"scene": "harbour", "len": 3.4, "warm": 45},
 	"fire": {"scene": "harbour", "len": 4.6, "warm": 45},
@@ -502,8 +502,8 @@ func _setup_fog() -> void:
 		away(i)
 	# (Up out of the water at the foot of it, two lots of them, one behind the other.)
 	_a["list"] = []
-	landing(["B", "M", "B", "M", "B"], HarbourMap.landing_point(0, 0.0, -1.1), -2.9, _a["list"])
-	landing(["M", "B", "M", "B"], HarbourMap.landing_point(0, 0.0, 1.3), -2.0, _a["list"])
+	landing(["B", "M", "B", "M", "B"], HarbourMap.landing_point(0, 0.0, -1.1), -4.3, _a["list"])
+	landing(["M", "B", "M", "B"], HarbourMap.landing_point(0, 0.0, 1.3), -3.5, _a["list"])
 
 func _direct_fog(t: float) -> void:
 	var k := t / 5.0

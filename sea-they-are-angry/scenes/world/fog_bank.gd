@@ -33,7 +33,7 @@ var flood := 0.0
 var isles: Array = []
 ## What holds it off: any node with `fog_hole() -> Vector3` (x, z, radius; radius 0 when it's
 ## dark) in the group "fog_lights". With `fog_open() -> float` too, it's only thinned there,
-## that much (0 to 1).
+## that much (0 to 1), and thinned as well between the eye and what's in the hole.
 var _mats: Array[ShaderMaterial] = []
 var _tongues: Array = []     # [Vector3 at, float age]
 var _tween: Tween
@@ -132,7 +132,7 @@ func _holes() -> Array[Vector3]:
 			var h: Vector3 = n.fog_hole()
 			if h.z > 0.05:
 				out.append(h)
-				_open.append(float(n.fog_open()) if n.has_method("fog_open") else 1.0)
+				_open.append(2.0 + float(n.fog_open()) if n.has_method("fog_open") else 1.0)
 	return out
 
 func _process(delta: float) -> void:

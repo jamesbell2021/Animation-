@@ -870,8 +870,18 @@ static func gush(parent: Node, at: Vector3, dir: Vector3, color: Color, size: fl
 		return
 	_gush(parent, at, dir, color, size, amount, spread)
 
+static var _gobs_up := 0.0
+static var _gobs_when := 0
+## Gobs in the air together before the next lot's cut down (HordeGore.IN_AIR, for the story:
+## one of the Bloated going up is nine of them).
+const GOBS_UP := 12.0
+
 static func _gush(parent: Node, at: Vector3, dir: Vector3, color: Color, size: float, amount: int, spread: float) -> void:
 	var way := dir.normalized() if dir.length() > 0.01 else Vector3.UP
+	var now := Engine.get_physics_frames()
+	_gobs_up = _gobs_up * exp(-float(maxi(0, now - _gobs_when)) / (0.55 * float(Engine.physics_ticks_per_second))) + float(amount)
+	_gobs_when = now
+	amount = maxi(1, roundi(float(amount) * pow(minf(1.0, GOBS_UP / _gobs_up), 1.3)))
 	var p := emitter(parent, at, slime_gob(), Color(color.r, color.g, color.b, 0.95), amount, 0.6, way, spread,
 		1.6 * sqrt(size), 5.2 * sqrt(size), 9.0, 0.55 * size, size, true, true)
 	if p == null:
