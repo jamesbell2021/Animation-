@@ -5,7 +5,7 @@ What makes the itch.io page's pictures, all of it from the game itself:
 | | what | how long, what size |
 |---|---|---|
 | `itch/trailer/SeaTheyAreAngry-gameplay.mp4` | the gameplay film: the game through its own cameras, HUD and all | about two minutes, 1280x720 |
-| `itch/trailer/SeaTheyAreAngry-tiktok.mp4` | the vertical one, for TikTok, Shorts and Reels | about 25 seconds, 1080x1920 |
+| `itch/trailer/SeaTheyAreAngry-tiktok.mp4` | the vertical one, for TikTok, Shorts and Reels | about 30 seconds, 1080x1920 |
 | `itch/trailer/SeaTheyAreAngry-trailer.mp4` | the short trailer | about 45 seconds, 1280x720 |
 | `itch/trailer/*-poster.jpg` | a frame of each with the name on it | |
 | `itch/gifs/` | the page's small animated GIFs | each under 2.3 MB |
