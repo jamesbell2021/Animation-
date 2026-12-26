@@ -21,6 +21,7 @@ const MORE := {
 	"eel": {"scene": "rock", "len": 6.4, "warm": 40, "draw": 20},
 	"t_eel": {"scene": "rock", "len": 6.0, "warm": 40, "draw": 20},
 	"t_arm": {"scene": "escape", "len": 4.0, "warm": 30, "draw": 20},
+	"back": {"scene": "rock", "len": 3.8, "warm": 30, "draw": 20},
 	"t_rise": {"scene": "rock", "len": 4.6, "warm": 30, "draw": 20},
 	"t_blind": {"scene": "rock", "len": 4.4, "warm": 30, "draw": 20},
 }
@@ -497,6 +498,15 @@ func _direct_t_arm(t: float) -> void:
 	arm_beside(t, 14.0, 4.6)
 	var k := t / 4.0
 	shoot(mix(Vector3(-14.4, 3.4, 7.4), Vector3(-12.6, 3.0, 7.2), k), mix(Vector3(2.0, 3.3, 4.7), Vector3(2.0, 2.7, 4.7), k), 50.0)
+
+# The same moment as "rise", from out at sea: its back, coming up between you and the camp.
+func _setup_back() -> void:
+	_setup_rise()
+func _direct_back(t: float) -> void:
+	_direct_rise(t)
+	var kp := Vector3(Kraken.RISE_AT.x, Terrain.SEA_LEVEL, Kraken.RISE_AT.y)
+	var k := t / 3.8
+	shoot(kp + mix(Vector3(16.6, 4.7, 8.6), Vector3(14.6, 4.4, 7.6), k), kp + mix(Vector3(-5.8, 3.6, -0.9), Vector3(-5.2, 4.3, -0.7), k), 48.0)
 
 func _setup_t_rise() -> void:
 	_setup_rise()

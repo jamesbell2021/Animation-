@@ -116,6 +116,9 @@ const FIGHTER_EVERY := 4.5
 const FIGHTER_DMG := 6
 const FIGHTER_RANGE := 34.0
 const HIDE := Vector3(0.0, -60.0, 0.0)
+## How far round it the fog's torn open as it comes up (FogBank thins from six tenths of
+## this out). The bank lay across it in sheets, and there was nothing to see but fog.
+const FOG_OPEN := 32.0
 
 var lighthouse: Lighthouse
 var camp: Camp
@@ -175,8 +178,13 @@ var _told_grip := false
 var _told_fire := false
 var _bar: CanvasLayer
 
+## The fog draws off from it (FogBank asks everything in "fog_lights").
+func fog_hole() -> Vector3:
+	return Vector3(global_position.x, global_position.z, FOG_OPEN * smoothstep(0.0, 0.3, body.risen) if body != null else 0.0)
+
 func _ready() -> void:
 	add_to_group("kraken")
+	add_to_group("fog_lights")
 	# The sea's mood counts for a third as much on it as on the nights' landings (a raging
 	# sea is harder on the keepers already: its blows land harder).
 	var sea := 1.0 + 0.35 * (Difficulty.creatures() - 1.0)

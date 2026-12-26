@@ -48,6 +48,17 @@ func _in_the_open(cam: Camera3D) -> bool:
 	q.collision_mask = 1
 	return cam.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
+# How near the nearest of its arms, as they're drawn, comes to a point.
+func _arm_off(kr: Node3D, p: Vector3) -> float:
+	var least := 99.0
+	for a in kr.body._arms:
+		if not a.inst.visible:
+			continue
+		for i in a.spine.size():
+			var thick: float = kr.body.arm_thick(roundi(float(i) / float(a.spine.size() - 1) * float(kr.body.RINGS - 1)))
+			least = minf(least, p.distance_to(a.spine[i]) - 0.6 * thick * a.bent)
+	return least
+
 # Its coming, watched all through.
 func _cine_rise(main: Node, kr: Node3D) -> void:
 	var names0 := _names_showing(main)
@@ -55,9 +66,11 @@ func _cine_rise(main: Node, kr: Node3D) -> void:
 	var c = _cine(main, kr, null, false)
 	check(paused and names0 > 0 and _names_showing(main) == 0 and not main.hud.visible, "as it comes the world holds still, and no names (%d) or cards are in the way" % names0)
 	var open := true
-	var seen := [0, 0]
-	var of := [0, 0]
+	var seen := [0, 0, 0]
+	var of := [0, 0, 0]
 	var lit := false
+	var room := 99.0
+	var lids := [-9.0, 9.0]
 	for i in 200000:
 		await process_frame
 		if not is_instance_valid(c) or c._done:
@@ -66,15 +79,22 @@ func _cine_rise(main: Node, kr: Node3D) -> void:
 			Engine.time_scale = 1.0
 		open = open and _in_the_open(c._cam)
 		var body = kr.body
+		room = minf(room, _arm_off(kr, c._cam.global_position))
 		if c._t > c.RISE_CUT + 1.2:
-			var shot := 0 if c._t < c.RISE_CUT2 else 1
+			var shot := 0 if c._t < c.RISE_CUT2 else (1 if c._t < c.RISE_CUT3 else 2)
 			of[shot] += 1
-			if c._cam.is_position_in_frustum(kr.global_position + Vector3(0.0, 0.5 + 3.0 * body.risen, 0.0)):
+			if c._cam.is_position_in_frustum(kr.global_position + Vector3(0.0, 0.5 + 3.0 * body.risen, 0.0)) and (shot == 0 or body.eye_points().all(func(e: Vector3) -> bool: return c._cam.is_position_in_frustum(e))):
 				seen[shot] += 1
+		if absf(c._t - c.RISE_CUT3) < 0.12:
+			lids[0] = maxf(lids[0], -body._lids[0][0].rotation.x)
+		elif c._t > c.RISE_CUT3 + 0.7:
+			lids[1] = minf(lids[1], -body._lids[0][0].rotation.x)
 		for sl: Searchlight in get_nodes_in_group("searchlights"):
 			lit = lit or (sl.is_lit() and Geo.flat_dist(sl.aim_point(), kr.global_position) < 3.0)
 	check(open, "wherever its camera stands is out in the open")
-	check(of[0] > 0 and of[1] > 0 and seen == of, "and it's in the picture, from out at sea and from the wire (%s of %s frames)" % [seen, of])
+	check(of.min() > 0 and seen == of, "and it's in the picture: from out at sea, and both its eyes through the wire and face to face (%s of %s frames)" % [seen, of])
+	check(room > 1.0, "none of its arms comes across the lens (%.1f m off at the nearest)" % room)
+	check(lids[0] > 0.0 and lids[1] < -0.4, "its eyes are shut as we come to its face, and open (%.2f, %.2f)" % lids)
 	check(lit, "a searchlight has found it")
 	check(not paused and _names_showing(main) == names0 and main.hud.visible and main.director.process_mode == mode0 and kr.phase == "camp_east", "then everything's as it was, and it has turned on the camp")
 

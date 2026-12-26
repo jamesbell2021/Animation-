@@ -12,6 +12,9 @@ const KRAKEN_AT := 0.18
 const DIARY_NIGHTS_LEFT := 3
 ## From the dawn the kraken dies to the last pages.
 const END_AFTER := 12.0
+## And to the lamp being put out, once the day's come up behind it. (It went out as the
+## thing died, and left the tower standing in the dark.)
+const LAMP_OUT := 8.0
 const CLEAR_DAY := {"bg": Color(0.36, 0.60, 0.93), "amb": Color(0.66, 0.74, 0.86), "amb_e": 0.62, "sun": Color(1.0, 0.96, 0.86), "sun_e": 1.5, "fog": 0.0004, "vfog": 0.001, "tint": Color(0.72, 0.80, 0.90)}
 
 ## The scene (main.gd).
@@ -265,6 +268,8 @@ func _process(delta: float) -> void:
 		_cine_t += delta
 		if _cine == null and _cine_t >= CINE_AFTER:
 			_look_up()
+		if _cine_t >= LAMP_OUT:
+			main.lighthouse.lamp._set_state(Lamp.State.OFF)
 		if _cine != null:
 			var k := smoothstep(0.0, 26.0, _cine_t - CINE_AFTER)
 			_cine.global_position = CINE_FROM.lerp(CINE_TO, k)
@@ -339,7 +344,6 @@ func _on_kraken_dead() -> void:
 	main._lighting[Cycle.Phase.DAY] = CLEAR_DAY
 	main._apply_lighting(Cycle.Phase.DAY, 9.0)
 	main.atmosphere.apply(Cycle.Phase.DAY, 9.0)
-	main.lighthouse.lamp._set_state(Lamp.State.OFF)
 	Audio.music("ending", 3.0)
 	# And everything that lives here comes back.
 	main.wildlife.hold = 1

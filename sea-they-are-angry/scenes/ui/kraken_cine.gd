@@ -5,7 +5,7 @@ extends CanvasLayer
 ##
 ##   KrakenCine.rise(main, kraken)          as it comes up off the holm: the searchlights on
 ##       empty water; its back, from out at sea, coming up between you and the camp's lights;
-##       and then its eyes, through the wire
+##       through the wire; and then to its face, and it opens its eyes
 ##   KrakenCine.death(main, kraken, story)  as it goes down by the light: the tower and the
 ##       beam in its eyes; then from behind it, till there's only the tower left standing
 ##
@@ -20,7 +20,8 @@ const BAR := 0.115
 const PALE := Color(0.92, 0.94, 0.96)
 ## When they cut to the next shot (s): on a flash.
 const RISE_CUT := 1.7
-const RISE_CUT2 := 4.5
+const RISE_CUT2 := 4.4
+const RISE_CUT3 := 5.7
 const DEATH_CUT := 3.5
 
 var main: Node
@@ -114,8 +115,9 @@ func _ready() -> void:
 		if not get_tree().paused:
 			get_tree().paused = true
 			_paused_here = true
-		_flashes = [[RISE_CUT - 0.05, 1.0], [RISE_CUT + 0.25, 0.7], [RISE_CUT2 - 0.05, 1.0], [RISE_CUT2 + 0.2, 0.5]]
-		_cues = [[0.2, "sting_deep", -2.0], [RISE_CUT + 0.2, "thunder", -3.0], [RISE_CUT2 + 0.2, "thunder", -5.0]]
+		_flashes = [[RISE_CUT - 0.05, 1.0], [RISE_CUT + 0.25, 0.7], [RISE_CUT2 - 0.05, 0.6], [RISE_CUT3 - 0.05, 1.0], [RISE_CUT3 + 0.2, 0.5]]
+		_cues = [[0.2, "sting_deep", -2.0], [RISE_CUT + 0.2, "thunder", -3.0], [RISE_CUT3 + 0.1, "thunder", -4.0]]
+		kraken.body.open_eyes(RISE_CUT3 + 0.05, 0.4)
 		_line.text = "\"It came up on the ninth night, the size of the holm.\"   November 1944"
 		if kraken.has_signal("phase_changed"):
 			kraken.connect("phase_changed", _on_phase)
@@ -148,7 +150,7 @@ func _on_phase(p: String) -> void:
 	# It has turned on the camp: hold on the roar a moment, then back to the keepers.
 	if p != "rise" and not _done and not _going:
 		_going = true
-		get_tree().create_timer(1.1, true, false, true).timeout.connect(_end)
+		get_tree().create_timer(1.4, true, false, true).timeout.connect(_end)
 
 func _input(event: InputEvent) -> void:
 	if _done or dying or _t < 0.6 or not event.is_pressed() or event is InputEventMouseMotion or event is InputEventJoypadMotion:
@@ -250,12 +252,18 @@ func _frame(delta: float) -> void:
 			at = kp + Vector3(16.6, 4.7, 8.6).lerp(Vector3(14.8, 4.4, 7.7), k)
 			on = kp + Vector3(-5.8, 3.6, -0.9).lerp(Vector3(-5.2, 4.2, -0.7), k)
 			lens = 48.0
+		elif t < RISE_CUT3:
+			# From inside the wire, under the camp's lamps.
+			var k := (t - RISE_CUT2) / (RISE_CUT3 - RISE_CUT2)
+			at = kp + Vector3(-12.0, 3.0, 4.85).lerp(Vector3(-11.7, 2.95, 4.7), k)
+			on = kp + Vector3(0.0, 4.35, 0.0)
+			lens = 50.0
 		else:
-			# From just inside the wire: it's looking at you.
-			var k := clampf((t - RISE_CUT2) / 3.6, 0.0, 1.0)
-			at = kp + Vector3(-10.3, 2.95, -4.6).lerp(Vector3(-9.95, 2.9, -4.3), k)
-			on = kp + Vector3(0.0, lerpf(4.6, 5.2, k), 0.0)
-			lens = lerpf(58.0, 53.0, k)
+			# And from as near as its arms leave room for: it's looking at you.
+			var k := clampf((t - RISE_CUT3) / 2.4, 0.0, 1.0)
+			at = kp + Vector3(-8.8, 3.05, -1.0).lerp(Vector3(-8.3, 3.0, -0.8), k)
+			on = kp + Vector3(0.0, lerpf(4.8, 5.3, k), 0.0)
+			lens = lerpf(57.0, 52.0, k)
 	_cam.global_position = at + tremble
 	_cam.look_at(on, Vector3.UP)
 	_cam.fov = lens

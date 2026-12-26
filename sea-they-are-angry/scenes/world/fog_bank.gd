@@ -41,6 +41,8 @@ var _flood_from := 9999
 
 func _ready() -> void:
 	name = "FogBank"
+	# (What holds it off may move while the rest is held: the kraken, coming up.)
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	if isles.is_empty():
 		isles = [
 			[0.0, 0.0, Terrain.COAST + 1.5, Terrain.COAST + 1.5, 0.0],
@@ -130,8 +132,9 @@ func _holes() -> Array[Vector3]:
 	return out
 
 func _process(delta: float) -> void:
-	for t in _tongues:
-		t[1] = float(t[1]) + delta
+	if not get_tree().paused:
+		for t in _tongues:
+			t[1] = float(t[1]) + delta
 	while not _tongues.is_empty() and float(_tongues[0][1]) > TONGUE_TIME:
 		_tongues.pop_front()
 	_push()

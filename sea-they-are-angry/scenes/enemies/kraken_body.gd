@@ -91,6 +91,8 @@ const SEVER_WITHDRAW := 0.9
 const FLASH_TIME := 0.16
 const TURN_RATE := 1.3
 const EYE_GLOW := 0.8
+## How long a blink takes (s).
+const BLINK := 0.3
 const MILKY := Color(0.60, 0.64, 0.66)
 const ICHOR := Color(0.42, 0.58, 0.55)
 # Blinded, its hide blanches: every colour on it is multiplied toward this.
@@ -209,6 +211,7 @@ var _flash_t := 0.0
 var _splash_t := 0.0
 var _runoff_t := 0.0
 var _blink_t := 5.0
+var _blink_len := BLINK
 var _rear_t := 0.0
 var _rear_len := 1.0
 var _rear := 0.0
@@ -268,6 +271,11 @@ func face(point: Vector3) -> void:
 	var to := point - global_position
 	if absf(to.x) + absf(to.z) > 0.01:
 		_yaw_goal = atan2(-to.x, -to.z)
+
+## Its eyes shut, to be opening again this long from now, and as slowly as that.
+func open_eyes(after: float, slowly: float) -> void:
+	_blink_t = after - slowly
+	_blink_len = 2.0 * slowly
 
 ## Where the two eyes are (its own left eye first).
 func eye_points() -> Array[Vector3]:
@@ -755,9 +763,10 @@ func _step_head(delta: float) -> void:
 	_pivot.visible = risen > 0.002 and not _dead
 	# The eyes.
 	_blink_t -= delta
-	if _blink_t < -0.3:
+	if _blink_t < -_blink_len:
 		_blink_t = randf_range(4.0, 9.0)
-	var blink := sin(clampf(-_blink_t / 0.3, 0.0, 1.0) * PI)
+		_blink_len = BLINK
+	var blink := sin(clampf(-_blink_t / _blink_len, 0.0, 1.0) * PI)
 	var dull := maxf(_blind, smoothstep(0.1, 0.4, dying))
 	var shut := clampf(maxf(dull * 0.86, blink) - 0.25 * _roar, -0.25, 1.0)
 	for pair in _lids:
