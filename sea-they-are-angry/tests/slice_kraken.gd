@@ -19,6 +19,17 @@ func _wait(frames: int) -> void:
 	for i in frames:
 		await physics_frame
 
+# An arm that's up over the water and not flinching (nor striking, if it's to be `idle`):
+# waits for one, for they go under when they're hurt.
+func _an_arm(kr: Kraken, idle: bool = false, but: int = -1) -> int:
+	for t in 900:
+		for i in 8:
+			if i != but and kr.body.arm_out(i) and not kr.body.arm_recoiling(i) and not (idle and kr.body.arm_busy(i)):
+				return i
+		await physics_frame
+	check(false, "it has an arm up")
+	return 0
+
 # One of its two set pieces, by hand (they don't play headless).
 func _cine(main: Node, kr: Node3D, story: Node, dying: bool) -> Node:
 	var c = load("res://scenes/ui/kraken_cine.gd").new()
@@ -224,11 +235,11 @@ func _go() -> void:
 
 	# Stage 1: fire drives an arm back over the wire.
 	var hut0: Node3D = main.camp.buildings["mess"]
-	var fa := -1
-	for i in 8:
-		if kr.body.arm_out(i) and not kr.body.arm_busy(i):
-			fa = i
-			break
+	# (The camp's own lights drive its arms back too as they sweep, now and then every one of
+	# them: they're put out for this.)
+	for sl: Searchlight in get_nodes_in_group("searchlights"):
+		sl.process_mode = Node.PROCESS_MODE_DISABLED
+	var fa: int = await _an_arm(kr, true)
 	kr.body.arm_slam(fa, hut0.global_position, 3.0)
 	await _wait(20)
 	var hp_f := kr.hp
@@ -240,22 +251,13 @@ func _go() -> void:
 	check(kr._free_arm(hut0.global_position) != fa, "a burnt arm won't come again for a while")
 	var gone_under: bool = not kr.body.arm_out(fa)
 	check(kr._tips[fa].light_probe_points().is_empty() == gone_under and kr._tips[fa].is_in_group("enemies") != gone_under, "and once it's under there's nothing there to aim at")
-	var fb := -1
-	for i in 8:
-		if i != fa and kr.body.arm_out(i) and not kr.body.arm_recoiling(i):
-			fb = i
-			break
+	var fb: int = await _an_arm(kr, false, fa)
 	kr.burn(3.0, fb)
 	check(kr.body.arm_recoiling(fb), "a petrol bomb's fire on an arm does it too")
 	# A searchlight held on an arm.
-	var fc := -1
-	for i in 8:
-		if kr.body.arm_out(i) and not kr.body.arm_recoiling(i):
-			fc = i
-			break
+	var fc: int = await _an_arm(kr)
 	check(not kr._tips[fc].light_probe_points().is_empty(), "over the wire a light can find its arms")
-	# (The camp's own searchlights may have been on it, and the helpers are shooting: only
-	# this light is to count.)
+	# (The helpers are shooting: only this light is to count.)
 	kr._arm_lit[fc] = 0.0
 	kr._arm_sting[fc] = -100000
 	kr._arm_hp[fc] = Kraken.ARM_HP
@@ -270,11 +272,7 @@ func _go() -> void:
 			break
 	check(kr.body.arm_recoiling(fc), "a searchlight held on an arm makes it pull back")
 	# Arrows sting.
-	var fd := -1
-	for i in 8:
-		if kr.body.arm_out(i) and not kr.body.arm_recoiling(i):
-			fd = i
-			break
+	var fd: int = await _an_arm(kr)
 	# (The helpers are shooting at it too: whatever they've done to this one doesn't count.)
 	kr._arm_sting[fd] = 0
 	kr._arm_hp[fd] = Kraken.ARM_HP
@@ -282,6 +280,8 @@ func _go() -> void:
 	var stung_once: bool = kr.body.arm_recoiling(fd)
 	kr.struck(fd, 22, "arrow", Vector3.FORWARD, null, hut0.global_position)
 	check(not stung_once and kr.body.arm_recoiling(fd), "two good arrows sting an arm back")
+	for sl: Searchlight in get_nodes_in_group("searchlights"):
+		sl.process_mode = Node.PROCESS_MODE_INHERIT
 
 	# An arm coming down on the wire takes its posts with it.
 	Engine.time_scale = 1.0
