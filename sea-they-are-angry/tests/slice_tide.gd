@@ -86,7 +86,8 @@ func _wave(frenzy: bool) -> Dictionary:
 			if m.wall and m.state == m.CHASE and not over.has(m.id):
 				over[m.id] = true
 				out["climbed"] += 1
-				if m.pos.z > Lip.x + 0.3 or m.pos.y < 1.2:
+				# (On the ground that's there: by the head of the strand it's already falling.)
+				if m.pos.z > Lip.x + 0.3 or m.pos.y < minf(1.2, g.field.height(m.pos.x, m.pos.z) - 0.1):
 					out["off"] = " %s at %v" % [m.kind, m.pos.snappedf(0.1)]
 			if m.state == m.CHASE and m.moving > 0.4 and m.kind == "drowned":
 				if was.has(m.id):

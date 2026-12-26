@@ -269,21 +269,34 @@ func light_fire(at: Vector3, radius: float, seconds: float, by: int) -> void:
 	n.global_position = at
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(at.x * 31.0 + at.z * 17.0)
-	# Tall in the middle, low and many round the edge.
-	var many := maxi(5, int(radius * 6.5))
+	# Tall in the middle, low round the edge, out of what's burning on the ground.
+	var flames: Array[MeshInstance3D] = [PixelFire.bed(n, at, radius * 1.15, rng.randf() * 10.0, field.height)]
+	var many := maxi(5, int(radius * 5.0))
 	for i in many:
-		var a := 2.39996 * float(i) + rng.randf_range(-0.4, 0.4)
+		var a := 2.39996 * float(i) + rng.randf_range(-0.6, 0.6)
 		var out := sqrt((float(i) + 0.4) / float(many))
-		var r := out * radius
-		var s := lerpf(1.35, 0.62, out) * rng.randf_range(0.8, 1.25)
-		PixelFire.sprite(n, Vector3(cos(a) * r, 0.44 * s, sin(a) * r), Vector2(1.0, 1.25) * s, rng.randf() * 10.0)
+		var r := out * radius * rng.randf_range(0.75, 1.0)
+		var s := lerpf(1.3, 0.65, out)
+		var size := Vector2(rng.randf_range(1.1, 1.9), rng.randf_range(1.15, 1.9)) * s
+		flames.append(PixelFire.sprite(n, Vector3(cos(a) * r, 0.42 * size.y, sin(a) * r), size, rng.randf() * 10.0))
 	var l := OmniLight3D.new()
 	l.light_color = Color(1.0, 0.55, 0.2)
 	l.light_energy = 3.0
 	l.omni_range = radius * 2.6
 	l.position.y = 1.0
 	n.add_child(l)
-	fires.append({"node": n, "at": at, "r": radius, "t": seconds, "by": by})
+	fires.append({"node": n, "at": at, "r": radius, "t": seconds, "by": by, "flames": flames, "light": l, "age": 0.0})
+	_flicker(fires[-1], 0.0)
+
+## A fire takes hold, wavers and dies down.
+func _flicker(f: Dictionary, delta: float) -> void:
+	f["age"] = float(f["age"]) + delta
+	var age: float = f["age"]
+	var k := smoothstep(0.0, 0.25, age + 0.08) * smoothstep(0.0, 1.3, float(f["t"]))
+	for m: MeshInstance3D in f["flames"]:
+		m.set_instance_shader_parameter("fade", k)
+	var waver := 0.75 + 0.17 * sin(age * 11.0 + float(f["r"])) + 0.13 * sin(age * 23.7) + 0.08 * sin(age * 41.0)
+	(f["light"] as OmniLight3D).light_energy = 3.4 * k * waver
 
 ## Mend whatever's built nearest a keeper. True if something was mended.
 func mend_near(at: Vector3) -> Built:
@@ -323,6 +336,8 @@ func _physics_process(delta: float) -> void:
 		if float(f["t"]) <= 0.0:
 			(f["node"] as Node).queue_free()
 			fires.erase(f)
+		else:
+			_flicker(f, delta)
 	for b: Built in built.duplicate():
 		if b.life > 0.0:
 			b.life -= delta

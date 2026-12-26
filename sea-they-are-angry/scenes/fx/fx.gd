@@ -502,25 +502,93 @@ static func smash(parent: Node, at: Vector3, size: float = 1.0, from: Vector3 = 
 			# (What was under it then has gone by since, where the sea goes past.)
 			_threads(still, at, Color(0.78, 0.87, 0.9, 0.9), int(150.0 * size), 1.9, Vector3.UP, 11.0, 8.0 * size, 13.5 * size, 9.8, 1.4, 3.4))
 
-## The Bloated bursting: green-yellow gore, a sickly mist, and a flash.
-static func burst(parent: Node, at: Vector3) -> void:
+## What's in them, as it lies on the ground.
+const BILE := Color(0.47, 0.46, 0.25)
+## How many pools of slime lie about at once in the story, and for how long each does (s).
+const POOLS := 28
+const POOL_LASTS := 70.0
+static var _pools: Array[Decal] = []
+static var _wet: ImageTexture
+
+## Slime left lying where something was killed, about `size` metres across: it spreads,
+## lies there wet, and soaks away in the end. (The story's. The fast game lays its own by
+## the hundred: HordeGore.stain.)
+static func pool(parent: Node, at: Vector3, color: Color, size: float) -> void:
+	if not ambient and not Net.fx_gate("pool", [at, color, size]):
+		return
+	_pool(parent, at, color, size)
+
+static func _pool(parent: Node, at: Vector3, color: Color, size: float) -> void:
+	if parent == null or not parent.is_inside_tree() or Terrain.chapter == 3:
+		return
+	# (Not in the sea, and not on anything built up off the ground.)
+	var y := Terrain.height_at(at.x, at.z)
+	if y < Terrain.SEA_LEVEL + 0.05 or absf(at.y - y) > 2.0:
+		return
+	for i in range(_pools.size() - 1, -1, -1):
+		if not is_instance_valid(_pools[i]):
+			_pools.remove_at(i)
+	if _pools.size() >= POOLS:
+		(_pools.pop_front() as Decal).queue_free()
+	if _wet == null:
+		var img := Image.create(4, 4, false, Image.FORMAT_RGB8)
+		img.fill(Color(1.0, 0.10, 0.0))
+		_wet = ImageTexture.create_from_image(img)
+	var d := Decal.new()
+	var k := randi() % 3
+	d.texture_albedo = load("res://art/textures/slime_pool_%d.png" % k)
+	d.texture_normal = load("res://art/textures/slime_pool_%d_n.png" % k)
+	d.texture_orm = _wet
+	d.modulate = color
+	d.normal_fade = 0.45
+	d.upper_fade = 0.05
+	d.lower_fade = 0.05
+	d.distance_fade_enabled = true
+	d.distance_fade_begin = 48.0
+	d.distance_fade_length = 14.0
+	d.cull_mask = 0xFFFFF & ~Enemy.LAYER
+	parent.add_child(d)
+	_pools.append(d)
+	# Flat to the ground there, and hardly up off it: people walk through it, not wear it.
+	var e := size * 0.35
+	var up := Vector3(Terrain.height_at(at.x - e, at.z) - Terrain.height_at(at.x + e, at.z), 2.0 * e,
+		Terrain.height_at(at.x, at.z - e) - Terrain.height_at(at.x, at.z + e)).normalized()
+	var a := randf() * TAU
+	var x := Vector3(cos(a), 0.0, sin(a))
+	x = (x - up * x.dot(up)).normalized()
+	d.global_transform = Transform3D(Basis(x, up, x.cross(up)), Vector3(at.x, y, at.z) - up * 0.28)
+	# (The shape's own middle is two thirds of its card.)
+	var full := Vector3(size * 1.45, 0.8, size * 1.45 * randf_range(0.8, 1.1))
+	d.size = Vector3(full.x * 0.35, full.y, full.z * 0.35)
+	var tw := d.create_tween()
+	tw.tween_property(d, "size", full, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(POOL_LASTS)
+	tw.tween_property(d, "modulate:a", 0.0, 9.0)
+	tw.tween_callback(d.queue_free)
+
+## The Bloated bursting: green-yellow gore, a sickly mist, and a flash; and in the story
+## what's left of it on the ground (`mess`).
+static func burst(parent: Node, at: Vector3, mess: bool = true) -> void:
 	if not ambient and not Net.fx_gate("burst", [at]):
 		return
 	Feel.shake(0.45, at)
 	_meshes()
-	emitter(parent, at, _chunk_mesh, Color(0.36, 0.40, 0.20, 1.0), 34, 1.1, Vector3.UP, 75.0, 3.0, 7.5, 12.0, 0.5, 1.5)
-	_threads(parent, at, Color(0.34, 0.42, 0.14, 0.95), 60, 0.9, Vector3.UP, 85.0, 2.0, 7.0, 9.0, 0.8, 2.0)
-	_gush(parent, at, Vector3.UP, Color(0.20, 0.27, 0.07), 1.5, 8, 88.0)
-	_mist(parent, at, Color(0.34, 0.43, 0.18, 0.42), 9, 1.5, 90.0, 0.8, 2.2, -0.3, 1.3, 2.6)
+	emitter(parent, at, _chunk_mesh, Color(0.40, 0.38, 0.20, 1.0), 34, 1.1, Vector3.UP, 75.0, 3.0, 7.5, 12.0, 0.5, 1.5)
+	_threads(parent, at, Color(0.45, 0.44, 0.17, 0.95), 26, 0.9, Vector3.UP, 85.0, 3.4, 7.5, 9.0, 0.8, 2.0)
+	_gush(parent, at, Vector3.UP, Color(0.40, 0.40, 0.15), 1.4, 9, 88.0)
+	_mist(parent, at, Color(0.39, 0.40, 0.20, 0.42), 9, 1.5, 90.0, 0.8, 2.2, -0.3, 1.3, 2.6)
 	var flash := OmniLight3D.new()
-	flash.light_color = Color(0.7, 1.0, 0.45)
-	flash.light_energy = 1.1
+	# (Pale, and not much of it: a green lamp made greens of what's thrown.)
+	flash.light_color = Color(0.96, 0.92, 0.66)
+	flash.light_energy = 0.7
 	flash.omni_range = 7.0
 	parent.add_child(flash)
 	flash.global_position = at + Vector3(0.0, 0.5, 0.0)
 	var tw := flash.create_tween()
 	tw.tween_property(flash, "light_energy", 0.0, 0.45)
 	tw.tween_callback(flash.queue_free)
+	if mess:
+		_pool(parent, at, BILE, 2.5)
 
 ## Spray of droplets when something is struck.
 static func spray(parent: Node, at: Vector3, dir: Vector3, color: Color) -> void:
@@ -766,10 +834,9 @@ static func white_sheet() -> QuadMesh:
 
 static var _slime_mesh: QuadMesh
 
-## A gout of slime: a ragged sheet of it, one of four, that opens into holes and strings as
-## it goes (shaders/gush.gdshader). Its particles must be laid along the way they go
-## (particle_flag_align_y).
-static func slime_sheet() -> QuadMesh:
+## A gob of slime, one of four, that opens into holes and strings as it goes
+## (shaders/gush.gdshader). Its particles fly as gob_flight() says.
+static func slime_gob() -> QuadMesh:
 	if _slime_mesh == null:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/gush.gdshader")
@@ -779,8 +846,23 @@ static func slime_sheet() -> QuadMesh:
 		_slime_mesh.material = m
 	return _slime_mesh
 
-## Slime out of something that's been laid open: `amount` ragged sheets of it, about `size`
-## metres long, the way the blow went.
+## How gobs of slime go: laid along the way they're thrown, out of a wound `wide` across,
+## held back by the air, stretching.
+static func gob_flight(pm: ParticleProcessMaterial, wide: float) -> void:
+	pm.particle_flag_align_y = true
+	pm.angular_velocity_min = 0.0
+	pm.angular_velocity_max = 0.0
+	pm.damping_min = 2.0
+	pm.damping_max = 5.0
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = wide
+	pm.scale_curve = sheet_grow()
+	# (Which of the four each one is: the shader reads it.)
+	pm.anim_offset_min = 0.0
+	pm.anim_offset_max = 1.0
+
+## Slime out of something that's been laid open: `amount` gobs of it, about `size` metres
+## long, the way the blow went.
 static func gush(parent: Node, at: Vector3, dir: Vector3, color: Color, size: float, amount: int = 3, spread: float = 32.0) -> void:
 	if not ambient and not Net.fx_gate("gush", [at, dir, color, size, amount, spread]):
 		return
@@ -788,19 +870,13 @@ static func gush(parent: Node, at: Vector3, dir: Vector3, color: Color, size: fl
 
 static func _gush(parent: Node, at: Vector3, dir: Vector3, color: Color, size: float, amount: int, spread: float) -> void:
 	var way := dir.normalized() if dir.length() > 0.01 else Vector3.UP
-	var p := emitter(parent, at, slime_sheet(), Color(color.r, color.g, color.b, 0.95), amount, 0.62, way, spread,
-		1.0 + 0.6 * size, 3.6 * sqrt(size), 7.0, 0.6 * size, 1.05 * size, true, true, 0.0, Vector3.ONE * 0.1 * size)
+	var p := emitter(parent, at, slime_gob(), Color(color.r, color.g, color.b, 0.95), amount, 0.6, way, spread,
+		1.6 * sqrt(size), 5.2 * sqrt(size), 9.0, 0.55 * size, size, true, true)
 	if p == null:
 		return
 	p.material_override = null
 	p.explosiveness = 1.0
-	var pm := p.process_material as ParticleProcessMaterial
-	pm.particle_flag_align_y = true
-	pm.angular_velocity_min = 0.0
-	pm.angular_velocity_max = 0.0
-	pm.damping_min = 2.5
-	pm.damping_max = 5.0
-	pm.scale_curve = sheet_grow()
+	gob_flight(p.process_material, 0.1 * size)
 
 static func sheet_grow() -> CurveTexture:
 	if _sheet_grow == null:

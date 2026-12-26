@@ -14,21 +14,23 @@ var _acc := {}
 var _light: OmniLight3D
 var _fire: GPUParticles3D
 var _flames: Array[MeshInstance3D] = []
-const FLAMES := 7
+const FLAMES := 9
 
 func _ready() -> void:
 	add_to_group("fire_pools")
-	# Pixel flames standing up all over the spill, the biggest in the middle.
+	# Fires standing up all over the spill, the biggest in the middle, out of what's burning
+	# on the ground.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = get_instance_id()
+	_flames.append(PixelFire.bed(self, global_position, RADIUS * 1.1, rng.randf() * 50.0, Terrain.height_at))
 	for i in FLAMES:
 		var a := TAU * float(i) / float(FLAMES) + rng.randf_range(-0.3, 0.3)
 		var r := 0.0 if i == 0 else rng.randf_range(0.5, RADIUS * 0.8)
-		var h := rng.randf_range(1.2, 2.2) * (1.25 if i == 0 else 1.0)
-		var w := rng.randf_range(0.9, 1.5)
+		var h := rng.randf_range(1.3, 2.3) * (1.3 if i == 0 else 1.0)
+		var w := rng.randf_range(1.2, 2.1)
 		var at := Vector3(sin(a) * r, 0.0, cos(a) * r)
 		at.y = Terrain.height_at(global_position.x + at.x, global_position.z + at.z) - global_position.y
-		_flames.append(PixelFire.sprite(self, at + Vector3(0.0, h * 0.45, 0.0), Vector2(w, h), rng.randf() * 50.0))
+		_flames.append(PixelFire.sprite(self, at + Vector3(0.0, h * 0.42, 0.0), Vector2(w, h), rng.randf() * 50.0))
 	_light = OmniLight3D.new()
 	_light.light_color = Color(1.0, 0.5, 0.18)
 	_light.light_energy = 4.0

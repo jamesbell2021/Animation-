@@ -40,7 +40,8 @@ void fragment() {
 	// was, they came out like popcorn.)
 	vec3 slime = COLOR.rgb * (COLOR.rgb * (COLOR.rgb * 0.3053 + 0.6822) + 0.0125);
 	// Raw flesh, slimed over in places.
-	vec3 c = mix(vec3(0.115, 0.030, 0.026), slime, smoothstep(0.30, 0.62, broad)) * mix(0.55, 1.35, fine);
+	// (Liver, more than red: red on slime is a rose bed.)
+	vec3 c = mix(vec3(0.078, 0.034, 0.027), slime, smoothstep(0.30, 0.62, broad)) * mix(0.55, 1.35, fine);
 	c = mix(c, vec3(0.17, 0.13, 0.085) * (0.5 + fine), smoothstep(0.62, 0.80, broad * 0.6 + fine * 0.45) * 0.5);
 	c = mix(c, vec3(0.045, 0.012, 0.010), smoothstep(0.34, 0.16, fine) * 0.75);
 	ALBEDO = c;

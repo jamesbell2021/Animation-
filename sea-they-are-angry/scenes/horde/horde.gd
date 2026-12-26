@@ -898,8 +898,8 @@ func _mess(m: Mob, _by: int) -> void:
 
 func _on_burst(at: Vector3, r: float) -> void:
 	fx.ring(at, r, Color(0.7, 1.0, 0.4))
-	gore.slime_burst(at, r, Color(0.5, 0.66, 0.22))
-	_splash_lens(at, 8.0, 5, Color(0.5, 0.66, 0.22))
+	gore.slime_burst(at, r, Color(0.64, 0.62, 0.24))
+	_splash_lens(at, 8.0, 5, Color(0.64, 0.62, 0.24))
 
 # Slime on the glass for anyone playing here who stood close enough.
 func _splash_lens(at: Vector3, within: float, n: int, colour: Color) -> void:

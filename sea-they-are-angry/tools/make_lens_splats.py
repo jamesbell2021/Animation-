@@ -6,74 +6,50 @@
 """
 import math
 import os
-import random
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageFilter
 
 N = 256      # one splat
-K = 4        # drawn this much bigger, then brought down
 OUT = os.path.join(os.path.dirname(__file__), "..", "art", "textures", "lens_splats.png")
+YY, XX = (np.mgrid[0:N, 0:N] + 0.5) / N
+
+
+def noise(rng, n):
+    """Slow wandering, n swells across, about -0.5 to 0.5."""
+    a = Image.fromarray((rng.random((n + 1, n + 1)) * 255).astype("uint8")).resize((N, N), Image.BICUBIC)
+    return np.asarray(a, float) / 255.0 - 0.5
 
 
 def splat(seed: int) -> Image.Image:
-    r = random.Random(seed)
-    s = N * K
-    c = s / 2
-    img = Image.new("L", (s, s), 0)
-    d = ImageDraw.Draw(img)
-
-    def blob(x, y, b, squash=1.0):
-        d.ellipse((x - b, y - b * squash, x + b, y + b * squash), fill=255)
-
-    # The way it was going when it hit: most of what's thrown out is that way.
-    way = r.uniform(0, math.tau)
-    # The middle: a few rounds run together, off centre.
-    base = r.uniform(0.12, 0.15) * s
-    for _ in range(r.randint(5, 8)):
-        a, off = r.uniform(0, math.tau), base * r.uniform(0.1, 0.95)
-        blob(c + math.cos(a) * off, c + math.sin(a) * off, base * r.uniform(0.35, 0.8), r.uniform(0.7, 1.0))
-    # Tongues out of it, bent, thick at the root, most of them short.
-    for _ in range(r.randint(11, 15)):
-        a = way + r.gauss(0, 1.5)
-        far = base * (1.2 + abs(r.gauss(0, 0.95)) * (1.0 if math.cos(a - way) > 0 else 0.5))
-        far = min(far, s * 0.44)
-        w = base * r.uniform(0.12, 0.34)
-        bend = r.uniform(-0.35, 0.35)
-        for j in range(61):
-            t = j / 60
-            rad = base * 0.4 + (far - base * 0.4) * t
-            aa = a + bend * t * t
-            blob(c + math.cos(aa) * rad, c + math.sin(aa) * rad, w * (1.0 - 0.72 * t ** 0.7))
-        aa = a + bend
-        if r.random() < 0.7:
-            blob(c + math.cos(aa) * far, c + math.sin(aa) * far, w * r.uniform(0.4, 0.75))
-        rad = far
-        for _ in range(r.randint(0, 3)):
-            rad += base * r.uniform(0.15, 0.45)
-            if rad < s * 0.47:
-                aa += r.gauss(0, 0.06)
-                blob(c + math.cos(aa) * rad, c + math.sin(aa) * rad, w * r.uniform(0.12, 0.45), r.uniform(0.7, 1.3))
-    # Specks.
-    for _ in range(r.randint(10, 18)):
-        a, rad = way + r.gauss(0, 1.3), base * r.uniform(1.3, 3.2)
-        if rad < s * 0.47:
-            blob(c + math.cos(a) * rad, c + math.sin(a) * rad, base * r.uniform(0.03, 0.12))
-    # Wet: where two parts meet they web together (blur it, then take the edge again).
-    soft = np.asarray(img.filter(ImageFilter.GaussianBlur(s * 0.011)), float) / 255.0
-    keep = np.asarray(img, float) / 255.0
-    shape = np.maximum(np.clip((soft - 0.42) * 9.0, 0, 1), keep * 0.8)
-    shape = Image.fromarray((shape * 255).astype("uint8")).resize((N, N), Image.LANCZOS)
-    f = np.asarray(shape, float) / 255.0
+    r = np.random.default_rng(seed)
+    drops = []
+    # The heap of it: lopsided, wider than it's high and heavier below; gouts of the same
+    # beside it, that neck into it where they're near; and drops, most of them the way it
+    # was going. (Nothing stands out of it like an arm: a star of them with a run down from
+    # the middle is a palm tree.)
+    way = r.random() * math.tau
+    for _ in range(7):
+        a, far, q = r.random() * math.tau, r.uniform(0.02, 0.13), r.uniform(0.06, 0.11)
+        drops.append((0.5 + math.cos(a) * far * 1.2, 0.5 + math.sin(a) * far * 0.75, q * r.uniform(1.0, 1.3), q * r.uniform(0.75, 1.0)))
+    for _ in range(9):
+        a, far, q = way + r.normal(0, 1.1), r.uniform(0.18, 0.32), 0.022 + 0.045 * r.random() ** 1.5
+        drops.append((0.5 + math.cos(a) * far, 0.5 + math.sin(a) * far, q * r.uniform(0.9, 1.3), q))
+    for _ in range(16):
+        a, far, q = way + r.normal(0, 1.6), r.uniform(0.22, 0.42), 0.007 + 0.016 * r.random() ** 2.0
+        drops.append((0.5 + math.cos(a) * far, 0.5 + math.sin(a) * far, q, q))
+    x, y = XX + 0.05 * noise(r, 5), YY + 0.05 * noise(r, 5)
+    f = np.zeros((N, N))
+    for cx, cy, a, b in drops:
+        f += np.exp(-((x - cx) / a) ** 2 - ((y - cy) / b) ** 2)
+    shape = Image.fromarray((np.clip((f - 0.44) / 0.12, 0, 1) * 255).astype("uint8"))
     near = np.asarray(shape.filter(ImageFilter.GaussianBlur(2.5)), float) / 255.0
     wide = np.asarray(shape.filter(ImageFilter.GaussianBlur(10)), float) / 255.0
-    rng = np.random.default_rng(seed)
-    lumps = Image.fromarray((rng.random((9, 9)) * 255).astype("uint8")).resize((N, N), Image.BICUBIC)
-    lumps = np.asarray(lumps, float) / 255.0
+    lumps = noise(r, 8) + 0.5
     # Thin at the edges, thickest where there's most of it.
-    h = near * (0.38 + 0.42 * wide * wide + 0.2 * lumps * wide) * np.clip(f * 1.6, 0, 1) ** 0.5
-    h[:2, :] = h[-2:, :] = 0
-    h[:, :2] = h[:, -2:] = 0
+    h = near * (0.38 + 0.42 * wide * wide + 0.2 * lumps * wide) * np.clip(np.asarray(shape, float) / 160.0, 0, 1) ** 0.5
+    side = np.minimum(np.minimum(XX, 1 - XX), np.minimum(YY, 1 - YY))
+    h *= np.clip(side / 0.03, 0, 1)
     return Image.fromarray((np.clip(h, 0, 1) * 255).astype("uint8"))
 
 

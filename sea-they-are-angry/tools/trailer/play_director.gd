@@ -228,7 +228,9 @@ func _setup_s_town() -> void:
 	stand(2, ground(7.6, 0.9), Vector3(13.0, 0.0, 3.0))
 	view(1, Vector3(14.0, 0.0, 4.0))
 	for spot in [[Bloated, 11.6, 3.6], [Squid, 13.0, 1.9], [Smotherer, 13.6, 4.2], [Bloated, 14.6, 2.6], [Squid, 14.6, 5.2], [Bloated, 15.0, 7.0], [Smotherer, 16.2, 3.4], [Bloated, 15.6, 9.5], [Bloated, 16.8, 2.2]]:
-		hold(spawn(spot[0], ground(spot[1], spot[2]), Vector3(6.0, 0.0, 3.0)))
+		ashore(spot[0], ground(spot[1], spot[2]), Vector3(6.0, 0.0, 3.0))
+	# (And the rest of them, out of the water at the foot of the slip.)
+	landing(["B", "M", "B"], HarbourMap.landing_point(1, 0.0, 0.0), -3.4)
 func _direct_s_town(t: float) -> void:
 	# (Both barrels while there's room; the butt end of the boathook's for what gets by.)
 	var e := nearest_foe()
@@ -298,11 +300,11 @@ func _setup_s_lamp() -> void:
 	main.director.zoom_target = 0.58
 	main.director.zoom = 0.58
 	var list: Array = []
-	for spot in [[0.42, -0.6], [0.36, 1.0], [0.28, -1.6], [0.24, 0.3], [0.48, 1.9], [0.16, -0.8], [0.12, 1.4]]:
-		var b := spawn(Bloated if list.size() % 3 != 2 else Squid, Terrain.beach_point(0, float(spot[0]), float(spot[1])))
-		hold(b)
-		list.append(b)
+	for spot in [[0.44, -0.6], [0.38, 1.0], [0.32, -1.6], [0.28, 0.4], [0.50, 1.9]]:
+		list.append(ashore(Bloated if list.size() % 3 != 2 else Squid, Terrain.beach_point(0, float(spot[0]), float(spot[1])), Vector3.ZERO))
 	_a["list"] = list
+	# (And more of them on their way up, where the sea's boiling.)
+	landing(["B", "S", "B", "M"], Terrain.beach_point(0, 0.0), -3.0, list)
 func _direct_s_lamp(t: float) -> void:
 	var lamp: Lamp = main.lighthouse.lamp
 	var first: Enemy = null
@@ -331,9 +333,8 @@ func _setup_s_camp() -> void:
 	stand(2, ground(39.8, 5.0, 0.2), to)
 	view(1, to)
 	for spot in [[Bloated, 38.4, 3.2], [Squid, 38.2, 1.2], [Bloated, 37.7, 2.2], [Smotherer, 37.6, 4.4], [Bloated, 36.6, 3.4], [Bloated, 36.8, 0.8], [Smotherer, 35.8, 2.2], [Bloated, 35.4, 3.4], [Bloated, 34.8, 1.4]]:
-		var e := spawn(spot[0], ground(spot[1], spot[2], 0.2), ground(44.0, 2.4))
+		var e := ashore(spot[0], ground(spot[1], spot[2], 0.2), ground(44.0, 2.4))
 		e.hp = int(float(e.hp) * 1.6)
-		hold(e)
 func _direct_s_camp(t: float) -> void:
 	# Nothing else of the camp's goes while this is on (its notice would lie over it all).
 	for n in get_nodes_in_group("structures"):

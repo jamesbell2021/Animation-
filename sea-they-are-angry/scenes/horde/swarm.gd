@@ -33,10 +33,10 @@ signal burst(at: Vector3, radius: float)
 const KINDS := {
 	"drowned": {"models": ["drowned", "drowned_b", "drowned_c", "smotherer"], "scale": 1.0, "fallback_scale": 0.82, "hp": 24, "march": 1.55, "speed": 4.3, "dmg": 8, "reach": 1.25, "radius": 0.42,
 		"girth": 0.42, "front": 0.75, "tall": 1.55, "climb": 0.95, "haul": 1.7,
-		"wreck": 1.0, "weight": 1.0, "xp": 1, "scrap": 0.07, "ichor": Color(0.5, 0.7, 0.16)},
+		"wreck": 1.0, "weight": 1.0, "xp": 1, "scrap": 0.07, "ichor": Color(0.62, 0.61, 0.20)},
 	"bloated": {"models": ["bloated"], "scale": 1.0, "hp": 95, "march": 1.0, "speed": 1.9, "dmg": 0, "reach": 1.5, "radius": 0.7,
 		"girth": 0.68, "front": 0.8, "tall": 1.45, "climb": 0.75, "haul": 2.2,
-		"wreck": 1.0, "weight": 2.5, "xp": 3, "scrap": 0.3, "bursts": true, "ichor": Color(0.78, 0.82, 0.18)},
+		"wreck": 1.0, "weight": 2.5, "xp": 3, "scrap": 0.3, "bursts": true, "ichor": Color(0.86, 0.79, 0.24)},
 	"squid": {"models": ["squid"], "scale": 1.0, "hp": 34, "march": 2.5, "speed": 6.4, "dmg": 7, "reach": 1.3, "radius": 0.5,
 		"girth": 0.85, "front": 1.35, "tall": 0.8, "climb": 1.5, "haul": 0.9,
 		"wreck": 0.5, "weight": 0.8, "xp": 2, "scrap": 0.12, "ichor": Color(0.2, 0.1, 0.34)},
@@ -1550,16 +1550,10 @@ func _fly(m: Mob, delta: float) -> void:
 			m.fly = -m.fly * 0.2
 			to = m.arc
 			Audio.sfx("thunk", c, 0.0, 0.2)
-		if m.slaps < 2 and _in_hull(to):
-			# Into a boat's side with a crunch, and down between it and the wall.
-			m.slaps += 1
-			m.fly = -m.fly.normalized() * 3.0
-			m.fly_y = clampf(m.fly_y, -1.0, 1.6)
+		var boat: Node3D = _boat_at(to) if m.slaps < 6 else null
+		if boat != null:
+			_off_boat(m, boat, c)
 			to = m.arc
-			Audio.sfx("thunk", c, 4.0, 0.15)
-			Audio.sfx("creak", c, -4.0, 0.2)
-			FX.splinters(get_parent(), c)
-			Feel.shake(0.25, c)
 		m.arc = to
 		if open_there:
 			m.last_open = Vector3(to.x, floor_y, to.z)
@@ -1588,13 +1582,48 @@ func _fly(m: Mob, delta: float) -> void:
 	if m.fly_t > 0.35 or m.limp == null or m.t <= 0.0:
 		_land(m, c)
 
-func _in_hull(p: Vector3) -> bool:
+# How high a body lies on a boat, in her own frame: over her rail, and on her wheelhouse.
+const ON_DECK := 1.35
+const ON_HOUSE := 2.75
+# How long one that's come down on her is in the air again, on its way over her rail (s).
+const HOP_OFF := 0.40
+
+# The boat this point's inside, if it is, or none.
+func _boat_at(p: Vector3) -> Node3D:
 	for h: Node3D in hulls:
 		var q := h.to_local(p)
-		var along := absf(q.z) / (HarbourProps.BOAT_LEN * 0.5)
-		if q.y < 1.35 and along < 1.0 and absf(q.x) < HarbourProps.BOAT_BEAM * 0.5 * (1.0 - pow(along, 2.5)) + 0.2:
-			return true
-	return false
+		if q.y < _boat_top(q):
+			return h
+	return null
+
+# How high she stands there, in her own frame (she lies along z, bow to -z).
+func _boat_top(q: Vector3) -> float:
+	var along := absf(q.z) / (HarbourProps.BOAT_LEN * 0.5)
+	if along >= 1.0 or absf(q.x) > HarbourProps.BOAT_BEAM * 0.5 * (1.0 - pow(along, 2.5)) + 0.2:
+		return -INF
+	return ON_HOUSE if absf(q.x) < 0.95 and absf(q.z + HarbourProps.BOAT_LEN * 0.17) < 1.0 else ON_DECK
+
+# Into a boat. Against her side, or her wheelhouse's, it's thrown back with a crunch and
+# goes down beside her; come down on top of her it thumps, and bounces over her rail. It
+# never goes through her.
+func _off_boat(m: Mob, boat: Node3D, c: Vector3) -> void:
+	m.slaps += 1
+	var was := boat.to_local(m.arc)
+	var on := boat.global_basis.inverse() * m.fly
+	if _boat_top(was) > -INF:
+		# (Over the nearer rail; from right amidships, whichever way it was going.)
+		var side := signf(was.x) if absf(was.x) > 0.25 else (signf(on.x) if on.x != 0.0 else 1.0)
+		var clear := HarbourProps.BOAT_BEAM * 0.5 + 0.55 - absf(was.x) if signf(was.x) == side else HarbourProps.BOAT_BEAM * 0.5 + 0.55 + absf(was.x)
+		m.fly = boat.global_basis * Vector3(side * clear / HOP_OFF, 0.0, on.z * 0.25)
+		m.fly_y = 0.5 * (KICK_FALL if m.kicked else THROW_FALL) * HOP_OFF
+	else:
+		m.fly = -m.fly.normalized() * 3.0
+		m.fly_y = clampf(m.fly_y, -1.0, 1.6)
+	Audio.sfx("thunk", c, 4.0, 0.15)
+	Audio.sfx("creak", c, -4.0, 0.2)
+	if m.slaps <= 2:
+		FX.splinters(get_parent(), c)
+		Feel.shake(0.25, c)
 
 # What it flies through goes over like skittles.
 func _bowl(m: Mob, at: Vector3) -> void:
@@ -1823,7 +1852,7 @@ func _lie_dead(m: Mob, delta: float) -> void:
 
 func _burst(m: Mob, by: int) -> void:
 	var at := m.pos + Vector3(0.0, 0.8, 0.0)
-	FX.burst(get_parent(), at)
+	FX.burst(get_parent(), at, false)
 	Audio.sfx("burst", m.pos, 2.0, 0.1)
 	m.blown = true
 	burst.emit(m.pos, BURST_RADIUS)

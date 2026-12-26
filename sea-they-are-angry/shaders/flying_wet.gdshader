@@ -57,6 +57,8 @@ void fragment() {
 	NORMAL = normalize(side * sign(x) * r + vec3(0.0, 0.0, bulge));
 	float deep = bulge * w;
 	ALBEDO = COLOR.rgb * mix(1.45, 0.75, deep * murk);
+	// (Slime's never dark against the light: some comes through it.)
+	BACKLIGHT = COLOR.rgb * 0.45 * murk;
 	ROUGHNESS = 0.14;
 	SPECULAR = 0.5;
 	float solid = mix(mix(0.42, 0.24, deep), mix(0.6, 0.97, deep), murk);

@@ -11,6 +11,10 @@ red, green   the way its surface faces (a normal's x and y; it stands up off the
 blue         how clotted it is
 alpha        how far in from its edge: 0.5 is the edge, more is inside. shaders/slime.gdshader
              moves that line outward as a pool spreads.
+
+And three of the pools again as they lie, for the story to throw on uneven ground
+(slime_pool_0..2.png with the way each faces in _n, FX.pool): white where it's thin, darker
+where it's deep and clotted, to be coloured by the creature.
 """
 import os
 import sys
@@ -35,15 +39,34 @@ def fbm(seed, beta=2.0, lo=2.0, hi=64.0):
     return out / (np.abs(out).max() + 1e-9)
 
 
-def smin(a, b, k):
-    h = np.clip(0.5 + 0.5 * (b - a) / k, 0, 1)
-    return b * (1 - h) + a * h - k * h * (1 - h)
+def away(inside):
+    """How far each point is from the edge of `inside`, in widths of a shape: less than
+    nothing within it. (Along each row first, then the nearest over all the rows.)"""
+    def to(mask):
+        g = np.full((N, N), 1.0e4)
+        run = np.full(N, 1.0e4)
+        for x in range(N):
+            run = np.where(mask[:, x], 0.0, run + 1.0)
+            g[:, x] = run
+        run = np.full(N, 1.0e4)
+        for x in range(N - 1, -1, -1):
+            run = np.where(mask[:, x], 0.0, run + 1.0)
+            g[:, x] = np.minimum(g[:, x], run)
+        y = np.arange(N, dtype=float)
+        return np.stack([np.sqrt(np.min(g * g + ((y - k) ** 2)[:, None], 0)) for k in range(N)])
+    return (np.where(inside, 0.5, -0.5) - to(~inside) + to(inside)) / N
 
 
-def drop(x, y, r, sx=1.0, sy=1.0, seed=None):
-    """How far outside a round drop each point is (less than nothing: inside)."""
-    w = 0 if seed is None else fbm(seed, 2.2, 2, 20) * r * 0.55
-    return np.sqrt(((XX - x) / sx) ** 2 + ((YY - y) / sy) ** 2) - r + w
+def run_together(drops, seed, wander=0.020):
+    """The drops (x, y, across, along) as one liquid: near ones neck into each other, and the
+    edge of it all wanders. Nothing's drawn as a line: a line with a round end is a limb, and
+    a fan of thin ones is a tuft of grass."""
+    x = XX + wander * fbm(seed + 1, 2.0, 2, 14)
+    y = YY + wander * fbm(seed + 2, 2.0, 2, 14)
+    f = np.zeros((N, N))
+    for cx, cy, a, b in drops:
+        f += np.exp(-((x - cx) / a) ** 2 - ((y - cy) / b) ** 2)
+    return away(f > 0.5)
 
 
 def finish(d, seed):
@@ -73,56 +96,83 @@ def finish(d, seed):
 
 def pool(seed):
     r = np.random.default_rng(seed)
-    d = drop(0.5, 0.5, 0.15, seed=seed)
+    out = []
+    # The body of it, lopsided; gouts round that, some run back into it; and drops.
+    lean = r.random() * 2 * np.pi
     for _ in range(9):
-        a, out = r.random() * 2 * np.pi, r.uniform(0.09, 0.20)
-        d = smin(d, drop(0.5 + np.cos(a) * out, 0.5 + np.sin(a) * out, r.uniform(0.035, 0.085), seed=int(r.integers(1e6))), 0.05)
-    # Arms it has run out along the joints, and what splashed clear.
-    for _ in range(7):
-        a = r.random() * 2 * np.pi
-        far, bend = r.uniform(0.27, 0.40), r.uniform(-0.5, 0.5)
-        for i in range(14):
-            t = i / 13.0
-            out = 0.16 + (far - 0.16) * t
-            q = 0.024 * (1 - t) + 0.004 + (0.010 if i == 13 else 0.0)
-            d = smin(d, drop(0.5 + np.cos(a + bend * t) * out, 0.5 + np.sin(a + bend * t) * out, q), 0.012)
-    for _ in range(46):
-        a, out = r.random() * 2 * np.pi, 0.25 + 0.21 * r.random() ** 0.8
-        d = smin(d, drop(0.5 + np.cos(a) * out, 0.5 + np.sin(a) * out, 0.004 + 0.017 * r.random() ** 3), 0.008)
-    return finish(d + 0.006 * fbm(seed + 9, 1.8, 5, 40), seed)
+        a, far, q = r.random() * 2 * np.pi, r.uniform(0.02, 0.15), r.uniform(0.065, 0.115)
+        out.append((0.5 + np.cos(a) * far + 0.03 * np.cos(lean), 0.5 + np.sin(a) * far + 0.03 * np.sin(lean), q, q * r.uniform(0.8, 1.2)))
+    for _ in range(15):
+        a, far, q = lean + r.normal(0, 1.6), r.uniform(0.20, 0.34), 0.016 + 0.040 * r.random() ** 1.6
+        out.append((0.5 + np.cos(a) * far, 0.5 + np.sin(a) * far, q, q * r.uniform(0.8, 1.25)))
+    for _ in range(26):
+        a, far, q = r.random() * 2 * np.pi, r.uniform(0.27, 0.45), 0.007 + 0.013 * r.random() ** 2.0
+        out.append((0.5 + np.cos(a) * far, 0.5 + np.sin(a) * far, q, q))
+    return finish(run_together(out, seed), seed)
 
 
 def smear(seed):
     r = np.random.default_rng(seed)
-    d = np.full((N, N), 9.0)
-    # Fat where it hit, drawn out into fingers, broken into drops at the end.
-    for i in range(7):
-        t = i / 6.0
-        d = smin(d, drop(0.5 + r.normal(0, 0.07), 0.13 + 0.20 * t, 0.17 - 0.05 * t, 1.0, 0.6, seed=int(r.integers(1e6))), 0.05)
-    for j in range(8):
-        x, reach = 0.20 + 0.60 * (j + r.random()) / 8.0, r.uniform(0.40, 0.88)
-        fat = r.uniform(0.030, 0.060)
-        for i in range(30):
-            t = i / 29.0
-            q = fat * (1 - 0.86 * t) + (0.012 if i == 29 else 0.0)
-            d = smin(d, drop(x + 0.03 * np.sin(4 * t + x * 9), 0.24 + (reach - 0.24) * t, q, 1.0, 0.8), 0.014)
-    for _ in range(44):
-        y = 0.30 + 0.64 * r.random() ** 0.7
-        d = smin(d, drop(r.uniform(0.08, 0.92), y, 0.006 + 0.022 * r.random() ** 2.5, 1.0, 0.55), 0.008)
-    return finish(d + 0.007 * fbm(seed + 9, 1.8, 5, 40), seed)
+    out = []
+    # Where it hit; then what was thrown on from there, in jets that thin and part into
+    # gobbets as they go. (On the ground it's 0.42 as wide as it's long: round here is long
+    # there, the way it went.)
+    for _ in range(7):
+        q = r.uniform(0.08, 0.13)
+        out.append((0.5 + r.normal(0, 0.12), 0.17 + r.uniform(-0.03, 0.09), q, q * 0.62))
+    for _ in range(6):
+        x, y, q = 0.5 + r.uniform(-0.30, 0.30), 0.22, r.uniform(0.060, 0.095)
+        drift, fades, last = r.normal(0, 0.012), r.uniform(0.76, 0.88), r.uniform(0.55, 0.92)
+        while y < last and q > 0.012:
+            out.append((x, y, q, q * r.uniform(0.75, 1.05)))
+            y += q * r.uniform(0.75, 1.0) + 0.10 * max(0.0, y - 0.30)
+            x += drift + r.normal(0, 0.012)
+            q *= fades * r.uniform(0.85, 1.12)
+    for _ in range(20):
+        q = 0.010 + 0.022 * r.random() ** 2.0
+        out.append((r.uniform(0.12, 0.88), 0.36 + 0.56 * r.random() ** 0.7, q, q * 0.9))
+    return finish(run_together(out, seed, 0.016), seed)
 
 
 def spatter(seed):
     r = np.random.default_rng(seed)
-    d = np.full((N, N), 9.0)
-    for _ in range(110):
-        a, out = r.random() * 2 * np.pi, 0.42 * r.random() ** 0.62
-        d = smin(d, drop(0.5 + np.cos(a) * out, 0.5 + np.sin(a) * out, 0.005 + 0.036 * r.random() ** 3.4), 0.010)
-    return finish(d + 0.004 * fbm(seed + 9, 1.8, 5, 40), seed)
+    out = []
+    for _ in range(84):
+        a, far, q = r.random() * 2 * np.pi, 0.42 * r.random() ** 0.62, 0.008 + 0.040 * r.random() ** 3.2
+        out.append((0.5 + np.cos(a) * far, 0.5 + np.sin(a) * far, q, q * r.uniform(0.75, 1.3)))
+    return finish(run_together(out, seed, 0.014), seed)
+
+
+def lying(cell, seed):
+    """One pool as a picture of itself and a picture of the way it faces."""
+    big = 2 * N
+    up = lambda c: np.asarray(Image.fromarray(c.astype(np.float32)).resize((big, big), Image.BICUBIC), float)
+    a, clot = up(cell[..., 3]), up(cell[..., 2])
+    step = lambda lo, hi, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - lo) / (hi - lo), 0, 1))
+    there, deep = step(0.485, 0.515, a), step(0.5, 0.70, a)
+    skin = up(fbm(seed + 70, 2.0, 4, 26))
+    light = (1 - 0.44 * deep) * (1 - 0.45 * step(0.55, 0.85, clot) * deep) * (1 + 0.55 * skin * deep)
+    light = np.clip(light, 0, 1) ** (1 / 2.2)
+    look = np.stack([light, light, light, there * (0.62 + 0.34 * deep)], -1)
+    # (Slow swells in its skin, as well as its edge and its blisters; gentle ones, or under a
+    # lamp from one side it's full of black gashes.)
+    gy, gx = np.gradient(fbm(seed + 70, 2.0, 3, 14), 1.0 / N)
+    nx, ny = (cell[..., 0] * 2 - 1) * 0.5 - gx * 0.014, (cell[..., 1] * 2 - 1) * 0.5 + gy * 0.014
+    nz = np.sqrt(np.clip(1 - nx * nx - ny * ny, 0.05, 1))
+    ln = np.sqrt(nx * nx + ny * ny + nz * nz)
+    return look, np.stack([nx / ln, ny / ln, nz / ln], -1) * 0.5 + 0.5
+
+
+def save(picture, name, kind):
+    Image.fromarray((np.clip(picture, 0, 1) * 255 + 0.5).astype(np.uint8), kind).save(os.path.join(OUT, name), optimize=True)
 
 
 if __name__ == "__main__":
     cells = [pool(11), pool(23), pool(37), pool(59), smear(71), smear(83), spatter(97), spatter(103)]
     sheet = np.concatenate([np.concatenate(cells[:4], 1), np.concatenate(cells[4:], 1)], 0)
-    Image.fromarray((np.clip(sheet, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA").save(os.path.join(OUT, "slime.png"), optimize=True)
+    save(sheet, "slime.png", "RGBA")
+    for i, (k, seed) in enumerate(((0, 11), (1, 23), (3, 59))):
+        look, faces = lying(cells[k], seed)
+        save(look, "slime_pool_%d.png" % i, "RGBA")
+        save(faces, "slime_pool_%d_n.png" % i, "RGB")
     print("WROTE", os.path.join(OUT, "slime.png"), sheet.shape)

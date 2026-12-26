@@ -113,12 +113,17 @@ The point of it is the seven villagers (`HordeFolk`), not the ground.
   isn't (`CharacterRig.own_view`); everyone else still sees all of them. What a shot hits
   is still worked out on the flat, so looking a little high or low doesn't miss.
   (`scenes/world/eye_view.gd`; the story, played alone, has the same three on V.)
-- **It is meant to be a mess.** What's shot bursts open: the slime comes out in ragged
-  sheets that tear into strings and gobbets as they go (`shaders/gush.gdshader`), with
-  raw lumps among it; what's blown apart (a shotgun close
-  up, a harpoon, a blast, the light) leaves only a stain, a smear thrown on from it and
-  bits lying about, and those stay. A Bloated or a crab going up near you slimes the
-  glass. `HordeGore` draws all of it from pooled emitters and three multimeshes.
+- **It is meant to be a mess.** What's shot bursts open: the slime comes out in thick gobs
+  that string out and come apart as they go (`shaders/gush.gdshader`), with raw lumps among
+  it; what's blown apart (a shotgun close up, a harpoon, a blast, the light) leaves only a
+  pool, a smear thrown on from it and bits lying about, and those stay. A Bloated or a crab
+  going up near you slimes the glass. `HordeGore` draws all of it from pooled emitters and
+  three multimeshes.
+- **What's thrown lands where it would.** A body kicked or blasted at a moored boat comes
+  back off her side, or lands on her deck or her wheelhouse with a thump and goes over the
+  rail (`Swarm._off_boat`).
+- **A fire is one fire:** fuel burning on the ground (`PixelFire.bed`) with a dozen or so
+  standing out of it, that takes hold, wavers and dies down.
 
 ## The creatures
 

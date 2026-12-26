@@ -45,16 +45,20 @@ var lens: Array = []
 const LENS := 10
 ## How dark it lies on the stones (the lamps' shine on it does the rest).
 const STAIN_DARK := 0.30
+## Thrown as wide as this (degrees), it goes every way.
+const ALL_ROUND := 80.0
 
 func _ready() -> void:
 	name = "HordeGore"
-	# Slime comes out in ragged sheets that tear as they go, with drops flung clear of them;
-	# meat as torn lumps.
-	var drop := FX.flying("slime", 0.0075, 0.05, 0.0009)
+	# Slime comes out in gobs that tear as they go, with drops flung clear of them; meat as
+	# torn lumps.
+	var drop := FX.flying("slime", 0.0065, 0.045, 0.0008)
 	var chunk := FX.lump(0.62)
 	var puff := FX.soft_puff()
 	for i in SPRAYS:
-		var spray := _emitter(drop, 70, 0.8, 15.0, 0.3, 1.7, false)
+		# (A dozen, and quick to be gone. Thirty of them hanging about where each one stood,
+		# and eight shot down together were a hedge.)
+		var spray := _emitter(drop, 12, 0.7, 15.0, 0.5, 1.9, false)
 		var flung := spray.process_material as ParticleProcessMaterial
 		flung.particle_flag_align_y = true
 		flung.angular_velocity_min = 0.0
@@ -64,16 +68,8 @@ func _ready() -> void:
 		flung.emission_sphere_radius = 0.16
 		spray.material_override = null
 		_sprays.append(spray)
-		var sheet := _emitter(FX.slime_sheet(), 4, 0.62, 7.0, 0.6, 1.05, true)
-		var thrown := sheet.process_material as ParticleProcessMaterial
-		thrown.particle_flag_align_y = true
-		thrown.angular_velocity_min = 0.0
-		thrown.angular_velocity_max = 0.0
-		thrown.damping_min = 2.5
-		thrown.damping_max = 5.0
-		thrown.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-		thrown.emission_sphere_radius = 0.10
-		thrown.scale_curve = FX.sheet_grow()
+		var sheet := _emitter(FX.slime_gob(), 4, 0.6, 9.0, 0.6, 1.05, true)
+		FX.gob_flight(sheet.process_material as ParticleProcessMaterial, 0.10)
 		sheet.explosiveness = 1.0
 		sheet.material_override = null
 		_gouts.append(sheet)
@@ -246,6 +242,14 @@ func _fire(p: GPUParticles3D, at: Vector3, dir: Vector3, color: Color, speed: fl
 	var pm := p.process_material as ParticleProcessMaterial
 	pm.direction = dir
 	pm.spread = spread
+	pm.flatness = 0.0
+	if spread >= ALL_ROUND:
+		# Out every way and not much up: from overhead it opens like a splash, where what
+		# goes up only stands there and grows, like a bush.
+		var a := randf() * TAU
+		pm.direction = Vector3(cos(a), 0.0, sin(a))
+		pm.spread = 180.0
+		pm.flatness = 0.68
 	pm.initial_velocity_min = speed * slowest
 	pm.initial_velocity_max = speed
 	pm.color = color
@@ -264,8 +268,9 @@ func death(at: Vector3, dir: Vector3, size: float, colour: Color, blown: bool) -
 	var d := (dir.normalized() * 1.2 + up).normalized() if dir.length_squared() > 0.001 else Vector3.UP
 	var chest := at + Vector3(0.0, 1.0 * size / 0.42 * 0.6 + 0.4, 0.0)
 	var k := 1.7 if blown else 1.0
-	_fire(_sprays[i], chest, d, colour.darkened(0.22), 7.5 * k, 42.0 if not blown else 80.0, 0.06)
-	_gush(i, chest, d, colour, size / 0.42 * (1.35 if blown else 1.0), 30.0 if not blown else 85.0)
+	_fire(_sprays[i], chest, d, colour, 7.5 * k, 42.0 if not blown else 80.0, 0.4)
+	# (Along the blow, more than up: out of the far side of them.)
+	_gush(i, chest, dir.normalized() + Vector3.UP * 0.35, colour, size / 0.42 * (1.35 if blown else 1.0), 26.0 if not blown else 80.0)
 	_fire(_mists[i], chest, d, Color(colour.r * 0.3, colour.g * 0.3, colour.b * 0.3, 0.45), 2.4 * k, 70.0)
 	if blown or size > 0.6:
 		_fire(_chunks[i], chest, d, colour.darkened(0.35), 8.5 * k, 60.0 if not blown else 85.0)
@@ -281,21 +286,20 @@ func death(at: Vector3, dir: Vector3, size: float, colour: Color, blown: bool) -
 		stain(at + Vector3(cos(a) * r, 0.0, sin(a) * r), colour, randf_range(0.5, 1.2))
 	litter(at, dir, colour, (10 if blown else 3) + int(size * 4.0), 2.6 if blown else 1.2)
 
-# The sheets of it, so many times the size of what comes out of a drowned man.
+# The gobs of it, so many times the size of what comes out of a drowned man.
 func _gush(i: int, at: Vector3, dir: Vector3, colour: Color, big: float, spread: float) -> void:
 	var pm := _gouts[i].process_material as ParticleProcessMaterial
 	var k := clampf(sqrt(big), 0.8, 2.2)
-	pm.scale_min = 0.6 * k
-	pm.scale_max = 1.05 * k
-	# (Murkier than what's inside them glows: it matches what lands on the stones.)
-	_fire(_gouts[i], at, dir, colour.darkened(0.12).lerp(Color(0.34, 0.36, 0.20), 0.3), 3.4 * k, spread, 0.3)
+	pm.scale_min = 0.5 * k
+	pm.scale_max = 0.95 * k
+	_fire(_gouts[i], at, dir.normalized(), colour, 5.2 * k, spread, 0.3)
 
 ## A burst of slime with no body to it (a Bloated going up).
 func slime_burst(at: Vector3, radius: float, colour: Color) -> void:
 	for n in 3:
 		var i := _next
 		_next = (_next + 1) % SPRAYS
-		_fire(_sprays[i], at + Vector3(0.0, 0.9, 0.0), Vector3.UP, colour.darkened(0.18), 11.0, 85.0, 0.06)
+		_fire(_sprays[i], at + Vector3(0.0, 0.9, 0.0), Vector3.UP, colour, 11.0, 85.0, 0.4)
 		_gush(i, at + Vector3(0.0, 0.8, 0.0), Vector3.UP, colour, radius * 1.3, 88.0)
 		_fire(_chunks[i], at + Vector3(0.0, 0.9, 0.0), Vector3.UP, colour.darkened(0.3), 10.0, 85.0)
 		_fire(_mists[i], at + Vector3(0.0, 1.2, 0.0), Vector3.UP, Color(colour.r * 0.33, colour.g * 0.33, colour.b * 0.33, 0.5), 4.0, 90.0)

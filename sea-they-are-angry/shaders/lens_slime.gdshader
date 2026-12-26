@@ -21,10 +21,11 @@ uniform float left = 1.0;
 float drip(vec2 p, float x, float far, float w) {
 	float down = clamp(p.y - 0.5, 0.0, far);
 	float k = down / max(far, 0.001);
-	float wide = w * mix(1.0, 0.45, k);
-	float a = 1.0 - smoothstep(0.0, wide, length(vec2(p.x - x - sin(p.y * 9.0 + own) * 0.012, p.y - 0.5 - down)));
-	float b = 1.0 - smoothstep(0.0, w * 1.15, length((p - vec2(x + sin((0.5 + far) * 9.0 + own) * 0.012, 0.5 + far)) * vec2(1.0, 0.75)));
-	return max(a * 0.5, b * 0.7);
+	// Broad where it leaves the heap, a film where it's run, and a bead at the end of it.
+	float wide = w * mix(1.7, 0.5, smoothstep(0.0, 0.5, k));
+	float a = 1.0 - smoothstep(0.0, wide, length(vec2(p.x - x - sin(p.y * 9.0 + own + x * 20.0) * 0.016, p.y - 0.5 - down)));
+	float b = 1.0 - smoothstep(0.0, w * 1.05, length((p - vec2(x + sin((0.5 + far) * 9.0 + own + x * 20.0) * 0.016, 0.5 + far)) * vec2(1.0, 0.62)));
+	return max(a * mix(0.42, 0.16, k), b * 0.6);
 }
 
 float thick(vec2 p) {
@@ -33,8 +34,10 @@ float thick(vec2 p) {
 	vec2 at = (q + tile) * 0.5;
 	// The heap of it, and the thin skirt that ran out from that.
 	float h = (textureLod(sheet, at, 3.7).r * 0.75 + textureLod(sheet, at, 2.4).r * 0.35) * edge.x * edge.y;
-	h = max(h, drip(p, 0.5 + 0.09 * sin(own * 3.1), run, 0.055));
-	h = max(h, drip(p, 0.5 + 0.15 * cos(own * 1.7), run * 0.55, 0.04));
+	// (Three of them, none from the middle, no two as long.)
+	h = max(h, drip(p, 0.38 + 0.05 * sin(own * 3.1), run * 0.62, 0.042));
+	h = max(h, drip(p, 0.58 + 0.04 * cos(own * 1.7), run, 0.05));
+	h = max(h, drip(p, 0.68 + 0.03 * sin(own * 2.3), run * 0.34, 0.032));
 	return h * left;
 }
 

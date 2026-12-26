@@ -29,8 +29,11 @@ found when we went through our own films a frame at a time.
   ones feel it less, and a crab hardly at all.
 - **Kicked, blasted and thrown**, they fold round the blow, turn over in the air and land like
   bodies.
-- **They burst properly.** Slime comes out of them in ragged wet sheets that tear into strings
-  and gobbets, with raw lumps in it. It used to stand out of them like a tuft of grass.
+- **They burst properly.** Slime comes out of them in thick wet gobs that string out and come
+  apart as they fly, and it stays where it lands, on the rock as well as in the town. It used
+  to stand out of them like a tuft of grass.
+- **Fire looks like fire.** Burning fuel is one low blaze with tongues of all heights standing
+  out of it, that takes hold, wavers and dies down. It was a row of cones, all alike.
 - **The mad spin is gone.** Bodies came apart at the joints when they fell, and one hung up
   could wind an arm round itself like a propeller. Every joint now stops where a real one does.
 

@@ -6,14 +6,17 @@ shader_type spatial;
 // thin dark smoke where the tongues break up. Unshaded and nearly additive, so it glows
 // (the hottest parts go over 1.0 for the glow to bloom) without piling up into a white
 // blob where flames overlap. Every edge fades out, and the flame fades where it meets the
-// ground (proximity fade), so neither the quad nor a line on the paving shows. Three shapes:
-//   mode 0: a flame standing up from its base (burning creatures, the fire pools), turned
+// ground (proximity fade), so neither the quad nor a line on the paving shows. Four shapes:
+//   mode 0: a fire standing up from its base (burning creatures, the fire pools), turned
 //           to face the camera about the vertical and leaned back a little, so it stays
-//           upright on screen;
+//           upright on screen: two or three tongues of its own out of one low hot bed. (One
+//           cone each, all alike and flat-footed, stood about like a row of tents.);
 //   mode 1: the flamer's jet, laid along the node's Y axis from the nozzle and turned
 //           about that axis to face the camera, rushing outward;
 //   mode 2: a rolling billow (GPU particles), facing the camera, burning down to smoke as
-//           it ages.
+//           it ages;
+//   mode 3: burning fuel lying on the ground (PixelFire.bed), which joins the standing
+//           ones up into one fire.
 // No pixel grid any more: `pixels` is still accepted but unused.
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
 
@@ -34,6 +37,9 @@ instance uniform float fade = 1.0;
 
 varying float age;
 varying float pseed;
+// How wide a standing fire is for its height; how many metres a bed reaches from its middle.
+varying float stout;
+varying float span;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -60,7 +66,15 @@ float fbm(vec2 p) {
 void vertex() {
 	age = 0.0;
 	pseed = 0.0;
-	if (mode == 1) {
+	stout = 1.0;
+	span = 1.0;
+	if (mode == 3) {
+		// Lying where it was laid, but a hand's breadth nearer the camera: the paving under
+		// it never pokes through.
+		span = UV2.x;
+		vec3 eye = normalize(CAMERA_POSITION_WORLD - MODEL_MATRIX[3].xyz);
+		MODELVIEW_MATRIX = VIEW_MATRIX * mat4(MODEL_MATRIX[0], MODEL_MATRIX[1], MODEL_MATRIX[2], MODEL_MATRIX[3] + vec4(eye * 0.12, 0.0));
+	} else if (mode == 1) {
 		// Along the node's Y (the jet's line), turned about it to face the camera.
 		vec3 axis = MODEL_MATRIX[1].xyz;
 		vec3 centre = MODEL_MATRIX[3].xyz;
@@ -83,6 +97,7 @@ void vertex() {
 		vec3 back = normalize(cross(right, up));
 		float wide = length(MODEL_MATRIX[0].xyz);
 		float tall = length(MODEL_MATRIX[1].xyz);
+		stout = wide / max(tall, 0.01);
 		vec3 foot = MODEL_MATRIX[3].xyz - vec3(0.0, tall * 0.5, 0.0);
 		// Brought towards the camera along the line of sight (so it stays where it was on
 		// screen) until it stands clear of the middle by four tenths of its width, so a
@@ -100,7 +115,7 @@ vec3 ramp(float h) {
 	c = mix(c, vec3(1.0, 0.36, 0.05), smoothstep(0.25, 0.55, h));
 	c = mix(c, vec3(1.0, 0.62, 0.16), smoothstep(0.5, 0.8, h));
 	c = mix(c, vec3(1.0, 0.8, 0.46), smoothstep(0.8, 1.0, h));
-	return c * mix(0.7, 1.35, h * h);
+	return c * mix(0.7, 1.22, h * h);
 }
 
 void fragment() {
@@ -136,29 +151,54 @@ void fragment() {
 		float c2 = smoothstep(0.22, 0.78, n2);
 		heat = puff * 1.5 * (1.0 - age * 1.1) - (1.0 - c2) * 0.4 - age * 0.15;
 		smoke = smoothstep(0.0, 0.5, puff) * smoothstep(0.3, 0.75, age) * (1.0 - age) * n1 * 1.6;
+	} else if (mode == 3) {
+		// Fuel burning where it's run: a ragged patch, boiling, with holes opening in it.
+		vec2 p = (UV - 0.5) * 2.0;
+		vec2 w = p * span;
+		float rag = fbm(w * 0.8 + vec2(sd, -sd));
+		float c1 = smoothstep(0.2, 0.8, fbm(w * 1.5 + vec2(sd + t * 0.7, -t * 1.1)));
+		float c2 = smoothstep(0.2, 0.8, fbm(w * 3.4 + vec2(-t * 1.5 - sd, t * 0.8)));
+		float in_it = 1.0 - length(p) - (rag - 0.35) * 0.75;
+		heat = clamp(in_it * 2.4, 0.0, 1.0) * 0.95 - (1.0 - c1) * 0.6 - (1.0 - c2) * 0.35;
+		heat *= COLOR.a;
 	} else {
-		// A flame standing on its base: a wide, hot foot narrowing to licking tongues.
-		float n1 = fbm(vec2(u * 3.0 + sd, v * 2.2 - t * 2.2));
+		// A fire standing on its base. No two alike: each has its own pace and lean, and how
+		// many tongues it has and how tall they stand are its own too.
+		float own = fract(sd * 0.618);
+		float own2 = fract(sd * 2.414);
+		t *= mix(0.85, 1.2, own);
+		float n1 = fbm(vec2(u * 2.6 + sd, v * 1.7 - t * 1.9));
 		float c1 = smoothstep(0.2, 0.8, n1);
-		float c2 = smoothstep(0.2, 0.8, fbm(vec2(u * 6.0 - sd, v * 5.0 - t * 3.8)));
+		float c2 = smoothstep(0.2, 0.8, fbm(vec2(u * 6.5 - sd, v * 4.2 - t * 3.6)));
 		// Licking and swaying more the higher it goes.
-		float x = u + (c1 - 0.5) * 0.45 * v + sin(t * 1.3 + sd + v * 3.0) * 0.04 * v;
-		float vy = v + (c2 - 0.5) * 0.08;
-		float halfw = 0.46 * pow(clamp(1.0 - vy, 0.0, 1.0), 0.45);
-		float body = clamp(1.0 - pow(abs(x) / max(halfw, 0.001), 1.6), 0.0, 1.0);
-		heat = body * 1.25 - vy * 0.5;
-		heat -= (1.0 - c2) * (0.12 + vy * 0.75);
-		heat -= (1.0 - c1) * 0.3 * vy;
+		float x = u + (c1 - 0.5) * 0.46 * v + (own - 0.5) * 0.3 * v + sin(t * 1.3 + sd + v * 3.0) * 0.04 * v;
+		// How high it stands at each place across it. (Something burning is all flame: a
+		// narrow one has a deeper bed than one on the ground.)
+		float across = clamp(1.0 - pow(abs(x) * 2.2, 2.0), 0.0, 1.0);
+		float many = mix(3.2, 5.4, own2);
+		float tongue = smoothstep(0.15, 0.85, vnoise(vec2(x * many + sd * 1.7, t * 0.8 + sd)) * 0.75 + vnoise(vec2(x * many * 2.3 - sd, t * 1.7)) * 0.25);
+		float low = mix(0.62, 0.3, smoothstep(0.65, 1.1, stout));
+		float stands = max(sqrt(across) * mix(low, 1.02, tongue) * mix(0.8, 1.0, own), 0.001);
+		float up = v / stands;
+		heat = 1.28 * pow(clamp(1.0 - up, 0.0, 1.0), 0.62) * smoothstep(0.0, 0.25, across);
+		heat -= (1.0 - c2) * (0.1 + up * 0.62);
+		heat -= (1.0 - c1) * 0.25 * clamp(up, 0.0, 1.0);
+		// Its foot: round, as the near side of a patch is, ragged, and duller than what
+		// stands on it.
+		float foot = 0.05 + 0.1 * pow(abs(u) * 2.0, 2.0) + (c2 - 0.5) * 0.07;
+		heat *= smoothstep(foot - 0.05, foot + 0.12, v) * mix(0.62, 1.0, smoothstep(0.0, 0.32, v - foot));
 		// A thin smoke rising off the tongues.
 		float sx = u + (n1 - 0.5) * 0.35;
 		smoke = smoothstep(0.4, 0.8, v) * smoothstep(1.0, 0.8, v) * clamp(1.0 - abs(sx) / 0.32, 0.0, 1.0) * (1.0 - c2);
-		// Fade into the ground at a ragged bottom edge.
-		heat *= smoothstep(0.0, 0.17, v + (c2 - 0.5) * 0.08);
 	}
 	heat *= fade;
 	smoke *= fade;
 	// Every edge of the quad fades to nothing.
 	float edge = smoothstep(0.5, 0.42, abs(u)) * smoothstep(0.0, 0.05, v) * smoothstep(1.0, 0.94, v);
+	// Standing in it, you see through it and aren't blinded by it.
+	if (mode != 1) {
+		edge *= smoothstep(0.25, 1.1, -VERTEX.z);
+	}
 	// Soft where it meets the ground or a wall.
 	float d = texture(depth_tex, SCREEN_UV).r;
 	vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0);
@@ -169,7 +209,9 @@ void fragment() {
 		// it is the creature it's burning on, which mustn't fade it.
 		soft = mix(soft, 1.0, smoothstep(0.12, 0.3, v));
 	}
-	edge *= soft;
+	if (mode != 3) {
+		edge *= soft;
+	}
 	float h = clamp(heat, 0.0, 1.0);
 	float flame = smoothstep(0.0, 0.25, heat) * edge;
 	// A dark, thin smoke where the flame isn't.

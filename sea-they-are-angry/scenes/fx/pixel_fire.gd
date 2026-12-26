@@ -37,7 +37,7 @@ static func quad(mode: int) -> QuadMesh:
 		_faces[mode] = q
 	return _faces[mode]
 
-## A flame standing on its base: `size` wide and tall, its middle at `pos` (local).
+## A fire standing on its base: `size` wide and tall, its middle at `pos` (local).
 static func sprite(parent: Node, pos: Vector3, size: Vector2, seed_value: float) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = _quad_mesh()
@@ -45,6 +45,46 @@ static func sprite(parent: Node, pos: Vector3, size: Vector2, seed_value: float)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.position = pos
 	mi.scale = Vector3(size.x, size.y, 1.0)
+	parent.add_child(mi)
+	mi.set_instance_shader_parameter("seed", seed_value)
+	return mi
+
+## Fuel burning on the ground, `radius` metres out from `parent`, which stands at `at`:
+## laid to the ground (`height` gives it, for an x and a z), and none of it over an edge.
+static func bed(parent: Node, at: Vector3, radius: float, seed_value: float, height: Callable) -> MeshInstance3D:
+	var cells := clampi(int(radius * 4.0), 6, 14)
+	var points := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var spans := PackedVector2Array()
+	var shown := PackedColorArray()
+	var corners := PackedInt32Array()
+	for j in cells + 1:
+		for i in cells + 1:
+			var p := Vector2(float(i), float(j)) / float(cells) * 2.0 - Vector2.ONE
+			var y: float = height.call(at.x + p.x * radius, at.z + p.y * radius) - at.y
+			var there := absf(y) < 0.35 + 0.8 * p.length() * radius * 0.6
+			points.append(Vector3(p.x * radius, (y if there else 0.0) + 0.03, p.y * radius))
+			uvs.append(p * 0.5 + Vector2(0.5, 0.5))
+			spans.append(Vector2(radius, 0.0))
+			shown.append(Color(1.0, 1.0, 1.0, 1.0 if there else 0.0))
+			if i < cells and j < cells:
+				var k := j * (cells + 1) + i
+				corners.append_array([k, k + 1, k + cells + 1, k + 1, k + cells + 2, k + cells + 1])
+	var parts := []
+	parts.resize(Mesh.ARRAY_MAX)
+	parts[Mesh.ARRAY_VERTEX] = points
+	parts[Mesh.ARRAY_TEX_UV] = uvs
+	parts[Mesh.ARRAY_TEX_UV2] = spans
+	parts[Mesh.ARRAY_COLOR] = shown
+	parts[Mesh.ARRAY_INDEX] = corners
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parts)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = material(3)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# (Drawn before what stands on it.)
+	mi.sorting_offset = -0.5 * radius
 	parent.add_child(mi)
 	mi.set_instance_shader_parameter("seed", seed_value)
 	return mi

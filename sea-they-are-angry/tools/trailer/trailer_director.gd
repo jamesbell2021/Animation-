@@ -26,6 +26,8 @@ const DAY := 0
 const DUSK := 1
 const NIGHT := 2
 const DAWN := 3
+## What's set out in a shot is on the move so long before it opens (s).
+const STRIDE := 1.0
 const SCENES := {"harbour": "res://scenes/harbour.tscn", "escape": "res://scenes/escape.tscn", "rock": "res://scenes/main.tscn"}
 ## Each shot: its scene, its length (s), and the frames the scene is given to settle
 ## before the take starts (creatures rise, lights ease in).
@@ -59,6 +61,7 @@ var _ready_at := -1
 var _done := {}
 var _a := {}
 var _held: Array[Node] = []
+var _due: Array = []
 var _stills: Array[int] = []
 ## Stills: how many frames before each are drawn too (smoke and fog only move when drawn).
 var _lead := 2
@@ -151,17 +154,19 @@ func _process(_delta: float) -> bool:
 	if f == 0:
 		_common()
 		call("_setup_" + shot)
-	# Risen (Emerge takes under a second), then held still until the take starts.
-	if f == warm - 6:
+	# What's been set out waits where it is, and is in its stride by the time the take starts.
+	if f == 2:
 		for e in _held:
 			if is_instance_valid(e):
 				e.set_physics_process(false)
-	if f == warm:
-		print("REC %.3f" % (float(frame - 1) / fps))
+	if f == maxi(3, warm - int(STRIDE * fps)):
 		for e in _held:
 			if is_instance_valid(e):
 				e.set_physics_process(true)
+	if f == warm:
+		print("REC %.3f" % (float(frame - 1) / fps))
 	var t := float(f - warm) / fps
+	_land_due(t)
 	call("_direct_" + shot, t)
 	_quiet()
 	if not _stills.is_empty():
@@ -330,9 +335,46 @@ func spawn(cls, pos: Vector3, face_to: Vector3 = Vector3.INF) -> Enemy:
 		e.rotation.y = atan2(-d.x, -d.z)
 	return e
 
+## Whatever's held waits till STRIDE seconds before the take, and then goes on.
 func hold(e: Node) -> Node:
 	_held.append(e)
 	return e
+
+## One that came ashore a while since: on its feet, and on its way as soon as it's let go.
+## (Everything comes out of the sea. What's to be seen doing it comes by landing(), and
+## what's simply there when the shot opens is one of these: never one still rising.)
+func ashore(cls, pos: Vector3, face_to: Vector3 = Vector3.INF) -> Enemy:
+	var e := spawn(cls, pos, face_to)
+	e._in_water = false
+	e.change_state(&"Approach")
+	e.global_position = pos
+	hold(e)
+	return e
+
+## A landing, as the spawner makes one: from `from` seconds into the shot the sea boils off a
+## beach or a slip, and then these (as the spawner's letters have them: "B", "S", "M", "C")
+## come up through it, one after another. What came is put in `into`.
+func landing(kinds: Array, at_point: Vector3, from: float, into: Array = [], first: float = 4.0, every: float = 0.3) -> void:
+	var p: Vector3 = main.spawner._deep(at_point)
+	_due.append({"t": from, "at": p, "boil": kinds.size()})
+	for i in kinds.size():
+		_due.append({"t": from + first + every * float(i), "at": p, "kind": String(kinds[i]), "into": into})
+
+func _land_due(t: float) -> void:
+	for i in range(_due.size() - 1, -1, -1):
+		var d: Dictionary = _due[i]
+		if t < float(d["t"]):
+			continue
+		_due.remove_at(i)
+		var sp = main.spawner
+		if d.has("boil"):
+			var isle := HarbourMap.landing_point(0, 1.0) if Terrain.chapter == 2 else Vector3.ZERO
+			sp._boil(d["at"], int(d["boil"]), isle)
+			continue
+		var before: int = sp.enemies_root.get_child_count()
+		sp._spawn_one(d["at"], d["kind"])
+		if sp.enemies_root.get_child_count() > before:
+			(d["into"] as Array).append(sp.enemies_root.get_child(-1))
 
 ## Stand keeper `i` at a spot, facing a point.
 func stand(i: int, pos: Vector3, toward: Vector3) -> Player:
@@ -454,14 +496,10 @@ func _setup_fog() -> void:
 	town_night(0.1, [0, 1, 2, 3, 4])
 	for i in 3:
 		away(i)
-	var up := HarbourMap.landing_point(0, 1.0)
-	var list: Array = []
-	for spot in [[0.86, -1.2], [0.74, 1.0], [0.62, -0.3], [0.5, 1.6], [0.42, -1.6], [0.3, 0.4]]:
-		var b := spawn(Bloated, HarbourMap.landing_point(0, float(spot[0]), float(spot[1])), up + Vector3(4.0, 0.0, -6.0))
-		b.speed = 0.55
-		hold(b)
-		list.append(b)
-	_a["list"] = list
+	# (Up out of the water at the foot of it, two lots of them, one behind the other.)
+	_a["list"] = []
+	landing(["B", "M", "B", "M", "B"], HarbourMap.landing_point(0, 0.0, -1.1), -2.9, _a["list"])
+	landing(["M", "B", "M", "B"], HarbourMap.landing_point(0, 0.0, 1.3), -2.0, _a["list"])
 
 func _direct_fog(t: float) -> void:
 	var k := t / 5.0
@@ -473,8 +511,8 @@ func _direct_fog(t: float) -> void:
 	if at(3.4, t, "l3"):
 		main.lamps[3].on = false
 	for b in _a["list"]:
-		drive(b, Vector3(-4.0, 0.0, -30.0))
-	shoot(mix(Vector3(-6.5, 3.0, 3.4), Vector3(-8.5, 2.7, 4.0), k), mix(Vector3(-15.0, 1.9, 8.5), Vector3(-15.0, 2.0, 8.0), k), 44.0)
+		drive(b, Vector3(-14.0, 0.0, -30.0))
+	shoot(mix(Vector3(-11.2, 2.9, 4.6), Vector3(-11.6, 2.6, 5.6), k), mix(Vector3(-15.0, 0.3, 15.0), Vector3(-15.0, 0.5, 14.0), k), 46.0)
 
 # A keeper under the lamp east of the pier, the boathook into one of them.
 const HOOK_AT := Vector3(5.2, 0.0, 3.2)
@@ -484,12 +522,8 @@ func _setup_hook() -> void:
 	away(1)
 	away(2)
 	stand(0, ground(HOOK_AT.x, HOOK_AT.z), Vector3(9.0, 0.0, 3.6))
-	var b := spawn(Bloated, ground(8.6, 3.5), HOOK_AT)
-	hold(b)
-	_a["b"] = b
-	var c := spawn(Bloated, ground(11.5, 4.6), HOOK_AT)
-	hold(c)
-	_a["c"] = c
+	_a["b"] = ashore(Bloated, ground(9.6, 3.5), HOOK_AT)
+	_a["c"] = ashore(Bloated, ground(12.5, 4.6), HOOK_AT)
 
 func _direct_hook(t: float) -> void:
 	var b: Enemy = _a["b"]
@@ -524,10 +558,8 @@ func _setup_shotgun() -> void:
 	root.get_node("Stock").set_amount("shells", 12)
 	player.arsenal.select("shotgun")
 	var list: Array = []
-	for spot in [Vector3(-6.3, 0.0, 3.5), Vector3(-7.6, 0.0, 2.4), Vector3(-8.2, 0.0, 4.6)]:
-		var b := spawn(Bloated, ground(spot.x, spot.z), GUN_AT)
-		hold(b)
-		list.append(b)
+	for spot in [Vector3(-7.4, 0.0, 3.5), Vector3(-8.7, 0.0, 2.4), Vector3(-9.3, 0.0, 4.6)]:
+		list.append(ashore(Bloated, ground(spot.x, spot.z), GUN_AT))
 	_a["list"] = list
 
 func _direct_shotgun(t: float) -> void:
@@ -558,10 +590,9 @@ func _setup_fire() -> void:
 	run.flamer_fuel = 100.0
 	main.players[1].arsenal.select("flamer")
 	var list: Array = []
-	for spot in [Vector3(14.2, 0.0, 4.6), Vector3(15.6, 0.0, 5.6), Vector3(16.2, 0.0, 3.9), Vector3(14.9, 0.0, 6.6), Vector3(17.2, 0.0, 5.2)]:
-		var b := spawn(Bloated, ground(spot.x, spot.z), Vector3(8.0, 0.0, 3.0))
+	for spot in [Vector3(14.8, 0.0, 4.6), Vector3(16.2, 0.0, 5.6), Vector3(16.8, 0.0, 3.9), Vector3(15.5, 0.0, 6.8), Vector3(17.8, 0.0, 5.2)]:
+		var b := ashore(Bloated, ground(spot.x, spot.z), Vector3(8.0, 0.0, 3.0))
 		b.speed = 0.7
-		hold(b)
 		list.append(b)
 	_a["list"] = list
 
@@ -615,9 +646,7 @@ func _setup_pier() -> void:
 	player.arsenal.select("shotgun")
 	var list: Array = []
 	for spot in [Vector3(-1.5, 0.0, 3.4), Vector3(1.6, 0.0, 2.4), Vector3(3.4, 0.0, 4.0), Vector3(-3.6, 0.0, 2.6)]:
-		var b := spawn(Bloated, ground(spot.x, spot.z), Vector3(0.0, 0.0, 12.0))
-		hold(b)
-		list.append(b)
+		list.append(ashore(Bloated, ground(spot.x, spot.z), Vector3(0.0, 0.0, 12.0)))
 	_a["list"] = list
 
 func _direct_pier(t: float) -> void:
@@ -740,10 +769,8 @@ func _setup_beam() -> void:
 	stand(0, Vector3(-1.6, Terrain.height_at(-1.6, 2.7) + 0.1, 2.7), Terrain.beach_point(0, 0.3))
 	player._toggle_operate()
 	var list: Array = []
-	for spot in [[0.34, -0.6], [0.26, 1.0], [0.18, -1.4], [0.12, 0.3], [0.4, 1.8]]:
-		var b := spawn(Bloated, Terrain.beach_point(0, float(spot[0]), float(spot[1])))
-		hold(b)
-		list.append(b)
+	for spot in [[0.36, -0.6], [0.30, 1.0], [0.24, -1.4], [0.20, 0.5], [0.42, 1.8]]:
+		list.append(ashore(Bloated, Terrain.beach_point(0, float(spot[0]), float(spot[1])), Vector3.ZERO))
 	_a["list"] = list
 
 func _direct_beam(t: float) -> void:
