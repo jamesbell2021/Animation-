@@ -21,15 +21,22 @@ nearer. About three and a half minutes on an angry sea.
 - **In her way.** Rocks breaking white (there is always a way through), and **great
   arms**: a swirl on the water ahead keeps across from her, then an arm rears up out of
   the sea beside her course, its end hooked over a red ring of foam on the water, and
-  comes down on the ring as she reaches it. Steer out from under. Arrows, the shotgun or a
-  petrol bomb into it while it's up (55 on an angry sea) drives it back under. On the
-  angrier seas an arm sometimes comes with rocks just past it, so there is only so much
-  room.
+  comes down on the ring as she reaches it. Before it does the sea boils where it will come
+  up. Steer out from under. Arrows, the shotgun or a petrol bomb into it while it's up (55
+  on an angry sea) drives it back under. On the angrier seas an arm sometimes comes with
+  rocks just past it, so there is only so much room. If it gets her it comes down over the
+  rail of the fore deck, clear of the seven and the wheelhouse, holds on, and slides off
+  again; missed, it lies along the water beside her. It's never through her: her side
+  shoves it off.
+- **Rocks are solid.** She strikes one, slows, and is put off to one side of it; she
+  doesn't go over it.
 - **A blow to her hull** (a rock 13, an arm 22 on an angry sea): a lurch, the camera
   shakes, those standing reel, and the arm's blow knocks down anyone near where it lands.
   She can't be hurt again for 1.4 s.
 - **Over the side.** The drowned (the Smotherer's model, quick) and the bloated (slow,
-  heavy) swim up alongside and climb her sides at seven places a side; a **!** over the
+  heavy) come up under a patch of boiling sea that follows her along, their heads break the
+  water after about a second, and they swim alongside (2.9 s in all) and climb her sides at
+  seven places a side; a **!** over the
   gunwale marks each one, white in the water, reddening as it climbs (half of them are on
   her far side, behind her hull from the camera). While one swims or clings, **any hit
   knocks it back into the sea**: the boathook from the rail, an arrow, the shotgun, the

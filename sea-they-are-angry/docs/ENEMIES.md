@@ -22,12 +22,15 @@ Read from `scenes/enemies/*.gd`, `scenes/systems/spawner.gd`, `scenes/systems/di
 
 State machine by name: `change_state(&"X")` calls `_exit_<old>`, `_enter_X`, and each physics frame `_tick_X`. Common states: `Emerge` (1.6 s rising from the sea, immune), `Approach`, `AttackFence`, `Arrived`, `Stagger`, `Ragdoll`, `GetUp`, `Retreat`.
 
-- **Landing:** the spawner churns the water at a landing point for 4 s (`OMEN_TIME`), a foghorn sounds and the HUD names the compass direction ("Something stirs in the water: south-east."), then creatures surface 0.3 s apart (`STAGGER`) within 1 m of the point.
+- **Landing:** the sea boils at a landing point for 4 s (`OMEN_TIME`, `FX.churn`), a foghorn sounds and the HUD names the compass direction ("Something stirs in the water: south-east."), then creatures come up through it 0.3 s apart (`STAGGER`) within 1 m of the point. The place is the nearest to the landing with the depth to hide them (`Terrain.deep_by`), and they start wholly under it (`Enemy._from_under`): nothing of them shows before they rise.
+- **Elbow room** (`scenes/util/elbows.gd`): nobody stands in anybody. Creatures, helpers and villagers all give way to one another as they go, each by how much it can (a creature at its work gives less, the keeper you play none at all), and keep to their right. The two helpers never go for the same job.
+- **Over what's in the way** (`scenes/enemies/vault.gd`): a squid goes over a fence or a crate (up to 2.45 m high, and no more than 3 m through), belly to it, up one side and down the other; anything higher or broader it goes round, and keeps going round till the way is clear.
 - **Walking in:** on a beach below the meadow they wade at half speed (`WADE_MULT`). They follow `Nav` waypoints (up the beach, round the crag's foot, up the ledge) and ignore the ground collision. A fence or barricade in the way (`Fence`, `CampWire`, `SandbagWall`, group `barricades`) makes them stop and hit it for 10 every second (`FENCE_HIT_DMG`, `FENCE_HIT_INTERVAL`); the Crab slams it instead.
 - **Fall damage:** a drop over 1.2 m hurts 14 per metre; into the sea is death. A blow aimed outward (dot above 0.35) on the ledge shoves anything lighter than mass 3 over the edge.
 - **Poise:** a boathook blow within 3 s of another counts toward `poise_hits` (2; Bloated 3); the blow that reaches it knocks it flat as a ragdoll for 0.8 s, the others make it reel for 0.55 s.
 - **Fire and poison:** `set_alight(t)` burns 8 hp/s while `on_fire`; `poison(t)` does 3.5 hp/s and slows to 0.7. Entering the sea puts out fire. Held in the focused beam or the flamer's stream, `burning` stops it where it stands.
 - **Ink:** a creature inside an `InkCloud` (radius 4 m, lives 5 s) is invisible unless a beam, flare or searchlight is on it that frame.
+- **The dead** lie where they fall (group `fallen`), out of the way of the living, who walk round them; then they melt from the edges in, and their eyes gutter out last.
 - **Dawn:** `on_dawn()` puts everything in `Retreat` (a route to the nearest beach, twice its speed, collisions off, sinks and is freed); a Bloated already swelling still bursts; the Smotherer is lowered from the tower first; the Eel releases.
 - **LAN:** creatures are host-only; clients get puppets from `net_snap()` (the Eel also sends its segment positions and head transform).
 
@@ -46,7 +49,7 @@ States: `Emerge`, `Approach`, `AttackFence`, `Arrived`, `Bloat`, `Burst`, plus t
 
 States: `Emerge`, `Stalk` (it has no `Approach`: `_enter_Approach` goes straight to `Stalk`), `Lunge`, `BackOff`. It does not use `Nav`; it moves straight at its target and crawls up cliffs and the crag (the body tilts with the slope).
 
-- **Stalk:** dashes 1.0 s at 4.5 m/s, pauses 0.6 s, repeating, re-choosing the nearest keeper at each pause. A structure in the way that is not its target: it climbs it (0.9 s, rises 1.4 m, collisions off while climbing).
+- **Stalk:** dashes 1.0 s at 4.5 m/s, pauses 0.6 s, repeating, re-choosing the nearest keeper at each pause. A structure in the way that is not its target: it goes up and over it if it can (`Vault`, 3 m/s), and round it if it can't (a hut, the cottage).
 - **Lunge:** inside 1.5 m it stops and **flashes its dots for 0.65 s** (the tell), then strikes for 10 on a keeper or on a structure if that is its target, then `BackOff` 3 m (about 0.65 s) and stalks again.
 - **Ink:** every 8 s (first at 4 s) it drops an `InkCloud` where it is, while stalking or backing off.
 - **Wide or focused beam:** speed x0.4 either way. **Focused:** 15 hp per second times `Lamp.dps_mult` (about 2.3 s), it squeals and an "!" shows over it. Its probe points are low (0.2 and 0.5 m), so a beam must reach the ground where it is.
@@ -130,7 +133,7 @@ A blank cell means the weapon does its full listed damage (a Smotherer on the to
 
 ## Where the code differs from `docs/NEXT_MILESTONE.md` and the plans
 
-- **Squid:** climbs a structure in 0.9 s (the doc says 2 s, "exposed"; nothing marks it exposed). Also targets the camp on a holm raid.
+- **Squid:** goes over a fence in about a second (the doc says 2 s, "exposed"; nothing marks it exposed). Also targets the camp on a holm raid.
 - **Crab:** slam does 30 to structures (doc 50) and shoves keepers at 9 m/s (doc "4 m knockback"). Targets are the grudge keeper, the camp or the homestead, then the lighthouse; the doc's "traps, fences, lighthouse" order is not used (it wrecks traps in front of it when it slams). The front guard (60 degrees each side, 120 in all), the wind-up, the stagger and the scrap drop agree with the doc.
 - **Eel:** matches the doc's timings and numbers; first nights 5 (6 solo) then every third, not "every 3 to 4"; the Eel is not a table row but `eel_night()`.
 - **Bloated** (`docs/prompts/02_*.md` appendix): speed 1.15 (doc 1.6), kelp 35% (doc 30%); only raid groups go for the homestead (doc: all go for the garden first); no plot reset on a burst beyond the garden's "ruin one bed per hit".

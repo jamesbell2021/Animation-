@@ -26,7 +26,7 @@ How it's carried (`autoload/horde_net.gd`):
   whether the trigger is held, 30 times a second, so walking and aiming never wait on
   the network;
 - the host runs the horde and decides what every shot hits; it sends the creatures
-  (nine bytes each), the keepers and the run's state 15 times a second, what's built
+  (ten bytes each), the keepers and the run's state 15 times a second, what's built
   twice a second, and one-off things (a crate, a bomb, a level, the end) reliably;
 - a hundred and fifty creatures are about 20 kB a second to each player.
 

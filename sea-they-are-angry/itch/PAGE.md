@@ -1,7 +1,7 @@
 # Sea They Are Angry: the itch.io page
 
 Everything to fill in on itch.io's "Create new project" form, in the form's order, for
-version 2.2.0. The description itself is in `description.html` (open it in a browser,
+version 2.2.1. The description itself is in `description.html` (open it in a browser,
 select all, copy, and paste into itch's description box: the formatting comes with it).
 How to upload the builds is in `UPLOAD.md`. The art is in `art/`, the screenshots in
 `screenshots/`, the videos in `trailer/` and the animated GIFs in `gifs/`.
@@ -15,7 +15,7 @@ Sea They Are Angry
 `sea-they-are-angry` (so the page is `https://<your-itch-name>.itch.io/sea-they-are-angry`)
 
 ## Short description or tagline
-Hold a Scottish fishing town against what comes up out of the sea. Fast North Sea horror for one to four, 1987.
+Hold a Scottish fishing town against what comes up out of the sea. North Sea horror for one to four, 1987.
 
 ## Classification
 Games
@@ -32,8 +32,8 @@ Your call. itch lets you set a price, take what people choose to pay, or both (a
 and a suggested price), and change it later.
 
 ## Uploads
-- `SeaTheyAreAngry-2.2.0-windows.zip`: tick **Windows** ("This file will be played on")
-- `SeaTheyAreAngry-2.2.0-linux.zip`: tick **Linux**
+- `SeaTheyAreAngry-2.2.1-windows.zip`: tick **Windows** ("This file will be played on")
+- `SeaTheyAreAngry-2.2.1-linux.zip`: tick **Linux**
 
 (Or push them with butler: see `UPLOAD.md`. butler is better: players get small patches
 for updates and the itch app installs it cleanly.)
@@ -139,7 +139,7 @@ Eleven short loops in `gifs/`, each under 2.3 MB (itch refuses images over 3 MB)
 in the screenshot list like any picture (itch plays them), or in the description with the
 editor's image button, between its sections. Three or four in the description is plenty.
 
-1. `gifs/01_hold_the_town.gif`: the fast game from overhead. Under "Hold the Town".
+1. `gifs/01_hold_the_town.gif`: Hold the Town from overhead. Under "Hold the Town".
 2. `gifs/02_the_rescue.gif`: over the shoulder: a boot, and it's in the harbour. Beside
    "Seven to keep alive".
 3. `gifs/03_the_kick.gif`: the same boot from the side, and two of them in the harbour.

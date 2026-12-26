@@ -1,4 +1,4 @@
-SEA THEY ARE ANGRY  ·  version 2.2.0
+SEA THEY ARE ANGRY  ·  version 2.2.1
 
 TO PLAY
   Windows: run SeaTheyAreAngry.exe (keep the .pck file beside it).
@@ -6,12 +6,18 @@ TO PLAY
   Linux:   run ./SeaTheyAreAngry.x86_64 (keep the .pck file beside it).
   It needs a graphics card with Vulkan. If it's slow, turn the graphics down in Settings.
 
-HOLD THE TOWN (first on the title: the fast game)
+HOLD THE TOWN (first on the title: all fighting)
   Kirkhaven at night, and the sea coming up over the quay in waves. Seven people live
   there. At the horn they run for the kirk, and what catches one carries them off to the
   water over its shoulder: kill it, kick it or knock it over to get them back. Keep the
   kirk doors standing. It ends when the last of the seven is gone, or every keeper is
   down. The twelfth night can't be held: when the boat sounds her horn, run for the pier.
+
+  Watch the sea: it boils where they're about to come up.
+
+  Two paces, on the line under Hold the Town. The slow tide: they come on at a walk,
+  shoulder to shoulder, and there's no end of them. The frenzy: not so many, and every
+  one of them running.
 
   keyboard and mouse            gamepad
   W A S D        run            left stick
@@ -46,4 +52,4 @@ THE LOGBOOK, on the title, keeps what you've found (twenty-four things, four in 
   place, and somewhere hidden in all of them), what you've caught and what you've done.
 
 Something wrong, or not fun? F12 in the story writes a note to feedback.txt in the
-game's user folder. For the fast game, say what you were doing and what happened.
+game's user folder. For Hold the Town, say what you were doing and what happened.
