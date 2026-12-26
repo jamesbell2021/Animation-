@@ -40,6 +40,7 @@ var _cam: Camera3D
 var _own_cam := false
 var _mat: ShaderMaterial
 var _shade: ColorRect
+var _under: TextureRect
 var _line: Label
 var _title: Label
 var _sub: Label
@@ -115,7 +116,26 @@ func _build() -> void:
 	else:
 		paper.color = Color(0.0, 0.0, 0.0, 0.0)
 	root.add_child(paper)
+	# The dark the name stands on, so the shops' signs don't read through it.
+	var fall := Gradient.new()
+	fall.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	fall.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	fall.colors = PackedColorArray([Color(0.01, 0.02, 0.04, 0.86), Color(0.01, 0.02, 0.04, 0.62), Color(0.01, 0.02, 0.04, 0.0)])
+	var pool := GradientTexture2D.new()
+	pool.gradient = fall
+	pool.fill = GradientTexture2D.FILL_RADIAL
+	pool.fill_from = Vector2(0.5, 0.5)
+	pool.fill_to = Vector2(1.0, 0.5)
+	pool.width = 256
+	pool.height = 256
+	_under = TextureRect.new()
+	_under.texture = pool
+	_under.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_under.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_under.modulate.a = 0.0
+	root.add_child(_under)
 	_line = _label(root, Fonts.logbook(), 30, PENCIL)
+	_line.add_theme_constant_override("outline_size", 6)
 	_title = _label(root, Fonts.title(), 120, GOLD)
 	_title.text = "Hold the Town"
 	_title.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85))
@@ -256,6 +276,7 @@ func _frame(delta: float) -> void:
 	# The name.
 	var name_a := smoothstep(SOAK_FROM + 0.3, SOAK_FROM + 1.3, _t) * (1.0 - smoothstep(LENGTH - 0.8, LENGTH - 0.1, _t))
 	_title.modulate.a = name_a
+	_under.modulate.a = name_a
 	_title.scale = Vector2.ONE * (1.0 + 0.04 * smoothstep(SOAK_FROM, LENGTH, _t))
 	_sub.modulate.a = smoothstep(SOAK_FROM + 1.2, SOAK_FROM + 2.0, _t) * (1.0 - smoothstep(LENGTH - 0.8, LENGTH - 0.1, _t))
 	_hint.modulate.a = 1.0 - soak
@@ -271,10 +292,18 @@ func _layout() -> void:
 	for l: Label in [_line, _title, _sub, _hint]:
 		l.size = l.get_minimum_size()
 	_line.position = Vector2(170.0 * u, size.y - 150.0 * u)
+	if _mat != null:
+		# (Room for the whole of this picture's line, before a word of it's typed.)
+		var said: String = _lines[0 if _t < KIRK_AT else (1 if _t < RISE_AT else 2)][1]
+		var font := _line.get_theme_font("font")
+		var wide := font.get_string_size(said, HORIZONTAL_ALIGNMENT_LEFT, -1, 30)
+		_mat.set_shader_parameter("words", Vector4(170.0, 900.0 - 150.0, wide.x, wide.y))
 	_title.pivot_offset = _title.size * 0.5
 	_title.position = Vector2((size.x - _title.size.x) * 0.5, size.y * 0.40 - _title.size.y * 0.5)
 	_sub.position = Vector2((size.x - _sub.size.x) * 0.5, _title.position.y + _title.size.y + 4.0 * u)
 	_hint.position = size - _hint.size - Vector2(46.0, 26.0) * u
+	_under.size = Vector2(_title.size.x * 1.55, _title.size.y * 3.4)
+	_under.position = Vector2(size.x * 0.5, _title.position.y + _title.size.y * 0.72) - _under.size * 0.5
 
 # The log's line under the picture, typed in.
 func _words(delta: float, soak: float) -> void:
@@ -294,6 +323,7 @@ func _words(delta: float, soak: float) -> void:
 			Audio.sfx("type_key", Vector3.INF, -19.0, 0.1)
 	_line.visible_characters = -1 if n >= _line.text.length() else n
 	_line.add_theme_color_override("font_color", PENCIL.lerp(PALE, soak))
+	_line.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85 * soak))
 	_line.modulate.a = 1.0 - smoothstep(SOAK_TO - 0.4, SOAK_TO + 0.6, _t)
 	# Gone for the turn of the page.
 	if _own_cam:
@@ -376,7 +406,7 @@ func _end() -> void:
 		_mat.set_shader_parameter("amount", 0.0)
 	var tw := create_tween()
 	tw.tween_property(self, "offset", Vector2.ZERO, 0.01)
-	for l: Label in [_line, _title, _sub, _hint]:
+	for l: Control in [_line, _title, _sub, _hint, _under]:
 		tw.parallel().tween_property(l, "modulate:a", 0.0, 0.35)
 	tw.parallel().tween_property(_shade, "color:a", 0.0, 0.2)
 	tw.tween_callback(queue_free)

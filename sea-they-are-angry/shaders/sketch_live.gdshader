@@ -15,6 +15,9 @@ uniform float gamma = 0.62;
 // Changes a few times a second.
 uniform float boil = 0.0;
 uniform float lamp_flicker = 1.0;
+// Where the log's line is written (its corner and its size, on a page 900 high): the
+// drawing leaves room for it.
+uniform vec4 words = vec4(0.0);
 uniform vec3 paper : source_color = vec3(0.925, 0.893, 0.80);
 uniform vec3 graphite : source_color = vec3(0.17, 0.17, 0.19);
 
@@ -87,6 +90,9 @@ void fragment() {
 		vec2 e = (SCREEN_UV - 0.5) * vec2(2.0, 2.1);
 		float within = 1.0 - smoothstep(0.72, 1.12, length(e) + (fbm(u * 0.01) - 0.5) * 0.3);
 		mark *= within;
+		vec2 half_w = words.zw * 0.5;
+		float clear_of = length(max(abs(u - words.xy - half_w) - half_w, vec2(0.0))) + (vnoise(u * 0.045) - 0.5) * 26.0;
+		mark *= mix(1.0, smoothstep(2.0, 52.0, clear_of), step(1.0, words.z));
 		// The page: its tooth, its rules, the lamp's pool on it.
 		vec3 pg = paper;
 		pg *= 1.0 - (fbm(u * 0.006) - 0.5) * 0.09;
