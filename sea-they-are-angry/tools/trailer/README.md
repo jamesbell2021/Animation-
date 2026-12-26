@@ -40,14 +40,14 @@ xvfb-run -a -s "-screen 0 ${size}x24" godot --path . --resolution $size \
 (On a PC with a screen, leave out the `xvfb-run ...` part.) The shots:
 
 - **Hold the Town** (`hold_director.gd`): `over third first build light crab rescue split
-  knack`, played by the bot in `tools/horde_bot.gd` in the wave the table names; and `kick`,
-  staged.
+  knack`, played by the bot in `tools/horde_bot.gd` in the wave the table names; `frenzy`,
+  the same at the quicker pace; and `kick tide wall`, staged.
 - **The story and the fishing, as played** (`play_director.gd`): `s_talk s_town s_boat
   s_room s_lamp s_camp s_kraken f_cast f_fight f_land`.
 - **The story, filmed** (`trailer_director.gd`; `eel back eyes` are in `play_director.gd`):
   `dusk fog hook shotgun fire pier` (Kirkhaven), `boat arm` (the Escape), `beam eel rise back
   eyes camp blind rear` (the rock).
-- **Tall**, for the vertical film: `t_climb t_gun t_kick t_drum t_light t_crab t_taken
+- **Tall**, for the vertical film: `t_tide t_climb t_gun t_kick t_drum t_light t_crab t_taken
   t_eel t_arm t_rise t_eyes t_blind t_end`.
 - **The key art**: `a_cover a_banner a_icon`. The films end on `a_cover` and `t_end` in slow
   motion: film those with `--fixed-fps 180` and `fps=180 len=1.1` after the shot's name.
@@ -75,6 +75,12 @@ camera and HUD. The director hides damage numbers, name tags and cut-scene bars,
 game's music (the edit lays its own), and backs up and restores `user://run.json` and
 `user://profile.json`. If a take is killed part-way the save is not put back: don't kill
 one, or give it a data folder of its own (`XDG_DATA_HOME=...`).
+
+**Nothing appears from nowhere.** Whatever comes in a shot has to come as it does in the
+game: up out of the boiling sea (`landing()` in the story; `rank()` in Hold the Town, or
+`come_ashore`), or be there already, up on the quay and standing, when the shot starts
+(`ashore()`, `lot()`, `bring()`: held still until just before the take). The first films had
+them made on the spot, and they rose out of the cobbles.
 
 ## Cut a film
 

@@ -32,7 +32,7 @@ STILLS = {
     "04_through_their_eyes": ("first", 2.1, 40),
     "05_the_eel": ("eel", 4.6, 40),
     "06_what_they_have_to_break": ("build", 7.4, 45),
-    "07_kick_it_back_in": ("kick", 0.96, 30),
+    "07_kick_it_back_in": ("kick", 0.57, 30),
     "08_the_kraken_rises": ("rise", 3.6, 40),
     "09_the_escape": ("arm", 2.45, 40),
     "10_the_storm": ("rear", 2.6, 40),

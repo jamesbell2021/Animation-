@@ -65,13 +65,14 @@ EDITS["trailer"] = {
     "rows": [
         {"shot": "dusk", "in": 0.3, "len": 3.0, "over": [("Kirkhaven, October 1987.", "text", 34)], "fade_in": 0.6, "gain": 4.0, "mark": "open"},
         {"card": [("The Board put the harbour light on a clock.", "text", 40)], "len": 1.9},
-        {"shot": "fog", "in": 1.7, "len": 2.6, "gain": 4.0},
+        {"shot": "fog", "in": 1.6, "len": 2.8, "gain": 4.0},
         {"card": [("The clock stuck.", "title", 76)], "len": 1.3, "mark": "stuck"},
-        {"shot": "first", "in": 1.4, "len": "1b", "mark": "go"},
-        {"shot": "shotgun", "in": 0.82, "len": "1b"},
-        {"shot": "kick", "in": 0.58, "len": "1b"},
+        {"shot": "tide", "in": 0.6, "len": "1.5b", "mark": "go"},
+        {"shot": "wall", "in": 0.8, "len": "1b"},
+        {"shot": "first", "in": 1.4, "len": "1b"},
+        {"shot": "kick", "in": 0.28, "len": "1b"},
         {"shot": "fire", "in": 0.4, "len": "1b"},
-        {"shot": "build", "in": 6.5, "len": "1b"},
+        {"shot": "crab", "in": 1.5, "len": "1b"},
         {"shot": "arm", "in": 0.85, "len": "1.5b"},
         {"shot": "eel", "in": 1.5, "len": "1b"},
         {"card": [("It cannot abide the light.", "title", 64)], "len": "1b"},
@@ -93,8 +94,9 @@ NAME = 30
 EDITS["gameplay"] = {
     "size": (1280, 720), "out": "SeaTheyAreAngry-gameplay.mp4", "poster": ("light", 3.4), "tag": "One to four keepers · Windows and Linux",
     "rows": [
-        # Straight in: four blows, a bar each, and the name.
-        {"shot": "shotgun", "in": 0.82, "len": "1b", "mark": "open", "fade_in": 0.1},
+        # Straight in: up out of the sea, four blows, a bar each, and the name.
+        {"shot": "tide", "in": 0.6, "len": "1.5b", "mark": "open", "fade_in": 0.1},
+        {"shot": "shotgun", "in": 0.82, "len": "1b"},
         {"shot": "fire", "in": 0.4, "len": "1b"},
         {"shot": "arm", "in": 1.75, "len": "1b"},
         {"shot": "blind", "in": 1.0, "len": "1b", "tail": 1.0},
@@ -102,13 +104,15 @@ EDITS["gameplay"] = {
         # Hold the Town.
         {"shot": "over", "in": 0.2, "len": 8.0, "over": [("Hold the Town", "title", NAME)], "where": "chip", "over_out": 3.4, "mark": "hold"},
         {"shot": "rescue", "in": 0.2, "len": 3.7, "over": [("Seven people to keep alive", "text", 24)], "where": "chip", "over_out": 2.8},
-        {"shot": "kick", "in": 0.45, "len": 2.3, "over": [("Kick them back in", "text", 24)], "where": "chip"},
-        {"shot": "crab", "in": 0.9, "len": 4.6, "over": [("Overhead, over the shoulder...", "text", 24)], "where": "chip", "over_out": 2.8},
-        {"shot": "first", "in": 0.2, "len": 6.2, "over": [("...or through their eyes", "text", 24)], "where": "chip", "over_out": 2.8},
+        {"shot": "kick", "in": 0.2, "len": 2.5, "over": [("Kick them back in", "text", 24)], "where": "chip"},
+        {"shot": "third", "in": 1.6, "len": 5.4, "over": [("Overhead, over the shoulder...", "text", 24)], "where": "chip", "over_out": 2.8},
+        {"shot": "first", "in": 0.2, "len": 6.0, "over": [("...or through their eyes", "text", 24)], "where": "chip", "over_out": 2.8},
+        {"shot": "crab", "in": 0.9, "len": 3.8},
         {"shot": "build", "in": 0.5, "len": 2.4, "over": [("Build what they'll have to break", "text", 24)], "where": "chip"},
         {"shot": "build", "in": 4.4, "len": 3.8},
         {"shot": "light", "in": 0.8, "len": 4.4, "over": [("And the harbour light", "text", 24)], "where": "chip", "over_out": 2.8},
         {"shot": "knack", "in": 0.3, "len": 2.6},
+        {"shot": "frenzy", "in": 0.4, "len": 4.2, "over": [("The frenzy: the same, at a run", "text", 24)], "where": "chip", "over_out": 3.2},
         {"shot": "split", "in": 0.9, "len": 5.0, "over": [("Two on one screen, four on a LAN", "text", 24)], "where": "chip", "over_out": 3.2, "tail": 0.6},
         # The story.
         {"shot": "s_talk", "in": 1.2, "len": 5.2, "over": [("The story", "title", NAME)], "where": "chip", "down": 66, "over_out": 3.4, "mark": "story", "mix": 0.5},
@@ -140,9 +144,10 @@ EDITS["promo"] = {
     # edge: everything to read is kept high, and in from the sides.)
     "size": (1080, 1920), "out": "SeaTheyAreAngry-tiktok.mp4", "poster": ("t_light", 1.0), "tag": "Windows and Linux",
     "rows": [
-        {"shot": "t_climb", "in": 0.8, "len": "1b", "over": [("October 1987.", "title", 84), ("Something is coming", "text", 52), ("out of the North Sea.", "text", 52)], "where": "high", "mark": "open", "gain": 3.0},
+        {"shot": "t_tide", "in": 0.6, "len": "1.5b", "over": [("October 1987.", "title", 84), ("Something is coming", "text", 52), ("out of the North Sea.", "text", 52)], "where": "high", "mark": "open", "gain": 3.0},
+        {"shot": "t_climb", "in": 0.8, "len": "1b"},
         {"shot": "t_gun", "in": 0.0, "len": "1b"},
-        {"shot": "t_kick", "in": 0.17, "len": "1b", "over": [("Kick it back in.", "title", 84)], "where": "high"},
+        {"shot": "t_kick", "in": 0.26, "len": "1b", "over": [("Kick it back in.", "title", 84)], "where": "high"},
         {"shot": "t_drum", "in": 0.3, "len": "1b", "over": [("Blow it up.", "title", 84)], "where": "high"},
         {"shot": "t_light", "in": 0.2, "len": "1.5b", "over": [("It cannot abide", "title", 84), ("the light.", "title", 84)], "where": "high"},
         {"shot": "t_crab", "in": 0.2, "len": "1b"},

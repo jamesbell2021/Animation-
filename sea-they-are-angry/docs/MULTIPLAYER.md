@@ -21,6 +21,9 @@ Across the internet, use a VPN that puts you on one network (Tailscale, ZeroTier
 Hamachi), or forward UDP port 24686 on the host's router and give the others the
 public address.
 
+The host's choice of pace (the slow tide or the frenzy, the line under Hold the Town on the
+title) is everybody's, and everybody has to have the same version of the game.
+
 How it's carried (`autoload/horde_net.gd`):
 - each machine moves its own keeper and tells the host where it is, where it aims and
   whether the trigger is held, 30 times a second, so walking and aiming never wait on

@@ -12,6 +12,10 @@ Where the game's numbers live, how a night is built, and the six checks to make 
 - The finer constants (an animation's timing, a collider's size, a creature's attack timings) stay in the script they belong to; `docs/ENEMIES.md` lists the creatures'.
 - `tools/playtest.gd` plays several nights with a bot and prints a line per night; `tests/smoke.gd` runs a whole run at 20 times speed.
 
+Hold the Town has its own numbers and its own two paces, and none of them are here: see
+[HOLD_THE_TOWN.md](HOLD_THE_TOWN.md) (`TIDE` in `scenes/horde/horde.gd`, `march` and `speed`
+in `Swarm.KINDS`).
+
 ## The numbers in `Balance`
 
 
