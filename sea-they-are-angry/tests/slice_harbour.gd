@@ -157,6 +157,12 @@ func _go() -> void:
 	lamp.take_damage(60)
 	await _wait(5)
 	check(lamp.is_destroyed() and not lamp.is_lit() and lamp.fog_hole().z == 0.0 and not lamp.draws_raiders(), "a smashed lamp is dark, and the fog comes back")
+	# (Creeping in: it was there, all of it, in the same frame.)
+	var bank: FogBank = main.atmosphere.fog
+	var open_yet: float = bank._held[lamp.get_instance_id()][2]
+	await _wait(170)
+	var open_after: float = bank._held[lamp.get_instance_id()][2]
+	check(open_yet > 4.0 and open_after < 0.05, "it takes a moment to close in where the light was (%.1f m, then %.1f)" % [open_yet, open_after])
 	stock.set_amount("scrap", 1)
 	check(lamp.interact_prompt().contains("Mend") and lamp.interact(p) and lamp.hp == lamp.max_hp, "one scrap mends it")
 	await _wait(5)

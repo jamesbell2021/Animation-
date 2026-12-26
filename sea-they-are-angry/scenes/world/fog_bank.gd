@@ -122,26 +122,59 @@ func _tongue_radius(age: float) -> float:
 	var k := age / TONGUE_TIME
 	return TONGUE_REACH * smoothstep(0.0, 0.25, k) * (1.0 - smoothstep(0.7, 1.0, k))
 
+## How fast it draws back from a light, and how fast it comes in again when one goes out (m
+## a second). (It used to be there, all of it, in the same frame the lamp died.)
+const DRAWS_OFF := 24.0
+const CREEPS_IN := 5.0
+## What it's held off by as it is now: [x, z, how far across, how open] for each thing.
+var _held := {}
+var _step := 0.0
+
 func _holes() -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	_open.clear()
 	if not is_inside_tree():
 		return out
+	var now := {}
 	for n in get_tree().get_nodes_in_group("fog_lights"):
-		if n.has_method("fog_hole"):
-			var h: Vector3 = n.fog_hole()
-			if h.z > 0.05:
-				out.append(h)
-				_open.append(2.0 + float(n.fog_open()) if n.has_method("fog_open") else 1.0)
+		if not n.has_method("fog_hole"):
+			continue
+		var h: Vector3 = n.fog_hole()
+		var id: int = n.get_instance_id()
+		if _held.has(id):
+			var was: float = _held[id][2]
+			h.z = move_toward(was, h.z, _step * (DRAWS_OFF if h.z > was else CREEPS_IN))
+		now[id] = [h.x, h.y, h.z, 2.0 + float(n.fog_open()) if n.has_method("fog_open") else 1.0]
+	# (And what's gone altogether.)
+	for id: int in _held:
+		if not now.has(id):
+			var was: Array = _held[id]
+			was[2] = move_toward(float(was[2]), 0.0, _step * CREEPS_IN)
+			if float(was[2]) > 0.05:
+				now[id] = was
+	_held = now
+	var all := now.values().filter(func(h: Array) -> bool: return float(h[2]) > 0.05)
+	if all.size() > MAX_HOLES:
+		# (More than it's drawn with, every lamp lit and the sea boiling: where it's boiling
+		# first, and then what's nearest whoever's looking.)
+		var cam := get_viewport().get_camera_3d()
+		var eye := Vector2(cam.global_position.x, cam.global_position.z) if cam != null else Vector2.ZERO
+		var far := func(h: Array) -> float: return Vector2(h[0], h[1]).distance_to(eye) - float(h[2]) - (1000.0 if float(h[3]) > 2.0 else 0.0)
+		all.sort_custom(func(a: Array, b: Array) -> bool: return far.call(a) < far.call(b))
+	for h: Array in all:
+		out.append(Vector3(h[0], h[1], h[2]))
+		_open.append(h[3])
 	return out
 
 func _process(delta: float) -> void:
+	_step = delta
 	if not get_tree().paused:
 		for t in _tongues:
 			t[1] = float(t[1]) + delta
 	while not _tongues.is_empty() and float(_tongues[0][1]) > TONGUE_TIME:
 		_tongues.pop_front()
 	_push()
+	_step = 0.0
 
 func _push() -> void:
 	var on := density > 0.01
