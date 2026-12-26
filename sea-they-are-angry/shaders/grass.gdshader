@@ -14,6 +14,9 @@ varying float pale;
 
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// A blade's a hand's breadth of nothing seen from up a tower: the further off, the wider
+	// it's drawn (Look.grass_tuft_mesh; the flowers have no width to draw).
+	VERTEX += NORMAL * UV.x * max(1.0, length(w - CAMERA_POSITION_WORLD) * 0.085);
 	vec2 root = MODEL_MATRIX[3].xz;
 	float gust = wind_gust(root) * sway;
 	// Each blade bends over from its root, the taller the further, and never longer for it.
@@ -34,4 +37,6 @@ void fragment() {
 	ALBEDO = mix(c, c * 1.35 + vec3(0.012, 0.016, 0.010), pale * 0.75);
 	ROUGHNESS = mix(0.95, 0.7, pale);
 	SPECULAR = 0.2;
+	// A lantern among it lights it through.
+	BACKLIGHT = c * 0.7;
 }

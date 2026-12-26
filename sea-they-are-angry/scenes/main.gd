@@ -1523,7 +1523,7 @@ func _apply_lighting(p: int, duration: float) -> void:
 			cfg["sun"] = w["moon"]
 	# The town's stones: damp by day, soaked by night (shaders/wet_stone.gdshader).
 	RenderingServer.global_shader_parameter_set("wet", [0.35, 0.7, 1.0, 0.8][p])
-	RenderingServer.global_shader_parameter_set("smoke_lit", [1.0, 0.6, 0.22, 0.7][p])
+	RenderingServer.global_shader_parameter_set("smoke_lit", [0.62, 0.48, 0.22, 0.52][p])
 	var overcast := p == Cycle.Phase.NIGHT and Run.active and Weather.tonight() != Weather.Kind.CLEAR
 	_apply_sky(p, duration, overcast)
 	if _tween and _tween.is_valid():

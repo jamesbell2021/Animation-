@@ -886,7 +886,7 @@ func _mess(m: Mob, _by: int) -> void:
 	var cfg: Dictionary = Swarm.KINDS[m.kind]
 	if cfg.get("bursts", false) or m.sunk:
 		return
-	gore.death(m.pos, m.death_dir, m.radius, cfg["ichor"], m.blown)
+	gore.death(m.pos, m.death_dir, m.radius, cfg["ichor"], m.blown, light.near(m.pos))
 	if m.kind == "crab":
 		# The big ones go up like a burst main.
 		gore.slime_burst(m.pos, 2.6, cfg["ichor"])
@@ -901,12 +901,13 @@ func _on_burst(at: Vector3, r: float) -> void:
 	gore.slime_burst(at, r, Color(0.64, 0.62, 0.24))
 	_splash_lens(at, 8.0, 5, Color(0.64, 0.62, 0.24))
 
-# Slime on the glass for anyone playing here who stood close enough.
+# Slime on the glass for anyone playing here who stood close enough, and whose view is down
+# there with them. (From overhead it was twenty metres from the nearest of it, and read as
+# something lying on the street.)
 func _splash_lens(at: Vector3, within: float, n: int, colour: Color) -> void:
 	for f in seats:
-		if not f.down and Geo.flat_dist(f.global_position, at) < within and (n > 1 or randf() < 0.35):
-			gore.on_lens(n, colour)
-			return
+		if not f.down and cam.looking(f.seat) and Geo.flat_dist(f.global_position, at) < within and (n > 1 or randf() < 0.35):
+			gore.on_lens(n, colour, f.seat if cam.split() else -1)
 
 # ---- kills, loot, levels ----
 

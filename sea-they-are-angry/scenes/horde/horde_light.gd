@@ -243,9 +243,13 @@ func _burn_down(delta: float) -> void:
 		var m: Mob = _fuse.pop_front()
 		swarm.hurt(m, m.hp, Vector3.ZERO, by, 0.0, true)
 
+## Whether it's lit and falls here, or close by.
+func near(p: Vector3) -> bool:
+	return left > 0.0 and Geo.flat_dist(p, point) < RADIUS + POP_RADIUS
+
 ## Anything that dies in the light (or at its edge, scalded by a burst) bursts.
 func on_mob_killed(m: Mob, _by: int) -> void:
-	if left > 0.0 and not Swarm.KINDS[m.kind].get("bursts", false) and Geo.flat_dist(m.pos, point) < RADIUS + POP_RADIUS:
+	if near(m.pos) and not Swarm.KINDS[m.kind].get("bursts", false):
 		_pop(m, game == null or game.authority())
 
 # Burnt through: it goes up in steam, with a crack, and scalds its neighbours.

@@ -562,7 +562,9 @@ static func _pool(parent: Node, at: Vector3, color: Color, size: float) -> void:
 	d.size = Vector3(full.x * 0.35, full.y, full.z * 0.35)
 	var tw := d.create_tween()
 	tw.tween_property(d, "size", full, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(POOL_LASTS)
+	# (Bright when it's new, and soon sunk in and dull.)
+	tw.tween_property(d, "modulate", Color(color.r * 0.58, color.g * 0.55, color.b * 0.52, color.a), 12.0)
+	tw.tween_interval(POOL_LASTS - 12.0)
 	tw.tween_property(d, "modulate:a", 0.0, 9.0)
 	tw.tween_callback(d.queue_free)
 

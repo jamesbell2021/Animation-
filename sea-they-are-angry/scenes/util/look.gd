@@ -441,25 +441,45 @@ static func rock(parent: Node, seed: int, size: Vector3, pos: Vector3, base: Col
 	parent.add_child(mi)
 	return mi
 
-## One grass tuft: a handful of thin leaning blades, dark at the root, pale at the tip.
+## One tuft of sea grass: thin blades out of one root, each bending over by its own weight,
+## dark at the foot and going to straw at the tip. What's here is only each blade's middle:
+## which way its edge lies is in the normal and how far out in the UV, and the shader makes
+## it as wide as that close to, and wider from far off, or from above there'd be no grass.
 static func grass_tuft_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var root := Color(0.09, 0.15, 0.05)
-	var tip := Color(0.34, 0.45, 0.16)
-	var blades := 6
-	for i in blades:
-		var a := TAU * float(i) / float(blades) + float(i) * 0.7
-		var lean := Vector3(cos(a), 0.0, sin(a)) * (0.05 + 0.04 * float(i % 3))
-		var side := Vector3(-sin(a), 0.0, cos(a)) * 0.035
-		var base := Vector3(cos(a), 0.0, sin(a)) * 0.05
-		var h := 0.32 + 0.09 * float((i * 7) % 4)
-		var t := tip.lerp(Color(0.52, 0.50, 0.24), float(i % 3) * 0.3)
-		st.set_color(root)
-		st.add_vertex(base - side)
-		st.set_color(root)
-		st.add_vertex(base + side)
-		st.set_color(t)
-		st.add_vertex(base + lean + Vector3(0.0, h, 0.0))
-	st.generate_normals()
-	return st.commit()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 71
+	var points := PackedVector3Array()
+	var edges := PackedVector3Array()
+	var widths := PackedVector2Array()
+	var colours := PackedColorArray()
+	var corners := PackedInt32Array()
+	for i in 12:
+		var a := 2.39996 * float(i) + rng.randf_range(-0.3, 0.3)
+		var out := Vector3(cos(a), 0.0, sin(a))
+		var turn := a + rng.randf_range(-0.7, 0.7)
+		var edge := Vector3(-sin(turn), 0.0, cos(turn))
+		var foot := out * rng.randf_range(0.01, 0.08) + Vector3(0.0, -0.04, 0.0)
+		var tall := rng.randf_range(0.26, 0.6)
+		var over := tall * rng.randf_range(0.12, 0.62)
+		var wide := rng.randf_range(0.009, 0.014)
+		var tip := Color(0.36, 0.45, 0.17).lerp(Color(0.63, 0.57, 0.33), rng.randf_range(0.0, 0.9))
+		var first := points.size()
+		for k: float in [0.0, 0.5, 1.0]:
+			var p := foot + out * over * k * k + Vector3(0.0, tall * (k - 0.25 * k * k * over / tall), 0.0)
+			var c := Color(0.15, 0.21, 0.08).lerp(tip, k)
+			for side: float in ([-1.0, 1.0] if k < 1.0 else [0.0]):
+				points.append(p)
+				edges.append(edge)
+				widths.append(Vector2(side * wide * (1.0 - 0.25 * k), 0.0))
+				colours.append(c)
+		corners.append_array([first, first + 1, first + 2, first + 1, first + 3, first + 2, first + 2, first + 3, first + 4])
+	var parts := []
+	parts.resize(Mesh.ARRAY_MAX)
+	parts[Mesh.ARRAY_VERTEX] = points
+	parts[Mesh.ARRAY_NORMAL] = edges
+	parts[Mesh.ARRAY_TEX_UV] = widths
+	parts[Mesh.ARRAY_COLOR] = colours
+	parts[Mesh.ARRAY_INDEX] = corners
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parts)
+	return mesh

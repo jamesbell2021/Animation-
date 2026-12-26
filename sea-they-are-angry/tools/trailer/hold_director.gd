@@ -21,7 +21,7 @@ const HOLD := {
 	"first": {"scene": "hold", "len": 8.0, "warm": 150, "draw": 30, "play": true, "wave": 0, "gun": "shotgun"},
 	"build": {"scene": "hold", "len": 12.0, "warm": 240, "draw": 20, "play": true, "wave": 0, "lull": 0.4, "gun": "shotgun"},
 	"light": {"scene": "hold", "len": 8.0, "warm": 180, "draw": 30, "play": true, "wave": 0, "gun": "sten"},
-	"crab": {"scene": "hold", "len": 6.0, "warm": 120, "draw": 16, "play": true, "wave": 0, "gun": "flamer"},
+	"crab": {"scene": "hold", "len": 6.0, "warm": 120, "draw": 16, "play": true, "wave": 0, "gun": "shotgun"},
 	"rescue": {"scene": "hold", "len": 6.0, "warm": 90, "draw": 16, "play": true, "wave": 0, "gun": "shotgun"},
 	"split": {"scene": "hold", "len": 6.0, "warm": 420, "draw": 60, "play": true, "wave": 6, "people": 2, "gun": "shotgun"},
 	"knack": {"scene": "hold", "len": 3.6, "warm": 480, "draw": 16, "play": true, "wave": 5, "gun": "sten"},
@@ -556,29 +556,28 @@ func _direct_light(t: float) -> void:
 # The great crab through a barricade and into the flames, from over the shoulder.
 func _setup_crab() -> void:
 	indoors()
-	# (At the sea's side of the quay, and it down the middle: past their shoulder, not behind
-	# their back.)
-	post(0, 2.9, 4.5, Vector3(6.4, 0.0, 2.6))
-	g.cam.views[0].go(1, Vector3(1.0, 0.0, -0.42))
+	# (Down the front from its east end: clear paving, the light off to one side, and
+	# nothing standing about for the camera to go through as they give ground.)
+	post(0, 20.2, 3.3, Vector3(14.0, 0.0, 2.4))
+	g.cam.views[0].go(1, Vector3(-1.0, 0.0, -0.16))
 	var b = g.build
-	b.place("barricade", b.cells_for("barricade", Vector3(5.6, 0.0, 2.5), true), true, 0)
-	b.built[-1].hp *= 0.4
+	b.place("barricade", b.cells_for("barricade", Vector3(16.2, 0.0, 2.5), true), true, 0)
+	b.built[-1].hp *= 0.3
 	# (From well back: it's to be seen coming, and stopped by the thing, and going through it.)
-	_a["m"] = bring("crab", 11.0, 2.5)
-	_a["m"].hp *= 3.0
-	column(lot({"drowned": 26}), 13.0, 20.0, 1.0, 5, 1.1)
+	_a["m"] = bring("crab", 10.4, 2.5)
+	_a["m"].hp *= 2.4
+	column(lot({"drowned": 26}), 7.6, -1.5, 1.0, 5, 1.1)
 func _direct_crab(t: float) -> void:
-	if at(-2.6, t, "go"):
+	if at(-2.2, t, "go"):
 		let_go()
-	if at(-1.5, t, "wall"):
-		rank(3, lot({"drowned": 5}), 1)
 	var m = _a["m"] if living(_a["m"]) else nearest_up(g.swarm.mobs)
 	var h: Dictionary = hands[0]
 	if m != null:
-		h["look"] = m.pos
-	h["fire"] = t > 1.7 and m != null
-	# Backing off from it, along the edge: it's bigger than they are.
-	h["move"] = Vector2(-0.34, 0.03) if t > 1.9 and t < 5.2 else Vector2.ZERO
+		# (A little to one side of it: it's what's to be seen, and not their own back.)
+		h["look"] = m.pos + Vector3(0.0, 0.0, 0.7)
+	h["fire"] = t > 0.6 and m != null and fmod(t - 0.6, 1.05) < 0.12
+	# Giving ground, a step at a time: it's bigger than they are.
+	h["move"] = Vector2(0.16, 0.0) if t > 3.4 and t < 5.6 else Vector2.ZERO
 
 # One of the seven being carried off, and somebody getting to them in time.
 func _setup_rescue() -> void:

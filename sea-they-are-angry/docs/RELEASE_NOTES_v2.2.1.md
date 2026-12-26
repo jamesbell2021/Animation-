@@ -30,8 +30,9 @@ found when we went through our own films a frame at a time.
 - **Kicked, blasted and thrown**, they fold round the blow, turn over in the air and land like
   bodies.
 - **They burst properly.** Slime comes out of them in thick wet gobs that string out and come
-  apart as they fly, and it stays where it lands, on the rock as well as in the town. It used
-  to stand out of them like a tuft of grass.
+  apart as they fly, and it stays where it lands, on the rock as well as in the town, going
+  dull as it sinks in. It used to stand out of them like a tuft of grass. When a whole rank
+  goes at once it lies on the stones, instead of hanging in front of the ones still coming.
 - **Fire looks like fire.** Burning fuel is one low blaze with tongues of all heights standing
   out of it, that takes hold, wavers and dies down. It was a row of cones, all alike.
 - **The mad spin is gone.** Bodies came apart at the joints when they fell, and one hung up
@@ -66,6 +67,10 @@ found when we went through our own films a frame at a time.
 - A big fish is landed past the keeper's shoulder, not through their face.
 - Lamp-posts near a creature aren't tinted red, a blow doesn't turn anything to plaster, and
   the slates of a wet roof don't glow at their edges.
+- The sea grass is thin bending blades with the light coming through it. Close to, it was six
+  flat spikes.
+- Chimney smoke seen from above is smoke, not two white discs, and slime only hits the glass
+  when you're looking along the ground.
 
 ## Known
 

@@ -367,12 +367,16 @@ func _land_due(t: float) -> void:
 			continue
 		_due.remove_at(i)
 		var sp = main.spawner
+		# (Off one of the camp's own beaches it's a raid on the camp.)
+		var camp: bool = Terrain.chapter != 2 and Vector2(d["at"].x - Terrain.HOLM_C.x, d["at"].z - Terrain.HOLM_C.y).length() < 32.0
 		if d.has("boil"):
 			var isle := HarbourMap.landing_point(0, 1.0) if Terrain.chapter == 2 else Vector3.ZERO
+			if camp:
+				isle = Vector3(Terrain.HOLM_C.x, 0.0, Terrain.HOLM_C.y)
 			sp._boil(d["at"], int(d["boil"]), isle)
 			continue
 		var before: int = sp.enemies_root.get_child_count()
-		sp._spawn_one(d["at"], d["kind"])
+		sp._spawn_one(d["at"], d["kind"], false, camp)
 		if sp.enemies_root.get_child_count() > before:
 			(d["into"] as Array).append(sp.enemies_root.get_child(-1))
 

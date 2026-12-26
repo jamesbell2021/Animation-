@@ -327,14 +327,17 @@ func _setup_s_camp() -> void:
 		v.visible = false
 		v.process_mode = Node.PROCESS_MODE_DISABLED
 		v.global_position.x += 30.0
-	var to := Vector3(34.0, 0.0, 2.2)
-	stand(0, ground(41.2, 2.6, 0.2), to)
-	stand(1, ground(40.2, 0.2, 0.2), to)
-	stand(2, ground(39.8, 5.0, 0.2), to)
+	# (Out between the wire and the water, on the side they land: the camp's lights along one
+	# side, the beach they come up on the other, and more of them in the sea behind.)
+	var to := Vector3(45.0, 0.0, -9.6)
+	stand(0, ground(54.6, -8.2, 0.2), to)
+	stand(1, ground(54.2, -10.4, 0.2), to)
+	stand(2, ground(55.4, -6.6, 0.2), to)
 	view(1, to)
-	for spot in [[Bloated, 38.4, 3.2], [Squid, 38.2, 1.2], [Bloated, 37.7, 2.2], [Smotherer, 37.6, 4.4], [Bloated, 36.6, 3.4], [Bloated, 36.8, 0.8], [Smotherer, 35.8, 2.2], [Bloated, 35.4, 3.4], [Bloated, 34.8, 1.4]]:
-		var e := ashore(spot[0], ground(spot[1], spot[2], 0.2), ground(44.0, 2.4))
+	for spot in [[Bloated, 50.4, -9.4], [Squid, 49.6, -7.2], [Bloated, 48.8, -11.0], [Smotherer, 48.0, -8.6], [Bloated, 46.8, -10.2], [Bloated, 46.0, -7.4], [Smotherer, 45.6, -12.0], [Bloated, 44.4, -9.2], [Bloated, 45.0, -11.0]]:
+		var e := ashore(spot[0], ground(spot[1], spot[2], 0.2), ground(56.0, -8.4))
 		e.hp = int(float(e.hp) * 1.6)
+	landing(["S", "B", "S", "B"], Terrain.holm_beach_point(1, 0.0), -2.0)
 func _direct_s_camp(t: float) -> void:
 	# Nothing else of the camp's goes while this is on (its notice would lie over it all).
 	for n in get_nodes_in_group("structures"):

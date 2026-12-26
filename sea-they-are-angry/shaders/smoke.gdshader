@@ -52,6 +52,9 @@ void fragment() {
 	// (Nor right across the camera's nose.)
 	a *= smoothstep(0.4, 1.8, -VERTEX.z);
 	a *= 1.0 - overhead * clears * 0.78 * smoothstep(0.10, 0.38, age);
+	// (A chimney's, from above, is looked at down its own length: every puff in front of the
+	// next, and white as paint.)
+	a *= 1.0 - 0.62 * overhead * wisp;
 	vec2 n = s.rg * 2.0 - 1.0;
 	n = vec2(turn.x * n.x - turn.y * n.y, turn.y * n.x + turn.x * n.y);
 	NORMAL = vec3(n, sqrt(max(0.02, 1.0 - dot(n, n))));

@@ -116,8 +116,8 @@ The point of it is the seven villagers (`HordeFolk`), not the ground.
 - **It is meant to be a mess.** What's shot bursts open: the slime comes out in thick gobs
   that string out and come apart as they go (`shaders/gush.gdshader`), with raw lumps among
   it; what's blown apart (a shotgun close up, a harpoon, a blast, the light) leaves only a
-  pool, a smear thrown on from it and bits lying about, and those stay. A Bloated or a crab
-  going up near you slimes the glass. `HordeGore` draws all of it from pooled emitters and
+  pool, a smear thrown on from it and bits lying about, and those stay. In third or first
+  person a Bloated or a crab going up near you slimes the glass. `HordeGore` draws all of it from pooled emitters and
   three multimeshes.
 - **What's thrown lands where it would.** A body kicked or blasted at a moored boat comes
   back off her side, or lands on her deck or her wheelhouse with a thump and goes over the

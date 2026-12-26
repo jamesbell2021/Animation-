@@ -27,6 +27,8 @@ var _stain_n := 0
 var _slime: ShaderMaterial
 ## The slime's clock: a pool spreads, and dries, from when it was laid.
 var _now := 0.0
+## Deaths' worth of slime in the air now.
+var _up := 0.0
 var _litter: MultiMesh
 var _litter_n := 0
 var _fireballs: Array = []
@@ -47,6 +49,12 @@ const LENS := 10
 const STAIN_DARK := 0.30
 ## Thrown as wide as this (degrees), it goes every way.
 const ALL_ROUND := 80.0
+## How many deaths' worth of it can hang in the air together before the next ones throw up
+## less, and how long one's worth is up there (s). (A whole rank burst at once was a hedge
+## of it across the quay, with the ones still coming hidden behind.) What's on the ground
+## and on the stones isn't cut: that's the mess.
+const IN_AIR := 2.0
+const AIR_TIME := 0.55
 
 func _ready() -> void:
 	name = "HordeGore"
@@ -259,11 +267,22 @@ func _fire(p: GPUParticles3D, at: Vector3, dir: Vector3, color: Color, speed: fl
 
 # ---- a death ----
 
+# How much of what it might throw up the next one does (1: all of it).
+func _share(worth: float = 1.0) -> float:
+	_up += worth
+	return clampf(pow(IN_AIR / maxf(_up, IN_AIR), 1.3), 0.12, 1.0)
+
 ## A creature killed at `at`, thrown along `dir` (flat; zero if by nothing in
-## particular). `size` its girth in metres, `colour` what's in it, `blown`: nothing left.
-func death(at: Vector3, dir: Vector3, size: float, colour: Color, blown: bool) -> void:
+## particular). `size` its girth in metres, `colour` what's in it, `blown`: nothing left,
+## `cooked`: by the light, and most of it went off as steam.
+func death(at: Vector3, dir: Vector3, size: float, colour: Color, blown: bool, cooked: bool = false) -> void:
 	var i := _next
 	_next = (_next + 1) % SPRAYS
+	var share := _share() * (0.45 if cooked else 1.0)
+	_sprays[i].amount_ratio = share
+	_gouts[i].amount_ratio = share
+	_mists[i].amount_ratio = maxf(share, 0.3)
+	_chunks[i].amount_ratio = maxf(share, 0.35)
 	var up := Vector3.UP * 0.9
 	var d := (dir.normalized() * 1.2 + up).normalized() if dir.length_squared() > 0.001 else Vector3.UP
 	var chest := at + Vector3(0.0, 1.0 * size / 0.42 * 0.6 + 0.4, 0.0)
@@ -296,9 +315,14 @@ func _gush(i: int, at: Vector3, dir: Vector3, colour: Color, big: float, spread:
 
 ## A burst of slime with no body to it (a Bloated going up).
 func slime_burst(at: Vector3, radius: float, colour: Color) -> void:
+	var share := _share(2.0)
 	for n in 3:
 		var i := _next
 		_next = (_next + 1) % SPRAYS
+		_sprays[i].amount_ratio = share
+		_gouts[i].amount_ratio = share
+		_mists[i].amount_ratio = maxf(share, 0.4)
+		_chunks[i].amount_ratio = maxf(share, 0.4)
 		_fire(_sprays[i], at + Vector3(0.0, 0.9, 0.0), Vector3.UP, colour, 11.0, 85.0, 0.4)
 		_gush(i, at + Vector3(0.0, 0.8, 0.0), Vector3.UP, colour, radius * 1.3, 88.0)
 		_fire(_chunks[i], at + Vector3(0.0, 0.9, 0.0), Vector3.UP, colour.darkened(0.3), 10.0, 85.0)
@@ -434,8 +458,9 @@ func litter(at: Vector3, dir: Vector3, colour: Color, count: int, spread: float)
 		_litter.set_instance_color(_litter_n, c)
 		_litter_n = (_litter_n + 1) % LITTER
 
-## Slime thrown on the glass: `n` blobs of this colour, for the HUD to draw and let run.
-func on_lens(n: int, colour: Color) -> void:
+## Slime thrown on the glass: `n` blobs of this colour, for the HUD to draw and let run
+## (`half`: only on that half of the window, 0 or 1, when there are two on it).
+func on_lens(n: int, colour: Color, half: int = -1) -> void:
 	for i in n:
 		if lens.size() >= LENS:
 			lens.pop_front()
@@ -443,7 +468,10 @@ func on_lens(n: int, colour: Color) -> void:
 		var a := randf() * TAU
 		var out := randf_range(0.34, 0.52)
 		var life := randf_range(2.2, 3.8)
-		lens.append({"at": Vector2(0.5 + cos(a) * out, clampf(0.46 + sin(a) * out, 0.02, 0.86)), "size": randf_range(0.14, 0.32), "t": life, "life": life, "colour": colour, "run": randf_range(0.2, 0.9), "seed": randf() * 100.0})
+		var x := 0.5 + cos(a) * out
+		if half >= 0:
+			x = (clampf(x, 0.12, 0.88) + float(half)) * 0.5
+		lens.append({"at": Vector2(x, clampf(0.46 + sin(a) * out, 0.02, 0.86)), "size": randf_range(0.14, 0.32) * (1.0 if half < 0 else 0.7), "t": life, "life": life, "colour": colour, "run": randf_range(0.2, 0.9), "seed": randf() * 100.0})
 
 func clear() -> void:
 	for i in STAINS:
@@ -454,6 +482,7 @@ func clear() -> void:
 
 func _process(delta: float) -> void:
 	_now += delta
+	_up *= exp(-delta / AIR_TIME)
 	_slime.set_shader_parameter("now", _now)
 	for fb: Array in _fireballs:
 		if float(fb[1]) <= 0.0:

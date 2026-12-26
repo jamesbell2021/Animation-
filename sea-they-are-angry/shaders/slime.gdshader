@@ -50,6 +50,9 @@ void fragment() {
 	}
 	float deep = smoothstep(edge, edge + 0.20, s.a);
 	float dry = smoothstep(30.0, 85.0, age + 20.0 * odd);
+	// It's bright when it's new, and in a few seconds has sunk in and gone dull: a quay where
+	// fifty have died is dark with it, and the next ones coming show against it.
+	float sunk = smoothstep(1.5, 13.0, age + 5.0 * odd);
 	// Thin at the rim, where the stone shows through; murky, with clots in it, where it's deep.
 	vec3 c = COLOR.rgb * tint.rgb * (0.80 + 0.4 * odd);
 	c = mix(c, c * c * 1.6 + c * 0.22, deep * 0.9);
@@ -57,7 +60,8 @@ void fragment() {
 	// Seen along the ground a wet thing gives back the dark more than its own colour.
 	float graze = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	graze *= graze;
-	ALBEDO = c * mix(1.0, 0.5, dry) * mix(1.0, 0.45, graze * (1.0 - dry));
+	c = mix(c, vec3(dot(c, vec3(0.35, 0.5, 0.15))) * vec3(1.05, 0.95, 0.72), 0.35 * sunk);
+	ALBEDO = c * mix(1.0, 0.46, sunk) * mix(1.0, 0.7, dry) * mix(1.0, 0.45, graze * (1.0 - dry));
 	ROUGHNESS = mix(0.10, 0.62, dry);
 	SPECULAR = mix(0.55, 0.25, dry);
 	// Close to, it has a skin: slow swells in it and a few blisters, that far off are only its
