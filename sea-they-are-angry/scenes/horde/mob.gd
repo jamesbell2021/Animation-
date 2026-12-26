@@ -44,6 +44,13 @@ var taker := false
 ## out every third tick. How fast it's really going.
 var want := Vector3.ZERO
 var sep := Vector3.ZERO
+## How far it's into the space of whoever's in front of it (m). How far it has still to go to
+## what it's after (tenths of a metre, round the corners): who gives way to whom.
+var ahead := 0.0
+var left := 0
+## Where it last got to, and how long since it got anywhere else (s).
+var rest_at := Vector3.ZERO
+var rest_t := 0.0
 var moving := 0.0
 ## Turned away from the kirk (no room at the doors): seconds before it tries again. And, with
 ## one of the seven over its shoulder, how long it has been held up.

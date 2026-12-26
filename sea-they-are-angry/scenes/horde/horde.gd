@@ -509,6 +509,10 @@ func _run_waves(delta: float) -> void:
 			_begin_wave()
 		return
 	# The wave: bring them up in ranks along the front.
+	if not swarm.strays.is_empty():
+		_plan.append_array(swarm.strays)
+		swarm.strays.clear()
+		_spawn_t = minf(_spawn_t, 2.0)
 	var left := swarm.alive + _coming.size()
 	_spawn_t -= delta if frenzy or float(left) < float(_surge) * SURGE_STANDS else delta * 0.5
 	if not frenzy and left < int(float(_surge) * SURGE_SPENT):

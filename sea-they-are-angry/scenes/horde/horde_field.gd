@@ -190,6 +190,9 @@ func _survey_shore() -> void:
 	for i: int in cols:
 		var c := centre(i, int(tops[i]))
 		var wall := c.y < HarbourMap.QUAY_Z
+		if wall and height(c.x, LIP.x - 0.3) < LIP.y - 0.1:
+			# (The quay falls away to the strand here: there's no wall to climb.)
+			continue
 		if was == null or i != col + 1 or was.wall != wall:
 			var r := Reach.new()
 			r.from = c.x - 0.5

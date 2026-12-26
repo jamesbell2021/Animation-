@@ -548,6 +548,12 @@ func _queue_up() -> void:
 			if gap < LADDER and (gap > 0.0 or (gap == 0.0 and o.id < m.id)):
 				m.held = true
 				break
+		if not m.held and h < 0.0 and h > -0.35:
+			# About to haul itself over: not on top of somebody.
+			for o: Mob in _near(m.land):
+				if o.state != Mob.EMERGE and o.state < Mob.FLYING and Geo.flat_dist(o.pos, m.land) < (m.girth + o.girth) * 0.75:
+					m.held = true
+					break
 
 # How far up the wall it is, measured from where it starts to haul itself over (metres).
 func _how_high(m: Mob) -> float:
@@ -1048,9 +1054,12 @@ const KEEPER_GIRTH := Fighter.GIRTH
 # What's pressing on it: the others, the walls and the posts, and a keeper it's up against.
 func _press(m: Mob, prey: Node3D, prey_d: float) -> void:
 	var push := Vector3.ZERO
+	var ahead := 0.0
+	var behind := 0.0
 	var w := float(KINDS[m.kind]["weight"])
 	for o: Mob in _near(m.pos):
-		if o == m or o.state == Mob.FLYING:
+		# (Nor what's still hanging on the wall below: it's waiting for them to get out of its way.)
+		if o == m or o.state == Mob.FLYING or (o.state == Mob.EMERGE and o.wall and _how_high(o) < 0.0):
 			continue
 		var gap := m.girth + o.girth
 		if o.state == Mob.DOWN:
@@ -1066,6 +1075,18 @@ func _press(m: Mob, prey: Node3D, prey_d: float) -> void:
 			elif o.carry >= 0:
 				share = 1.0
 			push += by * share
+			var along := by.dot(m.want)
+			if along < 0.0:
+				# (Two making for the one gap from either side of it: whichever has the less far
+				# to go doesn't wait for the other, or they'd stand there face to face.)
+				if o.state != Mob.CHASE or o.left < m.left or o.left == m.left and o.id < m.id or o.want.dot(m.want) > 0.5:
+					ahead = maxf(ahead, -along)
+			else:
+				behind += along * share
+	m.ahead = ahead
+	if ahead > 0.0:
+		# (Squeezed between the one in front and the ones behind, it's the one in front it minds.)
+		push -= m.want * behind
 	if m.girth > 1.0:
 		for o: Mob in _big:
 			if o != m and o.state != Mob.FLYING:
@@ -1106,24 +1127,53 @@ func _think(m: Mob, cfg: Dictionary) -> void:
 		if Geo.flat_dist(at, m.pos) < 6.0 and _clear(m.pos, at):
 			want = at - m.pos
 			want.y = 0.0
+			m.left = int(want.length() * 10.0)
 			want = want.normalized()
 		else:
 			want = field.downhill(field.to_folk, m.pos.x, m.pos.z)
+			m.left = field.cost_at(field.to_folk, m.pos.x, m.pos.z)
 	elif not m.for_kirk and prey != null and prey_d < STRAIGHT and _clear(m.pos, prey.global_position):
 		want = prey.global_position - m.pos
 		want.y = 0.0
 		want = want.normalized()
+		m.left = int(prey_d * 10.0)
 	else:
 		var way := field.to_kirk
 		if not m.for_kirk and prey != null:
 			way = field.to_big if m.girth > BULKY and not field.to_big.is_empty() else field.to_keepers
 		want = field.downhill(way, m.pos.x, m.pos.z)
+		m.left = field.cost_at(way, m.pos.x, m.pos.z)
 	# (Turned to it, not snapped round: the way goes from square to square.)
 	m.want = want if m.want == Vector3.ZERO or want == Vector3.ZERO else m.want.lerp(want, 0.45).normalized()
 	_press(m, prey, prey_d)
 	_look_ahead(m, cfg)
 
+## One that's got nowhere for so long (s), out of everybody's sight and this far from any
+## keeper (m), has lost its way: the sea has it back, to send up again somewhere else
+## (`strays`: what they were; HordeMain puts them in with the next to come).
+const LOST_AFTER := 24.0
+const LOST_FROM := 13.0
+var strays: Array[String] = []
+
+func _lost(m: Mob, delta: float) -> bool:
+	if m.carry >= 0 or absf(m.pos.x - m.rest_at.x) + absf(m.pos.z - m.rest_at.z) > 1.2:
+		m.rest_at = m.pos
+		m.rest_t = 0.0
+		return false
+	m.rest_t += delta
+	if m.rest_t < LOST_AFTER or m.seen > 0 or Geo.flat_dist(m.pos, kirk_point) < 14.0 and m.for_kirk:
+		return false
+	for f in fighters:
+		if is_instance_valid(f) and Geo.flat_dist(f.global_position, m.pos) < LOST_FROM:
+			return false
+	strays.append(m.kind)
+	alive -= 1
+	_remove(m)
+	return true
+
 func _chase(m: Mob, cfg: Dictionary, delta: float) -> void:
+	if _lost(m, delta):
+		return
 	_knock(m, delta)
 	m.attack_cd = maxf(0.0, m.attack_cd - delta)
 	m.away_t = maxf(0.0, m.away_t - delta)
@@ -1175,6 +1225,8 @@ func _chase(m: Mob, cfg: Dictionary, delta: float) -> void:
 
 ## How near a keeper with nothing between is gone straight for.
 const STRAIGHT := 9.0
+## This far into the one in front of it (Mob.ahead, m), it all but stops.
+const PULLS_UP := 0.2
 
 # Off with one of the seven, to the nearest water.
 func _carry(m: Mob, cfg: Dictionary, delta: float) -> void:
@@ -1239,7 +1291,9 @@ func _advance(m: Mob, cfg: Dictionary, delta: float, pace: float) -> void:
 			if m.attack_cd <= 0.0:
 				_begin_blow(m, cfg, m.bar_at, m.bar)
 		else:
-			step += m.want * m.speed * slow * delta
+			# (It pulls up short of whoever's in front of it.)
+			var pull := clampf(1.0 - m.ahead / PULLS_UP, 0.1, 1.0)
+			step += m.want * m.speed * slow * delta * pull
 	if step.length_squared() > 0.0000001:
 		_move(m, step)
 	# How fast it's really going, the way it means to: held up by the ones in front it
@@ -1263,6 +1317,7 @@ func _clear(a: Vector3, b: Vector3) -> bool:
 func _begin_blow(m: Mob, _cfg: Dictionary, at: Vector3, what: Object) -> void:
 	m.state = Mob.WINDUP
 	m.t = WINDUP * _slowly()
+	m.rest_t = 0.0
 	m.target = what
 	m.target_at = at
 	m.moving = 0.0

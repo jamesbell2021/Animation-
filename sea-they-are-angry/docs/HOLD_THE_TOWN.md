@@ -2,10 +2,37 @@
 
 The first thing on the title. Kirkhaven at night, the sea
 coming up over the quay in twelve waves, and seven people to keep out of it. It was made because the story plays
-slowly and the fighting in it was not fun: this is all fighting, and quick.
+slowly and the fighting in it was not fun: this is all fighting.
 
 It is a twin-stick horde game. The town is the story's (`scenes/harbour`); everything
 that moves is in `scenes/horde`.
+
+## Two paces
+
+Chosen on the title, on the line under Hold the Town (and by the host in the LAN lobby); the
+game remembers.
+
+- **The slow tide**, the game's own: "They come on at a walk, shoulder to shoulder, and
+  there's no end of them." They come up in ranks, a surge of them at a time, about twice as
+  many as in the frenzy, and walk in on you across the quay. The keepers and the seven go a
+  little slower too. A surge that's nearly spent brings on the next, and the last few
+  stragglers of a wave hurry.
+- **The frenzy**, the other: "Not so many, and every one of them running." Handfuls of
+  them, one after another, as fast as they can go.
+
+`HordeGame.frenzy` says which (`set_pace` changes it and remembers it); `TIDE`,
+`SURGE_EVERY`, `KEEPER_PACE`, `FOLK_PACE` and `Swarm.KINDS` (`march` and `speed`) are the
+numbers. `--hold frenzy` on the command line starts straight in it.
+
+## Where they come from
+
+Out of the sea, always. The water boils and froths where they're about to come up (a second
+or two before the first of them, and a "The sea boils" arrow at the edge of the screen if
+it's out of sight; the camera glances at it). Off the two slips and the strand they wade in
+till they're out of it; along the quay they climb the wall and haul themselves over the edge
+one by one, hanging on below while there's somebody above them or no room at the top.
+`HordeField.fronts` are the stretches of shore they use, `Swarm.come_ashore` is the way in,
+`FX.churn` (`scenes/fx/churn.gd`) the boil. `tests/slice_arrive.gd` holds every scene to it.
 
 ## Who it's for: the seven
 
@@ -71,6 +98,11 @@ The point of it is the seven villagers (`HordeFolk`), not the ground.
   second course at one third, and the boards lie where they fell (`HordeWreck`). Mended,
   it has them back. A petrol drum's shell goes up with the blast and comes down burning.
 - Some of each wave are **raiders**: they ignore you and go for the seven, or the kirk doors.
+  There's one narrow way up to the doors: six at a time are at them, and the rest turn back
+  for you (`Swarm.AT_DOORS`).
+- **What hits them moves them.** A pistol shot rocks one back; a burst from the Sten walks it
+  backwards; the shotgun up close puts it on its back three metres off; a petrol drum throws
+  the lot. A crab hardly feels any of it.
 - Between waves the tide slackens for eighteen seconds: build, mend, and anyone down
   gets up. During a wave a keeper who is down is got up by a mate standing over them.
 
@@ -88,13 +120,15 @@ The point of it is the seven villagers (`HordeFolk`), not the ground.
 
 ## The creatures
 
-| | health | speed | |
-|---|---|---|---|
-| Drowned | 24 | fast | the rank and file |
-| Squid | 34 | fastest | from wave 2: flankers |
-| Bloated | 95 | slow | from wave 3: swells beside you and bursts, and takes its neighbours and your barricade with it |
-| Smotherer | 75 | middling | from wave 5: climbs over anything built |
-| Crab | 420 | slow | from wave 4, more every fourth: shrugs off a sweep, and wrecks what's built five times as fast |
+| | health | at the slow tide | in the frenzy | |
+|---|---|---|---|---|
+| Drowned | 24 | 1.55 m/s | 4.3 | the rank and file |
+| Squid | 34 | 2.5 | 6.4 | from wave 2: flankers |
+| Bloated | 95 | 1.0 | 1.9 | from wave 3: swells beside you and bursts, and takes its neighbours and your barricade with it |
+| Smotherer | 75 | 1.75 | 3.5 | from wave 5: climbs over anything built |
+| Crab | 420 | 1.25 | 2.5 | from wave 4, more every fourth: shrugs off a sweep, and wrecks what's built five times as fast |
+
+(A keeper goes 6.3 m/s, and 5.3 at the slow tide.)
 
 ## How it's made
 
@@ -104,6 +138,12 @@ The point of it is the seven villagers (`HordeFolk`), not the ground.
   fight never waits for them; `survey()` again if the streets themselves change.
 - `Swarm` and `Mob`: the horde, moved in one loop, with no physics body or script per
   creature. Each wears its model with one shared material (`shaders/mob.gdshader`).
+  None of them stands in another: each is as wide as it is (`girth`), gives way by weight,
+  minds the one in front of it more than the ones shoving from behind, and gives the walls
+  and posts their room. Where two meet in a narrow place, the one with the less far to go has
+  the right of way. One that has got nowhere for `LOST_AFTER` seconds, where nobody can see
+  it, goes back to the sea and comes up again nearer the fight, so a wave always ends.
+  The dead and the thrown are ragdolls (`scenes/util/limp.gd`).
 - `Fighter`, `HordeInput`, `HordeArms`: the keeper, their controls as a plain
   dictionary (so a pad, a bot and another machine all look the same), and the guns.
 - `HordeBuild`, `HordeLoot`, `HordePerks`: what's built, what's dropped, the knacks.
@@ -111,7 +151,9 @@ The point of it is the seven villagers (`HordeFolk`), not the ground.
 - `HordeCam`, `horde_hud.gd`: a camera a seat (two: the window split), and a small HUD.
 - `HordeGame` (`horde.gd`): the waves and the rules. `tools/horde_bot.gd` plays it for
   filming and soak tests.
-- Tests: `tests/slice_horde.gd`, and `tests/run_horde_lan.sh` for two machines.
+- Tests: `tests/slice_horde.gd`; `tests/slice_tide.gd` for the two paces and the crowd;
+  `tests/slice_ways.gd` for getting through the town; `tests/slice_arrive.gd` for where they
+  come from; `tests/run_horde_lan.sh` for two machines.
 
 Numbers to tune are at the top of each file: `HordeGame` (waves, breath, the doors),
 `Swarm.KINDS`, `HordeArms.GUNS`, `HordeBuild.PIECES`, `Fighter` (speed, roll).
