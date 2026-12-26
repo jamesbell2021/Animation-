@@ -1254,3 +1254,12 @@ What a player would have had to put up with, found by looking hard at the footag
 - **The web between its arms wears the arms' own hide** (`kraken_web.gdshader`) and is lifted only between them; raised at the arms as well, it came out through them. Before the face it's cut high and doesn't run out along the arms: a strap on each was all there was of it there.
 - **The camp's lamps hang from the fence's posts** (`Camp._post_runs`, which puts up the fence as well). The cable had a spacing of its own, and peaked where nothing held it.
 - **A script error fails the full test run** (`tests/run_all.sh`). An error ends the function it's in and nothing else, so a test that tripped over one went on without the rest of its checks and said it had passed.
+
+## 2026-12-26: out of the sea, slowly, and solid (2.2.1)
+
+- **Everything comes out of the sea, and the sea says so first** (`Churn`, `Terrain.deep_by`, `HordeField.edges`). In the first films they rose out of the paving. Now each part of the game puts them in water deep enough to hide them and has them wade or climb out, and the water over them boils for a second or two before. Tests hold it: `slice_arrive`, `slice_tide`, `slice_ways`.
+- **The horde walks.** They come up a whole front at a time in ranks, at a walk, a rank every couple of seconds, and what frightens is that it doesn't stop. The pace Hold the Town had is a mode of its own, the frenzy (`HordeGame.frenzy`, chosen on its card and by whoever is host).
+- **Nobody stands in anybody** (`Swarm._press`, `Elbows`). In a crowd each one waits for whoever is ahead, and whoever has the less far to go has right of way: with no rule for that, two who met in a close stood and looked at each other. One that's got nowhere for twenty-four seconds goes back to the sea and comes up again somewhere else, so that no wave can hang on it.
+- **Joints stop where joints stop** (`Limp`). A body that came apart as it fell, with one hand hung up on something, wound itself round like a propeller.
+- **A blow moves whoever it hits** (`Swarm.shove`, `Enemy._slide`), the heavier the less. The feel of a gun is in what it does to them.
+- **Slime is a picture of slime** (`build_gush.py`, `gush.gdshader`), as big water is one of water: ragged sheets with holes in them that open as it flies, till there are only strings and gobbets. A hundred thin drops from one point stood out of the wound like a tuft of grass. The drops come from all over the wound now, some of them hardly moving.

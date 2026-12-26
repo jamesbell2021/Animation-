@@ -36,8 +36,12 @@ void vertex() {
 void fragment() {
 	float broad = lumps(here * 0.17);
 	float fine = lumps(here * 0.46 + 7.0);
-	vec3 c = COLOR.rgb * mix(0.5, 1.3, broad);
-	c = mix(c, vec3(0.30, 0.25, 0.17) * (0.5 + fine), smoothstep(0.60, 0.78, broad * 0.6 + fine * 0.45) * 0.55);
+	// (Its colour's given as it's seen on a screen: as light it's a good deal darker. As it
+	// was, they came out like popcorn.)
+	vec3 slime = COLOR.rgb * (COLOR.rgb * (COLOR.rgb * 0.3053 + 0.6822) + 0.0125);
+	// Raw flesh, slimed over in places.
+	vec3 c = mix(vec3(0.115, 0.030, 0.026), slime, smoothstep(0.30, 0.62, broad)) * mix(0.55, 1.35, fine);
+	c = mix(c, vec3(0.17, 0.13, 0.085) * (0.5 + fine), smoothstep(0.62, 0.80, broad * 0.6 + fine * 0.45) * 0.5);
 	c = mix(c, vec3(0.045, 0.012, 0.010), smoothstep(0.34, 0.16, fine) * 0.75);
 	ALBEDO = c;
 	ROUGHNESS = mix(0.16, 0.6, broad);

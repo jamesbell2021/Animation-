@@ -509,11 +509,12 @@ static func burst(parent: Node, at: Vector3) -> void:
 	Feel.shake(0.45, at)
 	_meshes()
 	emitter(parent, at, _chunk_mesh, Color(0.36, 0.40, 0.20, 1.0), 34, 1.1, Vector3.UP, 75.0, 3.0, 7.5, 12.0, 0.5, 1.5)
-	_threads(parent, at, Color(0.7, 0.85, 0.35, 0.95), 70, 0.9, Vector3.UP, 85.0, 2.0, 7.0, 9.0, 0.8, 2.0)
-	_mist(parent, at, Color(0.6, 0.75, 0.4, 0.55), 14, 1.8, 90.0, 0.8, 2.2, -0.3, 1.6, 3.2)
+	_threads(parent, at, Color(0.34, 0.42, 0.14, 0.95), 60, 0.9, Vector3.UP, 85.0, 2.0, 7.0, 9.0, 0.8, 2.0)
+	_gush(parent, at, Vector3.UP, Color(0.20, 0.27, 0.07), 1.5, 8, 88.0)
+	_mist(parent, at, Color(0.34, 0.43, 0.18, 0.42), 9, 1.5, 90.0, 0.8, 2.2, -0.3, 1.3, 2.6)
 	var flash := OmniLight3D.new()
 	flash.light_color = Color(0.7, 1.0, 0.45)
-	flash.light_energy = 3.0
+	flash.light_energy = 1.1
 	flash.omni_range = 7.0
 	parent.add_child(flash)
 	flash.global_position = at + Vector3(0.0, 0.5, 0.0)
@@ -762,6 +763,44 @@ static func white_sheet() -> QuadMesh:
 		_sheet_mesh.size = Vector2(1.25, 1.5)
 		_sheet_mesh.material = m
 	return _sheet_mesh
+
+static var _slime_mesh: QuadMesh
+
+## A gout of slime: a ragged sheet of it, one of four, that opens into holes and strings as
+## it goes (shaders/gush.gdshader). Its particles must be laid along the way they go
+## (particle_flag_align_y).
+static func slime_sheet() -> QuadMesh:
+	if _slime_mesh == null:
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/gush.gdshader")
+		m.set_shader_parameter("gouts", Look.mipped("res://art/textures/gush.png"))
+		_slime_mesh = QuadMesh.new()
+		_slime_mesh.size = Vector2.ONE
+		_slime_mesh.material = m
+	return _slime_mesh
+
+## Slime out of something that's been laid open: `amount` ragged sheets of it, about `size`
+## metres long, the way the blow went.
+static func gush(parent: Node, at: Vector3, dir: Vector3, color: Color, size: float, amount: int = 3, spread: float = 32.0) -> void:
+	if not ambient and not Net.fx_gate("gush", [at, dir, color, size, amount, spread]):
+		return
+	_gush(parent, at, dir, color, size, amount, spread)
+
+static func _gush(parent: Node, at: Vector3, dir: Vector3, color: Color, size: float, amount: int, spread: float) -> void:
+	var way := dir.normalized() if dir.length() > 0.01 else Vector3.UP
+	var p := emitter(parent, at, slime_sheet(), Color(color.r, color.g, color.b, 0.95), amount, 0.62, way, spread,
+		1.0 + 0.6 * size, 3.6 * sqrt(size), 7.0, 0.6 * size, 1.05 * size, true, true, 0.0, Vector3.ONE * 0.1 * size)
+	if p == null:
+		return
+	p.material_override = null
+	p.explosiveness = 1.0
+	var pm := p.process_material as ParticleProcessMaterial
+	pm.particle_flag_align_y = true
+	pm.angular_velocity_min = 0.0
+	pm.angular_velocity_max = 0.0
+	pm.damping_min = 2.5
+	pm.damping_max = 5.0
+	pm.scale_curve = sheet_grow()
 
 static func sheet_grow() -> CurveTexture:
 	if _sheet_grow == null:

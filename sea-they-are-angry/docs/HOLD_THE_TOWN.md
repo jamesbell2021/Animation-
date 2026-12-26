@@ -113,7 +113,9 @@ The point of it is the seven villagers (`HordeFolk`), not the ground.
   isn't (`CharacterRig.own_view`); everyone else still sees all of them. What a shot hits
   is still worked out on the flat, so looking a little high or low doesn't miss.
   (`scenes/world/eye_view.gd`; the story, played alone, has the same three on V.)
-- **It is meant to be a mess.** What's shot sprays; what's blown apart (a shotgun close
+- **It is meant to be a mess.** What's shot bursts open: the slime comes out in ragged
+  sheets that tear into strings and gobbets as they go (`shaders/gush.gdshader`), with
+  raw lumps among it; what's blown apart (a shotgun close
   up, a harpoon, a blast, the light) leaves only a stain, a smear thrown on from it and
   bits lying about, and those stay. A Bloated or a crab going up near you slimes the
   glass. `HordeGore` draws all of it from pooled emitters and three multimeshes.

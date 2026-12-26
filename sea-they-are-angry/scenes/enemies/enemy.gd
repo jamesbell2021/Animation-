@@ -1132,6 +1132,8 @@ func take_damage(amount: int, from_dir: Vector3 = Vector3.ZERO, source: Node = n
 		var at := global_position + Vector3(0.0, 1.1, 0.0)
 		FX.spray(get_parent(), at, from_dir, Color(0.55, 0.65, 0.45))
 		FX.impact(get_parent(), at - flat * 0.25, flat, Color(0.6, 0.7, 0.5), heavy)
+		if heavy or hp <= 0:
+			FX.gush(get_parent(), at, flat + Vector3(0.0, 0.25, 0.0), Color(0.22, 0.27, 0.09), 0.85 if hp <= 0 else 0.6, 3 if hp <= 0 else 2)
 		Audio.sfx("hit", global_position)
 		Audio.sfx("thunk", global_position, (2.0 if hp <= 0 else (0.0 if heavy else -3.0)), 0.1)
 		flash(FLASH_TIME * (1.6 if heavy or hp <= 0 else 1.0))

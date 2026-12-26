@@ -758,6 +758,8 @@ func _play_fx(name: String, a: Array) -> void:
 			FX.burst(_main, a[0])
 		"spray":
 			FX.spray(_main, a[0], a[1], a[2])
+		"gush":
+			FX.gush(_main, a[0], a[1], a[2], a[3], a[4], a[5])
 		"steam":
 			FX.steam(_main, a[0])
 		"embers":

@@ -29,6 +29,8 @@ found when we went through our own films a frame at a time.
   ones feel it less, and a crab hardly at all.
 - **Kicked, blasted and thrown**, they fold round the blow, turn over in the air and land like
   bodies.
+- **They burst properly.** Slime comes out of them in ragged wet sheets that tear into strings
+  and gobbets, with raw lumps in it. It used to stand out of them like a tuft of grass.
 - **The mad spin is gone.** Bodies came apart at the joints when they fell, and one hung up
   could wind an arm round itself like a propeller. Every joint now stops where a real one does.
 

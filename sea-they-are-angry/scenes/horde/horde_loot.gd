@@ -13,6 +13,8 @@ const MOST := 260
 const GLASS := ["seaglass_a", "seaglass_b", "seaglass_c"]
 ## How long one's in the air as it's dropped (s).
 const HOP := 0.55
+## They lie there bigger than life, to be seen from overhead; in the hand they're life size.
+const IN_HAND := 0.55
 const COLORS := {"xp": Color(0.35, 0.95, 0.85), "scrap": Color(0.95, 0.75, 0.35), "health": Color(0.95, 0.3, 0.3), "bomb": Color(1.0, 0.5, 0.15), "crate": Color(0.9, 0.9, 1.0)}
 
 var field: HordeField
@@ -164,4 +166,6 @@ func _move(it: Dictionary, node: Node3D, pos: Vector3, to: Fighter, delta: float
 		if hop > 0.7:
 			var b := (hop - 0.7) / 0.3
 			rest.y += 0.6 * b * (1.0 - b)
+	if it["kind"] != "crate":
+		node.scale = Vector3.ONE * lerpf(1.0, IN_HAND, float(it["lift"]))
 	node.global_position = rest + Vector3(0.0, 0.75 * float(it["lift"]), 0.0)
