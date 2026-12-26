@@ -218,11 +218,13 @@ func place(cam: Camera3D, body: Node3D, rig: CharacterRig, velocity: Vector3, ov
 		soon = minf(soon, lerpf(clear_to, space.cast_motion(q)[0], 0.75 if absf(ahead) < 0.4 else 0.45))
 	_dist = lerpf(_dist, soon, 1.0 - exp(-delta * 11.0)) if soon < _dist else move_toward(_dist, soon, delta * 1.3)
 	var short := ROOM - _dist * length
+	var clear := head.lerp(pos, minf(_dist, clear_to))
 	pos = head.lerp(pos, _dist)
 	if short > 0.0:
-		# (A smaller ball: it's touching the wall it was stopped by.)
+		# (Felt for with a smaller ball, from where the first one had room: it's touching the
+		# wall it was stopped by, and what a ball's in to begin with it goes straight through.)
 		ball.radius = 0.22
-		q.transform.origin = pos
+		q.transform.origin = clear
 		q.motion = Vector3(0.0, short * 1.15, 0.0)
 		pos += q.motion * space.cast_motion(q)[0]
 	for post: Array in Geo.slim.values():

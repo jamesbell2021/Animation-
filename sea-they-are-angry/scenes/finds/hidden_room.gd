@@ -430,6 +430,14 @@ func _build_roof() -> void:
 	mi.material_override = wall_mat
 	add_child(mi)
 	_above.append(mi)
+	# The vault as it's drawn, for the view from behind a keeper to stay under: it comes down a
+	# good way lower at the walls than the lid does.
+	var vault := ConcavePolygonShape3D.new()
+	vault.backface_collision = true
+	vault.set_faces(mi.mesh.get_faces())
+	var cs := CollisionShape3D.new()
+	cs.shape = vault
+	Geo.overhead(self).add_child(cs)
 
 # What stops a keeper (and the ground view's camera): the walls, a floor, a lid.
 func _build_shell(loop: PackedVector2Array) -> void:
@@ -455,18 +463,31 @@ func _build_shell(loop: PackedVector2Array) -> void:
 	Geo.box_shape(body, Vector3(size.x, 1.0, size.y), Vector3(mid.x, -0.5, mid.y))
 	Geo.box_shape(body, Vector3(size.x, 0.5, size.y), Vector3(mid.x, tall + 0.35, mid.y))
 
+var _days: Array = []
+
 ## Day, seen from inside: the way out. (Overhead, only as much of it as there's wall.)
 func daylight(at: Vector3, into: Vector3, w: float, h: float, energy: float = 1.8) -> void:
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color(0.80, 0.90, 1.0) * 1.15
+	# A hazy sky, brightest low down, and something greyer under it.
+	var haze := GradientTexture2D.new()
+	haze.gradient = Gradient.new()
+	haze.gradient.offsets = PackedFloat32Array([0.0, 0.34, 0.52, 0.66, 1.0])
+	haze.gradient.colors = PackedColorArray([Color(0.70, 0.83, 0.99), Color(0.86, 0.93, 1.0), Color(0.97, 0.98, 0.98), Color(0.74, 0.82, 0.85), Color(0.60, 0.68, 0.70)])
+	haze.fill_from = Vector2(0.0, 0.0)
+	haze.fill_to = Vector2(0.0, 1.0)
+	var mats: Array[StandardMaterial3D] = []
 	for part in 2:
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_texture = haze
+		mats.append(m)
 		var q := QuadMesh.new()
 		var lo := 0.0 if part == 0 else CUT
 		var hi := CUT if part == 0 else h
 		q.size = Vector2(w, hi - lo)
 		var mi := MeshInstance3D.new()
 		mi.mesh = q
+		m.uv1_scale = Vector3(1.0, (hi - lo) / h, 1.0)
+		m.uv1_offset = Vector3(0.0, 1.0 - hi / h, 0.0)
 		mi.material_override = m
 		mi.position = Vector3(at.x, (lo + hi) * 0.5, at.z)
 		mi.rotation.y = atan2(into.x, into.z)
@@ -476,8 +497,8 @@ func daylight(at: Vector3, into: Vector3, w: float, h: float, energy: float = 1.
 		else:
 			_above.append(mi)
 		add_child(mi)
+	_days.append([mats, lamp(at + into * 0.7 + Vector3(0.0, 1.0, 0.0), Color(0.68, 0.82, 1.0), energy, 4.6), energy])
 	_show_above(_down)
-	lamp(at + into * 0.7 + Vector3(0.0, 1.0, 0.0), Color(0.68, 0.82, 1.0), energy, 4.6)
 
 ## Beams and boards over people's heads: drawn on the ground, not from above.
 func overhead(k: MeshKit) -> void:
@@ -572,6 +593,11 @@ func environment(world: Environment) -> Environment:
 
 func _show_above(on: bool) -> void:
 	_down = on
+	# (Bright enough to be seen by from above, it burned the walls beside it white from close to.)
+	for d: Array in _days:
+		for m: StandardMaterial3D in d[0]:
+			m.albedo_color = Color.WHITE * (0.92 if on else 1.15)
+		(d[1] as OmniLight3D).light_energy = float(d[2]) * (0.34 if on else 1.0)
 	for g in _above:
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 
