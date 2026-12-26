@@ -58,6 +58,10 @@ const LAMP_EYE := Vector3(-0.31, -0.035, -0.50)
 const BELT := Vector3(-0.215, 0.985, -0.03)
 ## How far along the boathook the left hand takes it.
 const POLE_FORE := 0.44
+## How long a hand that's gone limp keeps hold (s); and how long after they've begun to get
+## up it's down by what it let go of.
+const KEEPS := 0.10
+const REACHES := 0.36
 const TURNS := [["spine", 0.4], ["chest", 0.6], ["neck", -0.45], ["head", -0.55]]
 ## Clips of the arms that want their right hand back for a moment.
 const TAKES := ["swing", "swing2", "swing3", "throw", "flare"]
@@ -88,6 +92,11 @@ var _held := {}
 var _bail: Pendulum
 var _in_fist: Node3D
 var _on_belt: Node3D
+## What was in their hand when they were knocked flat, while it lies where it fell.
+var _fallen: Dropped
+var _limp_t := 0.0
+var _rise_t := 0.0
+var _had := Transform3D.IDENTITY
 
 func _init(p_keeper: Player = null) -> void:
 	keeper = p_keeper
@@ -155,7 +164,10 @@ func _place(delta: float) -> void:
 	if k.outlined():
 		mask()
 	if thing == null or not thing.is_visible_in_tree() or away:
-		_let_go(delta, thing)
+		if _falls(delta, thing):
+			rig.grip("R", 0.0)
+		else:
+			_let_go(delta, thing)
 		_lamp(delta, true, away)
 		return
 	_w = move_toward(_w, 0.0 if taken else 1.0, delta * (16.0 if taken else 6.0))
@@ -290,6 +302,9 @@ func _put(thing: Node3D, at: Transform3D, w: float) -> void:
 func _drop_back(thing: Node3D) -> void:
 	if thing == null or not thing.top_level:
 		return
+	if _fallen != null and is_instance_valid(_fallen) and _fallen.thing == thing:
+		_pick_up()
+		return
 	thing.top_level = false
 	thing.transform = Transform3D(Basis.IDENTITY.scaled(_held.get(thing, Vector3.ONE)), Vector3.ZERO)
 
@@ -402,6 +417,43 @@ func _turn(delta: float, w: String) -> void:
 	for part: Array in TURNS:
 		keeper.rig.layer(part[0], Vector3(0.0, _side * float(part[1]), 0.0))
 
+# Knocked flat, what's in their hand falls out of it and lies where it lands till they're
+# getting up. (A boathook in a limp fist stood straight up out of him and down through the
+# beach.) True while it's out of their hand.
+func _falls(delta: float, thing: Node3D) -> bool:
+	var rig := keeper.rig
+	if _fallen != null and (not is_instance_valid(_fallen) or _fallen.thing != thing):
+		# (There's something else in hand now.)
+		_pick_up()
+	if rig.is_limp():
+		_rise_t = 0.0
+		if _fallen != null:
+			return true
+		if thing == null or not thing.is_visible_in_tree():
+			return false
+		if _limp_t <= 0.0 or thing.top_level:
+			_limp_t = 0.0
+			_back_in_hand(_was)
+			_had = thing.global_transform
+		_limp_t += delta
+		if _limp_t > KEEPS:
+			_fallen = Dropped.let_go(thing, keeper, rig.ragdoll_centre, _had, _limp_t - delta)
+		return _fallen != null
+	_limp_t = 0.0
+	if _fallen == null:
+		return false
+	_rise_t += delta
+	if rig.is_getting_up() and _rise_t < REACHES:
+		return true
+	if _fallen.come_back(delta, _fist_now()):
+		_fallen = null
+	return _fallen != null
+
+func _pick_up() -> void:
+	if is_instance_valid(_fallen):
+		_fallen.done()
+	_fallen = null
+
 func _let_go(delta: float, thing: Node3D) -> void:
 	if _w > 0.0 or (thing != null and thing.top_level):
 		_w = 0.0
@@ -431,6 +483,18 @@ func _lamp(_delta: float, free: bool, away: bool) -> void:
 	# Put by in the day.
 	if _bail.visible != lit:
 		_bail.visible = lit
+	_bail.ground = INF
+	if k.rig.is_ragdoll():
+		var under := k.rig.ragdoll_ground()
+		if under != Vector3.INF:
+			# On the ground by them, clear of the body on the side the belt has it: under it,
+			# it was dark.
+			_bail.ground = under.y
+			var long := k.rig.ragdoll_facing()
+			var off := _bail.global_position - k.rig.ragdoll_centre()
+			off -= long * off.dot(long)
+			off.y = 0.0
+			_bail.aside = (off.normalized() if off.length() > 0.03 else long.cross(Vector3.UP)) * maxf(0.01, 0.28 - off.length())
 	var fist := free and (not away or k._job_tool != "")
 	var want := _in_fist if fist else _on_belt
 	if _bail.get_parent() != want:

@@ -420,9 +420,23 @@ func _go() -> void:
 	check(g.phase == "won", "and once they're aboard they're away")
 	var dn = load("res://scenes/horde/horde.gd")
 	check(dn != null and g.has_method("to_crossing"), "with the crossing to follow")
+	var ground = load("res://scenes/util/terrain.gd")
+	# Down, the gun's out of their hands and on the stones beside them (it was simply gone);
+	# got up again, they have it.
+	f.gun = "shotgun"
+	f.global_position = Vector3(2.0, ground.height_at(2.0, 1.0), 1.0)
+	await _wait(5)
+	f.go_down()
+	await _wait(110)
+	var shot: Node3D = f._guns["shotgun"]
+	var lies: float = shot.global_position.y - f.global_position.y
+	check(f._fallen != null and shot.is_visible_in_tree() and absf(lies) < 0.25 and Vector2(shot.global_position.x - f.global_position.x, shot.global_position.z - f.global_position.z).length() < 3.5,
+		"a keeper who goes down drops their gun by them (%.0f cm up)" % (lies * 100.0))
+	f.get_up(1.0)
+	await _wait(70)
+	check(f._fallen == null and shot.is_visible_in_tree() and shot.global_position.y - f.global_position.y > 0.7, "and has it again when they're got up")
 	# From overhead you can see a keeper in the street behind the front row too, over its
 	# roofs, with their lantern turned up for the dark there.
-	var ground = load("res://scenes/util/terrain.gd")
 	for spot: Vector3 in [Vector3(3.6, 0.0, -9.6), Vector3(-9.0, 0.0, -10.5)]:
 		spot.y = ground.height_at(spot.x, spot.z) + 0.1
 		f.global_position = spot

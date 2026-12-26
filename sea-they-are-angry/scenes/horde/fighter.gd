@@ -515,11 +515,39 @@ func go_down() -> void:
 	revive = 0.0
 	firing = false
 	rolling = 0.0
-	_gun_pivot.visible = false
 	collision_layer = 0
+	_drop_gun()
 	if rig != null:
 		rig.ragdoll((Vector3(0.0, 1.0, 0.0) + (_push * 0.7).limit_length(5.0)) * rig.body_weight(), "chest")
 	died.emit(self)
+
+## The gun that was in their hands, while it lies where it fell.
+var _fallen: Dropped
+
+# It goes flying with them, and lies there till somebody has them up again.
+func _drop_gun() -> void:
+	var gm: Node3D = _guns[gun]
+	_hook.visible = false
+	if rig == null or not gm.is_visible_in_tree():
+		_gun_pivot.visible = false
+		return
+	var was := gm.global_transform
+	was.origin -= ((_push * 0.7).limit_length(3.0) + Vector3(0.0, 1.6, 0.0)) * 0.1
+	was.basis = was.basis.rotated(_pose.global_basis.x.normalized(), 0.22)
+	_fallen = Dropped.let_go(gm, self, rig.ragdoll_centre, was, 0.1)
+
+# Back up into the hands as they rise.
+func _take_up(delta: float) -> void:
+	var gm: Node3D = _guns[gun]
+	if not is_instance_valid(_fallen) or _fallen.thing != gm:
+		# (They've something else now.)
+		if is_instance_valid(_fallen):
+			_fallen.done()
+		_fallen = null
+		return
+	var at: Vector3 = LONG_GUNS[gun][0] if LONG_GUNS.has(gun) else GUN_AT
+	if _fallen.come_back(delta, _gun_pivot.global_transform * Transform3D(Basis.IDENTITY, at)):
+		_fallen = null
 
 func get_up(fraction: float = 0.5) -> void:
 	if not down:
@@ -580,6 +608,8 @@ func _show(delta: float, speed: float) -> void:
 	_light_the_way()
 	if down:
 		return
+	if _fallen != null:
+		_take_up(delta)
 	if rig != null and rig.is_ragdoll():
 		return
 	var aim_yaw := atan2(-aim.x, -aim.z)

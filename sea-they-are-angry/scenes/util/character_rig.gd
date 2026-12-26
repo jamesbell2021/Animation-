@@ -1132,6 +1132,10 @@ func melt(k: float) -> void:
 func is_ragdoll() -> bool:
 	return _ragdoll
 
+## All the weight gone out of it: not still reeling from the blow, nor on the way up.
+func is_limp() -> bool:
+	return _ragdoll and _rag_wait < 0.0 and not _getting_up
+
 func is_getting_up() -> bool:
 	return _getting_up
 
