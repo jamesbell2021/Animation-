@@ -556,6 +556,9 @@ func _process(delta: float) -> void:
 		_show_lens()
 	if game.picking() or _end != null:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	# Once it's over there's no more to tell them: what was up is on its way out (HordeEnd).
+	if _end != null:
+		return
 	_show_folk()
 	_arrows.queue_redraw()
 	# The top.
@@ -603,7 +606,7 @@ func _process(delta: float) -> void:
 	_banner_sub.modulate.a = a
 	_banner_dark.modulate.a = a
 	_hint.text = ""
-	if game.wave <= 1 and game.time < 26.0 and _end == null:
+	if game.wave <= 1 and game.time < 26.0:
 		_hint.text = "Left stick move · right stick aim and fire · LB boathook · RB kick · A roll · Y build · LT bomb" if HordeInput.on_pad(0) and game.seats.size() == 1 \
 			else ("WASD move · mouse aim · hold left button to fire · right button boathook · Q kick · Space roll · E the light · B build · F bomb · Tab gun · V view" if game.seats.size() == 1 else "")
 	for i in _seat.size():
@@ -630,7 +633,7 @@ func _show_seat(i: int, delta: float, _size: Vector2) -> void:
 	for n in 5:
 		((d["bombs"] as Array)[n] as Control).visible = n < f.bombs
 	var dot: Control = d["dot"]
-	dot.visible = game.cam.looking(i) and not f.down and not f.building and _end == null
+	dot.visible = game.cam.looking(i) and not f.down and not f.building
 	if dot.visible and f.eyes != null:
 		dot.position = r.get_center()
 	elif dot.visible:
@@ -638,7 +641,7 @@ func _show_seat(i: int, delta: float, _size: Vector2) -> void:
 	d["toast_t"] = maxf(0.0, float(d["toast_t"]) - delta)
 	(d["toast"] as Label).modulate.a = clampf(float(d["toast_t"]) / 0.4, 0.0, 1.0)
 	var down: Label = d["down"]
-	down.visible = f.down and _end == null
+	down.visible = f.down
 	if down.visible:
 		down.text = "DOWN" + ("  %d%%" % roundi(f.revive * 100.0) if f.revive > 0.0 else "")
 		down.size = Vector2(r.size.x, 40.0)

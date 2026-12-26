@@ -148,6 +148,7 @@ var _limps := 0
 
 func _ready() -> void:
 	name = "Swarm"
+	mark_hidden(1.0)
 
 # ---- bodies ----
 
@@ -331,6 +332,11 @@ static func _hidden_mat() -> ShaderMaterial:
 		_hidden_mt.shader = load("res://shaders/mob_hidden.gdshader")
 		_hidden_mt.set_shader_parameter("sea_level", Terrain.SEA_LEVEL)
 	return _hidden_mt
+
+## How strongly what's behind a house shows through it, as a red shape (0 to 1). Not at all
+## once it's over: the last look goes by above the roofs, and there's nobody left to warn.
+static func mark_hidden(k: float) -> void:
+	_hidden_mat().set_shader_parameter("color", Color(0.95, 0.25, 0.2, 0.5 * k))
 
 static func _eye_mesh() -> SphereMesh:
 	if _eye_m == null:

@@ -420,7 +420,7 @@ func _walk(v: Folk, dir: Vector3, speed: float, delta: float) -> void:
 
 func _show(v: Folk, delta: float) -> void:
 	var on := v.state != INSIDE and v.state != LOST
-	v.tag.visible = on
+	v.tag.visible = on and not game.over()
 	if v.rig == null:
 		return
 	v.rig.visible = on

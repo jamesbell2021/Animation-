@@ -573,8 +573,10 @@ func _show(delta: float, speed: float) -> void:
 	_see_through(delta)
 	_tag.modulate.a = 1.0
 	# (Nobody needs their own name over their head when there's nobody else.)
-	_tag.visible = down or game == null or game.fighters.size() > 1
-	_ring.visible = not down
+	# (Nobody's name or ring over the last look at the town.)
+	var on: bool = game == null or not game.over()
+	_tag.visible = on and (down or game == null or game.fighters.size() > 1)
+	_ring.visible = on and not down
 	_light_the_way()
 	if down:
 		return

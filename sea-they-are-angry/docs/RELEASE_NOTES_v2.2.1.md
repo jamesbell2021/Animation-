@@ -71,6 +71,8 @@ found when we went through our own films a frame at a time.
   flat spikes.
 - Chimney smoke seen from above is smoke, not two white discs, and slime only hits the glass
   when you're looking along the ground.
+- The last look at the town is clean: no names, no warnings, and no red shapes through the
+  roofs.
 
 ## Known
 

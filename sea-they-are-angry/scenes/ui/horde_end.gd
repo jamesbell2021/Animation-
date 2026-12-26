@@ -2,9 +2,8 @@ class_name HordeEnd
 extends Control
 ## How Hold the Town ends, played over the town itself rather than said in a box.
 ##
-## Held: the camera lets go of the keepers and climbs to look down the street to the
-## pier as first light comes up, the fog thins, the kirk bell rings and the street lamps
-## go off for the day; the log's hand writes the tally in the corner.
+## Away: the Mary Ann puts out past the pier, the camera backs off over the harbour, and the
+## town goes dark behind them from the kirk down; the log's hand writes the tally in the corner.
 ## Lost: the camera goes to the kirk. If the doors gave they come down; the street
 ## lamps go out one after another from the quay up, the fog closes in, and last the
 ## candles in the kirk windows.
@@ -82,6 +81,7 @@ func _ready() -> void:
 			tw.tween_property(c, "modulate:a", 0.0, 0.8)
 			tw.tween_callback(c.hide).set_delay(0.85)
 	if _stage:
+		create_tween().tween_method(func(k: float) -> void: Swarm.mark_hidden(k), 1.0, 0.0, 0.7)
 		_set_stage()
 	else:
 		_t = BUTTONS_AT
@@ -111,7 +111,13 @@ func _build() -> void:
 	elif folk:
 		texts.append("There was nobody left in Kirkhaven to hold it for.")
 	else:
-		texts.append("%s of the seven were still in the kirk." % _cap(COUNTS[clampi(int(game.folk.living()), 0, 12)]) if game.folk.living() != 1 else "One of the seven was still in the kirk.")
+		var left := int(game.folk.living())
+		if left >= game.folk.all.size():
+			texts.append("All seven were still in the kirk.")
+		elif left == 1:
+			texts.append("One of the seven was still in the kirk.")
+		else:
+			texts.append("%s of the seven were still in the kirk." % _cap(COUNTS[clampi(left, 0, 12)]))
 	texts.append("")  # the tally's line
 	if won:
 		texts.append("%s waves  ·  %s  ·  best run of %d  ·  score %d" % [_cap(COUNTS[clampi(int(game.wave), 0, 12)]), clock, int(game.best_combo), int(game.score)])

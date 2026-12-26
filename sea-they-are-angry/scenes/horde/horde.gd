@@ -383,7 +383,7 @@ func _physics_process(delta: float) -> void:
 		if cam.looking(i) and not HordeInput.on_pad(i):
 			hold = true
 	cam.capture(hold and phase != "won" and phase != "lost" and not picking())
-	if phase == "won" or phase == "lost":
+	if over():
 		return
 	time += delta
 	_show_doors()
@@ -453,7 +453,7 @@ func _read_controls() -> void:
 				c["fire"] = trigger
 		if pilot.is_valid():
 			c = pilot.call(self, f)
-		if phase == "won" or phase == "lost" or (hordehud != null and hordehud.blocking(i)):
+		if over() or (hordehud != null and hordehud.blocking(i)):
 			var pick: int = c["pick"]
 			c = HordeInput.blank()
 			c["pick"] = pick
@@ -736,7 +736,7 @@ func _on_fighter_down(f: Fighter) -> void:
 
 ## The kirk doors, struck (Swarm calls this).
 func take_hit(amount: float) -> void:
-	if phase == "won" or phase == "lost" or not authority():
+	if over() or not authority():
 		return
 	var was := kirk_hp
 	kirk_hp = maxf(0.0, kirk_hp - amount)
@@ -862,8 +862,11 @@ func to_crossing() -> void:
 	Players.wanted = clampi(seats.size(), 1, Players.MAX)
 	_to_escape()
 
+func over() -> bool:
+	return phase == "won" or phase == "lost"
+
 func _finish(won: bool) -> void:
-	if phase == "won" or phase == "lost":
+	if over():
 		return
 	phase = "won" if won else "lost"
 	for f in fighters:
@@ -1051,7 +1054,7 @@ func _build_mode(_delta: float) -> void:
 		if c["build"] and not f.down:
 			f.building = not f.building
 			Audio.sfx("ui_move", Vector3.INF, -8.0, 0.0)
-		if f.down or phase == "won" or phase == "lost":
+		if f.down or over():
 			f.building = false
 		if c["mend"] and not f.down:
 			_try_mend(f)
