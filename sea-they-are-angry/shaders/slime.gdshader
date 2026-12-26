@@ -17,6 +17,9 @@ varying flat vec2 cell;
 varying float age;
 varying float odd;
 varying vec3 wp;
+// How much it shines, and how near the eye it is (0 to 1).
+varying float shine;
+varying float by;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -61,12 +64,14 @@ void fragment() {
 	float graze = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	graze *= graze;
 	c = mix(c, vec3(dot(c, vec3(0.35, 0.5, 0.15))) * vec3(1.05, 0.95, 0.72), 0.35 * sunk);
-	ALBEDO = c * mix(1.0, 0.46, sunk) * mix(1.0, 0.7, dry) * mix(1.0, 0.45, graze * (1.0 - dry));
+	ALBEDO = c * mix(0.84, 0.43, sunk) * mix(1.0, 0.7, dry) * mix(1.0, 0.45, graze * (1.0 - dry));
 	ROUGHNESS = mix(0.10, 0.62, dry);
+	shine = mix(1.0, 0.35, sunk);
 	SPECULAR = mix(0.55, 0.25, dry);
 	// Close to, it has a skin: slow swells in it and a few blisters, that far off are only its
 	// shine. (By where it lies, not by the pool: ten on top of each other make one mess.)
 	float near = 1.0 - smoothstep(3.0, 16.0, -VERTEX.z);
+	by = near;
 	vec2 bend = vec2(0.0);
 	if (near > 0.0) {
 		vec2 q = wp.xz * 3.1;
@@ -85,9 +90,12 @@ void fragment() {
 
 void light() {
 	DIFFUSE_LIGHT += max(dot(NORMAL, LIGHT), 0.0) * ATTENUATION * LIGHT_COLOR / PI;
-	// Its shine is its own, held in: a street lamp slides over it and doesn't burn it white
-	// (the lamps' shine is turned nearly off from overhead, for the wet street's sake).
+	// Its shine is its own (the lamps' is turned nearly off from overhead, for the wet street's
+	// sake). From up there it's a few small glints, paler than the lamp they come from, and
+	// fewer as it sinks in: broad, and the lamp's own yellow, they made gold leaf of every pool
+	// under a street lamp. Close to, a lamp slides over it, and doesn't burn it white.
 	float h = max(dot(NORMAL, normalize(LIGHT + VIEW)), 0.0);
-	float tight = mix(160.0, 14.0, ROUGHNESS);
-	SPECULAR_LIGHT += min(pow(h, tight) * ATTENUATION * LIGHT_COLOR * (1.05 - ROUGHNESS) * 0.55, vec3(1.1));
+	float tight = mix(mix(420.0, 180.0, by), 14.0, ROUGHNESS);
+	vec3 pale = mix(LIGHT_COLOR, vec3(dot(LIGHT_COLOR, vec3(0.34, 0.33, 0.33))), mix(0.55, 0.30, by));
+	SPECULAR_LIGHT += min(pow(h, tight) * ATTENUATION * pale * (1.05 - ROUGHNESS) * 0.5, vec3(mix(0.5, 0.9, by))) * shine;
 }
