@@ -41,7 +41,7 @@ Both chapters are built and tested by script; neither has been played through by
 
 The work lives on branch `claude/windows-build-omarchy-d2b94k` of `jamesbell2021/Animation-`, in the `sea-they-are-angry/` folder. The repo also holds other projects (`neon-mega-tank/`, `animation-principles/`); leave them alone.
 
-`tools/tour.gd` renders a computer-played run frame by frame, with the HUD, for reviewing how it looks; `tools/screenshot.gd` takes a still; `tools/playtest.gd` plays nights with a bot for balance (`tools/playtest_harbour.gd` does Kirkhaven, `tools/playtest_kraken.gd` the last night); `tools/make_asset_list.py` rewrites `docs/ASSET_LIST.md`. `tools/pack_textures.py` (before an export) stores the pictures smaller and `tools/brand_exe.py` (after it) gives the Windows .exe its icon, name and version; `scripts/export_windows.sh` runs both. `tools/trailer/` films the page's videos, GIFs, screenshots and key art.
+`tools/tour.gd` renders a computer-played run frame by frame, with the HUD, for reviewing how it looks; `tools/screenshot.gd` takes a still; `tools/playtest.gd` plays nights with a bot for balance (`tools/playtest_harbour.gd` does Kirkhaven, `tools/playtest_kraken.gd` the last night); `tools/make_asset_list.py` rewrites `docs/ASSET_LIST.md`. `tools/pack_textures.py` (before an export) stores the pictures smaller and `tools/brand_exe.py` (after it) gives the Windows .exe its icon, name and version; `scripts/export_windows.sh` runs both, and `scripts/pack_itch.sh` makes the whole of both itch downloads, Windows and Linux. `tools/trailer/` films the page's videos, GIFs, screenshots and key art.
 
 To start the next session, open Claude Code in `sea-they-are-angry/` and say what you want; `docs/DESIGN.md` and this file are the map.
 

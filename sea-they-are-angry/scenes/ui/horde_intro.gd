@@ -322,8 +322,10 @@ func _words(delta: float, soak: float) -> void:
 		if n % 2 == 1:
 			Audio.sfx("type_key", Vector3.INF, -19.0, 0.1)
 	_line.visible_characters = -1 if n >= _line.text.length() else n
-	_line.add_theme_color_override("font_color", PENCIL.lerp(PALE, soak))
-	_line.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85 * soak))
+	# (Pencil on the paper; pale with a dark edge, which reads on either, from when it turns.)
+	var turned := smoothstep(0.18, 0.34, soak)
+	_line.add_theme_color_override("font_color", PENCIL.lerp(PALE, turned))
+	_line.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85 * turned))
 	_line.modulate.a = 1.0 - smoothstep(SOAK_TO - 0.4, SOAK_TO + 0.6, _t)
 	# Gone for the turn of the page.
 	if _own_cam:

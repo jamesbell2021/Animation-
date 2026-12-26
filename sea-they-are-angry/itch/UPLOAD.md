@@ -36,13 +36,12 @@ game cleanly.
 
 ## Making the next version's pack
 
-After a new build (`scripts/export_windows.sh` and the Linux export, as in `HANDOFF.md`):
-
-1. Give the Windows .exe its icon, name and version (Godot can only do that on Windows):
-   `python3 tools/brand_exe.py build/windows/SeaTheyAreAngry.exe`.
-2. Copy the new binaries and .pck into `build/itch/windows/` and `build/itch/linux/`, and
-   `itch/README.txt` into both (change the version in it first). The `licences/` there stay.
-3. Re-zip, or `butler push` again with the new `--userversion`.
+1. Change the version in `project.godot` (Application → Config → Version) and at the top of
+   `itch/README.txt`.
+2. `GODOT=/path/to/godot scripts/pack_itch.sh`. It builds both games, gives the Windows .exe
+   its icon, name and version, puts the README and the licences beside them, and makes the
+   two zips.
+3. Upload the zips, or `butler push` again with the new `--userversion`.
 4. If the game looks different, make the pictures and films again: `tools/trailer/README.md`.
 
 ## Before going public

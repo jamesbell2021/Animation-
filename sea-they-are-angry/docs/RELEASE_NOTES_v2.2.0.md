@@ -108,7 +108,8 @@ harbour light is worth waiting for, too.
 
 - **A gamepad works in every menu**: A presses, B goes back. It could move about in them and
   press nothing. And on the pier, leaning the rod with the right stick no longer casts it.
-- **Warnings fit the screen.** A long one ran off both sides of it.
+- **Warnings fit the screen.** A long one ran off both sides of it. And in the drawn opening
+  the pencil leaves room for the words, and the name stands clear of the shops' signs.
 - "Wave 7" and "The light is ready" are smaller, and higher up. There's no name over you
   when you're the only one playing, and names are smaller when there are more.
 - A soft dark along the top of the screen, so the wave and the seven can be read against
