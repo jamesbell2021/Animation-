@@ -479,6 +479,9 @@ func fire_shot(aim: Vector3) -> void:
 	var flash := OmniLight3D.new()
 	flash.light_color = Color(1.0, 0.8, 0.45)
 	flash.light_energy = 8.0
+	# (It lights the street. The wet stones at their feet don't throw it back: that was a hole
+	# burnt white in the picture, brighter than the flash.)
+	flash.light_specular = 0.03
 	flash.omni_range = 9.0
 	keeper.get_parent().add_child(flash)
 	flash.global_position = seen
