@@ -47,12 +47,19 @@ func _go() -> void:
 	Finds_.forget()
 	check(Net.join("127.0.0.1", "Ewan") == "", "joining 127.0.0.1")
 	check(await _until(func(): return Net.lobby.size() == 2, 3600), "in the host's lobby")
+	check(await _until(func(): return bool(Net.lobby[0].get("frenzy", false)), 600), "where it says it's to be the frenzy")
 	check(await _until(func(): return current_scene != null and current_scene.get("swarm") != null and current_scene.swarm != null and current_scene.is_node_ready(), 7200), "the town loads when the host starts")
 	var g = current_scene
 	g.pilot = _pilot
 	check(g.fighters.size() == 2 and g.seats.size() == 1 and g.seats[0].slot == 1, "two keepers; this machine plays the second")
 	check(HNet.is_client() and not g.authority() and g.swarm.puppet, "the host decides; the creatures here are its")
+	check(g.frenzy and g.swarm.frenzy, "at the host's pace")
+	check(await _until(func(): return not get_nodes_in_group("churn").is_empty(), 3600), "the sea boils here where it does there")
 	check(await _until(func(): return g.swarm.mobs.size() >= 1, 3600), "the host's creature shows here")
+	var up = g.swarm.mobs[0]
+	var low: float = up.body.global_position.y
+	check(low < 1.0, "coming up out of the water (%.1f m)" % low)
+	check(await _until(func(): return is_instance_valid(up.body) and up.body.global_position.y > 1.2, 1200), "till it stands on the quay")
 	check(await _until(func(): return g.swarm.kills >= 1, 3600), "and dies here when it dies there")
 	check(await _until(func(): return g.scrap == 50, 3600), "the crew's scrap comes from the host (%d)" % g.scrap)
 	var f = g.seats[0]

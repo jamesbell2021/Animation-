@@ -247,6 +247,13 @@ func _send_lobby() -> void:
 	if is_host():
 		_lobby.rpc(lobby)
 
+## The host, for Hold the Town: how fast they'll come, for everybody in the lobby to see.
+func set_pace(frenzy: bool) -> void:
+	if not is_host() or lobby.is_empty():
+		return
+	lobby[0]["frenzy"] = frenzy
+	_lobby.rpc(lobby)
+
 @rpc("any_peer", "reliable")
 func _hello(player_name: String) -> void:
 	if not is_host():

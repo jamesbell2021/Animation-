@@ -134,6 +134,7 @@ func _show() -> void:
 			if Net.is_host() and fast:
 				_label("Others join from their own Play on a network screen. Your address: %s" % _my_address(), 18, DIM)
 				_button("Start", func() -> void: Net.start_game(false))
+				_pace_button()
 			elif Net.is_host():
 				_label("The sea: %s. Others join from their own Play on the LAN screen." % Difficulty.NAMES[Run.next_difficulty], 18, DIM)
 				_button("Start a new run", func() -> void: Net.start_game(false))
@@ -141,12 +142,32 @@ func _show() -> void:
 				if not save.is_empty():
 					_button("Continue (night %d)" % int(save.get("night", 1)), func() -> void: Net.start_game(true))
 			else:
+				if fast:
+					var pace: Array = HordeGame.PACES[int(bool(Net.lobby[0].get("frenzy", false)))]
+					_label("%s. %s" % [pace[0], pace[1]], 18, DIM)
 				_label("Waiting for the host to start…", 20, DIM)
 			_button("Leave", _on_cancel)
 	_status = _label("", 18, Color(1.0, 0.55, 0.45))
 	var first := _first_button()
 	if first != null:
 		first.grab_focus.call_deferred()
+
+# The host's to choose; the others see it in the lobby.
+func _pace_button() -> void:
+	var b := _button("", func() -> void: pass)
+	var say := func() -> void:
+		b.text = "◀ %s ▶" % HordeGame.PACES[int(HordeGame.frenzy)][0]
+		b.tooltip_text = HordeGame.PACES[int(HordeGame.frenzy)][1]
+	var turn := func() -> void:
+		HordeGame.set_pace(not HordeGame.frenzy)
+		Net.set_pace(HordeGame.frenzy)
+		say.call()
+	b.pressed.connect(turn)
+	b.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev.is_action_pressed("ui_left") or ev.is_action_pressed("ui_right"):
+			turn.call()
+			b.accept_event())
+	say.call()
 
 func _my_address() -> String:
 	for a in IP.get_local_addresses():
@@ -166,6 +187,8 @@ func _on_host() -> void:
 		_show()
 		_status.text = err
 		return
+	if fast:
+		Net.set_pace(HordeGame.frenzy)
 	_view = "lobby"
 	_show()
 

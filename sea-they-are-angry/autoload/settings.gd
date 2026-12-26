@@ -74,6 +74,8 @@ var _defaults := {}
 ## Write a line to user://telemetry.jsonl for each event of a run (Telemetry). Off unless
 ## turned on here or with --telemetry; nothing is sent anywhere.
 var telemetry := false
+## The pace Hold the Town was last played at (HordeGame.frenzy): the title chooses it.
+var horde_frenzy := false
 
 func _ready() -> void:
 	# InputSetup has bound the defaults by now; remember them so they can be restored.
@@ -107,6 +109,7 @@ func _load() -> void:
 	palette = clampi(int(cf.get_value("access", "palette", palette)), 0, PALETTES.size() - 1)
 	ui_scale_idx = clampi(int(cf.get_value("access", "ui_scale", ui_scale_idx)), 0, UI_SCALES.size() - 1)
 	telemetry = bool(cf.get_value("access", "telemetry", telemetry))
+	horde_frenzy = bool(cf.get_value("hold", "frenzy", horde_frenzy))
 	if cf.has_section("controls"):
 		for a in cf.get_section_keys("controls"):
 			var code := str(cf.get_value("controls", a, ""))
@@ -130,6 +133,7 @@ func save() -> void:
 	cf.set_value("access", "palette", palette)
 	cf.set_value("access", "ui_scale", ui_scale_idx)
 	cf.set_value("access", "telemetry", telemetry)
+	cf.set_value("hold", "frenzy", horde_frenzy)
 	for a in binds:
 		cf.set_value("controls", a, binds[a])
 	cf.save(PATH)

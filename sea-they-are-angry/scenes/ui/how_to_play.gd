@@ -60,7 +60,7 @@ func _ready() -> void:
 func pages() -> Array:
 	var k := func(a: String) -> String: return Settings.key_name(a)
 	return [
-		["Hold the Town", "The fast game: keyboard and mouse, then a gamepad", [
+		["Hold the Town", "Keyboard and mouse, then a gamepad", [
 			["W A S D  ·  left stick", "Run"],
 			["Mouse  ·  right stick", "Aim: the keeper faces where you point"],
 			["Left button  ·  RT", "Fire, for as long as it's held (a pad also fires with the right stick pushed right over)"],
@@ -75,6 +75,7 @@ func pages() -> Array:
 			["V  ·  click the right stick", "Overhead, third person, first person"],
 			["T  ·  d-pad up", "Between waves, talk to one of the seven: hear them out, send them to the kirk early, or keep one by you. In a wave, shout at the slow ones to run"],
 			["1 2 3  ·  X Y B", "Take a knack when the crew gains a level"],
+			["", "Watch the sea: it boils where they're about to come up. Two paces, chosen on the title: the slow tide, shoulder to shoulder and no end of them, or the frenzy, fewer and running."],
 			["", "The dead leave sea-glass (the crew's levels) and scrap (to build with). Crates bring better guns. Keep the seven villagers out of the sea: whatever carries one off drops them if it's killed or kicked. Lose all seven, or have every keeper down, and it's over; but on the last night the town falls, and you run for the boat."],
 			["", "There are four things to find here too: walk over them. And somebody's boarded up the back of the pub."],
 		]],

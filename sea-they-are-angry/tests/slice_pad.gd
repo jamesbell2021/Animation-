@@ -56,7 +56,7 @@ func _go() -> void:
 	root.add_child(title)
 	await _frames(4)
 	check(_on() == "Hold the Town", "the title opens on Hold the Town (%s)" % _on())
-	for i in 3:
+	for i in 4:
 		await _press(JOY_BUTTON_DPAD_DOWN)
 	check(_on() == "The Story", "the d-pad goes down the menu (%s)" % _on())
 	await _press(JOY_BUTTON_A)
@@ -67,6 +67,18 @@ func _go() -> void:
 	var one := _on()
 	await _press(JOY_BUTTON_A)
 	check(title._fast_btn.has_focus() and _on() != one, "A on the number of players changes it (%s to %s)" % [one, _on()])
+	# How fast they come: the slow tide till somebody asks for the other, and remembered.
+	var game: GDScript = load("res://scenes/horde/horde.gd")
+	var set_ = root.get_node("Settings")
+	check(not game.frenzy and "tide" in title._pace_btn.text, "the slow tide, unless it's changed (%s)" % title._pace_btn.text)
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	await _press(JOY_BUTTON_DPAD_RIGHT)
+	check(title._pace_btn.has_focus() and game.frenzy and "frenzy" in title._pace_btn.text, "right on the pace makes it the frenzy (%s)" % title._pace_btn.text)
+	set_.horde_frenzy = false
+	set_._load()
+	check(set_.horde_frenzy, "and it's remembered")
+	await _press(JOY_BUTTON_A)
+	check(not game.frenzy and not set_.horde_frenzy, "A puts it back")
 	title.queue_free()
 	await _frames(3)
 

@@ -32,6 +32,7 @@ var _sound: AudioStreamPlayer3D
 static var _plane: PlaneMesh
 
 func _ready() -> void:
+	add_to_group("churn")
 	if _plane == null:
 		_plane = PlaneMesh.new()
 		_plane.size = Vector2.ONE

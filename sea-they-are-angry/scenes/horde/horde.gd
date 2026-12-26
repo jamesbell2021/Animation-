@@ -1151,6 +1151,16 @@ func show_bomb(from: Vector3, to: Vector3, by: int, real: bool) -> void:
 
 # ---- leaving ----
 
+## The two paces, as the title and the lobby have them (a word, and what it means).
+const PACES := [["The slow tide", "They come on at a walk, shoulder to shoulder, and there's no end of them."],
+	["The frenzy", "Not so many, and every one of them running."]]
+
+## Choose the pace, and remember it for the next time.
+static func set_pace(fast: bool) -> void:
+	frenzy = fast
+	Settings.horde_frenzy = fast
+	Settings.save()
+
 static func start(tree: SceneTree, people: int) -> void:
 	local_players = people
 	Run.active = false

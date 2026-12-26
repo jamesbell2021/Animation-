@@ -33,6 +33,11 @@ func _go() -> void:
 	load("res://scenes/finds/finds.gd").forget()
 	check(Net.host("Callum") == "", "hosting")
 	check(await _until(func(): return Net.lobby.size() == 2, 3600), "the other machine is in the lobby")
+	# This one likes it fast.
+	load("res://scenes/horde/horde.gd").frenzy = true
+	Net.set_pace(true)
+	for i in 30:
+		await physics_frame
 	Net.start_game(false)
 	check(await _until(func(): return current_scene != null and current_scene.get("swarm") != null and current_scene.swarm != null and current_scene.is_node_ready(), 3600), "the town loads")
 	var g = current_scene
@@ -42,6 +47,18 @@ func _go() -> void:
 	var other = g.fighters[1]
 	var x0: float = other.global_position.x
 	check(await _until(func(): return other.global_position.x > x0 + 2.0, 1800), "the other keeper walks (%.1f m east)" % (other.global_position.x - x0))
+	# The sea off the quay comes to the boil, and one climbs out of it.
+	var wall = g.field.fronts[0][0]
+	var up = g.swarm.come_ashore("drowned", (wall.from + wall.to) * 0.5, wall, false, 1.0)
+	g.boil(Vector3((wall.from + wall.to) * 0.5, -0.35, 8.0), Vector2(3.0, 1.3), 3.0)
+	check(up != null and up.state == 0, "one's on its way up the quay wall")
+	check(await _until(func(): return up.state != 0, 900) and up.pos.y > 1.2, "and over the top of it")
+	up.speed = 0.0
+	for i in 60:
+		await physics_frame
+	g.swarm.clear()
+	for i in 30:
+		await physics_frame
 	# Something for it to shoot.
 	var m = g.swarm.spawn("drowned", other.global_position + Vector3(7.0, 0.0, 0.0))
 	m.speed = 0.0

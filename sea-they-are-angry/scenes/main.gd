@@ -214,8 +214,9 @@ func _ready() -> void:
 		Run.quick_start = false
 		begin_run(true, Players.wanted)
 	elif OS.get_cmdline_user_args().has("--hold") and not _hold_asked:
-		# Straight into Hold the Town (godot --path . -- --hold [two]).
+		# Straight into Hold the Town (godot --path . -- --hold [two] [frenzy]).
 		_hold_asked = true
+		HordeGame.frenzy = OS.get_cmdline_user_args().has("frenzy")
 		HordeGame.start.call_deferred(get_tree(), 2 if OS.get_cmdline_user_args().has("two") else 1)
 	else:
 		_show_title()

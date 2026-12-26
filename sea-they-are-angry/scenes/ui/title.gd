@@ -31,6 +31,7 @@ var _main_box: VBoxContainer
 var _story_box: VBoxContainer
 var _story_first: Button
 var _fast_btn: Button
+var _pace_btn: Button
 var _logbook_btn: Button
 var _fast_note: Label
 var _fast_players := 1
@@ -67,9 +68,13 @@ func _ready() -> void:
 	box.add_child(gap)
 	# The fast game first; the story (and everything it needs choosing) behind one button.
 	_first = _button(box, "Hold the Town", _on_fast)
-	_first.tooltip_text = "Kirkhaven at night and the sea coming up over the quay in waves. Fast."
-	_fast_btn = _button(box, "", _cycle_fast)
+	_first.tooltip_text = "Kirkhaven at night, and the sea coming up over the quay in waves."
+	# (How many, and how fast they come: the same line's, so smaller.)
+	HordeGame.frenzy = Settings.horde_frenzy
+	_fast_btn = _button(box, "", _cycle_fast, 23)
 	_fast_btn.gui_input.connect(_on_fast_input)
+	_pace_btn = _button(box, "", _cycle_pace, 23)
+	_pace_btn.gui_input.connect(_on_pace_input)
 	_button(box, "Play on a network", _on_fast_lan).tooltip_text = "Up to four, each on a machine of their own."
 	_button(box, "The Story", func() -> void: _page(true))
 	_button(box, "An Evening's Fishing", _on_fishing).tooltip_text = "The end of the pier at Kirkhaven, the summer before. No guns. Mostly."
@@ -194,8 +199,20 @@ func _on_fast_input(ev: InputEvent) -> void:
 		_cycle_fast()
 		_fast_btn.accept_event()
 
+func _cycle_pace() -> void:
+	HordeGame.set_pace(not HordeGame.frenzy)
+	_update_fast()
+
+func _on_pace_input(ev: InputEvent) -> void:
+	if ev.is_action_pressed("ui_left") or ev.is_action_pressed("ui_right"):
+		_cycle_pace()
+		_pace_btn.accept_event()
+
 func _update_fast() -> void:
 	_fast_btn.text = "◀ %s ▶" % ["One player", "Two players, split screen"][_fast_players - 1]
+	var pace: Array = HordeGame.PACES[int(HordeGame.frenzy)]
+	_pace_btn.text = "◀ %s ▶" % pace[0]
+	_pace_btn.tooltip_text = pace[1]
 	HordeInput.configure(_fast_players)
 	var lines: Array[String] = []
 	for i in _fast_players:
@@ -212,7 +229,18 @@ func _on_fast_lan() -> void:
 	var lan := preload("res://scenes/ui/lan_lobby.gd").new()
 	lan.fast = true
 	add_child(lan)
-	lan.closed.connect(func() -> void: _first.grab_focus())
+	_aside(true)
+	lan.closed.connect(func() -> void:
+		_aside(false)
+		_update_fast()
+		_first.grab_focus())
+
+# The menu out of the way of a page laid over it.
+func _aside(away: bool) -> void:
+	var alpha := 0.0 if away else 1.0
+	_main_box.modulate.a = alpha
+	_story_box.modulate.a = alpha
+	_hint.modulate.a = alpha
 
 func _label(parent: Node, text: String, size: int, color: Color) -> Label:
 	var l := Label.new()
@@ -293,7 +321,10 @@ func _on_new() -> void:
 func _on_lan() -> void:
 	var lan := preload("res://scenes/ui/lan_lobby.gd").new()
 	add_child(lan)
-	lan.closed.connect(func() -> void: _story_first.grab_focus())
+	_aside(true)
+	lan.closed.connect(func() -> void:
+		_aside(false)
+		_story_first.grab_focus())
 
 func _on_logbook() -> void:
 	var book := preload("res://scenes/ui/logbook.gd").new()
