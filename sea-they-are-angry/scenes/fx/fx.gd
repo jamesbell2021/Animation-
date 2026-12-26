@@ -189,6 +189,8 @@ static func smoke(parent: Node, at: Vector3, color: Color, amount: int, lifetime
 		if thick:
 			p.set_instance_shader_parameter("clears", 0.2)
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# (The kraken's coming holds the world still. The sea goes on, and so does smoke.)
+		p.process_mode = Node.PROCESS_MODE_ALWAYS
 		var pm := p.process_material as ParticleProcessMaterial
 		pm.angle_min = -180.0
 		pm.angle_max = 180.0
@@ -768,13 +770,18 @@ static func funnel_smoke(parent: Node, at: Vector3) -> GPUParticles3D:
 
 ## Continuous chimney smoke: one thin stream, widening and leaning over as it goes.
 static func chimney_smoke(parent: Node, at: Vector3) -> GPUParticles3D:
-	_meshes()
-	var p := smoke(parent, at, Color(0.50, 0.50, 0.52, 0.50), 46, 6.5, Vector3(0.12, 1.0, 0.04).normalized(), 5.0, 0.62, 0.86, 0.05, 0.60, 0.95, true)
+	return _stream(smoke(parent, at, Color(0.50, 0.50, 0.52, 0.50), 46, 6.5, Vector3(0.12, 1.0, 0.04).normalized(), 5.0, 0.62, 0.86, 0.05, 0.60, 0.95, true), 0.16)
+
+## A diesel's exhaust: darker, quick out of the pipe and soon torn away.
+static func exhaust(parent: Node, at: Vector3) -> GPUParticles3D:
+	return _stream(smoke(parent, at, Color(0.42, 0.42, 0.45, 0.95), 48, 2.8, Vector3(0.12, 1.0, 0.04).normalized(), 7.0, 1.2, 1.7, 0.0, 0.42, 0.62, true), 0.55)
+
+static func _stream(p: GPUParticles3D, wind: float) -> GPUParticles3D:
 	if p:
 		p.set_instance_shader_parameter("wisp", 1.0)
 		# Off down the wind as it rises, and already going when it's first seen.
 		var pm := p.process_material as ParticleProcessMaterial
-		pm.gravity = Weather.WIND_DIR * 0.16 + Vector3(0.0, 0.03, 0.0)
+		pm.gravity = Weather.WIND_DIR * wind + Vector3(0.0, 0.03, 0.0)
 		var c := Curve.new()
 		c.max_value = 3.0
 		c.add_point(Vector2(0.0, 0.34))
@@ -783,7 +790,7 @@ static func chimney_smoke(parent: Node, at: Vector3) -> GPUParticles3D:
 		var t := CurveTexture.new()
 		t.curve = c
 		pm.scale_curve = t
-		p.preprocess = 6.5
+		p.preprocess = p.lifetime
 	return p
 
 ## Spray thrown up where swell hits the rocks.

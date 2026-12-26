@@ -207,8 +207,7 @@ func _set_running(want: bool) -> void:
 		_sound.play()
 		Audio.sfx("ignite", global_position, -10.0, 0.05)
 		if _exhaust == null:
-			_exhaust = FX.smoke(self, to_global(Vector3(0.6, HOUSE.y + 1.25, -0.8)), Color(0.17, 0.17, 0.18, 0.75),
-				24, 2.6, Vector3(0.1, 1.0, 0.05).normalized(), 9.0, 0.9, 1.5, 0.12, 0.3, 0.62, true)
+			_exhaust = FX.exhaust(self, to_global(Vector3(0.6, HOUSE.y + 1.25, -0.8)))
 	else:
 		_sound.stop()
 		_draw.clear()
