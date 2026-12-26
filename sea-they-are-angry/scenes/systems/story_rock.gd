@@ -181,6 +181,7 @@ func _on_phase(p: int) -> void:
 		Cycle.Phase.DAWN:
 			for v in _living():
 				v.fighting = false
+				v.huddled = false
 				v.place(_camp_spot(v), "about")
 				v.outlook = _among()
 			if not Run.diary_read and Rescue.nights_left() <= DIARY_NIGHTS_LEFT and Rescue.nights_left() > 0:
@@ -195,6 +196,7 @@ func _stand_to() -> void:
 		var a := deg_to_rad(lerpf(205.0, 335.0, float(i) / float(maxi(folk.size() - 1, 1))))
 		var at := Vector3(sin(a) * 3.1, 0.0, cos(a) * 3.1)
 		v.fighting = true
+		v.huddled = true
 		v.place(at, "about")
 		# (Out to where it will come from.)
 		v.outlook = Vector3(68.0, 0.0, 4.0)
@@ -354,6 +356,10 @@ func _look_up() -> void:
 		main.director.let_go()
 	_cine = Camera3D.new()
 	_cine.fov = 48.0
+	_cine.cull_mask &= ~CharacterRig.marks_bit(0)
+	# (Achievements wait till it's all told.)
+	_cine.add_to_group("hush")
+	KrakenCine.names(main, false)
 	main.add_child(_cine)
 	_cine.global_position = CINE_FROM
 	_cine.look_at(CINE_LOOK, Vector3.UP)

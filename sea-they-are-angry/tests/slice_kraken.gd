@@ -19,6 +19,65 @@ func _wait(frames: int) -> void:
 	for i in frames:
 		await physics_frame
 
+# One of its two set pieces, by hand (they don't play headless).
+func _cine(main: Node, kr: Node3D, story: Node, dying: bool) -> Node:
+	var c = load("res://scenes/ui/kraken_cine.gd").new()
+	c.main = main
+	c.kraken = kr
+	c.story = story
+	c.dying = dying
+	main.add_child(c)
+	return c
+
+func _names_showing(main: Node) -> int:
+	var n := 0
+	for l: Label3D in main.find_children("*", "Label3D", true, false):
+		n += 1 if l.no_depth_test and l.layers != 0 else 0
+	return n
+
+# Its camera isn't in the ground, the sea or a wall, and that point's in the picture.
+func _in_the_open(cam: Camera3D) -> bool:
+	var p := cam.global_position
+	if p.y < maxf(Terrain.height_at(p.x, p.z), Terrain.SEA_LEVEL) + 0.5:
+		return false
+	var q := PhysicsShapeQueryParameters3D.new()
+	var ball := SphereShape3D.new()
+	ball.radius = 0.25
+	q.shape = ball
+	q.transform.origin = p
+	q.collision_mask = 1
+	return cam.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+# Its coming, watched all through.
+func _cine_rise(main: Node, kr: Node3D) -> void:
+	var names0 := _names_showing(main)
+	var mode0: int = main.director.process_mode
+	var c = _cine(main, kr, null, false)
+	check(paused and names0 > 0 and _names_showing(main) == 0 and not main.hud.visible, "as it comes the world holds still, and no names (%d) or cards are in the way" % names0)
+	var open := true
+	var seen := [0, 0]
+	var of := [0, 0]
+	var lit := false
+	for i in 200000:
+		await process_frame
+		if not is_instance_valid(c) or c._done:
+			break
+		if c._going:
+			Engine.time_scale = 1.0
+		open = open and _in_the_open(c._cam)
+		var body = kr.body
+		if c._t > c.RISE_CUT + 1.2:
+			var shot := 0 if c._t < c.RISE_CUT2 else 1
+			of[shot] += 1
+			if c._cam.is_position_in_frustum(kr.global_position + Vector3(0.0, 0.5 + 3.0 * body.risen, 0.0)):
+				seen[shot] += 1
+		for sl: Searchlight in get_nodes_in_group("searchlights"):
+			lit = lit or (sl.is_lit() and Geo.flat_dist(sl.aim_point(), kr.global_position) < 3.0)
+	check(open, "wherever its camera stands is out in the open")
+	check(of[0] > 0 and of[1] > 0 and seen == of, "and it's in the picture, from out at sea and from the wire (%s of %s frames)" % [seen, of])
+	check(lit, "a searchlight has found it")
+	check(not paused and _names_showing(main) == names0 and main.hud.visible and main.director.process_mode == mode0 and kr.phase == "camp_east", "then everything's as it was, and it has turned on the camp")
+
 func _go() -> void:
 	if FileAccess.file_exists("user://run.json"):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://run.json"))
@@ -89,6 +148,7 @@ func _go() -> void:
 		if v.fighting and Vector2(v.global_position.x, v.global_position.z).length() < 4.0 and v.global_position.y > Terrain.CRAG_TOP - 1.0:
 			on_crag += 1
 	check(on_crag == living.size() and living.size() == 6, "the last dusk: the survivors stand with the keepers on the crag")
+	check(living.all(func(v): return v.huddled and not v._label.visible), "and there's no heap of names over them")
 	cyc._enter(cyc.Phase.NIGHT)
 	cyc.running = false
 	check(story.kraken == null, "it has not come yet")
@@ -99,12 +159,24 @@ func _go() -> void:
 	var stages: Array = []
 	kr.stage_changed.connect(func(n: int) -> void: stages.append(n))
 	Engine.time_scale = 6.0
+	await _cine_rise(main, kr)
 	for i in 3000:
 		await physics_frame
 		if kr.phase == "camp_east":
 			break
 	Engine.time_scale = 1.0
 	check(kr.phase == "camp_east" and kr.body.risen > 0.9 and kr.stage == 1 and stages == [1], "and turns on the camp: stage 1, it takes the camp")
+	var sides: PackedFloat32Array = main._sea_mat.get_shader_parameter("beast_round")
+	var wide := 0.0
+	var narrow := 99.0
+	for r in sides:
+		wide = maxf(wide, r)
+		narrow = minf(narrow, r)
+	check(float(main._sea_mat.get_shader_parameter("beast_white")) > 0.3 and wide < 9.0 and narrow > 2.0, "the sea breaks white all round it, %.1f to %.1f m out" % [narrow, wide])
+	var arms_up := 0
+	for p: Vector3 in main._sea_mat.get_shader_parameter("beast_arms"):
+		arms_up += 1 if p.z > 0.0 else 0
+	check(arms_up >= 3, "and round its arms where they come up through it (%d)" % arms_up)
 	check(kr.camp_had >= 3, "what is left of the camp stands when it comes (%d)" % kr.camp_had)
 
 	# Stage 1: fire drives an arm back over the wire.
@@ -398,11 +470,41 @@ func _go() -> void:
 	root.get_node("Achievements").forget()
 	kr._hurt(kr.hp)
 	check(kr.phase == "dying", "its strength gone, it dies")
+	var cine = _cine(main, kr, story, true)
+	var beacon: Lamp = main.lighthouse.lamp
+	var open := true
+	var beam := [0, 0]
+	var there := [0, 0]
 	Engine.time_scale = 6.0
+	for i in 200000:
+		await process_frame
+		if story.done or not is_instance_valid(cine):
+			break
+		open = open and _in_the_open(cine._cam)
+		if beacon.is_lit() and cine._t > 1.0:
+			beam[1] += 1
+			# On its face, or on the water where it was.
+			var fwd: Vector3 = -beacon._light.global_transform.basis.z
+			var off := fwd.angle_to(kr.global_position - beacon.global_position)
+			for e: Vector3 in kr.body.eye_points():
+				off = minf(off, fwd.angle_to(e - beacon.global_position))
+			beam[0] += 1 if off < deg_to_rad(10.0) else 0
+		if kr.body.risen > 0.3:
+			there[1] += 1
+			there[0] += 1 if cine._cam.is_position_in_frustum(kr.global_position + Vector3(0.0, 0.5 + 2.0 * kr.body.risen, 0.0)) else 0
+	check(open and there[1] > 0 and there[0] == there[1], "its end's in the picture all the way down (%d of %d frames), from out in the open" % there)
+	check(beam[1] > 0 and beam[0] == beam[1], "with the light held on it (%d of %d)" % beam)
 	for i in 4000:
 		await physics_frame
-		if story.done:
+		if story._cine != null:
 			break
+	await _wait(12)
+	for i in 2400:
+		await physics_frame
+		if float(main._sea_mat.get_shader_parameter("beast_white")) <= 0.0:
+			break
+	check(float(main._sea_mat.get_shader_parameter("beast_white")) <= 0.0, "the white water it left settles")
+	check(story._cine != null and story._cine.current and story._cine.is_in_group("hush") and _names_showing(main) == 0 and not main.hud.visible, "then the last look at the sky: no names, no cards, and achievements wait")
 	Engine.time_scale = 1.0
 	check(story.done and not run.active and _ended == "" and root.get_node("SaveSys").chapter_done(1), "the story is finished")
 	check(main._lighting[0]["bg"] == StoryRock.CLEAR_DAY["bg"], "and the sky is clearing blue")

@@ -412,7 +412,19 @@ func _go() -> void:
 	check(fresh.hud_mode == 1, "slim is saved and read back")
 	fresh.free()
 	told = await _hud_key(true, true)
+	# A long warning goes on as many lines as it needs, between the cards.
+	hud.warn("It can't abide the light! The focused beam in its eyes, and hit it with everything!")
+	await process_frame
+	await process_frame
+	var big: Label = hud._warn_label
+	var small := big.get_theme_font_size("font_size")
+	var over := big.get_line_count() * big.get_line_height()
+	var stays: float = hud._warn_t
+	check(big.get_line_count() in [2, 3] and small < 52 and over < 170 and big.get_minimum_size().x <= big.size.x + 0.5, "a long warning fits (%d lines of %d, %d high)" % [big.get_line_count(), small, over])
+	var clear_of: Rect2 = hud._report_card.get_global_rect()
+	check(big.get_global_rect().position.x >= clear_of.position.x + 396.0 and big.get_global_rect().end.x <= hud.get_viewport().get_visible_rect().size.x - 396.0, "clear of the cards at either side (%s)" % big.get_global_rect())
 	hud.warn("A warning.")
+	check(big.get_theme_font_size("font_size") == 52 and stays > hud._warn_t, "and a short one's as big as ever, and gone sooner (%.1f s, %.1f)" % [hud._warn_t, stays])
 	hud.report("A night held.", ["And its log."], 3.0)
 	await process_frame
 	await process_frame

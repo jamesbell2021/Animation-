@@ -28,6 +28,14 @@ uniform vec4 shore_rect_2 = vec4(9000.0, 9000.0, 1.0, 1.0);
 // the rect the picture covers.
 uniform sampler2D rocks : filter_linear, repeat_disable;
 uniform vec4 rocks_rect = vec4(9000.0, 9000.0, 1.0, 1.0);
+// Something alive standing in it (the kraken; SeaWaves.stand_beast): its middle (x, z), the
+// cos and sin of the way it's turned, how far out its side is all round (from its back round
+// by its left), each arm where it comes up through the water (x, z, how thick), and how much
+// white water it's making (0: it isn't there).
+uniform vec4 beast_at = vec4(0.0, 0.0, 1.0, 0.0);
+uniform float beast_round[24];
+uniform vec3 beast_arms[8];
+uniform float beast_white = 0.0;
 // The rowing boat (RowingBoat): its place (x, z), the cos and sin of its heading, and
 // its half length and half beam. The sea isn't drawn inside its hull, so it stays dry.
 uniform vec4 boat_at = vec4(0.0, 0.0, 1.0, 0.0);
@@ -192,6 +200,37 @@ void fragment() {
 			foam = max(foam, smoothstep(0.26, 0.02, abs(o - 0.04)) * (0.4 + 0.6 * f2.r) * 0.8);
 		}
 	}
+	float hollow = 0.0;
+	// Round something alive in it: what it throws up, torn and always on the move, and the lace
+	// dragged out over the water from it.
+	if (beast_white > 0.001) {
+		vec2 d = world_pos.xz - beast_at.xy;
+		if (dot(d, d) < 900.0) {
+			vec2 q = vec2(beast_at.z * d.x - beast_at.w * d.y, beast_at.w * d.x + beast_at.z * d.y);
+			float turn = (atan(q.x, q.y) / (2.0 * SEA_PI) + 1.0) * 24.0;
+			int i = int(turn);
+			float o = length(d) - mix(beast_round[i % 24], beast_round[(i + 1) % 24], fract(turn));
+			// (The arms make less of it.)
+			for (int j = 0; j < 8; j++) {
+				o = min(o, (length(world_pos.xz - beast_arms[j].xy) - beast_arms[j].z) * 1.8);
+			}
+			o += (sea_noise(still * 0.8 + vec2(sea_t * 0.5, 0.0)) - 0.5) * 1.6 + (sea_noise(still * 2.3 - vec2(0.0, sea_t * 0.9)) - 0.5) * 0.8;
+			// It spreads outwards: the same foam twice over, each starting again while the other's
+			// at its strongest.
+			vec2 out_ = d / max(length(d), 0.1);
+			float a = fract(sea_t * 0.4);
+			float b = fract(sea_t * 0.4 + 0.5);
+			vec3 g = mix(texture(foam_tex, still * 0.42 + 0.37 - out_ * b * 0.45).rgb, texture(foam_tex, still * 0.42 - out_ * a * 0.45).rgb, 1.0 - abs(1.0 - 2.0 * a));
+			float g_lace = clamp(g.g * 0.8 + f2.g * 0.4, 0.0, 1.0);
+			float c = smoothstep(0.5 + 2.6 * beast_white, -0.3, o) * (0.45 + 0.42 * beast_white);
+			float g_thick = g.r * 0.6 + f2.r * 0.4;
+			foam = max(foam, smoothstep(1.0 - c, 1.35 - c, g_thick * 0.75 + g_lace * 0.4) * smoothstep(0.0, 0.15, c));
+			// (Heaped and hollowed, not a sheet of it.)
+			hollow = smoothstep(0.1, 0.6, c) * (1.0 - smoothstep(0.25, 0.75, g_thick * 0.6 + g_lace * 0.5));
+			float drain = smoothstep(1.5 + 6.0 * beast_white, 0.2, o) * 0.85 * smoothstep(0.0, 0.2, beast_white);
+			foam = max(foam, smoothstep(1.02 - drain, 1.3 - drain, g_lace + 0.18 * g.b) * 0.75 * smoothstep(0.02, 0.25, drain));
+		}
+	}
 	// Whitecaps: only on crests, only when it blows, and streaks of spume down the wind.
 	float crest = smoothstep(0.16 + 0.28 * st, 0.30 + 0.60 * st, lift + (r1.b - 0.5) * 0.14);
 	float cap = crest * smoothstep(0.12, 0.55, st) * smoothstep(3.0, 9.0, sd) * calm;
@@ -213,7 +252,7 @@ void fragment() {
 	col = mix(col, crest_color * (1.0 - st * 0.35), clamp(through, 0.0, 0.8));
 	// The shadow under a wave that's standing up.
 	col *= 1.0 - 0.4 * clamp(big * shelter * (0.3 + st), 0.0, 1.0) * smoothstep(0.62, 0.84, age) * smoothstep(0.94, 0.84, age) * smoothstep(6.0, 1.5, sd) * smoothstep(-0.2, 0.8, sd);
-	vec3 white_c = foam_color * mix(0.8, 1.0, thick);
+	vec3 white_c = foam_color * mix(0.8, 1.0, thick) * (1.0 - 0.62 * hollow);
 	ALBEDO = mix(col, white_c, foam);
 
 	vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));

@@ -28,7 +28,8 @@ var _label: Label3D
 var _yaw := 0.0
 ## Standing with the keepers on the last night: in the open, but nothing's prey.
 var fighting := false
-## Sitting in a huddle with the rest of them (the Escape): no name over them, they'd be a heap.
+## In a huddle with the rest of them (sitting on the Escape's deck, standing round the tower on
+## the last night): no name over them, they'd be a heap.
 var huddled := false:
 	set(on):
 		huddled = on

@@ -17,18 +17,28 @@ uniform float wet = 0.0;
 uniform float clock = 0.0;
 /// Only the head itself breathes and hangs, not its lids and beak.
 uniform float soft = 0.0;
+/// How high the sea stands round it (world y), in twelve places from its back round by its
+/// left side (KrakenBody._step_white): it breaks white there.
+const int PLACES = 12;
+uniform float water[12];
 
 varying vec3 at;
+varying float over;
 
 void vertex() {
 	vec3 v = VERTEX;
 	float bag = smoothstep(-1.2, 5.0, v.z) * smoothstep(-0.2, 3.2, v.y) * soft;
-	VERTEX += NORMAL * (0.16 * breath * bag);
+	// (Out from the middle of the bag, not along the skin's own normals: they part at every
+	// seam in the skin, and so did the skin, till you could see through it.)
+	VERTEX += normalize(v - vec3(0.0, 1.4, 2.4)) * (0.16 * breath * bag);
 	VERTEX += drag * bag * bag;
 	// Weed hangs and swings.
 	float hang = UV2.x * soft;
 	VERTEX += (vec3(sin(clock * 1.3 + v.x * 2.0), 0.0, cos(clock * 1.1 + v.z * 2.0)) * 0.14 + drag * 0.8) * hang;
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float round = (atan(v.x, v.z - 1.5) / TAU + 1.0) * float(PLACES);
+	int i = int(round);
+	over = soft > 0.5 ? at.y - mix(water[i % PLACES], water[(i + 1) % PLACES], fract(round)) : 100.0;
 }
 
 float hash(vec2 p) {
@@ -41,6 +51,8 @@ float grain(vec2 p) {
 	vec2 u = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
+
+#include "res://shaders/froth.gdshaderinc"
 
 void fragment() {
 	vec4 t = texture(albedo_tex, UV);
@@ -56,7 +68,10 @@ void fragment() {
 	ALBEDO = mix(t.rgb * pale, vec3(0.55, 0.64, 0.68), run * 0.2);
 	ROUGHNESS = mix(t.a, 0.14, max(run, wet * 0.3));
 	SPECULAR = 0.45;
-	RIM = 0.35;
+	// (Smooth from edge to edge, a strap of weed as wet as the skin was a white tube.)
+	float grown = 1.0 - step(0.5, m.a);
+	ROUGHNESS = mix(ROUGHNESS, max(ROUGHNESS, 0.6), grown);
+	RIM = 0.35 * (1.0 - 0.8 * grown);
 	RIM_TINT = 0.5;
 	// (Its own colours lit up, so the shape of it still shows.)
 	EMISSION = (t.rgb * 0.9 + vec3(0.05, 0.047, 0.04)) * flash;
@@ -66,4 +81,8 @@ void fragment() {
 	float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	ALBEDO *= 1.0 + 1.2 * above;
 	EMISSION += vec3(0.040, 0.062, 0.084) * above * (0.10 + edge * edge);
+	float white = froth(over, at.xz, clock, 0.75);
+	ALBEDO = mix(ALBEDO, FROTH, white);
+	ROUGHNESS = mix(ROUGHNESS, 0.9, white);
+	EMISSION *= 1.0 - white;
 }

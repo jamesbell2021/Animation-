@@ -1,11 +1,13 @@
 class_name KrakenCine
 extends CanvasLayer
-## The kraken's two set pieces, staged the way a creature feature stages its monster:
-## the camera down at a man's height in a boat off the shore, a long lens, the thing filling the
-## frame from below while the lightning shows it, and the picture held on it.
+## The kraken's two set pieces, staged the way a creature feature stages its monster: a few
+## shots, cut on the lightning, and what's in them held back till the last.
 ##
-##   KrakenCine.rise(main, kraken)          as it comes up off the holm
-##   KrakenCine.death(main, kraken, story)  as it goes down by the light
+##   KrakenCine.rise(main, kraken)          as it comes up off the holm: the searchlights on
+##       empty water; its back, from out at sea, coming up between you and the camp's lights;
+##       and then its eyes, through the wire
+##   KrakenCine.death(main, kraken, story)  as it goes down by the light: the tower and the
+##       beam in its eyes; then from behind it, till there's only the tower left standing
 ##
 ## StoryRock calls each once. The rise holds the world still (the tree is paused, as it
 ## is for the diary's pages; only the kraken and the weather move) for the six seconds
@@ -16,6 +18,10 @@ extends CanvasLayer
 
 const BAR := 0.115
 const PALE := Color(0.92, 0.94, 0.96)
+## When they cut to the next shot (s): on a flash.
+const RISE_CUT := 1.7
+const RISE_CUT2 := 4.5
+const DEATH_CUT := 3.5
 
 var main: Node
 var kraken: Node3D
@@ -38,6 +44,10 @@ var _kraken_mode := Node.PROCESS_MODE_INHERIT
 var _director_mode := Node.PROCESS_MODE_INHERIT
 var _hud_was := true
 var _from := Vector3.ZERO
+# It has turned on the camp: a moment more, and back to the keepers.
+var _going := false
+## It's dying where it should be, at the light.
+var _by_light := false
 var _rng := RandomNumberGenerator.new()
 
 static func rise(p_main: Node, p_kraken: Node3D) -> KrakenCine:
@@ -75,21 +85,28 @@ func _ready() -> void:
 	if hud != null:
 		_hud_was = hud.visible
 		hud.visible = false
-	# Where the camera stands: off the south shore, as low over the water as a man in a
-	# boat, a little to one side, the land it is coming for between it and the lens.
-	# (The shore itself is all huts and wire: there is no clear sight of it from there.)
+	names(main, false)
 	var kp := kraken.global_position
-	var at := Vector2(kp.x, kp.z) + (Vector2(-9.0, 33.0) if not dying else Vector2(-5.5, 25.0))
+	_by_light = dying and Vector2(kp.x, kp.z).distance_to(Kraken.LIGHT_AT) < 7.0
+	# (If it dies somewhere else, one long shot from the south of it, as low over the water as
+	# a man in a boat.)
+	var at := Vector2(kp.x, kp.z) + Vector2(-5.5, 25.0)
 	_from = Vector3(at.x, maxf(Terrain.height_at(at.x, at.y), Terrain.SEA_LEVEL) + 1.5, at.y)
 	_cam = Camera3D.new()
 	_cam.fov = 40.0
-	_cam.far = 320.0
+	_cam.far = 600.0
+	# (No rings round anybody's feet.)
+	_cam.cull_mask &= ~CharacterRig.marks_bit(0)
 	main.add_child(_cam)
 	_cam.process_mode = Node.PROCESS_MODE_ALWAYS
 	_cam.current = true
 	if dying:
-		_flashes = [[0.05, 1.0], [0.3, 0.6], [3.4, 0.5]]
-		_cues = [[0.3, "thunder", -4.0], [3.7, "thunder", -10.0], [6.4, "sting_rise", -6.0]]
+		_flashes = [[0.05, 1.0], [0.3, 0.6], [DEATH_CUT - 0.05, 1.0], [DEATH_CUT + 0.2, 0.5]]
+		_cues = [[0.3, "thunder", -4.0], [DEATH_CUT + 0.3, "thunder", -6.0], [6.4, "sting_rise", -6.0]]
+		var lamp = _lamp()
+		if lamp != null:
+			lamp.mode = Lamp.Mode.FOCUSED
+			lamp._apply_mode()
 	else:
 		# The world holds its breath; the kraken does not.
 		_kraken_mode = kraken.process_mode
@@ -97,9 +114,9 @@ func _ready() -> void:
 		if not get_tree().paused:
 			get_tree().paused = true
 			_paused_here = true
-		_flashes = [[1.7, 1.0], [1.95, 0.7], [4.5, 0.9], [4.7, 0.5]]
-		_cues = [[0.2, "sting_deep", -2.0], [2.0, "thunder", -3.0], [4.8, "thunder", -5.0]]
-		_line.text = "\"It came up on the ninth night, the size of the holm.\""
+		_flashes = [[RISE_CUT - 0.05, 1.0], [RISE_CUT + 0.25, 0.7], [RISE_CUT2 - 0.05, 1.0], [RISE_CUT2 + 0.2, 0.5]]
+		_cues = [[0.2, "sting_deep", -2.0], [RISE_CUT + 0.2, "thunder", -3.0], [RISE_CUT2 + 0.2, "thunder", -5.0]]
+		_line.text = "\"It came up on the ninth night, the size of the holm.\"   November 1944"
 		if kraken.has_signal("phase_changed"):
 			kraken.connect("phase_changed", _on_phase)
 	_frame(0.0)
@@ -129,8 +146,8 @@ func _build() -> void:
 
 func _on_phase(p: String) -> void:
 	# It has turned on the camp: hold on the roar a moment, then back to the keepers.
-	if p != "rise" and not _done:
-		_t = maxf(_t, 99.0)
+	if p != "rise" and not _done and not _going:
+		_going = true
 		get_tree().create_timer(1.1, true, false, true).timeout.connect(_end)
 
 func _input(event: InputEvent) -> void:
@@ -155,13 +172,13 @@ func _process(delta: float) -> void:
 			_hand_over()
 		elif _t > 18.0:
 			_end()
-	elif _t > 9.5 and _t < 99.0:
+	elif _t > 9.5 and not _going:
 		_end()
 
 func _frame(delta: float) -> void:
 	var size := Vector2(get_viewport().get_visible_rect().size)
 	var u := size.y / 900.0
-	var t := _t if _t < 99.0 else 7.0
+	var t := _t
 	# The bars close in.
 	var bar := BAR * size.y * smoothstep(0.0, 0.6, _t)
 	_bars[0].position = Vector2.ZERO
@@ -195,13 +212,97 @@ func _frame(delta: float) -> void:
 	var kp := kraken.global_position
 	var body = kraken.get("body")
 	var risen := float(body.get("risen")) if body != null and body.get("risen") != null else (0.0 if dying else 1.0)
-	var k := smoothstep(0.0, 1.0, clampf(t / 8.0, 0.0, 1.0))
-	var toward := (Vector3(kp.x, _from.y, kp.z) - _from).normalized()
-	var tremble := Vector3(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-1.0, 1.0), 0.0) * (0.03 + 0.05 * _flash_a)
-	_cam.global_position = _from + toward * 4.5 * k + tremble
-	var look_y := lerpf(1.5, 8.5, smoothstep(0.35, 1.0, risen)) if not dying else lerpf(2.0, 9.0, smoothstep(0.0, 1.0, risen))
-	_cam.look_at(Vector3(kp.x, kp.y + look_y, kp.z), Vector3.UP)
-	_cam.fov = lerpf(46.0, 40.0, k)
+	var tremble := Vector3(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-1.0, 1.0), 0.0) * (0.02 + 0.05 * _flash_a)
+	var at: Vector3
+	var on: Vector3
+	var lens: float
+	if dying and _by_light:
+		_hold_lamp(delta, kp)
+		if t < DEATH_CUT:
+			# The tower, the beam in its eyes, and all its arms going.
+			var k := t / 4.6
+			at = Vector3(-5.0, 13.5, 19.0).lerp(Vector3(-2.0, 12.6, 15.5), k)
+			on = Vector3(7.0, 10.6, 0.0).lerp(Vector3(9.0, 10.0, -1.0), k)
+			lens = 45.0
+		else:
+			# From behind it, over the sound: it goes down, and the light's left standing.
+			var k := smoothstep(0.0, 1.0, clampf((t - DEATH_CUT) / 7.0, 0.0, 1.0))
+			at = Vector3(34.5, 5.4, -6.4).lerp(Vector3(32.0, 5.0, -5.4), k)
+			on = Vector3(14.0, 5.6, -2.0).lerp(Vector3(12.0, 6.4, -1.6), k)
+			lens = lerpf(50.0, 46.0, k)
+	elif dying:
+		var k := smoothstep(0.0, 1.0, clampf(t / 8.0, 0.0, 1.0))
+		at = _from + (Vector3(kp.x, _from.y, kp.z) - _from).normalized() * 4.5 * k
+		on = kp + Vector3(0.0, lerpf(2.0, 9.0, smoothstep(0.0, 1.0, risen)), 0.0)
+		lens = lerpf(46.0, 40.0, k)
+	elif t < RISE_CUT:
+		# Under the guard tower, down by the water: its light out over nothing.
+		_turn_lights(delta, kp + Vector3(3.0 * sin(t * 1.4 - 1.6), 0.0, 4.0 - 2.0 * t), 2.5)
+		var k := t / RISE_CUT
+		at = kp + Vector3(-6.8, 1.5, 18.6).lerp(Vector3(-7.0, 1.4, 17.6), k)
+		on = kp + Vector3(-1.4, 4.9, 0.0)
+		lens = 48.0
+	else:
+		_turn_lights(delta, kp + Vector3(0.0, lerpf(0.0, 4.6, smoothstep(0.1, 0.9, risen)), 0.0), 5.0)
+		if t < RISE_CUT2:
+			# From out at sea: the holm and all its lights, and its back coming up between.
+			var k := (t - RISE_CUT) / (RISE_CUT2 - RISE_CUT)
+			at = kp + Vector3(16.6, 4.7, 8.6).lerp(Vector3(14.8, 4.4, 7.7), k)
+			on = kp + Vector3(-5.8, 3.6, -0.9).lerp(Vector3(-5.2, 4.2, -0.7), k)
+			lens = 48.0
+		else:
+			# From just inside the wire: it's looking at you.
+			var k := clampf((t - RISE_CUT2) / 3.6, 0.0, 1.0)
+			at = kp + Vector3(-10.3, 2.95, -4.6).lerp(Vector3(-9.95, 2.9, -4.3), k)
+			on = kp + Vector3(0.0, lerpf(4.6, 5.2, k), 0.0)
+			lens = lerpf(58.0, 53.0, k)
+	_cam.global_position = at + tremble
+	_cam.look_at(on, Vector3.UP)
+	_cam.fov = lens
+
+func _lamp() -> Lamp:
+	var tower = main.get("lighthouse") if is_instance_valid(main) else null
+	var lamp = tower.get("lamp") if tower != null else null
+	return lamp if lamp is Lamp and lamp.is_lit() and not lamp.is_smothered() else null
+
+# The searchlights near enough to reach it, turned out over the water: on nothing, and then
+# on what comes up through it.
+func _turn_lights(delta: float, on: Vector3, sharp: float) -> void:
+	for sl: Searchlight in get_tree().get_nodes_in_group("searchlights"):
+		if sl.global_position.distance_to(on) < Searchlight.MAX_RANGE - 6.0:
+			sl.look_to(on, delta, sharp)
+
+# If the lamp's burning it's held on it to the end: in its eyes, and then on the water
+# where it was. (Nobody else is turning it: the run's over the moment it starts to die.)
+func _hold_lamp(delta: float, kp: Vector3) -> void:
+	var lamp := _lamp()
+	if lamp == null:
+		return
+	var eyes: Array = kraken.body.eye_points()
+	var to := kp
+	if not eyes.is_empty():
+		to = Vector3.ZERO
+		for e: Vector3 in eyes:
+			to += e / float(eyes.size())
+	to.y = maxf(to.y, Terrain.SEA_LEVEL)
+	var d := to - lamp.global_position
+	var k := 1.0 - exp(-7.0 * delta)
+	lamp.yaw = lerp_angle(lamp.yaw, atan2(-d.x, -d.z), k)
+	lamp.set_tilt(lerpf(lamp.tilt_deg, -rad_to_deg(atan2(-d.y, Vector2(d.x, d.z).length())), k))
+	lamp._pivot.rotation.y = lamp.yaw
+
+## The names over people's heads: off for a set piece (and on again).
+static func names(p_main: Node, on: bool) -> void:
+	for l: Label3D in p_main.find_children("*", "Label3D", true, false):
+		# (Not what's painted on a wall.)
+		if not l.no_depth_test:
+			continue
+		if on and l.has_meta("layers_was"):
+			l.layers = l.get_meta("layers_was")
+			l.remove_meta("layers_was")
+		elif not on and not l.has_meta("layers_was"):
+			l.set_meta("layers_was", l.layers)
+			l.layers = 0
 
 # The sky's own light on it, from over the camera's shoulder.
 func _light_it(k: float) -> void:
@@ -219,6 +320,8 @@ func _end() -> void:
 		return
 	_done = true
 	_restore()
+	if is_instance_valid(main):
+		names(main, true)
 	if _cam != null and is_instance_valid(_cam):
 		_cam.queue_free()
 	if _was_cam != null and is_instance_valid(_was_cam):
@@ -231,7 +334,8 @@ func _end() -> void:
 		hud.visible = _hud_was
 	_close()
 
-# The last look at the sky is StoryRock's: leave its camera and its bare screen be.
+# The last look at the sky is StoryRock's: leave its camera and its bare screen be (and
+# nobody's name over their head).
 func _hand_over() -> void:
 	if _done:
 		return

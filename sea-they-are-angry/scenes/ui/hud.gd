@@ -37,6 +37,9 @@ const FONT := 18
 const MSG_TIME := 2.5
 const MSG_FADE := 0.6
 const WARN_TIME := 3.0
+const WARN_SIZE := 52
+const WARN_LONG := 38
+const WARN_WIDE := 740.0
 const REPORT_TIME := 7.0
 const REPORT_WIDTH := 344.0
 const RED := Color(1.0, 0.35, 0.3)
@@ -249,12 +252,16 @@ func _ready() -> void:
 	_msg_label = _bottom_label(root, -134.0, FONT)
 	_msg_label.add_theme_color_override("font_color", AMBER)
 
-	_warn_label = _label(root, 52)
+	_warn_label = _label(root, WARN_SIZE)
 	Fonts.use_title(_warn_label)
 	_warn_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_warn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_warn_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_warn_label.offset_top = -160.0
+	# (Clear of the cards at either side.)
+	_warn_label.offset_left = 800.0 - WARN_WIDE * 0.5
+	_warn_label.offset_right = -(800.0 - WARN_WIDE * 0.5)
+	_warn_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_warn_label.visible = false
 	# What there is to read (the night's log, a page of somebody's diary): a card at the left,
 	# under the light's. The middle of the screen is kept for the game.
@@ -1057,11 +1064,15 @@ func _say(text: String) -> void:
 	# Longer messages stay up long enough to read.
 	_msg_t = MSG_TIME + maxf(0.0, float(text.length() - 50)) * 0.04
 
+# (One that won't go on a line across the middle is set smaller, on as many as it needs.)
 func _show_warning(text: String) -> void:
 	_warn_label.text = Settings.keys_in(text)
+	var wide := _warn_label.get_theme_font("font").get_string_size(_warn_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, WARN_SIZE).x
+	_warn_label.add_theme_font_size_override("font_size", WARN_SIZE if wide <= WARN_WIDE else WARN_LONG)
 	_warn_label.visible = true
 	_warn_label.modulate.a = 1.0
-	_warn_t = WARN_TIME
+	# (Long enough to be read.)
+	_warn_t = maxf(WARN_TIME, 1.2 + 0.05 * float(_warn_label.text.length()))
 
 ## A centred warning, used by the foghorn alarms.
 func warn(text: String) -> void:

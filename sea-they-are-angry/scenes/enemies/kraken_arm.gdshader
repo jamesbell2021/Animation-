@@ -27,6 +27,8 @@ uniform float clock = 0.0;
 uniform float wound = 0.8;
 uniform float raw = 0.0;
 uniform vec3 raw_color : source_color = vec3(0.45, 1.0, 0.5);
+/// How high the sea stands where it comes up through it (world y): it breaks white there.
+uniform float water = -100.0;
 
 // Metres along it from the wound, and how far round it across its back and up.
 varying vec3 skin;
@@ -89,6 +91,8 @@ float grain(vec2 p) {
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 
+#include "res://shaders/froth.gdshaderinc"
+
 void fragment() {
 	vec4 t = texture(albedo_tex, UV);
 	vec3 n = texture(normal_tex, UV).xyz * 2.0 - 1.0;
@@ -130,4 +134,8 @@ void fragment() {
 	float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	ALBEDO *= 1.0 + 1.2 * above;
 	EMISSION += vec3(0.040, 0.062, 0.084) * above * (0.10 + edge * edge);
+	float white = froth(at.y - water, at.xz, clock, 0.4) * step(-50.0, water);
+	ALBEDO = mix(ALBEDO, FROTH, white);
+	ROUGHNESS = mix(ROUGHNESS, 0.9, white);
+	EMISSION *= 1.0 - white;
 }

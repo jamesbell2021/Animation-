@@ -154,6 +154,13 @@ func _physics_process(delta: float) -> void:
 	if _aim == Vector3.INF:
 		_aim = target
 	_aim = _aim.lerp(target, 1.0 - exp(-delta * AIM_SHARPNESS))
+	var r := _point()
+	generator.set_draw(self, DRAW_FOCUSED if mode == Lamp.Mode.FOCUSED else DRAW_WIDE)
+	_sweep(delta, r, current_angle())
+
+# The drum turned to where it's aimed, and its light and beam made to reach there. Gives how
+# far that is.
+func _point() -> float:
 	if _aim.distance_to(global_position) > 0.5:
 		_head.look_at(_aim, Vector3.UP)
 	var bonus := REFLECT_RANGE if Research.has("reflectors") else 0.0
@@ -162,11 +169,17 @@ func _physics_process(delta: float) -> void:
 	_light.spot_angle = a
 	_light.spot_range = r
 	_shape_cone(r, a)
-	var level := generator.power_level()
+	var level := generator.power_level() if generator != null else 1.0
 	_light.light_energy = ENERGY * level * (1.4 if mode == Lamp.Mode.FOCUSED else 1.0)
 	_cone_mat.set_shader_parameter("intensity", CONE_INTENSITY * level)
-	generator.set_draw(self, DRAW_FOCUSED if mode == Lamp.Mode.FOCUSED else DRAW_WIDE)
-	_sweep(delta, r, a)
+	return r
+
+## A set piece turns it, with the game held (KrakenCine): over to there, this briskly.
+func look_to(point: Vector3, delta: float, sharp: float) -> void:
+	if not _on:
+		return
+	_aim = point if _aim == Vector3.INF else _aim.lerp(point, 1.0 - exp(-delta * sharp))
+	_point()
 
 # The beam's cone, this long and this wide. (Setting its size builds the mesh again, so
 # only when there's a difference anyone could see.)
@@ -200,17 +213,7 @@ func _net_step(delta: float) -> void:
 	if _aim == Vector3.INF:
 		_aim = _net_aim
 	_aim = _aim.lerp(_net_aim, 1.0 - exp(-delta * Net.FOLLOW))
-	if _aim.distance_to(global_position) > 0.5:
-		_head.look_at(_aim, Vector3.UP)
-	var bonus := REFLECT_RANGE if Research.has("reflectors") else 0.0
-	var r := clampf(global_position.distance_to(_aim) + 7.0 + bonus, 10.0, MAX_RANGE + bonus)
-	var a := current_angle()
-	_light.spot_angle = a
-	_light.spot_range = r
-	_shape_cone(r, a)
-	var level := generator.power_level() if generator != null else 1.0
-	_light.light_energy = ENERGY * level * (1.4 if mode == Lamp.Mode.FOCUSED else 1.0)
-	_cone_mat.set_shader_parameter("intensity", CONE_INTENSITY * level)
+	_point()
 
 # The nearest living creature in its sector and reach, for clockwork tracking.
 func _track() -> Node3D:

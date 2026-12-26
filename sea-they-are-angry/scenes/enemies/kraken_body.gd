@@ -164,6 +164,22 @@ class Arm:
 	var lay := 0.0
 	var bent := 0.0
 
+## Its side, measured all round at so many heights up it (metres, its own frame), out from a
+## middle that's this far back from where it turns.
+const SIDES := 24
+const LEVELS := 24
+const SIDE_LOW := -2.7
+const SIDE_STEP := 0.4
+const MIDDLE := 1.5
+## In how many places round it the head's told how high the sea is.
+const PLACES := 12
+static var _sides: Array[PackedFloat32Array] = []
+var _round := PackedFloat32Array()
+var _through := PackedVector3Array()
+var _water := PackedFloat32Array()
+var _white := 0.0
+var _was_white := false
+
 ## 0 under the water, 1 fully up.
 var risen := 0.0
 ## Tunable: read once, when the body is built.
@@ -230,6 +246,9 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_step(delta)
+
+func _exit_tree() -> void:
+	SeaWaves.stand_beast(Vector2.ZERO, 0.0, _round, _through, 0.0)
 
 # ---- what the fight asks of it ----
 
@@ -432,6 +451,7 @@ func _build_head() -> void:
 	_head_mat.set_shader_parameter("soft", 1.0)
 	var mantle := _part("head", _head_mat, _head)
 	mantle.extra_cull_margin = 2.0
+	_measure(mantle.mesh)
 	# The beak, two halves on one hinge.
 	var mouth := Node3D.new()
 	mouth.position = BEAK_AT + BEAK_DIR.normalized() * 0.15
@@ -658,6 +678,7 @@ func _step(delta: float) -> void:
 		_step_arm(i, delta)
 		_step_mark(_arms[i], delta)
 	_show(delta)
+	_step_white(delta)
 	if not _landed.is_empty():
 		var landed := _landed
 		_landed = []
@@ -1649,6 +1670,73 @@ func _show_pieces(delta: float) -> void:
 		d["speed"] = speed
 		(d["mat"] as ShaderMaterial).set_shader_parameter("spine", out)
 		(d["inst"] as MeshInstance3D).custom_aabb = box.grow(1.5)
+
+# ---- the sea breaking white round it ----
+
+# How far out its side is, all round, at each height up it: the line the water makes round it
+# is wherever the sea has got to. Measured once, off the model.
+func _measure(mesh: Mesh) -> void:
+	_round.resize(SIDES)
+	_through.resize(ARMS)
+	_water.resize(PLACES)
+	if mesh == null or not _sides.is_empty():
+		return
+	for k in LEVELS:
+		var row := PackedFloat32Array()
+		row.resize(SIDES)
+		_sides.append(row)
+	for s in mesh.get_surface_count():
+		var points: PackedVector3Array = mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
+		for v in points:
+			var k := clampi(roundi((v.y - SIDE_LOW) / SIDE_STEP), 0, LEVELS - 1)
+			var i := posmod(roundi(atan2(v.x, v.z - MIDDLE) / TAU * float(SIDES)), SIDES)
+			_sides[k][i] = maxf(_sides[k][i], Vector2(v.x, v.z - MIDDLE).length())
+	# (No spikes where a strand of weed sticks out, and no gaps.)
+	for k in LEVELS:
+		var row := _sides[k]
+		var eased := row.duplicate()
+		for i in SIDES:
+			eased[i] = 0.25 * row[posmod(i - 1, SIDES)] + 0.5 * row[i] + 0.25 * row[(i + 1) % SIDES]
+		_sides[k] = eased
+
+# It churns the sea white as it moves, and the white lies there a while after it has gone.
+func _step_white(delta: float) -> void:
+	var want := 0.0
+	if _pivot.visible:
+		want = maxf(0.42, maxf(1.0 if _rise_dir != 0.0 else 0.0, maxf(0.8 * _roar, 0.9 * _rear))) * smoothstep(0.05, 0.35, risen)
+	_white = move_toward(_white, want, delta * (0.9 if want > _white else 0.17))
+	if _white <= 0.0 or _sides.is_empty():
+		if _was_white:
+			_was_white = false
+			SeaWaves.stand_beast(Vector2.ZERO, 0.0, _round, _through, 0.0)
+		return
+	_was_white = true
+	var f := clampf((Terrain.SEA_LEVEL - _head.global_position.y - SIDE_LOW) / SIDE_STEP, 0.0, float(LEVELS) - 1.001)
+	var k := int(f)
+	for i in SIDES:
+		_round[i] = maxf(lerpf(_sides[k][i], _sides[k + 1][i], f - float(k)), _round[i] - delta * 1.1)
+	var mid := _pivot.global_transform * Vector3(0.0, 0.0, MIDDLE)
+	var yaw := _pivot.global_rotation.y
+	# How high the water is round it, and at each arm: a few of them each frame.
+	for j in range(_frame % 3, PLACES, 3):
+		var a := TAU * float(j) / float(PLACES)
+		var out := Vector3(sin(a), 0.0, cos(a)).rotated(Vector3.UP, yaw) * _round[j * SIDES / PLACES]
+		_water[j] = Terrain.SEA_LEVEL + SeaWaves.height(mid.x + out.x, mid.z + out.z)
+	_head_mat.set_shader_parameter("water", _water)
+	for i in ARMS:
+		var arm := _arms[i]
+		_through[i] = Vector3(0.0, 0.0, -100.0)
+		if not arm.showing or arm.spine.is_empty():
+			arm.mat.set_shader_parameter("water", -100.0)
+			continue
+		for r in range(1, SPINE):
+			if arm.spine[r - 1].y < Terrain.SEA_LEVEL and arm.spine[r].y >= Terrain.SEA_LEVEL:
+				var p := arm.spine[r]
+				_through[i] = Vector3(p.x, p.z, lerpf(1.0, 0.15, float(r) / float(SPINE - 1)) * arm.bent)
+				if posmod(i, 3) == _frame % 3:
+					arm.mat.set_shader_parameter("water", Terrain.SEA_LEVEL + SeaWaves.height(p.x, p.z))
+				break
+	SeaWaves.stand_beast(Vector2(mid.x, mid.z), yaw, _round, _through, _white)
 
 # ---- water and spray ----
 # Every machine makes its own (the body is only looks), so none of it goes over the network.

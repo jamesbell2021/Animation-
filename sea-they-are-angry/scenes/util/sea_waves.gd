@@ -23,6 +23,8 @@ static var wind_t := 0.0
 
 # Where the shores are: [rect, picture of the distance off], up to three of them.
 static var _maps: Array = []
+## The sea's own material in the place just built.
+static var _mat: ShaderMaterial
 ## How much sea gets into this place, and how far down z the open sea starts.
 static var _shelter := 1.0
 static var _open_from := Vector2(1e5, 1e5 + 1.0)
@@ -37,6 +39,7 @@ static func tick(delta: float, storm: float) -> void:
 ## (a call)], and give the sea's material the same.
 static func set_place(mat: ShaderMaterial, shores: Array, shelter: float = 1.0, open_from: Vector2 = Vector2(1e5, 1e5 + 1.0)) -> void:
 	_maps = []
+	_mat = mat
 	_shelter = shelter
 	_open_from = open_from
 	RenderingServer.global_shader_parameter_set("sea_shelter", Vector3(shelter, open_from.x, open_from.y))
@@ -71,6 +74,20 @@ static func stand_rocks(mat: ShaderMaterial, rect: Rect2, rocks: Array[Vector3])
 					img.set_pixel(i, j, Color(d, 0.0, 0.0))
 	mat.set_shader_parameter("rocks", ImageTexture.create_from_image(img))
 	mat.set_shader_parameter("rocks_rect", Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
+
+## Something alive standing in the sea, for it to break white round (the kraken): its middle,
+## the way it's turned (radians), how far out its side is in 24 directions (from its back
+## round by its left), where each arm comes up through the water (x, z, how thick; up to 8),
+## and how much of it there is (0: none, it isn't there).
+static func stand_beast(at: Vector2, yaw: float, sides: PackedFloat32Array, arms: PackedVector3Array, white: float) -> void:
+	if _mat == null:
+		return
+	_mat.set_shader_parameter("beast_white", white)
+	if white <= 0.0:
+		return
+	_mat.set_shader_parameter("beast_at", Vector4(at.x, at.y, cos(yaw), sin(yaw)))
+	_mat.set_shader_parameter("beast_round", sides)
+	_mat.set_shader_parameter("beast_arms", arms)
 
 static func shelter_at(p: Vector2) -> float:
 	return lerpf(_shelter, 1.0, smoothstep(_open_from.x, _open_from.y, p.y))
