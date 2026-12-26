@@ -91,8 +91,8 @@ const THROW_UP := 2.6
 const THROW_FALL := 14.0
 ## The chest kick: how hard it sends them (m/s along and up), what it does to them, and
 ## how long they lie where they land (what's only been thrown is up sooner).
-const KICK_SPEED := 11.5
-const KICK_UP := 6.4
+const KICK_SPEED := 12.5
+const KICK_UP := 5.2
 const KICK_FALL := 17.0
 const KICK_DMG := 18
 const KICK_LAND_DMG := 14
@@ -711,6 +711,62 @@ func _animate(delta: float) -> void:
 		if (m.id + _tick) % (m.seen if m.seen > 0 else 4) == 0:
 			m.anim.advance(m.anim_t)
 			m.anim_t = 0.0
+			if m.kind != "crab" and m.state < Mob.FLYING and (m.carry >= 0 or (puppet and folk != null and folk.carried_by(m.id) >= 0)):
+				_hold(m)
+
+# One of the seven over its right shoulder: its neck bent out of their way, and that arm up
+# round the backs of their legs. (Over the top of whatever its clip has it do.)
+func _hold(m: Mob) -> void:
+	var sk := m.skel
+	if sk == null:
+		return
+	var arm := sk.find_bone("upper_arm.R")
+	var fore := sk.find_bone("forearm.R")
+	var hand := sk.find_bone("hand.R")
+	if arm < 0 or fore < 0 or hand < 0:
+		return
+	var b := m.body.global_basis.orthonormalized()
+	var fwd := -b.z
+	_twist(sk, sk.find_bone("chest"), Quaternion(fwd, -0.12))
+	_twist(sk, sk.find_bone("neck"), Quaternion(fwd, -0.42))
+	var at := sk.global_transform
+	var s := at * sk.get_bone_global_pose(arm).origin
+	var e := at * sk.get_bone_global_pose(fore).origin
+	var h := at * sk.get_bone_global_pose(hand).origin
+	var long := s.distance_to(e) + e.distance_to(h)
+	var to := s + (fwd * 0.62 + Vector3.DOWN * 0.30 + b.x * 0.16) * long
+	# (Its elbow down and out.)
+	var elbow := _elbow(s, to, s.distance_to(e), e.distance_to(h), Vector3.DOWN + b.x * 0.7)
+	_twist(sk, arm, Quaternion((e - s).normalized(), (elbow - s).normalized()))
+	at = sk.global_transform
+	e = at * sk.get_bone_global_pose(fore).origin
+	h = at * sk.get_bone_global_pose(hand).origin
+	_twist(sk, fore, Quaternion((h - e).normalized(), (to - e).normalized()))
+
+# Where the elbow of an arm of two such lengths comes, reaching from one point to another.
+static func _elbow(from: Vector3, to: Vector3, a: float, b: float, out: Vector3) -> Vector3:
+	var d := clampf(from.distance_to(to), absf(a - b) + 0.01, a + b - 0.005)
+	var along := (to - from).normalized()
+	var side := (out - along * out.dot(along)).normalized()
+	var x := (a * a - b * b + d * d) / (2.0 * d)
+	return from + along * x + side * sqrt(maxf(0.0, a * a - x * x))
+
+# Turn a bone about its own root, by a turn in the world's axes.
+static func _twist(sk: Skeleton3D, bone: int, by: Quaternion) -> void:
+	if bone < 0:
+		return
+	var up := sk.get_bone_parent(bone)
+	var world := sk.global_basis.orthonormalized()
+	var over := world * (sk.get_bone_global_pose(up).basis.orthonormalized() if up >= 0 else Basis.IDENTITY)
+	var now := world * sk.get_bone_global_pose(bone).basis.orthonormalized()
+	sk.set_bone_pose_rotation(bone, (over.inverse() * Basis(by) * now).get_rotation_quaternion())
+
+## The top of its right shoulder.
+func shoulder(m: Mob) -> Vector3:
+	var arm := m.skel.find_bone("upper_arm.R") if m.skel != null and is_instance_valid(m.body) else -1
+	if arm < 0:
+		return m.pos + Vector3(0.0, 1.35, 0.0)
+	return m.skel.global_transform * m.skel.get_bone_global_pose(arm).origin
 
 # So many bodies may lie about: past that the oldest go.
 func _clear_the_dead() -> void:
@@ -1369,7 +1425,7 @@ func _stiffen(m: Mob, as_it_is: bool) -> void:
 
 # Thrown through the air: its middle goes by the arc, so that the same blow sends it the
 # same way every time, and the rest of it goes limp about that.
-func _throw(m: Mob, flat: Vector3, speed: float, up: float) -> void:
+func _throw(m: Mob, flat: Vector3, speed: float, up: float, over: float = 1.0) -> void:
 	m.state = Mob.FLYING
 	m.t = 3.2
 	m.fly_t = 0.0
@@ -1385,8 +1441,10 @@ func _throw(m: Mob, flat: Vector3, speed: float, up: float) -> void:
 	m.fly_y = up
 	if _slacken(m, m.fly * 0.7 + Vector3(0.0, up, 0.0)):
 		m.arc = m.limp.middle()
+		m.limp.flying = true
+		m.limp.fling(flat, clampf(speed / 7.0, 0.5, 1.0))
 		# Over on its back as it goes, and a little round.
-		m.limp.tumble(Vector3.UP.cross(flat) * randf_range(0.9, 2.0) + Vector3.UP * randf_range(-0.7, 0.7) + flat * randf_range(-0.6, 0.6))
+		m.limp.tumble(Vector3.UP.cross(flat) * randf_range(0.9, 2.0) * over + Vector3.UP * randf_range(-0.7, 0.7) + flat * randf_range(-0.6, 0.6))
 	else:
 		_play(m, "stagger_back", 1.0, 0.05, true)
 
@@ -1412,7 +1470,7 @@ func kick(m: Mob, dir: Vector3, by: int, power: float = 1.0) -> bool:
 	_fx_hit(m, flat, cfg)
 	if m.state == Mob.EMERGE and m.wall:
 		flat = Vector3(flat.x * 0.5, 0.0, 1.0).normalized()
-	_throw(m, flat, KICK_SPEED * power / sqrt(w), KICK_UP * power / sqrt(w))
+	_throw(m, flat, KICK_SPEED * power / sqrt(w), KICK_UP * power / sqrt(w), 1.6)
 	m.kicked = true
 	return true
 
@@ -1466,6 +1524,7 @@ func _fly(m: Mob, delta: float) -> void:
 			m.fly_t = 0.0
 			Audio.sfx("thunk", m.arc, -1.0 if m.kicked else -5.0, 0.2)
 			if m.limp != null:
+				m.limp.flying = false
 				m.limp.steer(m.limp.going() * Vector3(0.45, 0.2, 0.45))
 		return
 	if c.y < sea - 0.3:
@@ -1668,6 +1727,7 @@ func _fall(m: Mob, dir: Vector3, push: float, off_wall: bool = false) -> void:
 	if _slacken(m, go * 0.55):
 		m.limp.push(go * m.limp.weight() * 0.45)
 		if push >= 3.0:
+			m.limp.fling(dir, clampf(push / 6.0, 0.4, 1.0))
 			m.limp.tumble(Vector3.UP.cross(dir) * randf_range(0.8, 1.8))
 		return
 	if dir != Vector3.ZERO:

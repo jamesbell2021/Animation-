@@ -40,6 +40,12 @@ const DRAG_DOWN := 18.0
 const LIMIT_RATE := 14.0
 const LIMIT_SPEED := 9.0
 const LET_GO := 0.32
+## Thrown hard, what hangs off it is left behind: struck from in front it folds up round the
+## blow, from behind it's bent back. How far each joint goes, its own way (degrees); and for
+## how long it's held like that before it's only slack (seconds).
+const FOLDED := {"spine": 14, "chest": 16, "neck": 16, "head": 12, "upper_arm": 64, "forearm": 24, "thigh": 62, "shin": 36}
+const ARCHED := {"spine": -11, "chest": -13, "neck": -18, "head": -14, "upper_arm": -36, "forearm": 20, "thigh": -18, "shin": 46}
+const FLUNG := 0.6
 ## A joint that goes further sideways than this is a ball in a socket (radians).
 const BALL := 0.6
 ## How broad each part is taken to be, at least, when it comes to turning it (metres).
@@ -59,6 +65,9 @@ var max_speed := MAX_SPEED
 var bodies := {}
 var parts: Array[PhysicalBone3D] = []
 var sim: PhysicalBoneSimulator3D
+## Off the ground still: whoever threw it knows. (At the top of its arc it's hardly moving up
+## or down, and was taken to be lying there.)
+var flying := false
 ## Called each time the skeleton has been put where the physics says (for hair and rags).
 var after := Callable()
 
@@ -66,6 +75,7 @@ var _skeleton: Skeleton3D
 var _joints: Array[Joint] = []
 var _lengths: Lengths
 var _t := 0.0
+var _hold := LET_GO
 var _still := 0.0
 var _mean := Vector3.ZERO
 
@@ -201,6 +211,7 @@ func start(going: Vector3 = Vector3.ZERO) -> void:
 	sim.influence = 1.0
 	sim.physical_bones_start_simulation()
 	_t = 0.0
+	_hold = LET_GO
 	_still = 0.0
 	_mean = going
 	for pb in parts:
@@ -236,6 +247,23 @@ func push(impulse: Vector3, at_bone: String = "chest") -> void:
 	_mean += dv
 	for i in parts.size():
 		parts[i].linear_velocity += dv * share[i] * all / felt
+
+## Thrown this way, and its arms and legs trail after it. `hard`: 0 (not so you'd see) to 1.
+func fling(way: Vector3, hard: float = 1.0) -> void:
+	way.y = 0.0
+	if physics != HUMANOID or hard <= 0.0 or way.length() < 0.01:
+		return
+	var into := way.normalized().dot(faces())
+	var pose := ARCHED if into > 0.0 else FOLDED
+	for j in _joints:
+		var part: String = j.part.bone_name.split(".")[0]
+		if pose.has(part):
+			# (No two the same, nor one arm as the other.)
+			var bend := deg_to_rad(float(pose[part])) * randf_range(0.55, 1.3) * hard * lerpf(0.45, 1.0, absf(into))
+			j.first = Quaternion(j.axis, clampf(bend, j.lo, j.hi))
+	_t = 0.0
+	_hold = FLUNG
+	_still = 0.0
 
 ## Turn the whole of it over as it goes (rad/s, about its middle).
 func tumble(spin: Vector3) -> void:
@@ -376,9 +404,9 @@ func step(delta: float) -> void:
 	_still = _still + delta if most < 0.35 else 0.0
 	if _still > 0.6:
 		return
-	var tone := 1.0 - smoothstep(0.0, LET_GO, _t)
+	var tone := 1.0 - smoothstep(_hold * 0.4 if _hold > LET_GO else 0.0, _hold, _t)
 	# (Down, it lies: the ground takes the last of the flailing out of it.)
-	var down := _t > LET_GO and absf(mean.y) < 1.0
+	var down := not flying and _t > LET_GO and absf(mean.y) < 1.0
 	var keep := exp(-(DRAG_DOWN if down else DRAG) * delta)
 	for j in _joints:
 		var rest := turns[j.p] * j.rest

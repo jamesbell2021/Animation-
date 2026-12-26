@@ -453,7 +453,10 @@ func _show(v: Folk, delta: float) -> void:
 				v.tag.text = "%s  %s" % [v.title, "(d-pad up)" if HordeInput.on_pad(i) else "[T]"]
 	v.tag.modulate = Color(0.6, 1.0, 0.75) if v.say_t > 0.0 else Outfits.label_colour(v.id)
 
-# Over its shoulder: folded at the waist, head down its back, kicking and beating on it.
+## How far up a body it's folded over the shoulder (metres from its heels).
+const WAIST := 1.07
+
+# Over its right shoulder: folded at the waist, head down its back, kicking and beating on it.
 func _show_carried(v: Folk, delta: float) -> void:
 	var m: Mob = swarm._by_id.get(v.by)
 	if m != null:
@@ -466,18 +469,22 @@ func _show_carried(v: Folk, delta: float) -> void:
 	# Their own up runs back over the shoulder and down behind it, and they face its back.
 	# (A crab holds them flatter, across its shell.)
 	var flat := m != null and m.kind == "crab"
-	var up := (-fwd * 0.96 + Vector3.UP * 0.1 if flat else -fwd * 0.74 + Vector3.DOWN * (0.62 + 0.05 * k)).normalized()
+	var up := (-fwd * 0.96 + Vector3.UP * 0.1 if flat else -fwd * 0.60 + Vector3.DOWN * (0.76 + 0.05 * k)).normalized()
 	var face := (Vector3.DOWN - up * Vector3.DOWN.dot(up)).normalized()
 	var basis := Basis(up.cross(-face).normalized(), up, -face)
-	var high := 1.25 if flat else 1.56
-	v.rig.global_transform = Transform3D(basis, v.pos + Vector3(0.0, high, 0.0) + side * 0.18 + fwd * (0.0 if flat else 0.22) - up * 0.98)
+	var over := v.pos + Vector3(0.0, 1.25, 0.0) + side * 0.18 - fwd * 0.16
+	if not flat:
+		over = (swarm.shoulder(m) if m != null else v.pos + Vector3(0.0, 1.4, 0.0) + side * 0.2) + side * 0.10 + Vector3(0.0, 0.14, 0.0)
+	v.rig.global_transform = Transform3D(basis, over - up * (0.98 if flat else WAIST))
 	v.rig.locomote(0.0)
 	# (Hips and shoulders bend forward the minus way, knees back the plus.)
-	var hip := -1.0 if flat else -1.85
-	v.rig.layer("thigh.L", Vector3(hip + k * 0.38, 0.0, -0.08))
-	v.rig.layer("thigh.R", Vector3(hip - k * 0.38, 0.0, 0.08))
-	v.rig.layer("shin.L", Vector3(0.55 - k * 0.45, 0.0, 0.0))
-	v.rig.layer("shin.R", Vector3(0.55 + k * 0.45, 0.0, 0.0))
+	var hip := -1.0 if flat else -2.05
+	# (Held round the knees, it's their shins that kick.)
+	var kick := 0.38 if flat else 0.10
+	v.rig.layer("thigh.L", Vector3(hip + k * kick, 0.0, -0.08 if flat else 0.04))
+	v.rig.layer("thigh.R", Vector3(hip - k * kick, 0.0, 0.08 if flat else -0.04))
+	v.rig.layer("shin.L", Vector3(0.62 - k * 0.50, 0.0, 0.0))
+	v.rig.layer("shin.R", Vector3(0.62 + k * 0.50, 0.0, 0.0))
 	v.rig.layer("spine", Vector3(0.35, 0.0, 0.0))
 	v.rig.layer("upper_arm.L", Vector3(-1.9 + k * 0.55, 0.0, 0.35))
 	v.rig.layer("upper_arm.R", Vector3(-1.9 - k * 0.55, 0.0, -0.35))

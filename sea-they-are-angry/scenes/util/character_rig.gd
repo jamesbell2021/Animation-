@@ -1135,6 +1135,8 @@ func _go_limp(impulse: Vector3, at_bone: String) -> void:
 	# It goes on the way it was going.
 	_limp.start(_vel.limit_length(4.0))
 	_limp.push(impulse, at_bone)
+	# Sent flying, its arms and legs trail after it.
+	_limp.fling(impulse, clampf((impulse.length() / maxf(body_weight(), 0.1) - 2.5) / 4.0, 0.0, 1.0))
 	if _rag_spin != Vector3.ZERO:
 		_limp.tumble(_rag_spin)
 		_rag_spin = Vector3.ZERO
