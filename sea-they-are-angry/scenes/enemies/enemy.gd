@@ -79,6 +79,7 @@ const SHOVE_THROW := 5.0
 const SHOVE_LIFT := 1.2
 const KNOCKDOWN_TIME := 0.8
 const CORPSE_TIME := 5.0
+const MELT_TIME := 2.2
 # A blow shows before the body goes limp: the stagger plays this long first.
 const REACT_TIME := 0.14
 # Hook blows within POISE_TIME of each other wear down its footing: the blow that
@@ -143,6 +144,8 @@ func _load_rig(model: String, parent: Node3D) -> bool:
 	rig.got_up.connect(_on_got_up)
 	return true
 
+var _eyes: Array[Node3D] = []
+
 ## A glowing eye on the rig's head at its marker (falls back to a guess).
 func _rig_eye(key: String, color: Color, size: float = 0.3, energy: float = 9.0) -> void:
 	var at: Vector3 = rig.markers.get(key, Vector3.ZERO)
@@ -160,6 +163,7 @@ func _rig_eye(key: String, color: Color, size: float = 0.3, energy: float = 9.0)
 	# The crab and the squid have no head bone: their eyes ride the body (bone 0).
 	var bone := "head" if rig.skeleton.find_bone("head") >= 0 else rig.skeleton.get_bone_name(0)
 	rig.attach_at(bone, holder, at)
+	_eyes.append(holder)
 
 ## Walk cycle for humanoids: stride (radians of phase per metre), leg and arm swing,
 ## a forward hunch and arms held out in front.
@@ -253,6 +257,7 @@ func hit_reaction(from_dir: Vector3) -> void:
 	stagger(HIT_STAGGER_TIME)
 
 func _enter_Ragdoll() -> void:
+	_drop_off()
 	velocity = Vector3.ZERO
 	_knock = Vector3.ZERO
 	_rag_layer = collision_layer
@@ -314,7 +319,8 @@ func _on_got_up() -> void:
 	if back == &"Approach":
 		replan()
 
-## Dead: the body goes limp, sent off at `thrown` (m/s), and lies there, then sinks away.
+## Dead: the body goes limp, sent off at `thrown` (m/s), and lies there a while ("fallen"),
+## then melts away.
 func _ragdoll_corpse(thrown: Vector3 = Vector3.ZERO) -> bool:
 	if rig == null:
 		return false
@@ -322,6 +328,7 @@ func _ragdoll_corpse(thrown: Vector3 = Vector3.ZERO) -> bool:
 		Net.relay_corpse(net_id, thrown)
 	var impulse := thrown * rig.body_weight()
 	remove_from_group("enemies")
+	add_to_group("fallen")
 	collision_layer = 0
 	collision_mask = 0
 	set_physics_process(false)
@@ -330,8 +337,22 @@ func _ragdoll_corpse(thrown: Vector3 = Vector3.ZERO) -> bool:
 	rig.stay_down()
 	var tw := create_tween()
 	tw.tween_interval(CORPSE_TIME)
+	tw.tween_callback(func() -> void:
+		var c := rig.ragdoll_centre()
+		if c.y > Terrain.SEA_LEVEL:
+			FX.steam(get_parent(), c, true)
+			Audio.sfx("sizzle", c, -14.0, 0.2))
+	tw.tween_method(rig.melt, 0.0, 1.0, MELT_TIME)
 	tw.tween_callback(queue_free)
+	# The light goes out of its eyes: this one won't be getting up.
+	create_tween().tween_method(func(t: float) -> void:
+		for e in _eyes:
+			e.visible = CharacterRig.eyes_lit(t), 0.0, CharacterRig.EYES_OUT, CharacterRig.EYES_OUT)
 	return true
+
+## Which way is off it, for someone at `p` in among its limbs (CharacterRig.ragdoll_clear).
+func step_off(p: Vector3, clear: float) -> Vector3:
+	return rig.ragdoll_clear(p, clear) if rig != null else Vector3.ZERO
 
 # ---- LAN ----
 
@@ -388,7 +409,16 @@ func _puppet_step(delta: float) -> void:
 	if rig != null and rig.has_clips() and not rig.is_ragdoll():
 		rig.locomote(Vector2(velocity.x, velocity.z).length())
 		_burn_pose()
+	# (Getting over a fence: the host sends how high it is, and this tips it to suit.)
+	var up := global_position.y - ground_y() if state in [&"Retreat", &"Stalk"] else 0.0
+	var by := 0.0
+	if up > 0.15:
+		by = clampf((up - _was_up) / maxf(delta, 0.0001) * 0.7, -1.2, 1.2) if crawls() else -1.4 * clampf(up / 0.5, 0.0, 1.0)
+	_was_up = up
+	_tip_over(by, 0.25 if crawls() else Vault.HIPS, delta)
 	_char(delta)
+
+var _was_up := 0.0
 
 # ---- virtuals ----
 
@@ -522,13 +552,14 @@ func _physics_process(delta: float) -> void:
 	if not is_inside_tree() or is_queued_for_deletion():
 		return
 	if rig != null and rig.has_clips():
-		rig.locomote(Vector2(velocity.x, velocity.z).length())
-	if rig != null and rig.has_clips():
+		# (Scrabbling, as it gets over something.)
+		rig.locomote(Vector2(velocity.x, velocity.z).length() if _vault == null else speed * RETREAT_MULT)
 		_look_at_keeper()
 	if _poise_t > 0.0:
 		_poise_t -= delta
 		if _poise_t <= 0.0:
 			_poise = 0
+	_tip_over(_vault.tilt if _vault != null else 0.0, _vault.pivot if _vault != null else (0.25 if crawls() else Vault.HIPS), delta)
 	velocity += _knock
 	_knock = _knock.move_toward(Vector3.ZERO, KNOCKBACK_DECAY * delta)
 	move_and_slide()
@@ -826,8 +857,11 @@ func _tick_Approach(delta: float) -> void:
 
 # Stick to the ground, but drop rather than teleport when knocked off a ledge.
 func _follow_ground(delta: float) -> void:
-	var g := ground_y()
-	if position.y > g + 0.05:
+	var g := ground_y() + _lift()
+	if _vault != null:
+		position.y = g
+		_fall_top = -INF
+	elif position.y > g + 0.05:
 		if _fall_top == -INF:
 			_fall_top = position.y
 		position.y = maxf(g, position.y - FALL_RATE * delta)
@@ -849,6 +883,64 @@ func _landed(drop: float) -> void:
 	take_damage(int(drop * FALL_DMG_PER_M), Vector3.ZERO, null)
 	# Find the way back round from down here.
 	_repath_t = 0.0
+
+# ---- over what's in the way ----
+
+## Getting over something, or null; and whether what's straight ahead is too much for it: a
+## house, a boat, a cliff of boxes.
+var _vault: Vault
+var _walled := false
+var _tipped := 0.0
+var _broad := 0.0
+
+## Virtual: whether it goes on all it has, or on two legs.
+func crawls() -> bool:
+	return false
+
+## Its velocity, wanting to go `dir` at `pace`: straight on, or up what can be got over and
+## down the far side.
+func clamber(dir: Vector3, pace: float, delta: float) -> Vector3:
+	if _vault == null and pace > 0.0 and dir != Vector3.ZERO:
+		var ahead := _girth() + 0.25
+		_walled = Vault.stands(get_world_3d(), global_position + dir * ahead) >= Vault.STEP
+		if _walled:
+			_vault = Vault.over(get_world_3d(), global_position, dir, ahead, _girth(), crawls())
+			_walled = _vault == null
+	if _vault == null:
+		collision_mask |= 4
+		return dir * pace
+	collision_mask &= ~4
+	var way := _vault.dir
+	face(way)
+	var fast := _vault.step(delta * minf(speed_mult, 1.0))
+	if _vault.done:
+		_vault = null
+	return way * fast
+
+# Off it, whatever it was doing (knocked off, or dead).
+func _drop_off() -> void:
+	_vault = null
+	collision_mask |= 4
+
+func _lift() -> float:
+	return _vault.lift if _vault != null else 0.0
+
+func _girth() -> float:
+	if _broad <= 0.0:
+		_broad = 0.4
+		for c in get_children():
+			if c is CollisionShape3D and ("radius" in (c as CollisionShape3D).shape):
+				_broad = maxf(_broad, float((c as CollisionShape3D).shape.get("radius")))
+	return _broad
+
+# Its model tipped as it goes over (`by`, about a point `about` above its feet).
+func _tip_over(by: float, about: float, delta: float) -> void:
+	if rig == null or (by == 0.0 and _tipped == 0.0):
+		return
+	_tipped = lerpf(_tipped, by, 1.0 - exp(-14.0 * delta))
+	if absf(_tipped) < 0.004 and by == 0.0:
+		_tipped = 0.0
+	rig.transform = Vault.tipped(_tipped, about) * Transform3D(Basis.from_scale(rig.basis.get_scale()), Vector3.ZERO)
 
 func _enter_AttackFence() -> void:
 	_attack_t = 0.0
@@ -880,10 +972,18 @@ func _tick_AttackFence(delta: float) -> void:
 		attack_target.take_damage(FENCE_HIT_DMG)
 
 func _enter_Retreat() -> void:
-	# Walk through fences and keepers on the way out; nothing should wedge a retreating creature.
-	collision_mask = 0
+	# Keepers don't stop them on the way out, and fences they get over.
+	collision_mask = 4
 	attack_target = null
+	_out_t = 0.0
+	_out_at = global_position
 	set_route(Nav.route_to_sea(global_position))
+
+# Nothing should wedge a retreating creature: one that's got nowhere for this long goes
+# through whatever it is.
+const WEDGED := 2.0
+var _out_t := 0.0
+var _out_at := Vector3.ZERO
 
 func _tick_Retreat(delta: float) -> void:
 	# Back down the way they came, to the nearest beach, and under.
@@ -901,7 +1001,15 @@ func _tick_Retreat(delta: float) -> void:
 			queue_free()
 			return
 	face(dir)
-	velocity = dir * speed * RETREAT_MULT
+	if _out_t < WEDGED:
+		velocity = clamber(dir, speed * RETREAT_MULT, delta)
+		_out_t += delta
+		if _vault != null or Geo.flat_dist(global_position, _out_at) > 0.8:
+			_out_at = global_position
+			_out_t = 0.0
+	else:
+		collision_mask = 0
+		velocity = dir * speed * RETREAT_MULT
 	var g := ground_y()
 	if g < Terrain.SEA_LEVEL - 0.6 and not _in_water:
 		_in_water = true

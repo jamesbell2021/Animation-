@@ -1896,6 +1896,12 @@ func _place(m: Mob, delta: float) -> void:
 		_gait(m)
 	elif m.state == Mob.FLYING and m.carry >= 0:
 		_gait(m)
+	elif m.state == Mob.DYING and m.eyes_t < CharacterRig.EYES_OUT:
+		# The light goes out of its eyes: that one won't be getting up.
+		m.eyes_t += delta
+		var lit := CharacterRig.eyes_lit(m.eyes_t)
+		for e: MeshInstance3D in m.eyes:
+			e.visible = lit
 	if m.mesh != null:
 		if m.flash != m.shown_flash:
 			m.shown_flash = m.flash
@@ -1911,9 +1917,6 @@ func _place(m: Mob, delta: float) -> void:
 		if m.fade != m.shown_fade:
 			m.shown_fade = m.fade
 			m.mesh.set_instance_shader_parameter("fade", m.fade)
-			# (Its eyes go out before the head they're in has gone.)
-			for e: MeshInstance3D in m.eyes:
-				e.visible = m.fade < 0.3
 
 ## How much faster than its own pace a walk is still a walk.
 const WALK_ON := 1.6

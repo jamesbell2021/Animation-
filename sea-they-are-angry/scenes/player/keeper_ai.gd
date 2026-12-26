@@ -58,6 +58,10 @@ var _stuck_t := 0.0
 var _last_d := INF
 var _lamp_target: Node3D = null
 var _lamp_think := 0.0
+# Stepping off a body: how much longer they'll give it, where to, and when they next look.
+var _step_t := 0.0
+var _step_to := Vector3.ZERO
+var _look_down := 0.0
 var _lamp_error := 0.0
 
 func _init(k: Player = null, r: String = "light") -> void:
@@ -860,11 +864,27 @@ func _steer(delta: float) -> void:
 		break
 	if target == Vector3.INF:
 		target = _goal
+	if _step_t > 0.0:
+		# Off one of the dead: they don't stand in them.
+		_step_t -= delta
+		var on := Vector2(_step_to.x - p.x, _step_to.z - p.z)
+		if on.length() > 0.12:
+			keeper.ai_move = on.normalized()
+			return
+		_step_t = 0.0
+	if target != Vector3.INF and _route.size() <= 1 and _task != "fight":
+		# (Nor go to stand under one.)
+		target = _off_the_dead(target)
 	if target == Vector3.INF or Geo.flat_dist(p, target) <= ARRIVE * 0.6:
 		keeper.ai_move = Vector2.ZERO
+		_look_down -= delta
+		if _look_down <= 0.0:
+			_look_down = 0.25
+			_step_to = _off_the_dead(p)
+			_step_t = 1.0 if _step_to != p else 0.0
 		return
 	var to := Vector2(target.x - p.x, target.z - p.z)
-	keeper.ai_move = to.normalized()
+	keeper.ai_move = _round_the_dead(p, to.normalized())
 	keeper.ai_held["sprint"] = _task in ["revive", "lamp"] and to.length() > 6.0
 	# Not getting any closer: sidestep, then as a last resort hop to the waypoint.
 	var dist := to.length()
@@ -879,6 +899,37 @@ func _steer(delta: float) -> void:
 			keeper.global_position = Vector3(target.x, Terrain.height_at(target.x, target.z) + 0.1, target.z)
 			_stuck_t = 0.0
 			_last_d = INF
+
+## How far from the nearest part of one lying dead a helper keeps.
+const BODY_CLEAR := 0.45
+
+# Where to be instead of `p`, to be off the dead lying about: `p` itself if it's clear of
+# them, or if there's nowhere to step to.
+func _off_the_dead(p: Vector3) -> Vector3:
+	var to := p
+	for e in get_tree().get_nodes_in_group("fallen"):
+		if Geo.flat_dist((e as Enemy).rig.ragdoll_centre(), p) < 2.5:
+			to += (e as Enemy).step_off(to, BODY_CLEAR)
+	if to != p and (not Terrain.walkable(to.x, to.z) or absf(Terrain.height_at(to.x, to.z) - Terrain.height_at(p.x, p.z)) > 0.35):
+		return p
+	return to
+
+# How they go, `way` being straight there: round one of the dead that's in it, not over it.
+func _round_the_dead(p: Vector3, way: Vector2) -> Vector2:
+	for e in get_tree().get_nodes_in_group("fallen"):
+		var c := (e as Enemy).rig.ragdoll_centre()
+		var to := Vector2(c.x - p.x, c.z - p.z)
+		var on := to.dot(way)
+		var by := way.cross(to)
+		if on < -0.2 or to.length() > ROUND_FROM or absf(by) > ROUND_BY or absf(c.y - p.y) > 1.4:
+			continue
+		# (It's on the one side: pass it on the other, turning the more the nearer it is.)
+		var side := -1.0 if by > 0.0 else 1.0
+		return way.rotated(side * lerpf(1.25, 0.25, clampf((to.length() - 0.6) / (ROUND_FROM - 0.6), 0.0, 1.0)))
+	return way
+
+const ROUND_FROM := 2.2
+const ROUND_BY := 0.9
 
 # ---- what's about ----
 

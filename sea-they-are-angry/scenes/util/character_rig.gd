@@ -1090,7 +1090,42 @@ func _show_state() -> void:
 
 ## What shows over its skin, or null if it's neither burnt nor swelling.
 func charred() -> Material:
-	return _char if _burnt > 0.0 or _swelled > 0.0 else null
+	return _char if (_burnt > 0.0 or _swelled > 0.0) and not _melting else null
+
+## The horde's skin (mob.gdshader), which can be eaten away, for each skin of the story's.
+static var _melts := {}
+var _melting := false
+
+## How long a dead one's eyes take to go out, and whether they're lit so long after it died:
+## they gutter first.
+const EYES_OUT := 0.75
+static func eyes_lit(t: float) -> bool:
+	return t < 0.34 or (t > 0.42 and t < 0.52) or (t > 0.62 and t < 0.66)
+
+## Dead and going (0 to 1): it's eaten away in patches till there's nothing left of it.
+func melt(k: float) -> void:
+	if mesh == null or material == null:
+		return
+	if not _melting:
+		_melting = true
+		var skin := material.albedo_texture
+		if not _melts.has(skin):
+			var m := ShaderMaterial.new()
+			m.shader = load("res://shaders/mob.gdshader")
+			m.set_shader_parameter("albedo_tex", skin)
+			if material.normal_texture != null:
+				m.set_shader_parameter("normal_tex", material.normal_texture)
+			if material.roughness_texture != null:
+				m.set_shader_parameter("rough_tex", material.roughness_texture)
+			m.set_shader_parameter("rough_most", material.roughness)
+			# (As it has looked all along: none of the horde's outline of cold light.)
+			m.set_shader_parameter("lift", 1.0)
+			m.set_shader_parameter("rim_energy", 0.0)
+			_melts[skin] = m
+		mesh.material_override = _melts[skin]
+		mesh.material_overlay = null
+		mesh.set_instance_shader_parameter("tint", material.albedo_color)
+	mesh.set_instance_shader_parameter("fade", clampf(k, 0.0, 1.0))
 
 # ---- ragdoll ----
 
@@ -1163,7 +1198,31 @@ func tumble(spin: Vector3) -> void:
 
 ## Where the ragdoll's hips have come to rest, in the world.
 func ragdoll_centre() -> Vector3:
+	# (A squid or a crab has no hips: its body, then.)
+	if _ragdoll and _limp != null and not _limp.bodies.has("hips") and not _limp.parts.is_empty():
+		return _limp.parts[0].global_position
 	return bone_position("hips")
+
+# How far from the nearest part of it, lying there, a place is (flat).
+func _off_limbs(p: Vector3) -> float:
+	var best := INF
+	for part: Node3D in _limp.parts:
+		var at := part.global_position
+		if absf(p.y - at.y) < 1.4:
+			best = minf(best, Vector2(p.x - at.x, p.z - at.z).length_squared())
+	return sqrt(best)
+
+## How to get clear of it, lying there, from `p`: the shortest way (flat) to a place that's
+## `clear` of every part of it. ZERO for one that's clear of it already.
+func ragdoll_clear(p: Vector3, clear: float) -> Vector3:
+	if not _ragdoll or _limp == null or _off_limbs(p) >= clear:
+		return Vector3.ZERO
+	for step in range(1, 9):
+		for a in 12:
+			var way := Vector3.FORWARD.rotated(Vector3.UP, TAU * float(a) / 12.0) * 0.25 * float(step)
+			if _off_limbs(p + way) >= clear:
+				return way
+	return Vector3.ZERO
 
 ## The ground under the ragdoll's hips (a ray down; the island has several levels), or
 ## INF over the sea.
@@ -1176,8 +1235,20 @@ func ragdoll_ground() -> Vector3:
 ## Which way the ragdoll is lying, head from hips, flattened: for facing on getting up.
 func ragdoll_facing() -> Vector3:
 	var d := bone_position("head") - bone_position("hips")
+	if skeleton.find_bone("hips") < 0:
+		# (All body: the way it's not facing.)
+		d = _body_facing() * -1.0
 	d.y = 0.0
 	return d.normalized() if d.length() > 0.01 else Vector3.FORWARD
+
+# Which way the body of one that's all body faces.
+func _body_facing() -> Vector3:
+	var ahead := global_basis * Vector3.FORWARD
+	if not _ragdoll or _limp == null or _limp.parts.is_empty():
+		return ahead
+	var pb: PhysicalBone3D = _limp.parts[0]
+	var rest := skeleton.get_bone_global_rest(skeleton.find_bone(pb.bone_name)).basis
+	return (pb.global_basis * rest.inverse()).orthonormalized() * (skeleton.global_basis.orthonormalized().inverse() * ahead.normalized())
 
 ## Lying face up (on its back) or face down, from which way the chest faces.
 func ragdoll_face_up() -> bool:

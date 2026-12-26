@@ -214,14 +214,18 @@ func _post_row() -> PostRow:
 	return PostRow.new(k, s, "concrete", FENCE_H, 0.09)
 
 func _gate() -> void:
-	# Two leaves of timber and wire on strap hinges, left standing open.
+	# Two leaves of timber and wire on strap hinges, swung right back against the fence on
+	# the inside and left there: clear of whoever's coming through, and solid.
 	var g := Terrain.camp_gate()
 	for sgn: float in [-1.0, 1.0]:
-		var hinge := _ground(Vector2(g.x, g.y + sgn * GATE_W * 0.5))
-		var at := Transform3D(Basis(Vector3.UP, sgn * -1.2), hinge)
+		var hinge := _ground(Vector2(g.x + 0.12, g.y + sgn * GATE_W * 0.5))
+		var at := Transform3D(Basis(Vector3.UP, sgn * -2.92), hinge)
 		_k.xf = at
 		_thin.xf = at
 		var w := GATE_W * 0.5 - 0.04
+		var leaf := Geo.solid(self, Vector3(0.12, 2.1, w), Vector3.ZERO)
+		leaf.name = "GateLeaf"
+		leaf.transform = at * Transform3D(Basis.IDENTITY, Vector3(0.0, 1.05, -sgn * w * 0.5))
 		var z := func(t: float) -> float: return -sgn * (0.06 + (w - 0.06) * t)
 		for t: float in [0.0, 1.0]:
 			_k.timber("beam", Vector3(0.0, 0.08 + 0.02 * t, z.call(t)), Vector3(0.0, 2.02 - 0.03 * t, z.call(t)), 0.1, 0.08, GREY_WOOD, Vector3.RIGHT)

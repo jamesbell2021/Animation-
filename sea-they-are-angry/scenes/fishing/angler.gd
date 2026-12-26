@@ -27,6 +27,9 @@ const DRAW_TIME := 1.15
 const TURN_MOST := 0.95
 const ROD := 3.0
 const BUTT := 0.52
+## Where it stands by itself, while they've both hands full: its grip, and how it leans.
+const STOOD := Vector3(-0.47, 0.53, -0.14)
+const STOOD_LEAN := Vector3(0.12, 0.98, 0.13)
 const REEL := 2.6
 ## All the line there is on the reel.
 const SPOOL := 48.0
@@ -819,8 +822,9 @@ func _hold_rod(delta: float) -> void:
 			back = 0.40
 			quick = 5.0
 		LAND:
-			grip = Vector3(-0.10, 1.20, -0.34)
-			pitch = 1.38
+			# (A big one wants both hands: the rod's brought to their left, to be stood there.)
+			grip = Vector3(-0.42, 1.14, -0.22) if big() else Vector3(-0.10, 1.20, -0.34)
+			pitch = 1.44 if big() else 1.38
 			back = 0.16
 			quick = 5.0
 		SHOW, STOW:
@@ -868,10 +872,10 @@ func _frame() -> Array:
 	var up := right.cross(along).normalized()
 	var at := b * _grip
 	if _down > 0.0:
-		# Laid on the flags beside them.
-		var flat_at := b * Vector3(0.80, 0.07, 0.55)
-		at = at.lerp(flat_at, _down)
-		along = along.slerp((fwd + Vector3.UP * 0.02).normalized(), _down).normalized()
+		# Stood on its butt on the flags, leaning on their left shoulder.
+		var stood := smoothstep(0.0, 1.0, _down)
+		at = at.lerp(b * STOOD, stood)
+		along = along.slerp((b.basis * STOOD_LEAN).normalized(), stood).normalized()
 		up = right.cross(along).normalized()
 	return [at, along, up, along.cross(up).normalized()]
 

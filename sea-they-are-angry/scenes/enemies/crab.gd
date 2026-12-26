@@ -186,6 +186,9 @@ func flip(time: float) -> void:
 func can_ragdoll() -> bool:
 	return _flipping
 
+func crawls() -> bool:
+	return true
+
 # ---- states ----
 
 func _tick_Approach(delta: float) -> void:

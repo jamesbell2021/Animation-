@@ -43,7 +43,7 @@ Where the game's numbers live, how a night is built, and the six checks to make 
 | `Balance.BLOATED_SPEED` | `1.15` |  |
 | `Balance.SQUID_HP` | `35` |  |
 | `Balance.SQUID_DASH_SPEED` | `4.5` |  |
-| `Balance.SQUID_CLIMB_SPEED` | `2.0` |  |
+| `Balance.SQUID_CLIMB_SPEED` | `3.0` | Up a fence, over it and down the far side. |
 | `Balance.CRAB_HP` | `150` |  |
 | `Balance.CRAB_SPEED` | `1.2` |  |
 | `Balance.EEL_HP` | `90` |  |

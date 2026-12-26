@@ -103,6 +103,8 @@ var sunk := false
 ## Its own bones gone limp (thrown, or dead), or null: and since when.
 var limp: Limp
 var limp_t := 0.0
+## How long since it was killed, till the light's gone out of its eyes.
+var eyes_t := 0.0
 ## Thrown: the arc it goes by, what's left of its speed, and how high and how long.
 var fly := Vector3.ZERO
 var fly_y := 0.0
