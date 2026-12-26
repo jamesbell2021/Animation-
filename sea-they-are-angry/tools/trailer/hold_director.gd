@@ -482,15 +482,21 @@ func _direct_knack(t: float) -> void:
 
 # Building: a petrol drum out in front, spikes, two barricades across the quay behind them,
 # and what comes to break it all.
+# When the drum behind the barricade goes up.
+const BANG := 9.15
 func _setup_build() -> void:
 	indoors()
 	g.scrap = 60
 	post(0, 3.8, 3.0, Vector3(8.4, 0.0, 3.0))
+	# (Along the front from the east, to be up against it when it goes.)
+	column(lot({"drowned": 42, "bloated": 1}), 18.0, 31.0, 1.5, 5, 1.0)
 func _direct_build(t: float) -> void:
+	if at(-1.2, t, "go"):
+		let_go()
 	_keys(t, [[0.10, {"build": true}], [0.28, {"next": true}], [0.44, {"next": true}], [0.80, {"fire": true}],
 		[0.95, {"prev": true}], [1.35, {"fire": true}], [1.50, {"prev": true}], [1.60, {"swap": true}],
 		[1.95, {"fire": true}], [2.45, {"fire": true}], [2.70, {"build": true}],
-		[5.9, {"move": Vector2(-0.7, 0.0)}], [7.4, {"move": Vector2.ZERO}]])
+		[BANG - 0.75, {"move": Vector2(-0.6, 0.0)}], [BANG - 0.05, {"move": Vector2.ZERO}]])
 	if t < 0.9:
 		point_at(0, at_quay(8.3, 3.2))
 	elif t < 1.45:
@@ -505,13 +511,10 @@ func _direct_build(t: float) -> void:
 	if g.phase == "breath":
 		# (Slack water, and nothing's sent up in it but what this has called for.)
 		g._bring_up(1.0 / fps)
-	if at(2.8, t, "soft"):
-		# (Knocked together out of fish boxes: they won't hold long. And only these come.)
+	if at(0.6, t, "only"):
+		# (And only these come.)
 		g._plan = ["drowned"]
 		_a["none"] = true
-		for b in g.build.built:
-			if b.kind == "barricade":
-				b.hp = minf(b.hp, 130.0)
 	if at(1.6, t, "more"):
 		rank(3, lot({"drowned": 5}), 1, 1.4)
 	var drum = null
@@ -520,14 +523,19 @@ func _direct_build(t: float) -> void:
 			drum = b
 	if t > 2.9:
 		var m = nearest_up(g.swarm.mobs)
-		if t > 6.9 and drum != null:
-			point_at(0, drum.node.global_position)
-			hands[0]["fire"] = true
-			if t > 7.15:
+		if drum != null:
+			_a["bang"] = drum.node.global_position
+		if t > BANG - 0.3 and t < BANG + 1.6 and _a.has("bang"):
+			# (And stands and looks at it: swung off after the next of them, the view left
+			# the fire behind.)
+			point_at(0, _a["bang"])
+			hands[0]["fire"] = drum != null
+			if drum != null and t > BANG:
 				g.build.destroy(drum)
 		elif m != null:
 			point_at(0, m.pos)
-			hands[0]["fire"] = (t > 4.4 and t < 6.9 and fmod(t, 0.8) < 0.2) or t > 7.8
+			# (He lets them come up to it before he lets the drum go.)
+			hands[0]["fire"] = (t > 4.4 and t < 5.8 and fmod(t, 0.8) < 0.2) or t > BANG + 1.6
 
 # The harbour light, taken when it's ready and swung through a crowd.
 func _setup_light() -> void:

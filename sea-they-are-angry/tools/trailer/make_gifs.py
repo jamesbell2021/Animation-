@@ -27,7 +27,7 @@ GIFS = {
     "03_the_kick": ("kick", 0.2, 2.3, 520, 12, "cut"),
     "04_the_harbour_light": ("light", 1.4, 3.2, 520, 12, "cut"),
     "05_through_their_eyes": ("first", 1.0, 3.0, 520, 12, "cut"),
-    "06_build_it": ("build", 5.4, 3.0, 520, 12, "cut"),
+    "06_build_it": ("build", 7.9, 3.0, 520, 12, "cut"),
     "07_the_eel": ("eel", 1.6, 3.4, 520, 12, "cut"),
     "08_the_escape": ("arm", 1.5, 2.4, 520, 12, "cut"),
     "09_the_kraken": ("eyes", 0.05, 2.6, 520, 12, "cut"),
