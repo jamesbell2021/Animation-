@@ -359,6 +359,7 @@ func _set_windows(lit: bool) -> void:
 func _start_smoke() -> void:
 	_smoke_fx = FX.chimney_smoke(get_parent(), to_global(_chimney_top))
 	if _smoke_fx:
+		interior.takes(_smoke_fx)
 		# A warm plume carries: little drag, so it climbs a few metres before it thins.
 		var pm := _smoke_fx.process_material as ParticleProcessMaterial
 		pm.damping_min = 0.05

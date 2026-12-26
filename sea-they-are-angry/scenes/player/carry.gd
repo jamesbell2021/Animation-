@@ -125,7 +125,7 @@ func _thing() -> Node3D:
 
 ## Tell their outline, the one that shows through walls, how they stand and what they hold.
 func mask() -> void:
-	Held.mask(keeper._outline_mat, _thing(), keeper.global_position, keeper.rig)
+	Held.mask(keeper._ghost, _thing(), keeper.global_position, keeper.rig)
 
 func _place(delta: float) -> void:
 	var k := keeper

@@ -18,6 +18,21 @@ func _wait(frames: int) -> void:
 	for i in frames:
 		await physics_frame
 
+# How much of the cottage's smoke has gone with its roof.
+func _gone(cot: Cottage) -> float:
+	return float(cot._smoke_fx.get_instance_shader_parameter("gone")) if cot._smoke_fx != null else -1.0
+
+# What each thing under here is made of.
+func _wears(under: Node) -> Array:
+	var out := []
+	for m: MeshInstance3D in under.find_children("*", "MeshInstance3D", true, false):
+		out.append(m.material_override)
+		out.append(m.cast_shadow)
+		if m.mesh != null:
+			for i in m.mesh.get_surface_count():
+				out.append(m.get_surface_override_material(i))
+	return out
+
 # Walk the keeper toward a point (as a stick would) for a while.
 func _walk(p: Player, to: Vector3, frames: int) -> void:
 	p.ai = true
@@ -59,17 +74,29 @@ func _go() -> void:
 	check(not main.get_world_3d().direct_space_state.intersect_point(fq).is_empty(), "the cottage's table is solid")
 
 	# In at the cottage door.
+	var own := _wears(cot.interior.upper)
 	var outside := cot.to_global(Vector3(Cottage.DOOR_X, 0.0, -Cottage.DEPTH * 0.5 - 1.2))
 	p.global_position = outside + Vector3(0.0, 0.3, 0.0)
 	await _wait(5)
 	check(not cot.interior.contains(p.global_position), "outside the cottage door")
 	await _walk(p, cot.to_global(Vector3(Cottage.DOOR_X, 0.0, 0.2)), 120)
 	check(cot.interior.contains(p.global_position), "walked in at the door")
-	await _wait(40)
+	# (Alone, the keeper shows through the roof only while there's roof to show through, and
+	# not all at once.)
+	var step := 0.0
+	var was_at := cot.interior.fade
+	for i in 80:
+		await _wait(1)
+		step = maxf(step, absf(cot.interior.fade - was_at))
+		was_at = cot.interior.fade
+	check(step > 0.0 and step < 0.08 and not p.outlined(), "the roof goes a little at a time (at most %.2f a frame), and the keeper isn't left showing through where it was" % step)
+	await _wait(60)
 	check(Interior.cutaway_mode() and cot.interior.fade > 0.99 and not cot.interior.upper.visible, "playing alone: the roof and upper walls fade away inside (%.2f)" % cot.interior.fade)
+	check(_gone(cot) > 0.99, "and the chimney's smoke goes with the chimney")
 	await _walk(p, outside, 120)
-	await _wait(40)
+	await _wait(60)
 	check(not cot.interior.contains(p.global_position) and cot.interior.fade < 0.01 and cot.interior.upper.visible, "out again: the roof comes back")
+	check(_gone(cot) < 0.01 and _wears(cot.interior.upper) == own, "and its smoke, and every part of it wears what it wore before")
 
 	# Just in the doorway isn't obviously inside: the roof stays on.
 	var threshold := cot.to_global(Vector3(Cottage.DOOR_X, 0.0, -Cottage.DEPTH * 0.5 + Cottage.WALL_T + 0.2))
@@ -122,7 +149,7 @@ func _go() -> void:
 	await _wait(5)
 	await _walk(p, hut.to_global(Vector3(-1.0, 0.0, 0.0)), 160)
 	check(room.contains(p.global_position), "walked into the quarters at the end door")
-	await _wait(40)
+	await _wait(60)
 	check(room.fade > 0.99, "the hut's shell lifts away")
 	var side := hut.to_global(Vector3(0.0, 0.0, Camp.HUT_R + 1.0))
 	p.global_position = hut.to_global(Vector3(0.0, 0.0, 0.0)) + Vector3(0.0, 0.3, 0.0)
@@ -157,7 +184,7 @@ func _go() -> void:
 	await _wait(60)
 	check(not p.outlined(), "playing alone, inside a room: the roof is cut away, no outline")
 	p.global_position = Terrain.at_angle(60.0, 9.0) + Vector3(0.0, 0.3, 0.0)
-	await _wait(30)
+	await _wait(50)
 	check(not p.outlined(), "alone out in the open: no outline (nothing hides the keeper)")
 	var lh: Node3D = main.lighthouse
 	var cam: Camera3D = main.director.main_camera
@@ -180,7 +207,7 @@ func _go() -> void:
 	other.global_position = p.global_position + Vector3(1.0, 0.0, 0.0)
 	var was: Array = d.players
 	d.players = [p, other]
-	await _wait(40)
+	await _wait(60)
 	check(not Interior.cutaway_mode() and room.fade < 0.01, "two playing: the roof stays on")
 	check(p.outlined(), "and the keeper shows as an outline through it")
 	d.players = was

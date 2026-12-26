@@ -195,6 +195,7 @@ func _build_marks() -> void:
 	_lantern.omni_range = 6.5
 	_lantern.light_specular = 0.12
 	_lantern.position = Vector3(0.0, 1.9, 0.0)
+	_lantern.light_cull_mask = 0xFFFFFFFF & ~HarbourProps.ROOF_LAYER
 	add_child(_lantern)
 
 var _lantern: OmniLight3D
@@ -477,9 +478,11 @@ func _show_hurt() -> void:
 
 # What's drawn over their skin: a blow, or their outline through a wall.
 func _overlay() -> void:
-	var mat: ShaderMaterial = _hurt_mat if _hurt_shown else (_outline_mat if _outlined else null)
+	if _outlined and not _hurt_shown:
+		_ghost.wear(rig, true)
+		return
 	for m in rig.find_children("*", "MeshInstance3D", true, false):
-		(m as MeshInstance3D).material_overlay = mat
+		(m as MeshInstance3D).material_overlay = _hurt_mat if _hurt_shown else null
 
 func take_hit(amount: int, from: Vector3) -> void:
 	if down or _mercy > 0.0 or (game != null and not game.authority()):
@@ -536,9 +539,10 @@ func heal(n: int) -> void:
 
 # ---- how it looks ----
 
-var _outline_mat: ShaderMaterial
+var _ghost: Ghost
 var _outline_t := 0.0
 var _outlined := false
+var _behind := false
 
 # Behind a house or a wall from this machine's cameras: drawn through it, in the
 # keeper's colour (the story's keeper_outline shader). Checked ten times a second.
@@ -546,25 +550,24 @@ func _see_through(delta: float) -> void:
 	if rig == null or game == null or game.cam == null:
 		return
 	_outline_t -= delta
-	if _outline_t > 0.0:
-		return
-	_outline_t = 0.1
-	var hidden := false
-	var space := get_world_3d().direct_space_state
-	for c: Camera3D in game.cam.cams:
-		if not c.is_inside_tree():
-			continue
-		var q := PhysicsRayQueryParameters3D.create(c.global_position, global_position + Vector3(0.0, 1.2, 0.0), 4)
-		if not space.intersect_ray(q).is_empty():
-			hidden = true
-	if hidden == _outlined:
-		return
-	_outlined = hidden
-	if _outline_mat == null:
-		_outline_mat = ShaderMaterial.new()
-		_outline_mat.shader = load("res://shaders/keeper_outline.gdshader")
-		_outline_mat.set_shader_parameter("color", Players.color_of(slot))
-	_overlay()
+	if _outline_t <= 0.0:
+		_outline_t = 0.1
+		_behind = false
+		var space := get_world_3d().direct_space_state
+		for c: Camera3D in game.cam.cams:
+			if not c.is_inside_tree():
+				continue
+			var q := PhysicsRayQueryParameters3D.create(c.global_position, global_position + Vector3(0.0, 1.2, 0.0), 4)
+			if not space.intersect_ray(q).is_empty():
+				_behind = true
+	if _behind and not _outlined:
+		_outlined = true
+		if _ghost == null:
+			_ghost = Ghost.new(Players.color_of(slot), Ghost.FAST)
+		_overlay()
+	if _outlined and not _ghost.step(_behind, delta):
+		_outlined = false
+		_overlay()
 
 func _show(delta: float, speed: float) -> void:
 	_see_through(delta)
@@ -650,8 +653,8 @@ func _show(delta: float, speed: float) -> void:
 	_hook.visible = sweeping and not hide
 	if _pack != null:
 		_pack.visible = gun == "flamer" or found == "flamer"
-	if _outlined and _outline_mat != null:
-		Held.mask(_outline_mat, _hook if sweeping else _guns[gun], global_position, rig)
+	if _outlined and _ghost != null:
+		Held.mask(_ghost, _hook if sweeping else _guns[gun], global_position, rig)
 	if sweeping:
 		var k := 1.0 - _sweep_t / HordeArms.SWEEP_TIME
 		_hook.rotation.y = deg_to_rad(lerpf(95.0, -95.0, k))

@@ -11,11 +11,14 @@ const SODIUM := Color(1.0, 0.52, 0.14)
 const IRON := Color(0.085, 0.085, 0.095)
 const BOAT_LEN := 7.0
 const BOAT_BEAM := 2.4
-## Metres per repeat of each roof covering.
 ## Sign lettering: the size its font is drawn at, and how much of a line is capitals.
 const SIGN_PX := 64
 const SIGN_CAPS := 0.72
+## Metres per repeat of each roof covering.
 const ROOF_TILE := {"slate": 1.15, "pantile": 1.3, "corrugated": 1.7}
+## Roofs are lit by the moon, the lamps and the beam, but not by a lantern down in the
+## street (which throws no shadow, and shone up through the eaves on the edge of every slate).
+const ROOF_LAYER := 1 << 19
 
 # ---- one mesh per material ----
 
@@ -213,6 +216,8 @@ class Batch:
 			var mi := MeshInstance3D.new()
 			mi.name = key.capitalize().replace(" ", "")
 			mi.mesh = st.commit()
+			if key.begins_with("roof"):
+				mi.layers = ROOF_LAYER
 			mi.material_override = mats[key] if mats.has(key) else HarbourProps.mat_for(key)
 			parent.add_child(mi)
 			out[key] = mi

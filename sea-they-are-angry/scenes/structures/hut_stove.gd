@@ -14,6 +14,8 @@ var pipe_top := Vector3.ZERO
 var burn := 0.0
 ## The hut it stands in: wrecked, the stove's out and can't be lit.
 var building: Structure
+## And its room: the smoke goes when the roof does.
+var room: Interior
 var _smoke: GPUParticles3D
 
 func _ready() -> void:
@@ -41,6 +43,8 @@ func _process(delta: float) -> void:
 		burn = maxf(0.0, burn - delta)
 		if _smoke == null and is_inside_tree():
 			_smoke = FX.chimney_smoke(get_parent(), pipe_top)
+			if _smoke != null and room != null:
+				room.takes(_smoke)
 		if burn <= 0.0 and _smoke != null:
 			_smoke.queue_free()
 			_smoke = null

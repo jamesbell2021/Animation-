@@ -11,13 +11,13 @@ extends Node3D
 ## `walls()` builds a room's walls in those two bands with a doorway, and the collision
 ## boxes round it, so keepers walk in at the door and nowhere else.
 
-## How fast the cutaway fades, per second.
-const FADE := 4.0
+## How fast the cutaway goes and comes back, per second.
+const FADE := 1.8
 ## Only when obviously inside: this far in from the walls (not just in the doorway)...
 const DEEP := 0.45
 ## ...for this long (not just passing through). Once lifted, the roof stays off until
 ## the keeper is out of the room altogether.
-const SETTLE := 0.35
+const SETTLE := 0.1
 ## Walls are cut at this height when you're inside.
 const LOW := 0.7
 
@@ -28,7 +28,6 @@ var height := 2.5
 var fade := 0.0
 var _in_t := 0.0
 var _open := false
-var _geoms: Array[GeometryInstance3D] = []
 ## What stands in the room is drawn only from this near, or when it's been opened up to
 ## look down into: from outside, there's a door and a pane or two to see it through.
 const SEEN_FROM := 16.0
@@ -95,6 +94,13 @@ static func anywhere(tree: SceneTree, p: Vector3) -> bool:
 			return true
 	return false
 
+## The room a point is in, if it's in one.
+static func holding(tree: SceneTree, p: Vector3) -> Interior:
+	for r in tree.get_nodes_in_group("interiors"):
+		if (r as Interior).contains(p):
+			return r
+	return null
+
 ## Whether this screen cuts buildings away (one person playing on it, not on the LAN).
 static func cutaway_mode() -> bool:
 	return CameraDirector.free_on and not CameraDirector.looking and not Net.online()
@@ -124,17 +130,93 @@ func _process(delta: float) -> void:
 	fade = move_toward(fade, want, delta * FADE)
 	apply()
 
+# ---- the roof coming off ----
+
+## It goes through a screen of fine dots that thins out from the top of the house down. (All
+## of it see-through at once, one wall showed through another, a house of glass; and the
+## chimney's smoke was left standing on nothing.)
+##
+## The dots are each material's own fade with distance, worked by hand: `_far` is how far
+## from the camera it's all there, and it's thinned to nothing over THIN metres short of it.
+const THIN := 4.5
+## What's drawn above, with what it wore: [mesh, surface (-1: its override), its own
+## material, the same with the dots]. Gathered afresh each time, for a wall may have been
+## given another since.
+var _coats: Array = []
+var _dotted := {}
+# [what throws a shadow, how]: the roof's shadow goes before it does, unnoticed under it.
+var _shades: Array = []
+var _shaded := true
+## What goes with the roof though it hangs from something else: smoke out of the chimney.
+var _over: Array = []
+
+func takes(what: GeometryInstance3D) -> void:
+	_over = _over.filter(func(g: Variant) -> bool: return is_instance_valid(g))
+	_over.append(what)
+	what.set_instance_shader_parameter("gone", fade)
+
 func apply() -> void:
-	if _geoms.is_empty():
-		for g in upper.find_children("*", "GeometryInstance3D", true, false):
-			_geoms.append(g)
-	for g in _geoms:
-		if is_instance_valid(g):
-			g.transparency = fade
+	if _coats.is_empty() and _shades.is_empty():
+		_dress()
+	var k := fade
+	var cam := get_viewport().get_camera_3d()
+	if cam != null:
+		var reach := Vector3(half.x, height * 0.5, half.y).length() + 0.8
+		var far := cam.global_position.distance_to(to_global(Vector3(0.0, height * 0.5, 0.0))) - reach + k * (reach * 2.0 + THIN)
+		for m: BaseMaterial3D in _dotted.values():
+			m.distance_fade_max_distance = far
+			m.distance_fade_min_distance = maxf(0.0, far - THIN)
+	if (k < 0.15) != _shaded:
+		_shaded = k < 0.15
+		for s: Array in _shades:
+			if is_instance_valid(s[0]):
+				(s[0] as GeometryInstance3D).cast_shadow = s[1] if _shaded else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	upper.visible = fade < 0.99
+	for g: Variant in _over:
+		if is_instance_valid(g):
+			(g as GeometryInstance3D).set_instance_shader_parameter("gone", k)
 	for g in _things:
 		if is_instance_valid(g):
 			g.visibility_range_end = 0.0 if fade > 0.0 else SEEN_FROM
+	if fade <= 0.0:
+		_undress()
+
+func _dress() -> void:
+	for g: GeometryInstance3D in upper.find_children("*", "GeometryInstance3D", true, false):
+		if g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			_shades.append([g, g.cast_shadow])
+		var mi := g as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		if mi.material_override != null:
+			if mi.material_override is BaseMaterial3D:
+				_coats.append([mi, -1, mi.material_override])
+				mi.material_override = _dots(mi.material_override)
+			continue
+		for i in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(i) as BaseMaterial3D
+			if m != null:
+				_coats.append([mi, i, mi.get_surface_override_material(i)])
+				mi.set_surface_override_material(i, _dots(m))
+
+func _undress() -> void:
+	for c: Array in _coats:
+		if not is_instance_valid(c[0]):
+			continue
+		if int(c[1]) < 0:
+			(c[0] as MeshInstance3D).material_override = c[2]
+		else:
+			(c[0] as MeshInstance3D).set_surface_override_material(int(c[1]), c[2])
+	_coats.clear()
+	_shades.clear()
+	_dotted.clear()
+
+func _dots(m: BaseMaterial3D) -> BaseMaterial3D:
+	if not _dotted.has(m):
+		var d := m.duplicate() as BaseMaterial3D
+		d.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+		_dotted[m] = d
+	return _dotted[m]
 
 ## Walls round a room `w` wide (x) and `d` deep (z), from `y0` up to `y0 + h`, `t` thick,
 ## with a doorway `door_w` wide and `door_h` high centred at `door_x` on the -Z side.

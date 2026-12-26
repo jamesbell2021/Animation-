@@ -251,7 +251,8 @@ func _draw_mark(r: Rect2, seat: int, at: Vector3, col: Color, text: String, over
 		p = mid + (mid - p).normalized() * r.size.length()
 	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() / 90.0)
 	var c := Color(col.r, col.g, col.b, pulse)
-	var inner := r.grow_individual(-46.0, -112.0, -46.0, -96.0)
+	# (Clear of the line that says which key does what, while it's there.)
+	var inner := r.grow_individual(-46.0, -112.0, -46.0, -96.0 if _hint.text == "" else -152.0)
 	if not over and r.has_point(p) or inner.has_point(p):
 		if not over:
 			return

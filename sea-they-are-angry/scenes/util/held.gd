@@ -74,12 +74,12 @@ static func wear(rig: CharacterRig, kind: String, straps: String) -> Node3D:
 ## Elbow to fingertips, knee to toe: the bones at each end, and how much further it goes.
 const LIMBS := [["forearm", "hand", 0.16], ["shin", "foot", 0.08]]
 
-## Tell a keeper's outline (shaders/keeper_outline.gdshader) where they stand, how their
+## Tell a keeper's outline (Ghost) where they stand, how their
 ## arms and legs lie and what's in their hands, so that their own near side, a hand swung
 ## out as they run, or a gun held out in front of them, isn't taken for a wall that hides
 ## them.
-static func mask(outline: ShaderMaterial, thing: Node3D, feet: Vector3, rig: CharacterRig) -> void:
-	outline.set_shader_parameter("body_at", feet)
+static func mask(ghost: Ghost, thing: Node3D, feet: Vector3, rig: CharacterRig) -> void:
+	ghost.tell("body_at", feet)
 	var from := PackedVector3Array()
 	var to := PackedVector3Array()
 	for part: Array in LIMBS:
@@ -88,19 +88,19 @@ static func mask(outline: ShaderMaterial, thing: Node3D, feet: Vector3, rig: Cha
 			var b := rig.bone_position(part[1] + "." + side)
 			from.append(a)
 			to.append(b + (b - a).normalized() * float(part[2]))
-	outline.set_shader_parameter("limb_from", from)
-	outline.set_shader_parameter("limb_to", to)
+	ghost.tell("limb_from", from)
+	ghost.tell("limb_to", to)
 	if thing == null or not thing.is_visible_in_tree():
-		outline.set_shader_parameter("held_low", Vector3.ONE)
-		outline.set_shader_parameter("held_high", -Vector3.ONE)
+		ghost.tell("held_low", Vector3.ONE)
+		ghost.tell("held_high", -Vector3.ONE)
 		return
 	if not thing.has_meta("room"):
 		thing.set_meta("room", room(thing))
 	# (The fists round it as well.)
 	var box := (thing.get_meta("room") as AABB).grow(0.09)
-	outline.set_shader_parameter("held_from_world", Projection(thing.global_transform.affine_inverse()))
-	outline.set_shader_parameter("held_low", box.position)
-	outline.set_shader_parameter("held_high", box.end)
+	ghost.tell("held_from_world", Projection(thing.global_transform.affine_inverse()))
+	ghost.tell("held_low", box.position)
+	ghost.tell("held_high", box.end)
 
 ## The room something takes up, in its own space.
 static func room(thing: Node3D) -> AABB:

@@ -327,6 +327,7 @@ func _build_lantern() -> void:
 			_lantern_globe = ((globe[0] as MeshInstance3D).get_surface_override_material(globe[1]) as StandardMaterial3D).duplicate()
 			(globe[0] as MeshInstance3D).set_surface_override_material(globe[1], _lantern_globe)
 	_lantern_light = OmniLight3D.new()
+	_lantern_light.light_cull_mask = 0xFFFFFFFF & ~HarbourProps.ROOF_LAYER
 	_lantern_light.light_color = LANTERN_COLOR
 	_lantern_light.omni_range = 6.5
 	_lantern_light.position = Vector3(0.0, -0.25, 0.0)
@@ -636,7 +637,7 @@ func _air_pose(force: bool = false) -> void:
 ## their chest or head is blocked, or they are under a roof): the shader alone cannot tell
 ## a wall from the keeper's own body, and from the high camera it lit their boot tops,
 ## belt and shoulders in their colour (Callum's is gold) out in the open.
-var _outline_mat: ShaderMaterial
+var _ghost: Ghost
 var _outlined := false
 const OUTLINE_CHECK := 0.1
 const OUTLINE_LINGER := 0.3
@@ -654,15 +655,18 @@ var _indoors_t := 0.0
 var _below := false
 
 func _process(delta: float) -> void:
-	# A person's keeper shows through whatever hides them. Alone, the room's roof lifts
-	# instead while they're inside it (Interior), so no outline there.
-	var want := Run.active and not ai and visible and not (Interior.cutaway_mode() and indoors) \
+	# A person's keeper shows through whatever hides them. Alone, the room's roof comes off
+	# while they're inside it (Interior): it shows through what's left of that, and no more.
+	var want := Run.active and not ai and visible \
 		and not (CameraDirector.looking and CameraDirector.person == self) and not _below and angling == null
 	if want:
 		_outline_t -= delta
 		if _outline_t <= 0.0:
 			_outline_t = OUTLINE_CHECK
-			if indoors or _hidden_from_view():
+			var room := Interior.holding(get_tree(), global_position) if indoors and Interior.cutaway_mode() else null
+			if room != null and room.fade > 0.9:
+				_blocked = false
+			elif indoors or _hidden_from_view():
 				_blocked = true
 				_seen_for = 0.0
 			else:
@@ -672,8 +676,10 @@ func _process(delta: float) -> void:
 		want = _blocked
 	else:
 		_blocked = false
-	if want != _outlined:
-		set_outline(want)
+	if want and not _outlined:
+		set_outline(true)
+	if _outlined and not _ghost.step(want, delta):
+		set_outline(false)
 	_indoors_t -= delta
 	if _indoors_t <= 0.0:
 		_indoors_t = 0.15
@@ -711,15 +717,13 @@ func set_outline(on: bool) -> void:
 	_outlined = on
 	if rig == null:
 		return
-	if on and _outline_mat == null:
-		_outline_mat = ShaderMaterial.new()
-		_outline_mat.shader = load("res://shaders/keeper_outline.gdshader")
-		_outline_mat.set_shader_parameter("color", Players.color_of(idx))
+	if on and _ghost == null:
+		_ghost = Ghost.new(Players.color_of(idx))
 	if on and _carry != null:
 		# (Now, not next frame: it still thinks they stand where it was last put on.)
 		_carry.mask()
-	for m in rig.find_children("*", "MeshInstance3D", true, false):
-		(m as MeshInstance3D).material_overlay = _outline_mat if on else null
+	if _ghost != null:
+		_ghost.wear(rig, on)
 
 func outlined() -> bool:
 	return _outlined
@@ -746,7 +750,9 @@ func _flash_hurt() -> void:
 		await get_tree().process_frame
 		_hurt_t -= get_process_delta_time() / maxf(Engine.time_scale, 0.04)
 	for m in rig.find_children("*", "MeshInstance3D", true, false):
-		(m as MeshInstance3D).material_overlay = _outline_mat if _outlined and _outline_mat != null else null
+		(m as MeshInstance3D).material_overlay = null
+	if _outlined and _ghost != null:
+		_ghost.wear(rig, true)
 
 func _physics_process(delta: float) -> void:
 	if puppet:

@@ -16,6 +16,8 @@ uniform float overhead = 1.0;
 instance uniform float clears = 1.0;
 // 1: thin smoke off a fire or a chimney, its lumps run together; 0: a blast's billows.
 instance uniform float wisp = 0.0;
+// 1: gone, with the chimney it comes out of (Interior: the roof's off, to look inside).
+instance uniform float gone = 0.0;
 
 // How much of the sun or the moon a thin wisp takes (main.gd): by moonlight a chimney's
 // smoke is a grey thing, not a white one.
@@ -55,7 +57,7 @@ void fragment() {
 	NORMAL = vec3(n, sqrt(max(0.02, 1.0 - dot(n, n))));
 	ALBEDO = COLOR.rgb * mix(0.45, 1.25, s.b);
 	ROUGHNESS = 1.0;
-	ALPHA = a;
+	ALPHA = a * (1.0 - gone);
 }
 
 void light() {

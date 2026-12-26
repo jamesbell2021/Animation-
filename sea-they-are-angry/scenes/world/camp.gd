@@ -84,6 +84,7 @@ func _ready() -> void:
 	stove = HutStove.new()
 	stove.position = _ground(Vector2(c.x - 4.6, c.y - 2.6))
 	stove.pipe_top = huts[0].to_global(Vector3(HUT_LEN * 0.25, HUT_R + 0.85, HUT_PIPE_Z))
+	stove.room = huts[0].get_node("Interior")
 	add_child(stove)
 	mess = MessTable.new()
 	mess.position = _ground(Vector2(c.x + 4.4, c.y - 2.6))
