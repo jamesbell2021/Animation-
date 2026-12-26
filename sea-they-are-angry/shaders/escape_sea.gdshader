@@ -23,19 +23,19 @@ uniform vec4 reefs[10];
 // Where a great arm means to come down (world x, z): the water over it lies strangely
 // flat, so that the ring it shows there can be read (z how wide, w how much).
 uniform vec4 slicks[2];
+// The foam's own picture, the same as the harbour's (art/textures/sea_foam.png).
+uniform sampler2D foam_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 global uniform float storm;
 
 varying vec3 world_pos;
 varying vec2 sea_pos;
 varying float lift;
 varying float crest;
+// How far a place is down the front of the big swell (its slope, the way it's going).
+varying float front;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-vec2 hash2(vec2 p) {
-	return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453);
 }
 
 float noise(vec2 p) {
@@ -43,29 +43,6 @@ float noise(vec2 p) {
 	vec2 f = fract(p);
 	vec2 u = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
-
-// How near the seams between bubbles a place is: foam pulls apart into a net of these.
-float net(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	float a = 8.0;
-	float b = 8.0;
-	for (int y = -1; y <= 1; y++) {
-		for (int x = -1; x <= 1; x++) {
-			vec2 g = vec2(float(x), float(y));
-			vec2 o = hash2(i + g);
-			vec2 r = g + 0.5 + 0.42 * sin(TIME * 0.7 + 6.283 * o) - f;
-			float d = dot(r, r);
-			if (d < a) {
-				b = a;
-				a = d;
-			} else if (d < b) {
-				b = d;
-			}
-		}
-	}
-	return 1.0 - smoothstep(0.0, 0.42, sqrt(b) - sqrt(a));
 }
 
 float sq(float v) {
@@ -141,6 +118,7 @@ void vertex() {
 	float hz = height(w + vec2(0.0, e));
 	VERTEX.y += h;
 	NORMAL = normalize(vec3(h - hx, e, h - hz));
+	front = dot(vec2(h - hx, h - hz) / e, vec2(-0.86, 0.51));
 	TANGENT = normalize(vec3(e, hx - h, 0.0));
 	BINORMAL = normalize(cross(NORMAL, TANGENT));
 	lift = h;
@@ -149,12 +127,12 @@ void vertex() {
 	sea_pos = w + scroll;
 }
 
-// Foam as `much` of the water is broken (0 to 1): whole where it's thick, a net where
-// it's thinning, then scraps.
-float broken(float much, float web, float grain) {
-	// (The nets are for the ragged edge: the thick of it is a lumpy white mat.)
-	float mat_ = web * mix(0.6, 0.28, much) + grain * mix(0.45, 0.85, much);
-	return smoothstep(1.0 - much, 1.38 - much * 1.02, mat_) * smoothstep(0.0, 0.2, much);
+// How white the water is where so much of it (0 to 1) is broken: heaped where it's thick, and
+// never a sheet, the dark water shows through all of it; a net of it where it's thinning.
+float broken(float much, float heaps, float lace) {
+	float body = smoothstep(1.0 - much * 0.64, 1.35 - much * 0.64, heaps);
+	float left = smoothstep(1.04 - much * 0.85, 1.50 - much * 0.85, lace) * 0.5;
+	return max(body, left) * smoothstep(0.0, 0.2, much);
 }
 
 void fragment() {
@@ -165,10 +143,15 @@ void fragment() {
 		discard;
 	}
 	vec2 p = sea_pos;
-	// (Two nets, well pulled about, so that no one mesh of it shows.)
-	vec2 bent = vec2(noise(p * 0.7) + noise(p * 2.1) * 0.5, noise(p * 0.7 + 7.0) + noise(p * 2.1 + 9.0) * 0.5) * 1.5;
-	float web = max(net(p * vec2(0.95, 1.5) + bent) * (0.35 + 0.65 * noise(p * 1.7 + 4.0)), net(p * 2.7 + bent * 1.6) * 0.72);
-	float grain = noise(p * 3.7 + vec2(TIME * 0.35, -TIME * 0.2)) * 0.65 + noise(p * 9.1) * 0.35;
+	// Two sizes of it, pulled about a little, so that no one mesh of it shows.
+	vec2 bent = vec2(noise(p * 0.7), noise(p * 0.7 + 7.0)) * 0.35;
+	vec3 f1 = texture(foam_tex, (p + bent) * 0.27 + vec2(TIME * 0.006, 0.0)).rgb;
+	vec3 f2 = texture(foam_tex, vec2(-p.y, p.x) * 0.61 + bent * 0.4 + 0.31).rgb;
+	float thick = f1.r * 0.55 + f2.r * 0.45;
+	float web = clamp(f1.g * 0.62 + f2.g * 0.52, 0.0, 1.0);
+	// It lies in clots, a pace or two across.
+	float clots = (noise(p * 0.9 + vec2(TIME * 0.05, 0.0)) - 0.5) * 0.36 + (f1.b - 0.5) * 0.22;
+	float heaps = thick * 0.72 + web * 0.42 + clots;
 	float patchy = noise(p * 0.23 + vec2(TIME * 0.05, 3.0));
 	// Crests: breaking where the swell stands highest, the foam left lying down their backs.
 	float cap = smoothstep(0.62 - storm * 0.25, 1.35, crest) * smoothstep(0.3, 0.72, patchy + storm * 0.2);
@@ -187,7 +170,7 @@ void fragment() {
 	float behind = -(q.x + boat_half.x * 0.82);
 	float width = 1.35 + max(behind, 0.0) * 0.1;
 	float trail = (1.0 - smoothstep(width * 0.55, width * 1.25, abs(q.y))) * smoothstep(-0.4, 0.8, behind) * exp(-max(behind, 0.0) * 0.075);
-	float mine = max(max(pass.y * 0.95, churn * way), trail * way * 0.95);
+	float mine = min(max(max(pass.y * 1.05, churn * way * 1.25), trail * way * 1.2), 1.15);
 	// The rocks: a white collar that surges and drains, and scraps of it spread about.
 	float surf = 0.0;
 	for (int i = 0; i < 10; i++) {
@@ -198,14 +181,18 @@ void fragment() {
 			surf = max(surf, ((1.0 - smoothstep(0.95 + surge, 1.75 + surge, a)) + (1.0 - smoothstep(1.2, 3.2, a)) * 0.42) * reefs[i].w);
 		}
 	}
-	float foam = max(max(broken(cap * 0.85, web, grain), lace * web * 0.55), max(broken(min(mine, 0.97), web, grain) * 0.85, broken(min(surf, 0.98), web, grain)));
+	// (A crest spills down the front of it, white; down its back lies what it has left.)
+	float ahead = smoothstep(-0.05, 0.12, front + (thick - 0.8) * 0.3);
+	float foam = max(max(broken(cap * mix(0.6, 1.0, ahead), heaps, web), lace * web * 0.55), max(broken(mine, heaps, web), broken(min(surf, 1.0), heaps, web)));
 	// Under thick foam the water's pale with air for a while after.
-	float milky = clamp(trail * way * 0.5 + pass.y * 0.25 + surf * 0.45 + cap * 0.2, 0.0, 1.0);
+	float milky = clamp(trail * way * 0.85 + pass.y * 0.35 + surf * 0.5 + cap * 0.25, 0.0, 1.0);
 	// Green light through the thin of a crest; black in the troughs.
 	float thin = smoothstep(-0.1, 0.9, lift / max(swell, 0.05));
 	vec3 col = mix(deep_color, shallow_color, thin * 0.7) * (1.0 - storm * 0.25);
 	col = mix(col, shallow_color * 2.1, milky * 0.6);
-	col = mix(col, foam_color, foam);
+	// Bright where it's heaped, and grey-blue in the hollows of it.
+	vec3 white_c = foam_color * mix(vec3(0.42) * vec3(0.84, 0.98, 1.08), vec3(1.0), smoothstep(0.55, 1.0, thick + clots * 0.9));
+	col = mix(col, white_c, foam);
 	// Small moving ripples: a normal map built from two scrolling noise fields.
 	vec2 rp = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p * 1.3;
 	float e = 0.08;
@@ -214,8 +201,8 @@ void fragment() {
 	float n0 = noise(rp + m0) + noise(rp * 2.3 - m1) * 0.5;
 	float nx = noise(rp + vec2(e, 0.0) + m0) + noise((rp + vec2(e, 0.0)) * 2.3 - m1) * 0.5;
 	float nz = noise(rp + vec2(0.0, e) + m0) + noise((rp + vec2(0.0, e)) * 2.3 - m1) * 0.5;
-	NORMAL_MAP = normalize(vec3((n0 - nx) * 2.2, (n0 - nz) * 2.2, 1.0)) * 0.5 + 0.5;
-	NORMAL_MAP_DEPTH = mix(0.6, 0.25, foam);
+	NORMAL_MAP = normalize(vec3(mix(vec2((n0 - nx) * 2.2, (n0 - nz) * 2.2), vec2(f1.r - 0.8, f2.r - 0.8) * 1.6, foam * 0.8), 1.0)) * 0.5 + 0.5;
+	NORMAL_MAP_DEPTH = 0.6;
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
 	ALBEDO = col + fres * 0.03;
 	ROUGHNESS = mix(0.2, 0.92, foam);

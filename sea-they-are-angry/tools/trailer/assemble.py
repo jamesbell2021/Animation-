@@ -144,7 +144,7 @@ EDITS["promo"] = {
     # edge: everything to read is kept high, and in from the sides.)
     "size": (1080, 1920), "out": "SeaTheyAreAngry-tiktok.mp4", "poster": ("t_light", 1.0), "tag": "Windows and Linux",
     "rows": [
-        {"shot": "t_tide", "in": 0.6, "len": "1.5b", "over": [("October 1987.", "title", 84), ("Something is coming", "text", 52), ("out of the North Sea.", "text", 52)], "where": "high", "mark": "open", "gain": 3.0},
+        {"shot": "t_tide", "in": 0.5, "len": "1.5b", "over": [("October 1987.", "title", 84), ("Something is coming", "text", 52), ("out of the North Sea.", "text", 52)], "where": "high", "mark": "open", "gain": 3.0},
         {"shot": "t_climb", "in": 0.8, "len": "1b"},
         {"shot": "t_gun", "in": 0.0, "len": "1b"},
         {"shot": "t_kick", "in": 0.26, "len": "1b", "over": [("Kick it back in.", "title", 84)], "where": "high"},

@@ -214,6 +214,7 @@ func _build_escape_sea() -> void:
 	_sea.mesh = plane
 	_sea_mat = ShaderMaterial.new()
 	_sea_mat.shader = load("res://shaders/escape_sea.gdshader")
+	_sea_mat.set_shader_parameter("foam_tex", Look.mipped("res://art/textures/sea_foam.png"))
 	_sea_mat.set_shader_parameter("boat_half", Vector2((EscapeMap.BOW_X - EscapeMap.STERN_X) * 0.5, EscapeMap.HALF_BEAM))
 	_sea_mat.set_shader_parameter("boat_x", (EscapeMap.BOW_X + EscapeMap.STERN_X) * 0.5)
 	_sea.material_override = _sea_mat
