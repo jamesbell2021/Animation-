@@ -4,9 +4,10 @@ extends Node3D
 ##
 ## Everything above knee height (the roof, the upper walls, windows and door) hangs
 ## under `upper`. Playing alone, when your keeper steps inside, `upper` fades away so
-## the camera looks down into the room, and comes back as they leave. With more than one
-## person playing the roofs stay on, and each keeper shows as an outline through
-## whatever hides them (Player.set_outline).
+## the camera looks down into the room, and comes back as they leave. If the house stands
+## between the camera and its door, it goes as they come up to the door: the keeper is seen
+## going in, and not as a shape on the slates. With more than one person playing the roofs
+## stay on, and each keeper shows through whatever hides them (Player.set_outline).
 ##
 ## `walls()` builds a room's walls in those two bands with a doorway, and the collision
 ## boxes round it, so keepers walk in at the door and nowhere else.
@@ -20,11 +21,16 @@ const DEEP := 0.45
 const SETTLE := 0.1
 ## Walls are cut at this height when you're inside.
 const LOW := 0.7
+## Somebody this near a doorway on the outside, and no further to either side, is at it.
+const AT_DOOR := 1.4
+const ASIDE := 0.85
 
 var upper := Node3D.new()
 ## The room, in this node's space: half its width (x) and depth (z), and its height.
 var half := Vector2(1.0, 1.0)
 var height := 2.5
+## Its doorways: [the middle of each, on the floor; the way in], in this node's space.
+var doors: Array = []
 var fade := 0.0
 var _in_t := 0.0
 var _open := false
@@ -109,6 +115,35 @@ func contains(p: Vector3, margin: float = 0.0) -> bool:
 	var l := to_local(p)
 	return absf(l.x) < half.x - margin and absf(l.z) < half.y - margin and l.y > -1.0 and l.y < height
 
+## The house that's opened up for the one person playing, if there is one.
+static func opened(tree: SceneTree) -> Interior:
+	for r in tree.get_nodes_in_group("interiors"):
+		if (r as Interior)._open:
+			return r
+	return null
+
+## Whether `p` is at a doorway with the house between it and the camera. `going`: how
+## they're moving, if they have to be on their way in (not just passing by).
+func _behind_door(p: Vector3, going: Vector3 = Vector3.INF) -> bool:
+	var l := to_local(p)
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or doors.is_empty() or l.y < -1.0 or l.y > height:
+		return false
+	var c := to_local(cam.global_position) - l
+	var over := Vector2(c.x, c.z).normalized()
+	for d: Array in doors:
+		var off := l - (d[0] as Vector3)
+		var in_ := Vector2((d[1] as Vector3).x, (d[1] as Vector3).z)
+		var along := Vector2(off.x, off.z).dot(in_)
+		if along < -AT_DOOR or along > 1.0 or absf(Vector2(off.x, off.z).cross(in_)) > ASIDE or over.dot(in_) < 0.35:
+			continue
+		if going == Vector3.INF or along > -0.2:
+			return true
+		var v := global_basis.inverse() * going
+		if Vector2(v.x, v.z).dot(in_) > 0.8:
+			return true
+	return false
+
 func _process(delta: float) -> void:
 	_air_t -= delta
 	if _air_t <= 0.0 and not _air.is_empty():
@@ -116,13 +151,14 @@ func _process(delta: float) -> void:
 		_daylight()
 	var who := CameraDirector.person
 	var here := cutaway_mode() and who != null and is_instance_valid(who)
-	if here and contains(who.global_position, DEEP):
+	var moving: Vector3 = (who as CharacterBody3D).velocity if here and who is CharacterBody3D else Vector3.ZERO
+	if here and (contains(who.global_position, DEEP) or _behind_door(who.global_position, moving)):
 		_in_t += delta
 	else:
 		_in_t = 0.0
 	if _in_t >= SETTLE:
 		_open = true
-	elif not here or not contains(who.global_position):
+	elif not here or not (contains(who.global_position) or _behind_door(who.global_position)):
 		_open = false
 	var want := 1.0 if _open else 0.0
 	if is_equal_approx(fade, want):
@@ -258,4 +294,5 @@ func walls(body: CollisionObject3D, lower: Node3D, w: float, d: float, h: float,
 		out.append(lintel)
 	half = Vector2(w * 0.5 - t, d * 0.5 - t)
 	height = y0 + h + 1.5
+	doors = [[Vector3(door_x, y0, -d * 0.5), Vector3(0.0, 0.0, 1.0)]]
 	return out

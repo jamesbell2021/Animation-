@@ -663,8 +663,8 @@ func _process(delta: float) -> void:
 		_outline_t -= delta
 		if _outline_t <= 0.0:
 			_outline_t = OUTLINE_CHECK
-			var room := Interior.holding(get_tree(), global_position) if indoors and Interior.cutaway_mode() else null
-			if room != null and room.fade > 0.9:
+			var room := Interior.opened(get_tree()) if CameraDirector.person == self and Interior.cutaway_mode() else null
+			if room != null and room.fade > 0.3:
 				_blocked = false
 			elif indoors or _hidden_from_view():
 				_blocked = true

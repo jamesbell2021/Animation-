@@ -275,10 +275,14 @@ func _setup_s_room() -> void:
 		if s is Cottage:
 			cot = s
 	_a["cot"] = cot
-	var out := cot.to_global(Vector3(Cottage.DOOR_X, 0.0, -Cottage.DEPTH * 0.5 - 1.7))
+	var out := cot.to_global(Vector3(Cottage.DOOR_X, 0.0, -Cottage.DEPTH * 0.5 - 2.3))
 	stand(0, ground(out.x, out.z, 0.2), cot.global_position)
-	main.director.zoom_target = 0.36
-	main.director.zoom = 0.36
+	# (Turned about, as Q and E turn it, to look at the door and its lit windows.)
+	var director = load("res://scenes/world/camera_director.gd")
+	director.yaw = deg_to_rad(172.0)
+	main.director.yaw_target = director.yaw
+	main.director.zoom_target = 0.32
+	main.director.zoom = 0.32
 func _direct_s_room(t: float) -> void:
 	var cot: Cottage = _a["cot"]
 	if t < 0.2:
@@ -291,6 +295,7 @@ func _direct_s_room(t: float) -> void:
 			at(0.0, t, "in")
 	else:
 		go_to(cot.to_global(Vector3(0.9, 0.0, -0.6)), 0.3)
+		main.director.zoom_target = 0.24
 
 # On the lamp: the beam brought down on what's coming up the beach.
 func _setup_s_lamp() -> void:

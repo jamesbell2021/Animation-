@@ -641,6 +641,8 @@ func _hut(at: Vector2, label: String) -> void:
 	var up := room.upper
 	room.half = Vector2(HUT_LEN * 0.5 - 0.2, HUT_R - 0.35)
 	room.height = HUT_R + 1.5
+	for sx: float in [-1.0, 1.0]:
+		room.doors.append([Vector3(sx * HUT_LEN * 0.5, 0.0, 0.0), Vector3(-sx, 0.0, 0.0)])
 	var lo := MeshKit.new()
 	var hi := MeshKit.new()
 	_hut_shell(lo, hi)

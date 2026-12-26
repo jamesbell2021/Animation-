@@ -98,11 +98,39 @@ func _go() -> void:
 	check(not cot.interior.contains(p.global_position) and cot.interior.fade < 0.01 and cot.interior.upper.visible, "out again: the roof comes back")
 	check(_gone(cot) < 0.01 and _wears(cot.interior.upper) == own, "and its smoke, and every part of it wears what it wore before")
 
-	# Just in the doorway isn't obviously inside: the roof stays on.
+	# The cottage stands between its door and the usual camera: going in, the roof lifts at
+	# the doorway, or they'd be a shape on the slates. Walking by outside, it doesn't.
 	var threshold := cot.to_global(Vector3(Cottage.DOOR_X, 0.0, -Cottage.DEPTH * 0.5 + Cottage.WALL_T + 0.2))
+	p.global_position = cot.to_global(Vector3(Cottage.DOOR_X - 1.6, 0.0, -Cottage.DEPTH * 0.5 - 0.8)) + Vector3(0.0, 0.3, 0.0)
+	var by := cot.global_basis * Vector3(1.0, 0.0, 0.0)
+	var most := 0.0
+	for i in 45:
+		p.velocity = by * 3.0
+		p.global_position += by * 3.0 / 60.0
+		await physics_frame
+		most = maxf(most, cot.interior.fade)
+	check(most < 0.01, "walking past the door the house hides: the roof stays on (%.2f)" % most)
+	p.velocity = Vector3.ZERO
 	p.global_position = threshold + Vector3(0.0, 0.3, 0.0)
 	await _wait(60)
-	check(cot.interior.contains(p.global_position) and cot.interior.fade < 0.01, "standing in the doorway: the roof stays on")
+	check(cot.interior.contains(p.global_position) and cot.interior.fade > 0.99, "in the doorway the house hides: the roof has lifted (%.2f)" % cot.interior.fade)
+	p.global_position = outside + Vector3(0.0, 0.3, 0.0)
+	await _wait(80)
+	check(cot.interior.fade > 0.99, "a step outside it they're still seen, not hidden behind it (%.2f)" % cot.interior.fade)
+	p.global_position = cot.to_global(Vector3(Cottage.DOOR_X, 0.0, -Cottage.DEPTH * 0.5 - 2.2)) + Vector3(0.0, 0.5, 0.0)
+	await _wait(80)
+	check(cot.interior.fade < 0.01, "away from the door: it's back on (%.2f)" % cot.interior.fade)
+	# With the camera round at the front, where the door shows, it waits till they're inside.
+	CameraDirector.yaw = PI
+	main.director.yaw_target = PI
+	await _wait(30)
+	p.global_position = threshold + Vector3(0.0, 0.3, 0.0)
+	await _wait(60)
+	check(cot.interior.contains(p.global_position) and cot.interior.fade < 0.01, "seen from the front, standing in the doorway: the roof stays on (%.2f)" % cot.interior.fade)
+	CameraDirector.yaw = 0.0
+	main.director.yaw_target = 0.0
+	p.global_position = outside + Vector3(0.0, 0.3, 0.0)
+	await _wait(80)
 
 	# Indoors the weapons are put by, and there's no room to swing.
 	await _walk(p, cot.to_global(Vector3(Cottage.DOOR_X, 0.0, -Cottage.DEPTH * 0.5 - 1.2)), 5)
