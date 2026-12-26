@@ -153,6 +153,11 @@ func _build() -> void:
 	b.xf = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3.ZERO)
 	var span := hw + EAVES
 	HarbourProps.pitched_roof(b, "roof_slate", hl - 0.05, span, _ridge, pitch, HarbourProps.roof_tile("slate"), ROOF_T)
+	var above := Geo.overhead(self)
+	Geo.roof_shape(above, Vector2(hl, span + 0.1), _roof_y(span) - 0.1, _ridge).rotation.y = PI * 0.5
+	Geo.box_shape(above, Vector3(TOWER + 0.2, TOWER_H - WALL_H, TOWER + 0.2), TOWER_AT + Vector3(0.0, (TOWER_H + WALL_H) * 0.5, 0.0))
+	# The arch of the door, and the step up to it.
+	Geo.box_shape(above, Vector3(DOOR_W + 0.9, DOOR_H + 1.2, 0.3), Vector3(0.0, FLOOR_Y + (DOOR_H + 1.2) * 0.5, hl + 0.15))
 	b.box("paint", Vector3(NAVE_L, 0.1, 0.26), Vector3(0.0, _ridge - 0.01, 0.0), Color(0.2, 0.21, 0.24))
 	# Skews up each gable.
 	for sx: float in [-1.0, 1.0]:

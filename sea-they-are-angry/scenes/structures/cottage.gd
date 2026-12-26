@@ -93,6 +93,7 @@ func _build() -> void:
 		slab.rotation.x = side * pitch
 		_slabs.append(slab)
 	_ridge_y = ridge_y
+	Geo.roof_shape(Geo.overhead(self), Vector2(WIDTH * 0.5 + 0.2, half + 0.1), WALL_H + 0.15, ridge_y + 0.1)
 	for side in [-1.0, 1.0]:
 		var gable := MeshInstance3D.new()
 		var prism := PrismMesh.new()
@@ -226,7 +227,7 @@ func _furnish() -> void:
 		# The wall plate the rafters stand on, closing the eaves.
 		hi.bevelled("beam", Vector3(ix * 2.0, 0.32, 0.05), Vector3(0.0, y1 + 0.14, s * (iz + 0.015)), Color(0.32, 0.24, 0.17), Basis.IDENTITY, 0.008)
 	# Indoors: up to the wallhead, and under each slope of the roof.
-	interior.shade(Transform3D(Basis.IDENTITY, Vector3(0.0, y1 * 0.5 - 0.1, 0.0)), Vector3(WIDTH - WALL_T, y1 + 0.2, DEPTH - WALL_T))
+	interior.shade(Transform3D(Basis.IDENTITY, Vector3(0.0, y1 * 0.5, 0.0)), Vector3(WIDTH - WALL_T, y1 + 0.4, DEPTH - WALL_T))
 	for slab in _slabs:
 		var s := signf(slab.position.z)
 		var eaves := (DEPTH * 0.5 - WALL_T * 0.5 - absf(slab.position.z)) / cos(slab.rotation.x)

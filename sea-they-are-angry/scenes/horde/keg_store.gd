@@ -88,6 +88,8 @@ func _build() -> void:
 	b.collision_mask = 0
 	add_child(b)
 	Geo.box_shape(b, Vector3(HALF * 2.0 + 0.7, 2.2, 0.95), Vector3(0.0, 1.1, 0.48))
+	# Its slates, for the view from behind a keeper.
+	Geo.box_shape(Geo.overhead(self), Vector3(HALF * 2.0 + 0.9, 0.75, 1.25), Vector3(0.0, 2.38, 0.58))
 
 # Five boards across the front, no two nailed up by the same hand, and what Morag Duthie
 # thought about it, in chalk.

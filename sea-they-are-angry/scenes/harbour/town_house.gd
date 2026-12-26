@@ -85,6 +85,7 @@ var _storeys := 1
 var _pitch := 0.0
 var _ridge := 0.0
 var _roof_tint := Color.WHITE
+var _overhead: StaticBody3D
 var _sign: Node3D
 var _sign_t := 0.0
 
@@ -166,6 +167,8 @@ func _build() -> void:
 	var shade := rng.randf_range(0.8, 1.05)
 	_roof_tint = Color(shade, shade * rng.randf_range(0.96, 1.02), shade * rng.randf_range(0.92, 1.04))
 	HarbourProps.pitched_roof(b, roof_key, hw + over, hd + EAVES, _ridge, _pitch, HarbourProps.roof_tile(covering), ROOF_T, _roof_tint)
+	_overhead = Geo.overhead(self)
+	Geo.roof_shape(_overhead, Vector2(hw + maxf(over, 0.0), hd + EAVES + 0.1), _roof_y(hd + EAVES) - 0.2, _ridge)
 	_ridge_and_gutters(b, covering, hw + maxf(over, 0.0), hd, rng)
 	if gable == 1:
 		_skews(b, hw, hd)
@@ -425,6 +428,7 @@ func _fascia(b: HarbourProps.Batch, x: float, y: float, width: float, height: fl
 	b.box("paint", Vector3(width, height, 0.05), at, board, cant)
 	b.box("paint", Vector3(width + 0.14, 0.06, 0.12), at + cant * Vector3(0.0, height * 0.5 + 0.03, 0.0), pale, cant)
 	b.box("paint", Vector3(width + 0.08, 0.05, 0.08), at + cant * Vector3(0.0, -height * 0.5 - 0.02, 0.0), pale, cant)
+	Geo.box_shape(_overhead, Vector3(width + 0.14, top_y - low_y + 0.1, low_z + 0.05), b.xf * Vector3(x, y, low_z * 0.5))
 	if out > 0.1:
 		b.box("paint", Vector3(width, 0.04, low_z), Vector3(x, low_y, low_z * 0.5), board.darkened(0.3))
 		for sx: float in [-1.0, 1.0]:
@@ -686,3 +690,4 @@ func _lean_to(b: HarbourProps.Batch, x: float, roof_key: String, covering: Strin
 	b.box("paint", Vector3(0.8, 1.75, 0.04), Vector3(x, 0.9, LEAN_TO.z + 0.02), _door_col.darkened(0.2))
 	# The back wall's frame is turned half round from the building's own.
 	Geo.box_shape(self, LEAN_TO, Vector3(-x, LEAN_TO.y * 0.5, -size.z * 0.5 - LEAN_TO.z * 0.5))
+	Geo.box_shape(_overhead, Vector3(half * 2.0 + 0.24, high - low + 0.1, out), Vector3(-x, (high + low) * 0.5, -size.z * 0.5 - out * 0.5))

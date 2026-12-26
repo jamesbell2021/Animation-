@@ -151,6 +151,7 @@ func _build_posts() -> void:
 			body.collision_layer = 4
 			body.collision_mask = 0
 			add_child(body)
+			Geo.thin(body)
 			Geo.box_shape(body, Vector3(0.18, RAIL_H + 0.5, 0.18), p + Vector3(0.0, (RAIL_H + 0.5) * 0.5, 0.0))
 			# A squared baulk set deep, leaning back against the pull, its head weathered.
 			var tone := Color(0.40, 0.33, 0.25).darkened(0.08 * float(sx > 0.0))

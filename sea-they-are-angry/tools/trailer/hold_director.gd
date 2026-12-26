@@ -702,22 +702,25 @@ func _direct_t_gun(t: float) -> void:
 
 # The chest kick: off the quay and into the harbour.
 func _setup_t_kick() -> void:
-	indoors()
-	post(0, 7.0, 2.9, Vector3(7.0, 0.0, 7.0))
-	# (Far enough off that they've to come to the boot: any nearer and it's their blow that
-	# lands first. What they fly into is the boat lying there, and then the water.)
-	_a["m"] = bring("drowned", 7.3, 6.0)
-	_a["m2"] = bring("drowned", 6.3, 6.1)
+	# (Down at the west end, where no boat lies: it's all open water they come down in.)
+	_kick_at(-21.7, -1.0)
 func _direct_t_kick(t: float) -> void:
 	# (They give ground before the kick, and an upright picture's narrow: a wide lens, to
 	# have room for both, and close, to be inside the lamp post.)
-	_kicked(t, at_quay(10.0, 3.4, 0.9), at_quay(7.0, 3.17, 1.1), 74.0, 46.0)
-# (The same for a screen that lies down.)
+	_kicked(t, at_quay(-24.8, 3.3, 0.9), at_quay(-21.7, 3.75, 1.1), at_quay(-23.9, 5.0, 1.7), 75.0, 27.0)
+# (For a screen that lies down: what they fly into is a boat lying there, and then the water.)
 func _setup_kick() -> void:
-	_setup_t_kick()
+	_kick_at(7.0, 1.0)
 func _direct_kick(t: float) -> void:
-	_kicked(t, at_quay(9.9, 2.5, 1.15), at_quay(7.1, 4.15, 1.15), 44.0, 34.0)
-func _kicked(t: float, from: Vector3, first: Vector3, wide: float, close: float) -> void:
+	_kicked(t, at_quay(9.9, 2.5, 1.15), at_quay(7.1, 4.15, 1.15), at_quay(9.0, 4.7, 1.5), 44.0, 34.0)
+# (Far enough off that they've to come to the boot: any nearer and it's their blow that
+# lands first.)
+func _kick_at(x: float, side: float) -> void:
+	indoors()
+	post(0, x, 2.9, Vector3(x, 0.0, 7.0))
+	_a["m"] = bring("drowned", x + 0.3 * side, 6.0)
+	_a["m2"] = bring("drowned", x - 0.7 * side, 6.1)
+func _kicked(t: float, from: Vector3, first: Vector3, last: Vector3, wide: float, close: float) -> void:
 	var m = _a["m"]
 	if at(-0.4, t, "go"):
 		let_go()
@@ -746,7 +749,7 @@ func _kicked(t: float, from: Vector3, first: Vector3, wide: float, close: float)
 		look = look.lerp(m.arc, 0.28 if _tall() else 0.2)
 	_a["look"] = look
 	var since := t - float(_a.get("away", 99.0))
-	shoot(mix(from, at_quay(9.0, 4.7, 1.5), smoothstep(0.1, 0.9, since)), look, lerpf(wide, close, smoothstep(0.15, 0.8, since)))
+	shoot(mix(from, last, smoothstep(0.1, 0.9, since)), look, lerpf(wide, close, smoothstep(0.15, 0.8, since)))
 
 # A petrol drum among them.
 func _setup_t_drum() -> void:

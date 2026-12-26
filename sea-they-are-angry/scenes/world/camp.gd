@@ -507,6 +507,7 @@ func _tower(corner: Vector2) -> void:
 	body.collision_layer = 4
 	body.collision_mask = 0
 	t.add_child(body)
+	Geo.thin(body)
 	_k.xf = t.transform
 	var half := L * 1.3
 	for sx: float in [-1.0, 1.0]:
@@ -562,6 +563,7 @@ func _tower(corner: Vector2) -> void:
 			_k.timber("beam", Vector3(sx * L * 1.2, TOWER_DECK, sz * L * 1.2), Vector3(sx * L * 1.2, TOWER_DECK + 1.95, sz * L * 1.2), 0.11, 0.11, POST_WOOD, Vector3.BACK, 0.012)
 			_k.timber("beam", Vector3(sx * L * 1.2, TOWER_DECK + 1.45, sz * L * 1.2), Vector3(sx * L * 0.8, TOWER_DECK + 1.86, sz * L * 1.2), 0.07, 0.06, POST_WOOD, Vector3.BACK)
 	_tower_roof(L * 1.56, TOWER_DECK + 1.86, 0.92)
+	Geo.box_shape(Geo.overhead(t), Vector3(L * 3.2, 0.3, L * 3.2), Vector3(0.0, TOWER_DECK + 2.02, 0.0))
 	_k.xf = Transform3D.IDENTITY
 	# The ladder up the inward side: a keepers' ladder like the crag's.
 	var ladder := Ladder.new(t.to_global(Vector3(0.0, TOWER_DECK + 0.1, -L + 0.45)), t.to_global(Vector3(0.0, 0.0, -L - 1.0)),
@@ -671,7 +673,9 @@ func _hut(at: Vector2, label: String) -> void:
 	var pz := HUT_PIPE_Z
 	var px := HUT_LEN * 0.25
 	hi.cyl("iron", 0.09, 0.09, 1.0, Vector3(px, HUT_R + 0.3, pz), DARK_IRON, 14)
-	hi.cyl("rust", 0.2, 0.1, 0.16, Vector3(px, sqrt(HUT_R * HUT_R - pz * pz) + 0.07, pz), Color(0.5, 0.45, 0.42), 14)
+	# (The flashing lies on the curve of the roof: level, its near edge came through the ceiling.)
+	var lean := asin(pz / HUT_R)
+	hi.cyl("rust", 0.22, 0.135, 0.1, Vector3(px, 0.0, 0.0) + Vector3(0.0, cos(lean), sin(lean)) * (HUT_R + 0.055), Color(0.5, 0.45, 0.42), 14, Basis(Vector3.RIGHT, lean))
 	hi.cyl("rust", 0.105, 0.105, 0.05, Vector3(px, HUT_R + 0.45, pz), Color(0.55, 0.48, 0.44), 14)
 	hi.cyl("iron", 0.17, 0.02, 0.12, Vector3(px, HUT_R + 0.88, pz), DARK_IRON.lightened(0.03), 14)
 	for a: float in [0.6, 2.6]:
@@ -705,6 +709,15 @@ func _hut(at: Vector2, label: String) -> void:
 	b.visual = hut
 	b.position = hut.position
 	add_child(b)
+	# The shell overhead: looked at over a keeper's shoulder, the view stays under it with
+	# them, and goes round it from outside.
+	var shell := Geo.overhead(b)
+	for i in 10:
+		var a := PI * (float(i) + 0.5) / 10.0
+		Geo.box_shape(shell, Vector3(HUT_LEN, 0.12, HUT_R * 0.34), Vector3(0.0, sin(a), cos(a)) * (HUT_R + 0.04)).rotation.x = PI * 0.5 - a
+	for sx: float in [-1.0, 1.0]:
+		Geo.box_shape(shell, Vector3(0.25, 0.75, 1.1), Vector3(sx * (HUT_LEN * 0.5 - 0.08), 2.2, 0.0))
+		Geo.box_shape(shell, Vector3(0.8, 0.12, 1.65), Vector3(sx * (HUT_LEN * 0.5 + 0.34), 2.3, 0.0))
 	buildings[b.id] = b
 	huts.append(hut)
 
@@ -879,7 +892,7 @@ func _furnish_quarters(hut: Node3D, k: MeshKit) -> void:
 	k.cyl("iron", 0.3, 0.2, 0.3, Vector3(sx, 0.66, HUT_PIPE_Z), black, 16)
 	k.torus("iron", 0.3, 0.02, Vector3(sx, 0.51, HUT_PIPE_Z), black.lightened(0.08), Basis.IDENTITY, 16, 5)
 	k.cyl("iron", 0.25, 0.25, 0.04, Vector3(sx, 0.83, HUT_PIPE_Z), black.lightened(0.05), 16)
-	k.cyl("iron", 0.08, 0.08, 1.55, Vector3(sx, 1.6, HUT_PIPE_Z), black.lightened(0.04), 12)
+	k.cyl("iron", 0.08, 0.08, 1.4, Vector3(sx, 1.525, HUT_PIPE_Z), black.lightened(0.04), 12)
 	for i in 3:
 		var a := TAU * float(i) / 3.0
 		k.rod("iron", Vector3(sx + cos(a) * 0.16, 0.24, HUT_PIPE_Z + sin(a) * 0.16), Vector3(sx + cos(a) * 0.24, 0.1, HUT_PIPE_Z + sin(a) * 0.24), 0.025, black, 6)

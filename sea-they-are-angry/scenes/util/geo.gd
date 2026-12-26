@@ -24,6 +24,41 @@ static func solid(parent: Node, size: Vector3, pos: Vector3) -> StaticBody3D:
 	parent.add_child(body)
 	return body
 
+## What only the view from behind a keeper feels, as well as walls and the ground: roofs,
+## shop signs, whatever stands out overhead where nobody can walk into it.
+const OVERHEAD := 64
+
+static func overhead(parent: Node3D) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = "Overhead"
+	body.collision_layer = OVERHEAD
+	body.collision_mask = 0
+	parent.add_child(body)
+	return body
+
+## Lamp posts and the like: solid to walk into, but one going across behind a keeper doesn't
+## bring the view in, which only keeps itself out of it: [foot, radius, top] for each body.
+static var slim := {}
+
+static func thin(body: CollisionObject3D, radius: float = 0.0, top: float = 0.0) -> void:
+	var rid := body.get_rid()
+	var foot := body.global_position if body.is_inside_tree() else Vector3.ZERO
+	slim[rid] = [foot, radius, foot.y + top]
+	body.tree_exiting.connect(func() -> void: slim.erase(rid), CONNECT_ONE_SHOT)
+
+## A pitched roof's shape: `half` its reach each side of the ridge (which runs along x) and
+## out past the gables, from the eaves up to the ridge.
+static func roof_shape(parent: CollisionObject3D, half: Vector2, eaves: float, ridge: float, pos: Vector3 = Vector3.ZERO) -> CollisionShape3D:
+	var cs := CollisionShape3D.new()
+	var s := ConvexPolygonShape3D.new()
+	s.points = PackedVector3Array([
+		Vector3(-half.x, eaves, -half.y), Vector3(half.x, eaves, -half.y), Vector3(half.x, eaves, half.y), Vector3(-half.x, eaves, half.y),
+		Vector3(-half.x, ridge, 0.0), Vector3(half.x, ridge, 0.0)])
+	cs.shape = s
+	cs.position = pos
+	parent.add_child(cs)
+	return cs
+
 static func box(parent: Node, size: Vector3, color: Color, pos: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var m := BoxMesh.new()

@@ -161,7 +161,9 @@ func _process(delta: float) -> void:
 	elif not here or not (contains(who.global_position) or _behind_door(who.global_position)):
 		_open = false
 	var want := 1.0 if _open else 0.0
-	if is_equal_approx(fade, want):
+	# (Exactly there: turned round halfway, it can come back to a hair off nothing, and left at
+	# that it still had its dots on, and wasn't there at all from close to.)
+	if fade == want:
 		return
 	fade = move_toward(fade, want, delta * FADE)
 	apply()
@@ -287,11 +289,15 @@ func walls(body: CollisionObject3D, lower: Node3D, w: float, d: float, h: float,
 		b.material_override = mat
 		out.append(b)
 		Geo.box_shape(body, Vector3(sx, h, sz), at + Vector3(0.0, y0 + h * 0.5, 0.0))
+	# Looked at over a keeper's shoulder, the view stays under the roof with them.
+	var above := Geo.overhead(body)
+	Geo.box_shape(above, Vector3(w, 0.12, d), Vector3(0.0, y0 + h + 0.08, 0.0))
 	# Over the door.
 	if h > door_h:
 		var lintel := Geo.box(upper, Vector3(door_w, h - door_h, t), Color.WHITE, Vector3(door_x, y0 + door_h + (h - door_h) * 0.5, -d * 0.5 + t * 0.5))
 		lintel.material_override = mat
 		out.append(lintel)
+		Geo.box_shape(above, Vector3(door_w, h - door_h, t), lintel.position)
 	half = Vector2(w * 0.5 - t, d * 0.5 - t)
 	height = y0 + h + 1.5
 	doors = [[Vector3(door_x, y0, -d * 0.5), Vector3(0.0, 0.0, 1.0)]]

@@ -97,6 +97,7 @@ func _build() -> void:
 	_tell.position = Vector3(0.0, 0.95, 0.16)
 	add_child(_tell)
 	Geo.cyl_shape(self, 0.16, 2.2, Vector3(0.0, 1.1, 0.0))
+	Geo.thin(self, 0.11, 5.2)
 
 ## How strongly the lamp lies in the wet street: 0 seen from above, 1 along it.
 func set_sheen(k: float) -> void:

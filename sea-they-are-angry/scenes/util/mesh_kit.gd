@@ -144,6 +144,22 @@ func _face(key: String, at: Transform3D, a: Vector3, b: Vector3, c: Vector3, d: 
 			uvs[i] = Vector2(((pts[i] as Vector3) - a).dot(u), ((pts[i] as Vector3) - a).dot(v)) + off
 	quad(key, at * a, at * b, at * c, at * d, col, uvs)
 
+## A flat convex outline facing `out` (a gable, a raked wallhead): coursed work goes on up
+## it level, in step with the wall it stands on; anything else upright on it, in metres.
+func poly(key: String, pts: PackedVector3Array, col: Color, out: Vector3) -> void:
+	var n := out.normalized()
+	var along := Vector3.UP.cross(n).normalized() if absf(n.y) < 0.8 else Vector3.RIGHT
+	var up := n.cross(along)
+	var off := Vector2.ZERO if COURSED.has(key) else _off(pts[0])
+	for i in range(1, pts.size() - 1):
+		var t := [pts[0], pts[i], pts[i + 1]]
+		if (pts[i] - pts[0]).cross(pts[i + 1] - pts[0]).dot(out) < 0.0:
+			t = [pts[0], pts[i + 1], pts[i]]
+		var uvs := PackedVector2Array()
+		for p: Vector3 in t:
+			uvs.append(Vector2(p.dot(along), -p.dot(up)) + off)
+		tri(key, t[0], t[1], t[2], col, uvs)
+
 static func _longest(size: Vector3) -> Vector3:
 	if size.y >= size.x and size.y >= size.z:
 		return Vector3.UP

@@ -17,6 +17,8 @@ const BACK := 4.4
 const UP := 2.25
 const SIDE := 0.7
 const THIRD_FOV := 62.0
+## With less room behind them than this (their back to a wall), it goes up over their head.
+const ROOM := 1.7
 const FIRST_FOV := 68.0
 ## Talking to somebody, over the shoulder: in closer, lower and further out to the side,
 ## and turned this far off the line between them, so that neither hides the other.
@@ -43,11 +45,13 @@ var pitch := 0.12
 ## eyes.
 var blend := 0.0
 var close := 0.0
-## Where the camera's hung (it trails the keeper a little), how far out it stands (in
-## quickly when a wall comes between, out again slowly), and how much it opens up as
+## Where the camera's hung (it trails the keeper a little), how far out it stands (in at
+## once when a wall comes between, out again slowly), and how much it opens up as
 ## they run.
 var _hang := Vector3.INF
 var _dist := 1.0
+## How much of the way out to the side there's room for.
+var _aside := 1.0
 var _open := 0.0
 var _stride := 0.0
 var _bob := 0.0
@@ -92,6 +96,7 @@ func next(aim: Vector3) -> void:
 func cut() -> void:
 	_hang = Vector3.INF
 	_dist = 1.0
+	_aside = 1.0
 
 func _clamp() -> void:
 	var lim := FIRST_PITCH if mode == FIRST else THIRD_PITCH
@@ -174,26 +179,59 @@ func place(cam: Camera3D, body: Node3D, rig: CharacterRig, velocity: Vector3, ov
 	var p := clampf(pitch, THIRD_PITCH.x, THIRD_PITCH.y)
 	var side := lerpf(SIDE, TALK_SIDE, tk)
 	var out := lerpf(BACK, TALK_BACK, tk)
-	var head := at + Vector3(0.0, 1.5, 0.0) + right * side * 0.5
-	var back := out * cos(p)
-	var pos := _hang - fwd * back + right * side + Vector3(0.0, lerpf(UP, TALK_UP, tk) + out * sin(p) * 0.9, 0.0)
 	# A wall in the way: feel for it with a ball, not a thread, so the camera never
-	# clips a corner; come in at once, and ease back out when it's clear.
+	# clips a corner; come in at once, and ease back out when it's clear. It's felt from
+	# over the middle of them, where there's always room, out to the shoulder and then back:
+	# a ball that starts off touching a wall doesn't feel it at all, and with one close on
+	# their right the view went straight through it.
 	var ball := SphereShape3D.new()
 	ball.radius = 0.28
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = ball
-	q.collision_mask = 4 | 1
+	q.collision_mask = 4 | 1 | Geo.OVERHEAD
+	var past: Array[RID] = []
+	past.assign(Geo.slim.keys())
+	if body is CollisionObject3D:
+		past.append((body as CollisionObject3D).get_rid())
+	q.exclude = past
+	var space := cam.get_world_3d().direct_space_state
+	var mid := at + Vector3(0.0, 1.5, 0.0)
+	q.transform = Transform3D(Basis.IDENTITY, mid)
+	q.motion = right * side
+	var room: float = space.cast_motion(q)[0]
+	_aside = move_toward(_aside, room, delta * (8.0 if room < _aside else 2.0))
+	var head := mid + right * side * minf(_aside * 0.5, room)
+	side *= _aside
+	var back := out * cos(p)
+	var pos := _hang - fwd * back + right * side + Vector3(0.0, lerpf(UP, TALK_UP, tk) + out * sin(p) * 0.9, 0.0)
 	q.transform = Transform3D(Basis.IDENTITY, head)
 	q.motion = pos - head
-	if body is CollisionObject3D:
-		q.exclude = [(body as CollisionObject3D).get_rid()]
-	var clear_to: float = cam.get_world_3d().direct_space_state.cast_motion(q)[0]
+	var clear_to: float = space.cast_motion(q)[0]
+	var length := (pos - head).length()
 	if clear_to < _dist:
-		_dist = lerpf(_dist, clear_to, 1.0 - exp(-delta * 30.0))
-	else:
-		_dist = move_toward(_dist, clear_to, delta * 1.6)
-	pos = head.lerp(pos, maxf(_dist, 0.12))
+		_dist = minf(lerpf(_dist, clear_to, 1.0 - exp(-delta * 45.0)), clear_to + 0.2 / length)
+	# A corner that's coming round as they turn is felt a little before it gets there, and
+	# the view's already on its way in when it does.
+	var soon := clear_to
+	for ahead: float in [-0.55, -0.25, 0.25, 0.55]:
+		q.motion = (pos - head).rotated(Vector3.UP, ahead)
+		soon = minf(soon, lerpf(clear_to, space.cast_motion(q)[0], 0.75 if absf(ahead) < 0.4 else 0.45))
+	_dist = lerpf(_dist, soon, 1.0 - exp(-delta * 11.0)) if soon < _dist else move_toward(_dist, soon, delta * 1.3)
+	var short := ROOM - _dist * length
+	pos = head.lerp(pos, _dist)
+	if short > 0.0:
+		# (A smaller ball: it's touching the wall it was stopped by.)
+		ball.radius = 0.22
+		q.transform.origin = pos
+		q.motion = Vector3(0.0, short * 1.15, 0.0)
+		pos += q.motion * space.cast_motion(q)[0]
+	for post: Array in Geo.slim.values():
+		var off := Vector2(pos.x - post[0].x, pos.z - post[0].z)
+		var need: float = post[1] + 0.12
+		if post[1] > 0.0 and pos.y < post[2] and off.length() < need:
+			off = (off.normalized() if off.length() > 0.001 else Vector2(right.x, right.z)) * need
+			pos.x = post[0].x + off.x
+			pos.z = post[0].z + off.y
 	var look := _hang + fwd * 7.0 + right * side * lerpf(0.35, -0.3, tk) + Vector3(0.0, lerpf(1.3, 0.85, tk) - 5.0 * sin(p), 0.0)
 	var speed := Vector2(velocity.x, velocity.z).length()
 	_open = lerpf(_open, clampf(speed / 6.0, 0.0, 1.6), 1.0 - exp(-delta * 4.0))

@@ -898,7 +898,9 @@ func _build_rocks() -> void:
 		if placed % 2 == 0:
 			_stone(kit, 40 + i * 7, Vector3(s * 1.4, s * 1.3, s * 1.2), p, CRAG_ROCK_DARK, 0.45)
 		placed += 1
-	# Fallen rock at the crag's foot, clear of the track.
+	# Fallen rock at the crag's foot, clear of the track. (Not in anybody's way, but in the way
+	# of the view from behind them.)
+	var fallen := Geo.overhead(self)
 	for i in 14:
 		var a := Terrain.LEDGE_START + Terrain.LEDGE_SWEEP * 0.15 + rng.randf() * Terrain.LEDGE_SWEEP * 0.95
 		var s_at := Terrain.ledge_s(sin(deg_to_rad(a)), cos(deg_to_rad(a)))
@@ -910,6 +912,11 @@ func _build_rocks() -> void:
 		var p := Terrain.at_angle(a, r)
 		var s := rng.randf_range(0.5, 1.0)
 		_stone(kit, 700 + i * 11, Vector3(s * 1.2, s, s * 1.1), p - Vector3(0.0, s * 0.2, 0.0), Color(0.36, 0.35, 0.33), 0.6)
+		var ball := CollisionShape3D.new()
+		ball.shape = SphereShape3D.new()
+		(ball.shape as SphereShape3D).radius = s * 0.58
+		ball.position = p - Vector3(0.0, s * 0.2, 0.0)
+		fallen.add_child(ball)
 	var boulders := [Terrain.at_angle(60.0, 12.6), Terrain.at_angle(140.0, 12.2), Terrain.at_angle(220.0, 12.4), Terrain.at_angle(300.0, 12.8)]
 	for i in boulders.size():
 		var p: Vector3 = boulders[i]
