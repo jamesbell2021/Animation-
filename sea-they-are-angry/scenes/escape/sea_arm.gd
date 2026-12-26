@@ -343,6 +343,11 @@ func _draw() -> void:
 	_tip = d
 	_bend(root, b, c, d)
 
+# How high the sea stands at a place in its own frame (world y).
+func _water_at(p: Vector3) -> float:
+	var at := to_global(p)
+	return Terrain.SEA_LEVEL + (float(escape.call("sea_height", at.x, at.z)) if escape != null else 0.0)
+
 func _bez(a: Vector3, b: Vector3, c: Vector3, d: Vector3, t: float) -> Vector3:
 	var u := 1.0 - t
 	return a * (u * u * u) + b * (3.0 * u * u * t) + c * (3.0 * u * t * t) + d * (t * t * t)
@@ -360,8 +365,7 @@ func _bend(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
 	_mat.set_shader_parameter("sway", _sway)
 	_mat.set_shader_parameter("glow", _rise)
 	# (The sea heaps up on it: escape_sea.gdshader's height.)
-	var heap := 0.16 + (float(escape.call("sea_height", global_position.x, global_position.z)) if escape != null else 0.0)
-	_mat.set_shader_parameter("water", Terrain.SEA_LEVEL + heap)
+	_mat.set_shader_parameter("water", Vector3(_water_at(a) + 0.16, _water_at(_bez(a, b, c, d, 0.5)), _water_at(d)))
 	_glow.position = _bez(a, b, c, d, 0.7) + Vector3(0.0, 0.5, 0.0)
 
 static var _arm: ArrayMesh

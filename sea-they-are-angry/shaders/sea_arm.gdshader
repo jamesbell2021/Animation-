@@ -15,14 +15,17 @@ uniform float tip = 0.12;
 uniform float sway = 0.0;
 uniform float glow = 1.0;
 uniform vec3 glow_color : source_color = vec3(0.35, 1.0, 0.9);
-// How high the water stands at its foot (world y): it breaks white round it there, and
-// what the arm has brought up with it runs back down.
-uniform float water = -0.35;
+// How high the water stands at its foot, under the middle of it and under its end (world
+// y): it breaks white round it where it comes up through it, and what the arm has brought
+// up with it runs back down.
+uniform vec3 water = vec3(-0.35);
 uniform float froth = 1.0;
 
 varying vec3 skin_at;
 varying float cup;
 varying float above;
+// 1 where it stands up out of the water, 0 where it lies along it.
+varying float steep;
 
 float hash(vec3 p) {
 	return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
@@ -59,9 +62,10 @@ void vertex() {
 	at += (-belly * 0.9 - along * 0.5) * curl * curl;
 	vec3 across = (side * VERTEX.x + belly * VERTEX.z) * r;
 	VERTEX = at + across + along * UV2.x * r;
-	above = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y - water;
+	above = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y - (t < 0.5 ? mix(water.x, water.y, t * 2.0) : mix(water.y, water.z, t * 2.0 - 1.0));
+	steep = smoothstep(0.30, 0.80, abs(along.y));
 	// The froth stands off its skin.
-	VERTEX += across * froth * 0.24 * exp(-max(above, 0.0) * 4.5) * step(-1.5, above);
+	VERTEX += across * froth * 0.24 * steep * exp(-max(above, 0.0) * 4.5) * step(-1.5, above);
 	NORMAL = normalize(side * NORMAL.x + belly * NORMAL.z + along * NORMAL.y);
 	skin_at = vec3(UV.x, t * 11.0, UV.y);
 	cup = UV2.y;
@@ -88,11 +92,13 @@ void fragment() {
 	vec3 round_ = vec3(skin_at.x, skin_at.z, 0.0);
 	float lap = noise(round_ * 2.4 + vec3(3.0, 1.0, sway * 1.5));
 	float torn = noise(round_ * 8.0 + vec3(0.0, above * 5.0 + sway * 1.2, sway * 2.6));
-	float reach = 0.04 + 0.62 * lap * lap + 0.34 * torn;
+	// (Lying along the water it's awash at the edge, and no more: it's not a white arm.)
+	float reach = (0.04 + 0.62 * lap * lap + 0.34 * torn) * mix(0.16, 1.0, steep);
 	float bubbles = noise(vec3(round_.xy * 15.0, above * 9.0 + sway * 3.4));
-	float white = froth * smoothstep(-0.12, 0.16, reach - above + (bubbles - 0.5) * 0.16);
+	float white = froth * smoothstep(-0.12, 0.16, reach - above + (bubbles - 0.5) * mix(0.30, 0.16, steep));
+	white *= mix(smoothstep(-0.34, -0.10, above) * 0.75, 1.0, steep);
 	float run = noise(round_ * 11.0 + vec3(0.0, 0.0, above * 0.8 + sway * 2.4));
-	run = froth * smoothstep(0.64, 0.86, run) * exp(-max(above - reach, 0.0) * 0.85) * 0.5;
+	run = froth * smoothstep(0.64, 0.86, run) * exp(-max(above - reach, 0.0) * 0.85) * mix(0.18, 0.5, steep);
 	white = max(white, run) * (1.0 - cup);
 	col = mix(col, vec3(0.66, 0.71, 0.70) * (0.62 + 0.42 * bubbles), white);
 	ALBEDO = col;
