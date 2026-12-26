@@ -116,6 +116,21 @@ func _ground(p: Vector2) -> Vector3:
 
 # ---- the wire ----
 
+# Where the posts of one side stand, in metres along it: one run of them, or two with the
+# gate between.
+func _post_runs(length: float, gate: bool) -> Array:
+	var n := int(ceil(length / POST_EVERY))
+	var runs: Array = []
+	for ends: Vector2 in ([Vector2(0.0, (length - GATE_W) * 0.5), Vector2((length + GATE_W) * 0.5, length)] if gate else [Vector2(0.0, length)]):
+		var at: Array[float] = [ends.x]
+		for i in range(1, n):
+			var s := length * float(i) / float(n)
+			if s > ends.x + 0.4 and s < ends.y - 0.4:
+				at.append(s)
+		at.append(ends.y)
+		runs.append(at)
+	return runs
+
 # One side of the compound: concrete posts with cranked tops (they lean out), six strands
 # of barbed wire between them, and a solid body keepers can't pass. The west side leaves
 # the gate. Every post stands on its own ground and the wire goes from post to post.
@@ -126,20 +141,9 @@ func _fence_side(from: Vector2, to: Vector2, gate: bool) -> void:
 	var out := Vector2(dir.y, -dir.x)    # away from the compound's centre
 	if out.dot(from - Terrain.CAMP_C) < 0.0:
 		out = -out
-	var n := int(ceil(length / POST_EVERY))
-	var gate_mid := length * 0.5
-	var spans: Array = [[0.0, length]]
-	if gate:
-		spans = [[0.0, gate_mid - GATE_W * 0.5], [gate_mid + GATE_W * 0.5, length]]
-	for span in spans:
-		var s0 := float(span[0])
-		var s1 := float(span[1])
-		var at: Array[float] = [s0]
-		for i in range(1, n):
-			var s := length * float(i) / float(n)
-			if s > s0 + 0.4 and s < s1 - 0.4:
-				at.append(s)
-		at.append(s1)
+	for at: Array[float] in _post_runs(length, gate):
+		var s0 := at[0]
+		var s1: float = at.back()
 		var ids: Array[int] = []
 		for i in at.size():
 			var p := from + dir * at[i]
@@ -1139,6 +1143,7 @@ func _greenhouse(at: Vector2) -> void:
 const TURBINE_AT := Vector2(41.0, -10.2)
 const BULB_EVERY := 1.3
 const BULB_HANG := 2.15
+const BULB_SAG := 0.2
 ## One real light to this many bulbs (the rest just glow).
 const LIGHT_EVERY := 5
 const BULB_WARM := Color(1.0, 0.78, 0.45)
@@ -1146,33 +1151,37 @@ const BULB_WARM := Color(1.0, 0.78, 0.45)
 const LIT_SLOW := 0.85
 const BLINK := 0.35
 
-# Strings of bulbs round the inside of the wire, sagging from post to post, and the
-# power line on poles from the turbine's cabinet to the north fence.
+# Strings of bulbs round the inside of the wire, hung from the fence's own posts and
+# sagging between them, and the power line on poles from the turbine's cabinet to the
+# north fence.
 func _string_lights_round(corners: Array) -> void:
 	var cable := Color(0.07, 0.07, 0.07)
 	var bulbs: Array[Vector3] = []
 	for i in 4:
 		var a: Vector2 = corners[i]
 		var b: Vector2 = corners[(i + 1) % 4]
-		var dir := (b - a).normalized()
+		var length := a.distance_to(b)
+		var dir := (b - a) / length
 		var inward := (Terrain.CAMP_C - (a + b) * 0.5).normalized() * 0.18
-		var from := a + dir * 1.5 + inward
-		var to := b - dir * 1.5 + inward
-		var segs := maxi(1, int(ceil(from.distance_to(to) / POST_EVERY)))
-		for k in segs:
-			var p0 := from.lerp(to, float(k) / float(segs))
-			var p1 := from.lerp(to, float(k + 1) / float(segs))
-			var prev := _ground(p0) + Vector3(0.0, BULB_HANG, 0.0)
-			var steps := 4
-			for j in range(1, steps + 1):
-				var t := float(j) / float(steps)
-				var q := p0.lerp(p1, t)
-				var cur := Vector3(q.x, lerpf(_ground(p0).y, _ground(p1).y, t) + BULB_HANG - sin(t * PI) * 0.2, q.y)
-				_thin.rod("rope", prev, cur, 0.011, cable, 4)
-				prev = cur
-			for t in [0.25, 0.75]:
-				var q := p0.lerp(p1, t)
-				bulbs.append(Vector3(q.x, lerpf(_ground(p0).y, _ground(p1).y, t) + BULB_HANG - sin(t * PI) * 0.2 - 0.08, q.y))
+		var at: Array[float] = []
+		for run: Array[float] in _post_runs(length, i == 3):
+			at.append_array(run)
+		var hooks: Array[Vector3] = []
+		for s in at:
+			var post := _ground(a + dir * s) + Vector3(0.0, BULB_HANG, 0.0)
+			hooks.append(post + Vector3(inward.x, 0.0, inward.y))
+			_thin.rod("rope", post, hooks.back() + Vector3(0.0, 0.01, 0.0), 0.012, cable, 4)
+		for k in at.size() - 1:
+			_thin.hang("rope", hooks[k], hooks[k + 1], BULB_SAG, 0.011, cable, 10, 4)
+			var n := maxi(1, roundi((at[k + 1] - at[k]) / BULB_EVERY))
+			for j in n:
+				var t := (float(j) + 0.5) / float(n)
+				# (None under the corner towers.)
+				if absf(lerpf(at[k], at[k + 1], t) - length * 0.5) > length * 0.5 - 1.5:
+					continue
+				var p := hooks[k].lerp(hooks[k + 1], t) - Vector3(0.0, BULB_SAG * 4.0 * t * (1.0 - t), 0.0)
+				_thin.cyl("rope", 0.026, 0.032, 0.07, p - Vector3(0.0, 0.03, 0.0), cable, 6)
+				bulbs.append(p - Vector3(0.0, 0.13, 0.0))
 	# The bulbs: one multimesh, one glowing material to switch.
 	_bulb_mat = StandardMaterial3D.new()
 	_bulb_mat.albedo_color = Color(0.3, 0.28, 0.24)

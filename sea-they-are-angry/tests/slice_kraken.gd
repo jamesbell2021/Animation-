@@ -96,6 +96,11 @@ func _cine_rise(main: Node, kr: Node3D) -> void:
 	check(room > 1.0, "none of its arms comes across the lens (%.1f m off at the nearest)" % room)
 	check(lids[0] > 0.0 and lids[1] < -0.4, "its eyes are shut as we come to its face, and open (%.2f, %.2f)" % lids)
 	check(lit, "a searchlight has found it")
+	var parted := 0.0
+	for h: Vector3 in main.atmosphere.fog._holes():
+		if Vector2(h.x - kr.global_position.x, h.y - kr.global_position.z).length() < 1.0:
+			parted = h.z
+	check(parted > 25.0, "and the fog has parted round it (%.0f m)" % parted)
 	check(not paused and _names_showing(main) == names0 and main.hud.visible and main.director.process_mode == mode0 and kr.phase == "camp_east", "then everything's as it was, and it has turned on the camp")
 
 func _go() -> void:
@@ -518,12 +523,18 @@ func _go() -> void:
 		await physics_frame
 		if story._cine != null:
 			break
+	check(beacon.is_lit(), "the lamp burns on after it into the morning")
 	await _wait(12)
 	for i in 2400:
 		await physics_frame
 		if float(main._sea_mat.get_shader_parameter("beast_white")) <= 0.0:
 			break
 	check(float(main._sea_mat.get_shader_parameter("beast_white")) <= 0.0, "the white water it left settles")
+	for i in 2400:
+		if story._cine_t > StoryRock.LAMP_OUT + 0.2:
+			break
+		await physics_frame
+	check(not beacon.is_lit(), "and it's put out once the day has come")
 	check(story._cine != null and story._cine.current and story._cine.is_in_group("hush") and _names_showing(main) == 0 and not main.hud.visible, "then the last look at the sky: no names, no cards, and achievements wait")
 	Engine.time_scale = 1.0
 	check(story.done and not run.active and _ended == "" and root.get_node("SaveSys").chapter_done(1), "the story is finished")

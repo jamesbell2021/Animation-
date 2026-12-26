@@ -649,14 +649,16 @@ func _build_arms() -> void:
 	for i in ARMS:
 		var m := _shader("kraken_web.gdshader")
 		m.set_shader_parameter("albedo_tex", Look.mipped(ART + "kraken_arm_albedo.png"))
+		m.set_shader_parameter("normal_tex", Look.mipped(ART + "kraken_arm_normal.png"))
+		m.set_shader_parameter("which", float(i))
 		_web_mats.append(m)
 		_webs.append(_swept(sheet, m))
 		_web_reach.append(0.0)
 
 # The flat sheet the skin between two arms is hung from.
 func _web_mesh() -> ArrayMesh:
-	var nu := 12
-	var nv := 7
+	var nu := 24
+	var nv := 12
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for j in nv + 1:
@@ -1695,12 +1697,18 @@ func _measure(mesh: Mesh) -> void:
 		row.resize(SIDES)
 		_sides.append(row)
 	for s in mesh.get_surface_count():
-		var points: PackedVector3Array = mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
-		for v in points:
+		var arrays := mesh.surface_get_arrays(s)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var hang = arrays[Mesh.ARRAY_TEX_UV2]
+		for j in points.size():
+			var v := points[j]
+			# (Weed hangs clear of it: the sea breaks on the skin.)
+			if hang != null and hang[j].x > 0.0:
+				continue
 			var k := clampi(roundi((v.y - SIDE_LOW) / SIDE_STEP), 0, LEVELS - 1)
 			var i := posmod(roundi(atan2(v.x, v.z - MIDDLE) / TAU * float(SIDES)), SIDES)
 			_sides[k][i] = maxf(_sides[k][i], Vector2(v.x, v.z - MIDDLE).length())
-	# (No spikes where a strand of weed sticks out, and no gaps.)
+	# (No spikes, and no gaps.)
 	for k in LEVELS:
 		var row := _sides[k]
 		var eased := row.duplicate()

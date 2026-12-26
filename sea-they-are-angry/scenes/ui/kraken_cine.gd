@@ -22,6 +22,9 @@ const PALE := Color(0.92, 0.94, 0.96)
 const RISE_CUT := 1.7
 const RISE_CUT2 := 4.4
 const RISE_CUT3 := 5.7
+## How long it's held on the roar once it has turned on the camp (seconds): its arms stay
+## clear of the lens that long and more.
+const HOLD := 2.0
 const DEATH_CUT := 3.5
 
 var main: Node
@@ -150,7 +153,7 @@ func _on_phase(p: String) -> void:
 	# It has turned on the camp: hold on the roar a moment, then back to the keepers.
 	if p != "rise" and not _done and not _going:
 		_going = true
-		get_tree().create_timer(1.4, true, false, true).timeout.connect(_end)
+		get_tree().create_timer(HOLD, true, false, true).timeout.connect(_end)
 
 func _input(event: InputEvent) -> void:
 	if _done or dying or _t < 0.6 or not event.is_pressed() or event is InputEventMouseMotion or event is InputEventJoypadMotion:

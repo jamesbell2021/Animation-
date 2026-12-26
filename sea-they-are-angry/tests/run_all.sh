@@ -22,15 +22,20 @@ one() {
 	mkdir -p "$OUT/saves_$1"
 	XDG_DATA_HOME="$OUT/saves_$1" timeout 900 "$GODOT" --headless --path . --script "res://tests/$1.gd" > "$o" 2>&1
 	c=$?
-	local good bad
+	local good bad errs
 	good=$(grep -c '^PASS' "$o")
 	bad=$(grep -c '^FAIL ' "$o")
-	# (A test that stops half way never gets to quit(), and is timed out.)
-	if [ $c -eq 0 ] && [ "$bad" -eq 0 ] && [ "$good" -gt 0 ]; then
+	# (A test that stops half way never gets to quit(), and is timed out. One that trips
+	# over an error in a function of its own goes on without the rest of that function's
+	# checks, so an error counts as a failure too. The compile errors are only Godot reading
+	# the scripts before the autoloads they name are there.)
+	errs=$(grep '^SCRIPT ERROR' "$o" | grep -vc 'Compile Error')
+	if [ $c -eq 0 ] && [ "$bad" -eq 0 ] && [ "$errs" -eq 0 ] && [ "$good" -gt 0 ]; then
 		echo "ok    $1: $good checks, $(($(date +%s) - b)) s"
 	else
-		echo "FAIL  $1: exit $c, $good passed, $bad failed ($o)"
+		echo "FAIL  $1: exit $c, $good passed, $bad failed, $errs errors ($o)"
 		grep '^FAIL ' "$o" | head -20 | sed 's/^/        /'
+		grep -A1 '^SCRIPT ERROR' "$o" | grep -v 'Compile Error\|GDScript::reload\|^--$' | head -10 | sed 's/^/        /'
 	fi
 }
 export -f one

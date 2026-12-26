@@ -44,7 +44,7 @@ ARGV = [a for a in ARGV if not a.startswith("--")]
 OUT = ARGV[0] if ARGV else os.path.join(os.path.dirname(__file__), "..", "..", "characters", "kraken")
 HEAD_TEX = 1024 if QUICK else 2048
 ARM_TEX = 1024
-HEAD_TRIS = 10400
+HEAD_TRIS = 16000
 CELL = 0.12 if QUICK else 0.075
 
 # ---- the colours (sRGB) ----
@@ -83,6 +83,9 @@ def unit(v):
 
 # The bottom of the head's sheet, for the barnacles' and the weed's own patches.
 STRIP_LOW = 0.07
+# Metres of weed hanging free that the second UV's whole height stands for (HANG_MOST in
+# scenes/enemies/kraken_head.gdshader).
+HANG_MOST = 4.0
 
 
 def eye_axes(side):
@@ -382,16 +385,18 @@ def from_blender(p):
     return np.stack([p[..., 0], p[..., 2], -p[..., 1]], -1)
 
 
-def make(name, verts, faces, part=0, sway=None, uv=None):
+def make(name, verts, faces, part=0, sway=None, uv=None, free=None):
     """An object from game-space vertices. `part` says how it is painted; `sway` is how
-    freely each vertex hangs (it goes out as a second UV for the shader)."""
+    freely each vertex swings, and `free` how many metres of it hang clear of the hide
+    above there (they go out as a second UV for the shader)."""
     me = bpy.data.meshes.new(name)
     me.from_pydata([tuple(v) for v in to_blender(np.asarray(verts))], [], [tuple(int(i) for i in f) for f in faces])
     me.update()
     a = me.attributes.new("part", 'INT', 'FACE')
     a.data.foreach_set("value", [part] * len(me.polygons))
-    s = me.attributes.new("sway", 'FLOAT', 'POINT')
-    s.data.foreach_set("value", np.zeros(len(me.vertices)) if sway is None else np.asarray(sway, np.float64))
+    for what, given in (("sway", sway), ("free", free)):
+        s = me.attributes.new(what, 'FLOAT', 'POINT')
+        s.data.foreach_set("value", np.zeros(len(me.vertices)) if given is None else np.asarray(given, np.float64))
     lay = me.uv_layers.new(name="UVMap")
     if uv is not None:
         li = np.empty(len(me.loops), np.int64)
@@ -490,46 +495,74 @@ def barnacles(rnd):
     return obs
 
 
+def strap(at, length, width, lean, fork, wave):
+    """One strap of weed: it grows out of the hide at `at`, lies down it, and hangs free
+    past the edge. `fork` is how far it parts from the other half of its stem, and which
+    way; `wave` is where its frilled edges start."""
+    rows = 10
+    c = at.copy()
+    v, sway, free, was, hung = [], [], [], None, 0.0
+    for r in range(rows + 1):
+        u = r / rows
+        n = unit(slope(c[None])[0])
+        down = unit(np.array([0.0, -1.0, 0.0]) + lean)
+        down = unit(down - n * (down @ n) * (1.0 if down @ n < 0 else 0.4))
+        side = unit(np.cross(down, n))
+        if was is not None and side @ was < 0:
+            side = -side
+        was = side
+        if r == 0:
+            c = c + side * width * 0.6 * math.copysign(1.0, fork)
+        wd = width * (0.45 + 0.75 * math.sin(math.pi * min(1.0, u * 0.82 + 0.1))) * (1.0 if r < rows else 0.12)
+        # Its root is under the skin.
+        lift = c + n * (-0.08 if r == 0 else 0.03 + 0.05 * u)
+        curl = width * 0.55 * min(1.0, u * 4.0)
+        v += [lift - side * wd + n * curl * math.sin(r * 2.1 + wave), lift + n * 0.045,
+              lift + side * wd + n * curl * math.sin(r * 1.7 + wave * 1.9), lift - n * 0.012]
+        sway += [u * u] * 4
+        free += [hung] * 4
+        c = c + unit(down + side * fork * float(step(0.12, 0.5, u))) * (length / rows)
+        d = float(head_field(c[None])[0])
+        if d < 0.03:
+            c = c + n * (0.03 - d)
+        hung = hung + length / rows if d > 0.14 else 0.0
+    f = [(r * 4 + a, r * 4 + b, r * 4 + 4 + b, r * 4 + 4 + a) for r in range(rows) for a, b in ((0, 1), (1, 2), (2, 3), (3, 0))]
+    uv = [(0.27 + 0.71 * r / rows, STRIP_LOW * k) for r in range(rows + 1) for k in (0.06, 0.46, 0.86, 0.46)]
+    return make("wrack", v, f, WRACK, sway, uv, free)
+
+
+def before_eye(p):
+    """Whether any of it hangs in front of an eye."""
+    for side in (-1, 1):
+        rel = np.asarray(p) - EYE_AT * [side, 1, 1]
+        ahead = rel @ unit(GAZE * [side, 1, 1])
+        off = np.linalg.norm(rel - ahead[:, None] * unit(GAZE * [side, 1, 1]), axis=1)
+        if np.any((ahead > 0.2) & (off < EYE_R * 1.05)):
+            return True
+    return False
+
+
 def wrack(rnd):
-    """Weed caught on the brows and the crown: straps that lie down the hide, then hang."""
+    """Weed caught on the brows and the crown: a clump at each place, of straps that fork,
+    lie down the hide, then hang. Never over its eyes."""
     roots = [(3.3, 4.7, -2.4), (2.6, 4.9, -2.3), (3.9, 4.0, -1.4), (-3.4, 4.6, -2.2), (-3.9, 4.1, -1.5), (-1.5, 6.0, 1.0), (-1.9, 5.9, 1.3),
              (2.2, 5.9, 2.0), (2.7, 5.6, 1.7), (4.0, 3.8, 3.0), (-4.1, 3.8, 2.4), (-3.9, 3.9, 2.9), (0.7, 6.2, 5.0), (-4.7, 1.6, -0.5)]
     obs = []
-    for x, y, z in roots:
-        p = ground_to(np.array([(x, y, z)]))[0]
-        length = 1.8 + 1.7 * rnd.random_sample()
-        rows = 6
-        width = 0.17 + 0.1 * rnd.random_sample()
-        lean = rnd.normal(size=3) * 0.25
-        v, sway = [], []
-        c = p.copy()
-        was = None
-        for r in range(rows + 1):
-            g = slope(c[None])[0]
-            n = unit(g)
-            down = np.array([0.0, -1.0, 0.0]) + lean
-            down = unit(down - n * (down @ n) * (1.0 if down @ n < 0 else 0.4))
-            side = unit(np.cross(down, n))
-            if was is not None and side @ was < 0:
-                side = -side
-            was = side
-            u = r / rows
-            wd = width * (0.55 + 0.9 * math.sin(math.pi * min(1.0, u * 0.8 + 0.12))) * (1.0 if r < rows else 0.12)
-            lift = n * (0.05 + 0.05 * u)
-            curl = 0.05 * (1 if r % 2 else -1)
-            v += [c + lift - side * wd + n * curl, c + lift + n * 0.05, c + lift + side * wd - n * curl]
-            sway += [u * u] * 3
-            c = c + down * (length / rows)
-            d = float(head_field(c[None])[0])
-            if d < 0.03:
-                c = c + n * (0.03 - d)
-        f = []
-        for r in range(rows):
-            for k in range(2):
-                a = r * 3 + k
-                f.append((a, a + 1, a + 4, a + 3))
-        uv = [(0.27 + 0.71 * r / rows, STRIP_LOW * (0.06 + 0.4 * k)) for r in range(rows + 1) for k in range(3)]
-        obs.append(make("wrack", v, f, WRACK, sway, uv))
+    for root in roots:
+        longest = 1.9 + 1.6 * rnd.random_sample()
+        for part in (1.0, 0.85, 0.7, 0.5):
+            for _ in range(8):
+                at = ground_to((np.array(root) + rnd.normal(size=3) * 0.12)[None])[0]
+                length = longest * part * (0.9 + 0.2 * rnd.random_sample())
+                width = 0.07 + 0.045 * rnd.random_sample()
+                lean = rnd.normal(size=3) * 0.26
+                fork = 0.2 + 0.35 * rnd.random_sample()
+                two = [strap(at, length * k, width, lean, fork * way, rnd.random_sample() * 6) for way, k in ((-1, 1.0), (1, 0.72 + 0.25 * rnd.random_sample()))]
+                if not any(before_eye(from_blender(np.array([w.co for w in o.data.vertices]))) for o in two):
+                    obs += two
+                    break
+                for o in two:
+                    bpy.data.objects.remove(o)
     return obs
 
 
@@ -588,6 +621,79 @@ def beak(upper):
 
 
 # ------------------------------------------------------------------ the head's paint
+
+def lay_flat(ob, sel):
+    """Lays the chosen faces out flat, cut along the seams."""
+    me = ob.data
+    pick(ob)
+    me.polygons.foreach_set("select", sel)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.context.tool_settings.mesh_select_mode = (False, False, True)
+    bpy.ops.mesh.select_all(action='DESELECT')
+    bpy.ops.object.mode_set(mode='OBJECT')
+    me.polygons.foreach_set("select", sel)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.uv.select_all(action='SELECT')
+    bpy.ops.uv.unwrap(method='ANGLE_BASED', margin=0.004)
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+
+def doubled(me, sel, size=2048):
+    """Pairs of faces that lie over one another on the sheet. Where a piece of skin folds
+    over itself as it is laid flat, both sides of the fold would wear the same paint: there
+    were dark triangles on its brow that way."""
+    me.calc_loop_triangles()
+    n = len(me.loop_triangles)
+    loops, face = np.empty(n * 3, np.int32), np.empty(n, np.int32)
+    me.loop_triangles.foreach_get("loops", loops)
+    me.loop_triangles.foreach_get("polygon_index", face)
+    uv = np.empty(len(me.loops) * 2, np.float32)
+    me.uv_layers[0].data.foreach_get("uv", uv)
+    at = uv.reshape(-1, 2)[loops].reshape(-1, 3, 2).astype(np.float64) * size - 0.5
+    lying = np.full((size + 2, size + 2), -1, np.int64)
+    pairs = set()
+    for i in np.flatnonzero(sel[face]):
+        lo, hi = np.ceil(at[i].min(0)).astype(int), np.floor(at[i].max(0)).astype(int) + 1
+        (x0, y0), (x1, y1), (x2, y2) = at[i]
+        area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
+        if abs(area) < 1e-6 or np.any(hi <= lo):
+            continue
+        x, y = np.meshgrid(np.arange(lo[0], hi[0]), np.arange(lo[1], hi[1]))
+        b = ((x - x0) * (y2 - y0) - (x2 - x0) * (y - y0)) / area
+        c = ((x1 - x0) * (y - y0) - (x - x0) * (y1 - y0)) / area
+        inside = (b > 0.001) & (c > 0.001) & (b + c < 0.999)
+        x, y = x[inside], y[inside]
+        for j in np.unique(lying[y, x]):
+            if j >= 0 and j != face[i]:
+                pairs.add((int(j), int(face[i])))
+        lying[y, x] = face[i]
+    return pairs
+
+
+def cut_folds(group, near, pairs, mark):
+    """Cuts the smaller side of each fold out, with the faces round it, to lie on its own."""
+    over = {i for p in pairs for i in p}
+    side, sides = {}, []
+    for i in sorted(over):
+        if i in side:
+            continue
+        run, isle = [i], []
+        side[i] = len(sides)
+        while run:
+            x = run.pop()
+            isle.append(x)
+            for j in near[x]:
+                if j in over and j not in side and group[j] == group[x]:
+                    side[j] = len(sides)
+                    run.append(j)
+        sides.append(isle)
+    out = set()
+    for a, b in pairs:
+        out.update([max(a, b)] if side[a] == side[b] else min(sides[side[a]], sides[side[b]], key=len))
+    out |= {j for i in out for j in near[i] if group[j] == group[i]}
+    group[list(out)] += mark
+
 
 def unwrap(ob):
     """Cuts the skin into a few broad islands, by which way the sculpt faces under all its
@@ -657,24 +763,24 @@ def unwrap(ob):
             group[k] += 10 if nrm[k] @ q < 0 else 0
         else:
             group[k] += 10 if nrm[k][0] < 0 else 0
-    for e in bm.edges:
-        fs = e.link_faces
-        e.seam = len(fs) != 2 or group[fs[0].index] != group[fs[1].index]
-    bm.to_mesh(me)
-    bm.free()
-    pick(ob)
     sel = np.isin(part, (HIDE, LID, BEAK))
-    me.polygons.foreach_set("select", sel)
-    bpy.ops.object.mode_set(mode='EDIT')
-    bpy.context.tool_settings.mesh_select_mode = (False, False, True)
-    bpy.ops.mesh.select_all(action='DESELECT')
-    bpy.ops.object.mode_set(mode='OBJECT')
-    me.polygons.foreach_set("select", sel)
-    bpy.ops.object.mode_set(mode='EDIT')
-    bpy.ops.uv.select_all(action='SELECT')
-    bpy.ops.uv.unwrap(method='ANGLE_BASED', margin=0.004)
-    bpy.ops.uv.average_islands_scale()
-    bpy.ops.object.mode_set(mode='OBJECT')
+    for turn in range(6):
+        for e in bm.edges:
+            fs = e.link_faces
+            e.seam = len(fs) != 2 or bool(group[fs[0].index] != group[fs[1].index])
+        bm.to_mesh(me)
+        lay_flat(ob, sel)
+        pairs = doubled(me, sel)
+        print("FOLDED", len(pairs))
+        if not pairs:
+            break
+        if turn < 3:
+            cut_folds(group, near, pairs, 100 << turn)
+        else:
+            # A knot a finger wide, where the skin is pinched: face by face.
+            for k, i in enumerate(sorted({i for p in pairs for i in p})):
+                group[i] = group[i] % 100 + 100 * (1000 * turn + k)
+    bm.free()
     uv = np.empty(len(me.loops) * 2, np.float32)
     me.uv_layers[0].data.foreach_get("uv", uv)
     uv = uv.reshape(-1, 2)
@@ -682,7 +788,8 @@ def unwrap(ob):
     me.polygons.foreach_get("loop_total", count)
     of = np.repeat(np.arange(n), count)
     # What is under the water, or behind an eyeball, does with less.
-    small = (group[of] == 1) | (group[of] >= 10) & (group[of] < 13)
+    kind = group[of] % 100
+    small = (kind == 1) | (kind >= 10) & (kind < 13)
     uv[small] *= 0.5
     me.uv_layers[0].data.foreach_set("uv", uv.ravel())
     pick(ob)
@@ -697,6 +804,7 @@ def unwrap(ob):
     main = sel[of]
     uv[main] = uv[main] * [1.0, 1.0 - STRIP_LOW] + [0.0, STRIP_LOW]
     me.uv_layers[0].data.foreach_set("uv", uv.ravel())
+    print("FOLDED at the end", len(doubled(me, sel)))
 
 
 def bake_vectors(ob, size):
@@ -993,13 +1101,15 @@ def build_head():
     paint_low(alb, nn)
     save_png("kraken_head_albedo", alb)
     save_png("kraken_head_normal", nn)
-    # Sway goes out as a second UV.
+    # How it swings and hangs goes out as a second UV (which the export turns upside down).
     uv2 = whole.data.uv_layers.new(name="sway_uv")
-    sw = np.empty(len(whole.data.vertices), np.float32)
+    sw, fr = np.empty(len(whole.data.vertices), np.float32), np.empty(len(whole.data.vertices), np.float32)
     whole.data.attributes["sway"].data.foreach_get("value", sw)
+    whole.data.attributes["free"].data.foreach_get("value", fr)
+    print("HANGS FREE", fr.max(), "m at most")
     li = np.empty(len(whole.data.loops), np.int64)
     whole.data.loops.foreach_get("vertex_index", li)
-    uv2.data.foreach_set("uv", np.stack([sw[li], np.zeros(len(li))], 1).ravel())
+    uv2.data.foreach_set("uv", np.stack([sw[li], 1.0 - fr[li] / HANG_MOST], 1).ravel())
     # And apart again.
     out = [whole]
     for name, d in zip(names, away):

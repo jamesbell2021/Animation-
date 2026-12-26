@@ -22,6 +22,9 @@ uniform float soft = 0.0;
 const int PLACES = 12;
 uniform float water[12];
 
+/// Metres of weed hanging free that UV2's whole height stands for (build_kraken.py).
+const float HANG_MOST = 4.0;
+
 varying vec3 at;
 varying float over;
 
@@ -32,9 +35,14 @@ void vertex() {
 	// seam in the skin, and so did the skin, till you could see through it.)
 	VERTEX += normalize(v - vec3(0.0, 1.4, 2.4)) * (0.16 * breath * bag);
 	VERTEX += drag * bag * bag;
-	// Weed hangs and swings.
-	float hang = UV2.x * soft;
-	VERTEX += (vec3(sin(clock * 1.3 + v.x * 2.0), 0.0, cos(clock * 1.1 + v.z * 2.0)) * 0.14 + drag * 0.8) * hang;
+	// Weed goes with the hide where it lies on it. Where it hangs free it hangs straight
+	// down whichever way the head is turned (stiff, it stood out like blades when it reared
+	// up), and swings.
+	float hang = UV2.y * HANG_MOST * soft;
+	vec3 down = normalize(vec3(0.0, -1.0, 0.0) * mat3(MODEL_MATRIX));
+	VERTEX += (down - vec3(0.0, -1.0, 0.0)) * hang;
+	VERTEX += (vec3(sin(clock * 1.3 + v.x * 2.0), 0.0, cos(clock * 1.1 + v.z * 2.0)) * 0.07 + drag * 0.35) * hang;
+	VERTEX += vec3(sin(clock * 1.7 + v.z * 3.0), 0.0, cos(clock * 1.5 + v.x * 3.0)) * 0.03 * UV2.x * soft;
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float round = (atan(v.x, v.z - 1.5) / TAU + 1.0) * float(PLACES);
 	int i = int(round);
