@@ -113,7 +113,7 @@ EDITS["gameplay"] = {
         {"shot": "light", "in": 0.8, "len": 4.4, "over": [("And the harbour light", "text", 24)], "where": "chip", "over_out": 2.8},
         {"shot": "knack", "in": 0.3, "len": 2.6},
         {"shot": "frenzy", "in": 0.4, "len": 4.2, "over": [("The frenzy: the same, at a run", "text", 24)], "where": "chip", "over_out": 3.2},
-        {"shot": "split", "in": 0.9, "len": 5.0, "over": [("Two on one screen, four on a LAN", "text", 24)], "where": "chip", "over_out": 3.2, "tail": 0.6},
+        {"shot": "split", "in": 0.2, "len": 5.0, "over": [("Two on one screen, four on a LAN", "text", 24)], "where": "chip", "over_out": 3.2, "tail": 0.6},
         # The story.
         {"shot": "s_talk", "in": 1.2, "len": 5.2, "over": [("The story", "title", NAME)], "where": "chip", "down": 66, "over_out": 3.4, "mark": "story", "mix": 0.5},
         {"shot": "s_town", "in": 1.4, "len": 4.0},

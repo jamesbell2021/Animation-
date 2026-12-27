@@ -22,7 +22,7 @@ LIMIT = 2.3e6   # bytes: itch's limit is 3 MB; the page loads quicker under this
 # loop "pingpong" plays it forward then back (a seamless loop from any footage);
 # "cut" just repeats (for a blow or a blast, which would look wrong backwards).
 GIFS = {
-    "01_hold_the_town": ("over", 1.0, 3.2, 520, 12, "cut"),
+    "01_hold_the_town": ("over", 2.5, 3.2, 520, 12, "cut"),
     "02_the_rescue": ("rescue", 0.8, 3.0, 520, 12, "cut"),
     "03_the_kick": ("kick", 0.2, 2.3, 520, 12, "cut"),
     "04_the_harbour_light": ("light", 1.4, 3.2, 520, 12, "cut"),

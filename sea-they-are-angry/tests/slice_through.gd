@@ -205,6 +205,32 @@ func _go() -> void:
 		check(lay.x > at.x + 0.8 and Vector2(up.x - lay.x, up.z - lay.z).length() < 1.1, "a %s knocked flat goes %.1f m, and gets up where it lies (%.1f m off)" % [what, lay.x - at.x, Vector2(up.x - lay.x, up.z - lay.z).length()])
 		e.queue_free()
 		await _wait(2)
+	# Up again with a keeper standing over it, it isn't solid till they've gone; and knocked flat
+	# a second time before they have, nothing solid stands up out of it where it lies.
+	var again = _bring("smotherer", _at(46.0, 3.0), &"Approach")
+	again.speed = 0.0
+	await _wait(4)
+	again.global_position = _at(46.0, 3.0)
+	again.knock_down(Vector3(1.0, 2.0, 0.0), 0.3)
+	saw = {"up": false, "post": 0, "lay": 0}
+	await _until(func() -> bool:
+		p.hp = 100000
+		p.global_position = again.global_position
+		p.velocity = Vector3.ZERO
+		return again.state != &"Ragdoll" and again.state != &"GetUp", 600)
+	saw["up"] = again.collision_layer == 0
+	again.knock_down(Vector3(1.0, 2.0, 0.0), 0.8)
+	await _until(func() -> bool:
+		p.hp = 100000
+		p.global_position = _at(40.0, 3.0)
+		p.velocity = Vector3.ZERO
+		if again.state == &"Ragdoll":
+			saw["lay"] += 1
+			saw["post"] += int(again.collision_layer != 0)
+		return saw["lay"] > 0 and again.state != &"Ragdoll" and again.state != &"GetUp" and again.collision_layer != 0, 600)
+	check(saw["up"] and saw["lay"] > 20 and saw["post"] == 0 and again.collision_layer != 0, "one that's up under a keeper's feet waits to be solid, and flat again it's nothing to walk into (%d of %d steps)" % [saw["post"], saw["lay"]])
+	again.queue_free()
+	await _wait(2)
 
 	# ---- the dead ----
 	var dead = _bring("smotherer", _at(45.0, 3.4), &"Approach")

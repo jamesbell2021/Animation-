@@ -78,8 +78,8 @@ Start as **Draft** to check the page, then **Public**.
   three), Local area network (Hold the Town: up to four; the rock: up to three)
 - **Player count:** 1 to 4
 - **Languages:** English
-- **Average session:** About a half-hour (a night of Hold the Town is a quarter of an hour,
-  the full story 45 to 70 minutes)
+- **Average session:** About a half-hour (all twelve waves of Hold the Town are about
+  twenty-five minutes, half that at the frenzy's pace; the full story is 45 to 70 minutes)
 - **Made with:** Godot, Blender
 - **Content warnings / mature content:** none of itch's mature categories is meant for this,
   but it is a messy horror game: creatures burst, burn and leave slime, and the people of

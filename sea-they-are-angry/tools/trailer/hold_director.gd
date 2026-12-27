@@ -922,6 +922,8 @@ func _setup_a_cover() -> void:
 		_a["list"].append(m)
 	_a["list"].append(bring_as("drowned_b", "drowned", -0.7, 8.0))
 	_a["list"][-1].hp *= 5.0
+	# (Nothing lands a blow while the name's up: the keeper went red all over, behind it.)
+	g.fighters[0]._mercy = 60.0
 func _direct_a_cover(t: float) -> void:
 	if at(-0.3, t, "go"):
 		let_go()

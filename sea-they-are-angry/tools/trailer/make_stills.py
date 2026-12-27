@@ -26,7 +26,7 @@ LIMIT = 2.4e6   # bytes: itch's limit is 3 MB
 
 # name: (shot, seconds after its take starts, frames drawn before it)
 STILLS = {
-    "01_hold_the_town": ("over", 3.0, 40),
+    "01_hold_the_town": ("over", 5.1, 60),
     "02_over_the_shoulder": ("rescue", 2.7, 40),
     "03_the_harbour_light": ("light", 3.4, 45),
     "04_through_their_eyes": ("first", 2.1, 40),

@@ -277,6 +277,8 @@ func _enter_Ragdoll() -> void:
 	_knock = Vector3.ZERO
 	_rag_layer = collision_layer
 	collision_layer = 0
+	# (Down again before it was solid: it was waiting to be, and was, lying there, as if it stood.)
+	_solid_again = 0
 
 func _tick_Ragdoll(delta: float) -> void:
 	velocity = Vector3.ZERO
