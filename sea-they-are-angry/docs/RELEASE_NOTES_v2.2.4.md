@@ -5,20 +5,20 @@ Windows runs it since [2.2.3](RELEASE_NOTES_v2.2.3.md). This one's about the fir
 ## Opening
 
 - **The window says "Loading", with a line that fills**, from half a second after you start it.
-  In 2.2.3 it was a blank grey window for up to twenty-four seconds, which looked as if the game
-  had hung.
+  In 2.2.3 the Windows version was a blank grey window for as long as it took, which looked as if
+  the game had hung.
 - **It opens sooner.** The ground, the grass and the sounds were worked out by your computer
   when it started; now they come ready made.
 
-  | Until the studio's name is up | 2.2.3 | 2.2.4 |
+  | Until the title's up | 2.2.3 | 2.2.4 |
   |---|---|---|
-  | Windows version, the first time | 40 s | 25 s |
-  | Windows version, after that | 24.5 s | 19 s |
-  | Linux version, the first time | 31 s | 19.5 s |
-  | Linux version, after that | 24 s | 17.5 s |
+  | Windows version, the first time | 92 s | 71 s |
+  | Windows version, after that | 47 s | 34 s |
+  | Linux version, the first time | 81 s | 64 s |
+  | Linux version, after that | 44 s | 33 s |
 
-  (Measured on a machine with no graphics card, the Windows version under Wine. A computer that
-  has one should be quicker.)
+  (Measured on a machine with no graphics card, the Windows version under Wine: that's about as
+  slow as it gets. A computer that has one should be a good deal quicker.)
 - **You can close the window while it loads.** The next place shows the same line: the town, the
   fishing, the crossing, the story.
 
