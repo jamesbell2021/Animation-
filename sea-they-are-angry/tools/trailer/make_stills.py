@@ -2,16 +2,22 @@
 """Takes the itch.io page's screenshots from the films' own shots, at 1920x1080.
 
     python3 tools/trailer/make_stills.py [name ...] [--out DIR] [--work DIR] [--lead N]
+    python3 tools/trailer/make_stills.py [name ...] --from <work_dir>
 
 Each is one moment of a shot that tools/trailer/play_director.gd stages (STILLS, below):
 the game is run up to it, the frames just before it are drawn so that smoke, fire and slime
 have moved as they would in play, and the frame is saved as a JPEG in itch/screenshots
 (itch.io refuses images over 3 MB, which a PNG this size can be). Names make only those.
 
+--from takes the same moments out of takes that are already recorded (<shot>.avi and
+<shot>.log, as assemble.py uses them): the size of the film, 1280x720, and done in seconds.
+
 GODOT is the engine's binary (default: godot). With no display it runs under xvfb-run. With
 no graphics card a frame this size takes some seconds, so a still is two to five minutes.
 """
+import io
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -26,15 +32,15 @@ LIMIT = 2.4e6   # bytes: itch's limit is 3 MB
 
 # name: (shot, seconds after its take starts, frames drawn before it)
 STILLS = {
-    "01_hold_the_town": ("over", 5.1, 60),
+    "01_hold_the_town": ("over", 4.9, 60),
     "02_over_the_shoulder": ("rescue", 2.7, 40),
     "03_the_harbour_light": ("light", 2.7, 45),
     "04_through_their_eyes": ("first", 2.1, 40),
     "05_the_eel": ("eel", 4.6, 40),
-    "06_what_they_have_to_break": ("build", 9.5, 45),
+    "06_what_they_have_to_break": ("build", 9.3, 45),
     "07_kick_it_back_in": ("kick", 0.57, 30),
     "08_the_kraken_rises": ("rise", 3.6, 40),
-    "09_the_escape": ("arm", 2.45, 40),
+    "09_the_escape": ("arm", 1.7, 40),
     "10_the_storm": ("rear", 2.6, 40),
     "11_it_cannot_abide_the_light": ("blind", 1.6, 30),
     "12_the_seven_of_kirkhaven": ("s_talk", 3.6, 20),
@@ -43,6 +49,26 @@ STILLS = {
     "15_keep_the_light": ("s_lamp", 3.0, 40),
     "16_it_opens_its_eyes": ("eyes", 1.6, 60),
 }
+
+
+def cut(name: str, out: Path, takes: Path) -> None:
+    """The picture out of a take that's already recorded."""
+    shot, at, _warm = STILLS[name]
+    m = re.search(r"^REC ([0-9.]+)", (takes / f"{shot}.log").read_text(errors="replace"), re.M)
+    if not m:
+        sys.exit(f"{shot}.log has no REC mark: record the take again")
+    png = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{float(m.group(1)) + at:.3f}", "-i", str(takes / f"{shot}.avi"),
+                          "-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "-"], capture_output=True, check=True).stdout
+    save(name, Image.open(io.BytesIO(png)).convert("RGB"), out)
+
+
+def save(name: str, img: Image.Image, out: Path) -> None:
+    target = out / f"{name}.jpg"
+    for q in (94, 90, 86, 80):
+        img.save(target, quality=q, optimize=True, subsampling=0)
+        if target.stat().st_size <= LIMIT:
+            break
+    print(f"{target}: {img.width}x{img.height}, {target.stat().st_size / 1e6:.2f} MB", flush=True)
 
 
 def take(name: str, out: Path, work: Path, lead: int | None) -> None:
@@ -65,18 +91,12 @@ def take(name: str, out: Path, work: Path, lead: int | None) -> None:
     if not shots:
         print(f"{name}: no picture (see {here / 'log.txt'})")
         return
-    img = Image.open(shots[0]).convert("RGB")
-    target = out / f"{name}.jpg"
-    for q in (94, 90, 86, 80):
-        img.save(target, quality=q, optimize=True, subsampling=0)
-        if target.stat().st_size <= LIMIT:
-            break
-    print(f"{target}: {img.width}x{img.height}, {target.stat().st_size / 1e6:.2f} MB", flush=True)
+    save(name, Image.open(shots[0]).convert("RGB"), out)
 
 
 def main() -> None:
     args = sys.argv[1:]
-    out, work, lead, names = ROOT / "itch/screenshots", None, None, []
+    out, work, lead, takes, names = ROOT / "itch/screenshots", None, None, None, []
     while args:
         a = args.pop(0)
         if a == "--out":
@@ -85,11 +105,17 @@ def main() -> None:
             work = Path(args.pop(0)).resolve()
         elif a == "--lead":
             lead = int(args.pop(0))
+        elif a == "--from":
+            takes = Path(args.pop(0)).resolve()
         elif a in STILLS:
             names.append(a)
         else:
             sys.exit(__doc__ + f"\nno still called {a}\n")
     out.mkdir(parents=True, exist_ok=True)
+    if takes is not None:
+        for name in names or STILLS:
+            cut(name, out, takes)
+        return
     if work is None:
         work = Path(tempfile.mkdtemp(prefix="stills_"))
     for name in names or STILLS:

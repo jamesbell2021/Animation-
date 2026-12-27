@@ -158,7 +158,7 @@ EDITS["promo"] = {
         {"shot": "t_rise", "in": 1.9, "len": "0.5b"},
         {"shot": "t_eyes", "in": 0.05, "len": "1b"},
         {"shot": "t_blind", "in": 0.4, "len": "1b", "tail": 1.6},
-        {"title": True, "shot": "t_end", "in": 0.30, "speed": SLOW, "len": "2b", "mark": "title"},
+        {"title": True, "shot": "t_end", "in": 0.42, "speed": SLOW, "len": "2b", "mark": "title"},
     ],
     "music": [("music_finale.ogg", 8 * BAR, "open", "title+2.6", -1.0, 0.02, 2.0)],
     "hits": [("foghorn.ogg", "title+0.1", 0.0)],

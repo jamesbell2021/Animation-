@@ -19,7 +19,8 @@ The scripts:
   `play_director.gd` knows every shot: always run that one.
 - `assemble.py` cuts the takes into a film, with its lettering and its sound.
 - `make_gifs.py` cuts the GIFs from the same takes.
-- `make_stills.py` takes the screenshots: one moment each of the same shots, drawn bigger.
+- `make_stills.py` takes the screenshots: one moment each of the same shots, drawn bigger, or
+  (with `--from`) straight out of the takes.
 - `make_art.py` makes the cover and the rest of the key art: shots staged for it (`a_*`),
   and the name lettered over them.
 
@@ -116,9 +117,10 @@ over them as well.
 ```
 GODOT=godot python3 tools/trailer/make_stills.py                 # all of them, into itch/screenshots
 GODOT=godot python3 tools/trailer/make_stills.py 05_the_eel      # one
+python3 tools/trailer/make_stills.py --from $WORK                # out of the takes, at 1280x720: seconds, not minutes
 GODOT=godot python3 tools/trailer/make_art.py                    # into itch/art
 GODOT=godot python3 tools/trailer/make_art.py cover_630x500.png --work $WORK/art --keep   # only the lettering again
 ```
 
-These run the game themselves (`STILLS` and `ART`, at the top of each, say which moment of
+But for `--from`, these run the game themselves (`STILLS` and `ART`, at the top of each, say which moment of
 which shot). The game's own icon, `art/ui/icon.png`, is `itch/art/icon_512.png` at 256.

@@ -92,15 +92,16 @@ Start as **Draft** to check the page, then **Public**.
 - **Banner** (Edit theme, "Banner image"): `art/banner_960x320.png`
 - **Icon** (for social links and embeds, optional): `art/icon_512.png`. The game's own icon
   is the same picture.
-- **Screenshots** (1920x1080; upload in this order, itch shows the first ones beside the
+- **Screenshots** (1280x720; upload in this order, itch shows the first ones beside the
   description):
-  1. `screenshots/01_hold_the_town.jpg`: Hold the Town from overhead, a wave coming
+  1. `screenshots/01_hold_the_town.jpg`: Hold the Town from overhead, a wave coming at both ends
   2. `screenshots/02_over_the_shoulder.jpg`: over the shoulder, Isla Rennie got back and more
      of them coming for her
   3. `screenshots/03_the_harbour_light.jpg`: the harbour light on a crowd of them
   4. `screenshots/04_through_their_eyes.jpg`: the same quay through a keeper's eyes
   5. `screenshots/05_the_eel.jpg`: the eel round the tower, the lamp in its face
-  6. `screenshots/06_what_they_have_to_break.jpg`: barricades, spikes and a petrol drum
+  6. `screenshots/06_what_they_have_to_break.jpg`: a barricade, and a petrol drum going up in
+     front of it
   7. `screenshots/07_kick_it_back_in.jpg`: the chest kick, and two of them off the quay
   8. `screenshots/08_the_kraken_rises.jpg`: the kraken coming up out of the sea at the camp's wire
   9. `screenshots/09_the_escape.jpg`: The Escape: an arm over the *Mary Ann*
