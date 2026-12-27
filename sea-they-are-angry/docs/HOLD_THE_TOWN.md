@@ -162,5 +162,12 @@ The point of it is the seven villagers (`HordeFolk`), not the ground.
   `tests/slice_ways.gd` for getting through the town; `tests/slice_arrive.gd` for where they
   come from; `tests/run_horde_lan.sh` for two machines.
 
+What the numbers come to, played by the computer (`horde_bot.gd`, one keeper, December
+2026): at the slow tide it reached the last night three times out of three, with three to five
+of the seven still there, and a whole game took about twenty-four minutes and three thousand
+of them. In the frenzy it got away on the boat once in eleven minutes, and lost all seven on
+the eighth wave the other time. A person will do some things better and some worse; run it
+again after changing any of the numbers.
+
 Numbers to tune are at the top of each file: `HordeGame` (waves, breath, the doors),
 `Swarm.KINDS`, `HordeArms.GUNS`, `HordeBuild.PIECES`, `Fighter` (speed, roll).

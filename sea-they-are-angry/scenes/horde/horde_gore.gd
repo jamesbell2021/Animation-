@@ -471,7 +471,7 @@ func on_lens(n: int, colour: Color, half: int = -1) -> void:
 		var x := 0.5 + cos(a) * out
 		if half >= 0:
 			x = (clampf(x, 0.12, 0.88) + float(half)) * 0.5
-		lens.append({"at": Vector2(x, clampf(0.46 + sin(a) * out, 0.02, 0.86)), "size": randf_range(0.14, 0.32) * (1.0 if half < 0 else 0.7), "t": life, "life": life, "colour": colour, "run": randf_range(0.2, 0.9), "seed": randf() * 100.0})
+		lens.append({"at": Vector2(x, clampf(0.46 + sin(a) * out, 0.02, 0.86)), "size": randf_range(0.28, 0.62) * (1.0 if half < 0 else 0.7), "t": life, "life": life, "colour": colour, "run": randf_range(0.2, 0.9), "seed": randf() * 100.0})
 
 func clear() -> void:
 	for i in STAINS:

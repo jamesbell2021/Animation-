@@ -46,6 +46,8 @@ everything else that looked odd while the new films were being made.
   hundred.
 - Lamp-posts don't pull it in and out as it swings past.
 - The hidden places are seen from inside, not from on top of their roofs in the dark.
+- **Slime that lands on the glass runs down it**: gouts and drops of it, smeared together, with
+  the street showing through bent and stained. It looked like lumps hanging in the air.
 - **From above, the roof lifts as you come to a door the house hides**, so nobody looks as if
   they're standing on the slates. Anybody hidden behind something is a cool, clear shape with a
   bright rim in their own colour.

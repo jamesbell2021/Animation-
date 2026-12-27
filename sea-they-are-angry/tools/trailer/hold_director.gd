@@ -16,16 +16,16 @@ const HOLD_SCENE := {"hold": "res://scenes/horde/horde.tscn"}
 ## down once it has. It's filmed at the game's own pace, the slow tide ("frenzy": the other).
 const HOLD := {
 	# ---- Hold the Town, played ----
-	"over": {"scene": "hold", "len": 9.0, "warm": 390, "draw": 60, "play": true, "wave": 7, "gun": "shotgun"},
+	"over": {"scene": "hold", "len": 9.0, "warm": 330, "draw": 60, "play": true, "wave": 0, "gun": "shotgun"},
 	"third": {"scene": "hold", "len": 8.0, "warm": 330, "draw": 60, "play": true, "wave": 0, "gun": "sten"},
 	"first": {"scene": "hold", "len": 8.0, "warm": 150, "draw": 30, "play": true, "wave": 0, "gun": "shotgun"},
 	"build": {"scene": "hold", "len": 12.0, "warm": 240, "draw": 20, "play": true, "wave": 0, "lull": 0.4, "gun": "shotgun"},
 	"light": {"scene": "hold", "len": 8.0, "warm": 180, "draw": 30, "play": true, "wave": 0, "gun": "sten"},
 	"crab": {"scene": "hold", "len": 6.0, "warm": 120, "draw": 16, "play": true, "wave": 0, "gun": "shotgun"},
 	"rescue": {"scene": "hold", "len": 6.0, "warm": 90, "draw": 16, "play": true, "wave": 0, "gun": "shotgun"},
-	"split": {"scene": "hold", "len": 6.0, "warm": 420, "draw": 60, "play": true, "wave": 6, "people": 2, "gun": "shotgun"},
+	"split": {"scene": "hold", "len": 6.0, "warm": 330, "draw": 60, "play": true, "wave": 0, "people": 2, "gun": "shotgun"},
 	"knack": {"scene": "hold", "len": 3.6, "warm": 480, "draw": 16, "play": true, "wave": 5, "gun": "sten"},
-	"frenzy": {"scene": "hold", "len": 7.0, "warm": 420, "draw": 60, "play": true, "wave": 8, "gun": "sten", "frenzy": true},
+	"frenzy": {"scene": "hold", "len": 7.0, "warm": 330, "draw": 60, "play": true, "wave": 0, "gun": "sten", "frenzy": true},
 	# ---- the horde coming in, for the trailer ----
 	"tide": {"scene": "hold", "len": 5.0, "warm": 150, "draw": 60, "wave": 0},
 	"wall": {"scene": "hold", "len": 5.0, "warm": 120, "draw": 60, "wave": 0},
@@ -174,7 +174,7 @@ func _play(game, f) -> Dictionary:
 		# (They're being held till the take starts; so's whoever's to meet them.)
 		var c0: Dictionary = load("res://scenes/horde/horde_input.gd").blank()
 		var v0 = game.cam.views[f.seat]
-		if (shot == "first" or shot == "third") and not v0.looking():
+		if (shot == "first" or shot == "third" or (shot == "split" and f.seat == 1)) and not v0.looking():
 			v0.go(2 if shot == "first" else 1, f.aim)
 		c0["aim"] = v0.forward() if v0.looking() else f.aim
 		return c0
@@ -192,14 +192,23 @@ func _play(game, f) -> Dictionary:
 		if c["point"] != Vector3.INF:
 			c["point"] = f.global_position + now * ((c["point"] as Vector3) - f.global_position).length()
 	_keep_apart(game, f, c)
-	if shot == "over":
+	if shot == "over" or shot == "frenzy":
 		# On the quay, where the fight is, whoever they chase up a close.
 		var here: Vector3 = f.global_position
 		if here.z < 1.4:
 			c["move"] = Vector2((c["move"] as Vector2).x, maxf((c["move"] as Vector2).y, 0.5)).limit_length(1.0)
-		if absf(here.x) > 11.0:
-			c["move"] = Vector2(-signf(here.x), (c["move"] as Vector2).y).limit_length(1.0)
+		if absf(here.x - 0.6) > (3.0 if shot == "over" else 6.0):
+			c["move"] = Vector2(-signf(here.x - 0.6), (c["move"] as Vector2).y).limit_length(1.0)
+	if _a.has("none"):
+		_let_them_come(c)
 	return c
+
+# Until the take's about to start whoever's playing only waits for them: the fight's what
+# it's for.
+func _let_them_come(c: Dictionary) -> void:
+	if frame - _ready_at - settling() < -int(0.3 * fps):
+		for k in ["fire", "kick", "sweep", "roll", "throw", "light"]:
+			c[k] = false
 
 # Two of them don't stand in each other's boots: one has the west of the quay, one the east.
 func _keep_apart(game, f, c: Dictionary) -> void:
@@ -263,10 +272,7 @@ func _along(game, f) -> Dictionary:
 		if here.x < 4.4 and (c["move"] as Vector2).x < 0.0:
 			c["move"].x = 0.0
 	_keep_apart(game, f, c)
-	if shot != "split" and frame - _ready_at - settling() < -int(0.3 * fps):
-		# (Let them come on a bit: the fight's what the take's for.)
-		for k in ["fire", "kick", "sweep", "roll", "throw", "light"]:
-			c[k] = false
+	_let_them_come(c)
 	c["aim"] = v.forward()
 	c["point"] = here + v.forward() * game.cam.reach(f.seat)
 	return c
@@ -405,14 +411,34 @@ func nearest_up(list: Array, i: int = 0) -> Object:
 	return best
 
 func _setup_over() -> void:
-	# (Out on the quay between the slips, where they'll come at them from both sides.)
-	post(0, 4.5, 3.2, Vector3(9.0, 0.0, 4.0))
+	# From above, in the middle of the quay: a crowd coming along it from either hand, more
+	# over the edge in front, and a drum of petrol standing where the east lot will be.
+	indoors()
+	post(0, 0.6, 3.0, Vector3(9.0, 0.0, 3.4))
+	g.pilot = _play
+	g.fighters[0].bombs = 0
+	var b = g.build
+	# (Strong enough to stand there till it's wanted.)
+	b.place("barrel", b.cells_for("barrel", Vector3(7.4, 0.0, 3.2), false), false, 0, 80.0)
+	_a["drum"] = b.built[-1]
+	column(lot({"drowned": 54}), 9.6, 22.0, 2.8)
+	column(lot({"drowned": 46}), -8.8, -20.0, 2.8)
 func _direct_over(t: float) -> void:
-	# The wave's own surges, and another up the east slip on top of them.
-	if at(-5.5, t, "slip"):
-		rank(4, lot({"drowned": 16, "bloated": 1}), 4, 1.3)
-	if at(1.0, t, "wall"):
-		rank(3, lot({"drowned": 9}), 2, 1.2)
+	if at(-2.4, t, "go"):
+		let_go()
+	if at(-1.4, t, "walls"):
+		rank(2, lot({"drowned": 7}), 1, 1.6)
+		rank(3, lot({"drowned": 8}), 1, 1.6)
+	if at(0.4, t, "slips"):
+		rank(1, lot({"drowned": 14}), 4, 1.6)
+		rank(4, lot({"drowned": 14}), 4, 1.6)
+	if at(1.6, t, "a bomb") or at(6.4, t, "another"):
+		g.fighters[0].bombs = 1
+	if at(2.6, t, "more"):
+		rank(2, lot({"drowned": 7}), 1, 1.6)
+		rank(3, lot({"drowned": 8}), 1, 1.6)
+	if at(4.7, t, "bang") and g.build.built.has(_a["drum"]):
+		g.build.destroy(_a["drum"])
 func _setup_third() -> void:
 	# West of the pier and looking along the quay: they come over the edge on the one hand
 	# and up the slip at the far end.
@@ -450,17 +476,31 @@ func _direct_first(t: float) -> void:
 		rank(3, lot({"drowned": 8}), 1, 1.2)
 	if at(1.2, t, "and again"):
 		rank(3, lot({"drowned": 8}), 1, 1.2)
+# Two at one machine, back to back: one from overhead, one over the shoulder, and a crowd
+# coming along the quay at each of them.
 func _setup_split() -> void:
-	post(0, -7.0, 3.0, Vector3(-12.0, 0.0, 4.0))
-	post(1, 6.0, 3.0, Vector3(12.0, 0.0, 4.0))
+	indoors()
+	post(0, -4.6, 3.0, Vector3(-12.0, 0.0, 3.4))
+	post(1, 3.4, 3.2, Vector3(9.0, 0.0, 3.4))
+	g.pilot = _play
+	g.fighters[1].aim = Vector3(1.0, 0.0, 0.0)
+	g.fighters[1].give_gun("sten")
+	g.fighters[0].bombs = 0
+	g.fighters[1].bombs = 0
+	# (None that burst: one sets off the next, and there's nobody left on the quay.)
+	column(lot({"drowned": 36}), -10.2, -21.0, 3.0)
+	column(lot({"drowned": 46}), 10.2, 22.0, 3.0)
 func _direct_split(t: float) -> void:
-	# (Up both slips at once, on top of the wave.)
-	if at(-7.5, t, "slips"):
-		rank(1, lot({"drowned": 16, "bloated": 1}), 4, 1.3)
-		rank(4, lot({"drowned": 16, "bloated": 1}), 4, 1.3)
-	if at(-1.5, t, "walls"):
-		rank(2, lot({"drowned": 5}), 1, 1.2)
-		rank(3, lot({"drowned": 8}), 1, 1.2)
+	if at(-2.4, t, "go"):
+		let_go()
+	if at(-2.0, t, "slips"):
+		rank(1, lot({"drowned": 16}), 4, 1.8)
+		rank(4, lot({"drowned": 16}), 4, 1.8)
+	if at(-0.6, t, "walls"):
+		rank(2, lot({"drowned": 6}), 1, 1.8)
+		rank(3, lot({"drowned": 8}), 1, 1.8)
+	if at(2.2, t, "bomb"):
+		g.fighters[0].bombs = 1
 
 # A crew level in the thick of it: three knacks to choose from.
 func _setup_knack() -> void:
@@ -542,15 +582,17 @@ func _setup_light() -> void:
 	indoors()
 	post(0, 3.2, 2.2, Vector3(-4.0, 0.0, 3.0))
 	g.light.charge = 1.0
-	column(lot({"drowned": 72, "bloated": 3}), -4.5, -19.0, 1.0, 5, 0.95)
+	column(lot({"drowned": 76, "bloated": 2}), -4.5, -20.0, 2.2, 5, 0.95)
 func _direct_light(t: float) -> void:
 	if at(-2.2, t, "go"):
 		let_go()
 	# (And no end of them behind those, for it to go on through.)
 	if at(-3.6, t, "slip"):
-		rank(1, lot({"drowned": 18}), 4)
+		rank(1, lot({"drowned": 18}), 4, 2.0)
 	if at(-1.0, t, "wall"):
-		rank(2, lot({"drowned": 6}), 1)
+		rank(2, lot({"drowned": 6}), 1, 2.0)
+	if at(1.0, t, "and again"):
+		rank(2, lot({"drowned": 7}), 1, 2.0)
 	_keys(t, [[0.9, {"light": true}], [4.0, {"move": Vector2(0.5, 0.0)}], [4.8, {"move": Vector2.ZERO}]])
 	# Slowly along them and back, as somebody would who was enjoying it.
 	var m = nearest_up(g.swarm.mobs)
@@ -683,11 +725,26 @@ func _direct_wall(t: float) -> void:
 	var k := t / 5.0
 	shoot(mix(at_quay(4.5, 4.7, 0.95), at_quay(4.2, 3.4, 1.2), k), mix(Vector3(9.4, 1.35, 6.9), Vector3(8.6, 1.9, 6.2), k), 54.0)
 
-# The other pace: played as it comes.
+# The other pace: the same quay, and they're all running.
 func _setup_frenzy() -> void:
-	post(0, 4.5, 3.2, Vector3(9.0, 0.0, 4.0))
-func _direct_frenzy(_t: float) -> void:
-	pass
+	indoors()
+	post(0, 0.6, 3.0, Vector3(9.0, 0.0, 3.4))
+	g.pilot = _play
+	g.fighters[0].bombs = 1
+	column(lot({"drowned": 54, "squid": 5}), 15.0, 31.0, 1.5)
+	column(lot({"drowned": 40, "squid": 4}), -14.0, -27.0, 1.5)
+func _direct_frenzy(t: float) -> void:
+	if at(-2.6, t, "walls"):
+		rank(2, lot({"drowned": 7}), 1, 1.4)
+		rank(3, lot({"drowned": 8}), 1, 1.4)
+	if at(-1.9, t, "go"):
+		let_go()
+	if at(0.2, t, "slips"):
+		rank(1, lot({"drowned": 14, "squid": 2}), 4, 1.4)
+		rank(4, lot({"drowned": 14, "squid": 2}), 4, 1.4)
+	if at(1.2, t, "again"):
+		rank(2, lot({"drowned": 7}), 1, 1.4)
+		rank(3, lot({"drowned": 8}), 1, 1.4)
 
 # Both barrels, from beside the muzzle: the keeper on one side, what's coming on the other.
 func _setup_t_gun() -> void:
