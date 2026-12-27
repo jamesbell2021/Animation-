@@ -1,4 +1,4 @@
-SEA THEY ARE ANGRY  ·  version 2.2.2
+SEA THEY ARE ANGRY  ·  version 2.2.3
 
 TO PLAY
   Windows: run SeaTheyAreAngry.exe (keep the .pck file beside it).

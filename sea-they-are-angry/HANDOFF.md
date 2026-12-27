@@ -1,12 +1,12 @@
 # Handoff: Sea They Are Angry
 
-**v2.2.2 is the current build** (`docs/RELEASE_NOTES_v2.2.2.md`: nothing jumps from one frame to the next, and new films of it; `docs/RELEASE_NOTES_v2.2.1.md`: the slow tide and the frenzy, everything out of a boiling sea, knockback, nothing through anything; `docs/RELEASE_NOTES_v2.2.0.md`: the eight creatures sculpted anew, the harbour light worth waiting for; `docs/RELEASE_NOTES_v2.1.0.md`: Hold the Town about its seven people, everybody and everything modelled again, three views, storms, fishing, things to find, achievements). The title has three games on it:
+**v2.2.3 is the current build** (`docs/RELEASE_NOTES_v2.2.3.md`: it starts on Windows, which 2.2.0 to 2.2.2 didn't; `docs/RELEASE_NOTES_v2.2.2.md`: nothing jumps from one frame to the next, and new films of it; `docs/RELEASE_NOTES_v2.2.1.md`: the slow tide and the frenzy, everything out of a boiling sea, knockback, nothing through anything; `docs/RELEASE_NOTES_v2.2.0.md`: the eight creatures sculpted anew, the harbour light worth waiting for; `docs/RELEASE_NOTES_v2.1.0.md`: Hold the Town about its seven people, everybody and everything modelled again, three views, storms, fishing, things to find, achievements). The title has three games on it:
 
 - **Hold the Town**, the fast one: a twin-stick horde game on Kirkhaven for one to four (`docs/HOLD_THE_TOWN.md`, `docs/MULTIPLAYER.md`; code in `scenes/horde/` and `autoload/horde_net.gd`). Made on 2026-12-24 because the owner said the game "isn't fun to play at present".
 - **The Story**, the slower one: described below, and in `docs/STORY.md`, which everything written for players must agree with.
 - **An Evening's Fishing** (`scenes/fishing/`, `docs/FISHING.md`).
 
-What they need most is the owner's hands on them, on a real graphics card: every picture and film so far was drawn by a machine without one, and the Windows build has been run under Wine (it starts, plays and saves) but never on Windows itself. Steam needs an app id and GodotSteam from the owner (`docs/MULTIPLAYER.md`).
+What they need most is the owner's hands on them, on a real graphics card: every picture and film so far was drawn by a machine without one, and the Windows build has only been run under Wine (it starts, plays and saves). The owner tried 2.2.2 on Windows 11 on 2026-12-27 and it was refused before it began ("This app can't run on your PC"); 2.2.3 mends the cause (`docs/DECISIONS.md`) and hasn't been seen running there yet. Steam needs an app id and GodotSteam from the owner (`docs/MULTIPLAYER.md`).
 
 **The owner's standing wishes**, in their words where it matters: no cel shading ("No I don't like it in this game"); no big pop-ups or crowded menus; realistic, textured, atmospheric; more mess and bigger explosions; a light that is exciting to control; the villagers are who it's about.
 

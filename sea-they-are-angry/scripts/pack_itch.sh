@@ -29,6 +29,8 @@ for system in windows linux; do
 	cp build/$system/SeaTheyAreAngry.* "$to/"
 	cp itch/README.txt "$to/"
 	cp LICENSE CREDITS.md docs/SOUND_CREDITS.md fonts/IMFellEnglish-OFL.txt fonts/SpecialElite-LICENSE.txt "$to/licences/"
+	# No zip of a program that Windows would refuse to start. (2.2.0 to 2.2.2 were.)
+	if [ $system = windows ]; then python3 tools/brand_exe.py "$to/SeaTheyAreAngry.exe" --check >/dev/null; fi
 	zip="SeaTheyAreAngry-$VERSION-$system.zip"
 	rm -f "build/itch/$zip"
 	(cd "$to" && zip -q -r "../$zip" .)

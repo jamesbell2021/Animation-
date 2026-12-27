@@ -4,9 +4,9 @@ Most of what's below has passed the automated tests but hasn't yet been played b
 
 **Short of time? Do "Start here" and stop.** The rest is by version, oldest first, and mostly about the story: start those from the title screen with **The Story**, then **New Run**. One keeper is enough for most of it; the co-op and LAN parts need a second pad or a second machine.
 
-## Start here: v2.2.2, in half an hour
+## Start here: v2.2.3, in half an hour
 
-- [ ] **Does it run?** On Windows: unzip it, keep the `.pck` beside the `.exe`, and if Windows warns choose "More info", "Run anyway". Which graphics card, and is it smooth? If it isn't, does Low in Settings make it so? (It has never been run on Windows, or on any real graphics card.)
+- [ ] **Does it run?** On Windows: unzip it, keep the `.pck` beside the `.exe`, and if Windows warns choose "More info", "Run anyway". Which graphics card, and is it smooth? If it isn't, does Low in Settings make it so? (Windows refused to start 2.2.2. That's mended, but nobody has seen it running there yet.)
 - [ ] **Hold the Town, alone, twenty minutes,** at the slow tide (the line under it on the title). Does it feel like a horde advancing on you? Too slow, too fast, too many, too few? Is it fun by wave three? Which wave did you get to? Where did it drag, and where was it unfair?
 - [ ] **Then one go at the frenzy.** Which do you like better? Which should come first on the title?
 - [ ] **Watch the sea.** Do you see it boil before they come up, and does it give you time to turn round? Does anything still seem to come from anywhere else?

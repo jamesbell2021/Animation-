@@ -7,7 +7,10 @@ Godot's exporter can do this only with rcedit (and Wine, off Windows); this need
 It rebuilds the program's resource section in place: the icon at every size Windows asks
 for, the name and version shown in a file's Properties and in Task Manager (both read from
 project.godot), and the manifest as Godot wrote it, byte for byte. Nothing else in the
-file moves. --check only prints what a program has. Run it after every export, before zipping.
+file moves, and no section changes size. Run it after every export, before zipping.
+
+It won't write a program that Windows would refuse to start (faults(), below). --check
+writes nothing: it prints what a program has, and ends in failure if Windows would refuse it.
 """
 import io
 import re
@@ -75,8 +78,12 @@ class Pe:
         if len(blob) > self.rsize:
             sys.exit(f"the new resources need {len(blob)} bytes and there's room for {self.rsize}: a smaller icon")
         self.d[self.raw:self.raw + self.rsize] = blob + bytes(self.rsize - len(blob))
-        struct.pack_into("<I", self.d, self.at + 8, len(blob))
-        struct.pack_into("<I", self.d, self.dirs + 8 * 2 + 4, len(blob))
+        # The section keeps its size, with nothing in what's left over. Windows wants each one
+        # to begin where the last ends: made smaller, this left a gap before the next, and
+        # Windows said "This app can't run on your PC".
+        size = max(self.vsize, len(blob))
+        struct.pack_into("<I", self.d, self.at + 8, size)
+        struct.pack_into("<I", self.d, self.dirs + 8 * 2 + 4, size)
         self.sum_up()
 
     def sum_up(self) -> None:
@@ -91,6 +98,53 @@ class Pe:
         while total >> 16:
             total = (total & 0xFFFF) + (total >> 16)
         struct.pack_into("<I", self.d, at, total + len(self.d))
+
+
+def faults(data: bytes) -> list:
+    """What would make Windows refuse to start the program ("This app can't run on your PC"),
+    by the rules it reads one by. Nothing, if it's sound. Wine doesn't keep to them: that a
+    program runs there says nothing about any of this."""
+    pe, = struct.unpack_from("<I", data, 0x3C)
+    if data[:2] != b"MZ" or data[pe:pe + 4] != b"PE\0\0":
+        return ["it isn't a Windows program"]
+    machine, count = struct.unpack_from("<HH", data, pe + 4)
+    size, = struct.unpack_from("<H", data, pe + 20)
+    opt = pe + 24
+    magic, = struct.unpack_from("<H", data, opt)
+    if (machine, magic) != (0x8664, 0x20B):
+        return ["it isn't for 64-bit Windows"]
+    start, = struct.unpack_from("<I", data, opt + 16)
+    step, grain = struct.unpack_from("<II", data, opt + 32)
+    image, headers = struct.unpack_from("<II", data, opt + 56)
+    kinds, = struct.unpack_from("<I", data, opt + 108)
+
+    def up(n: int) -> int:
+        return (n + step - 1) // step * step
+
+    bad, parts, after = [], [], up(headers)
+    for i in range(count):
+        o = opt + size + 40 * i
+        name, vsize, va, rsize, raw = struct.unpack_from("<8sIIII", data, o)
+        flags, = struct.unpack_from("<I", data, o + 36)
+        name = name.rstrip(b"\0").decode("latin-1")
+        if va != after:
+            bad.append(f"{name} begins at {va:#x} and what's before it ends at {after:#x}")
+        if rsize and (raw % grain or raw + rsize > len(data)):
+            bad.append(f"{name} isn't all in the file")
+        after = va + up(vsize or rsize)
+        parts.append((va, after, flags))
+    if opt + size + 40 * count > headers:
+        bad.append("the list of its sections is longer than its headers")
+    if image != after:
+        bad.append(f"it says it's {image:#x} long in memory and it's {after:#x}")
+    if not any(va <= start < end and flags & 0x20000000 for va, end, flags in parts):
+        bad.append("where it starts isn't code")
+    for i in range(min(kinds, 16)):
+        at, n = struct.unpack_from("<II", data, opt + 112 + 8 * i)
+        # (The fifth, a signature, is by its place in the file and isn't in any section.)
+        if n and not (at + n <= len(data) if i == 4 else any(va <= at and at + n <= end for va, end, _ in parts)):
+            bad.append(f"table {i} isn't inside one section")
+    return bad
 
 
 def lay_out(res: dict, va: int) -> bytes:
@@ -220,6 +274,12 @@ def show(res: dict) -> None:
                     print(f"    {k}: {text[i + len(k):].lstrip(chr(0)).split(chr(0))[0]}")
 
 
+def refused(pe: Pe) -> None:
+    bad = faults(bytes(pe.d))
+    if bad:
+        sys.exit("Windows would refuse to start it: " + "; ".join(bad))
+
+
 def main() -> None:
     args, icon, check, exe = sys.argv[1:], ROOT / "art/ui/icon.png", False, None
     while args:
@@ -238,6 +298,8 @@ def main() -> None:
     was = pe.resources()
     if check:
         show(was)
+        refused(pe)
+        print("  sound: Windows will start it")
         return
     settings = (ROOT / "project.godot").read_text()
     name = re.search(r'^config/name="(.*)"', settings, re.M)[1]
@@ -255,6 +317,7 @@ def main() -> None:
     again = Pe(bytes(pe.d)).resources()
     if again != res or len(pe.d) != size or any(again.get(k) != v for k, v in was.items() if k[0] == MANIFEST):
         sys.exit("what was written doesn't read back: left as it was")
+    refused(pe)
     exe.write_bytes(pe.d)
     print(f"{exe}: {name} {version}")
     show(again)

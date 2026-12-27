@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Every test there is: the slices a few at a time, each with a save folder of its own (your
-# saves aren't touched), then the two LAN tests and the smoke run, one after the other. One
-# line each, then the ones that failed. Ends in failure if any did.
+# saves aren't touched), then the two LAN tests, the smoke run and the Windows program, one
+# after the other. One line each, then the ones that failed. Ends in failure if any did.
 #
 #   GODOT=/path/to/godot tests/run_all.sh                 # everything, three at a time
 #   GODOT=/path/to/godot tests/run_all.sh -j 2 horde talk # only these slices, two at a time
@@ -50,6 +50,20 @@ lan() {
 	fi
 }
 
+# Whether Windows would start the program tools/brand_exe.py makes. (Needs Godot's export
+# templates, and Python with Pillow.)
+windows_exe() {
+	local o="$OUT/windows_exe.log"
+	if ! python3 tests/windows_exe.py > "$o" 2>&1; then
+		echo "FAIL  windows_exe ($o)"
+		grep -v '^PASS' "$o" | tail -10 | sed 's/^/        /'
+	elif grep -q '^SKIP' "$o"; then
+		echo "skip  windows_exe: Godot's export templates aren't here"
+	else
+		echo "ok    windows_exe: $(grep -c '^PASS' "$o") checks"
+	fi
+}
+
 all=0
 if [ $# -eq 0 ]; then
 	all=1
@@ -63,6 +77,7 @@ if [ $all -eq 1 ]; then
 		lan $t | tee -a "$OUT/results.txt"
 	done
 	one smoke | tee -a "$OUT/results.txt"
+	windows_exe | tee -a "$OUT/results.txt"
 fi
 echo
 if grep -q '^FAIL' "$OUT/results.txt"; then
