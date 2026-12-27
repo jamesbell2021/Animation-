@@ -53,7 +53,22 @@ func _go() -> void:
 	# ---- begun, and done ----
 	for path: String in ["res://scenes/main.gd", "res://scenes/harbour/harbour.gd", "res://scenes/horde/horde.gd", "res://scenes/fishing/fishing_day.gd", "res://scenes/escape/escape.gd"]:
 		var text := FileAccess.get_file_as_string(path)
-		check(text.count("Loading.begin(") == 1 and text.count("Loading.done(") == 1 and text.find("Loading.begin(") < text.find("Loading.done("), "%s puts the line up once and takes it down" % path.get_file())
+		# (The rock twice: when it's opened, and when it's played from the title.)
+		var times := 2 if path.ends_with("main.gd") else 1
+		check(text.count("Loading.begin(") == times and text.count("Loading.done(") == times and text.find("Loading.begin(") < text.find("Loading.done(") and text.rfind("Loading.begin(") < text.rfind("Loading.done("), "%s puts the line up and takes it down" % path.get_file())
+
+	# (Told how to draw it on Low, the card hasn't been told how on High.)
+	var place := Node.new()
+	place.scene_file_path = "res://scenes/main.tscn"
+	var kept: int = root.get_node("Settings").quality
+	var ways := {}
+	for q in 3:
+		root.get_node("Settings").quality = q
+		ways[Loading._as_seen(place, false)] = true
+		ways[Loading._as_seen(place, true)] = true
+	root.get_node("Settings").quality = kept
+	place.free()
+	check(ways.size() == 6, "a place is gone through again when the graphics are set to something else")
 
 	# (Whoever closes the window meanwhile has closed the game. With the other call for this,
 	# on Windows, the window went and the game played on without one.)

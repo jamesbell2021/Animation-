@@ -260,7 +260,13 @@ var _ambient := false
 ## The place's own sounds whoever sends them: on the "Sea, weather, wildlife" slider.
 const OF_THE_PLACE := ["gust", "thunder", "fog_roll"]
 
+## Nothing's to be heard, or sent to the others: a place is being gone through before it's
+## opened (Rehearsal).
+var hush := false
+
 func sfx(key: String, at: Vector3 = Vector3.INF, volume_db: float = 0.0, pitch_jitter: float = 0.08) -> void:
+	if hush:
+		return
 	# On a LAN client, the game's sounds come from the host (Net.sfx_gate).
 	if not _ambient and not Net.sfx_gate(key, at, volume_db, pitch_jitter):
 		return

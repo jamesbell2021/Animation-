@@ -180,6 +180,23 @@ func _ready() -> void:
 	begin_run(cont, Players.wanted)
 	Loading.done(self)
 
+## What may yet come on the crossing, for when it's gone through (Rehearsal): the arms, the
+## water turning where they'll come down, and the rocks.
+func rehearsal(r: Rehearsal) -> Array[Callable]:
+	var out := super(r)
+	var sea := Vector3(6.0, Terrain.SEA_LEVEL, 4.0)
+	out.append(func() -> void:
+		for what: Array in [[SeaArm._arm_mesh(), "sea_arm"], [PlaneMesh.new(), "swirl"]]:
+			var m := ShaderMaterial.new()
+			m.shader = load("res://shaders/%s.gdshader" % what[1])
+			var mi := MeshInstance3D.new()
+			mi.mesh = what[0]
+			mi.material_override = m
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			r.put(mi, sea)
+		_rock_at(r.stage, 1, Vector3.ONE, sea))
+	return out
+
 # What came off the pier: the save's (Continue), from Kirkhaven just now, the last try
 # (Try again), or, begun on its own, the town's kit and all seven.
 func _find_carry(cont: bool) -> Dictionary:

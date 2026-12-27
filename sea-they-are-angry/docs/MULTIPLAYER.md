@@ -21,6 +21,9 @@ Across the internet, use a VPN that puts you on one network (Tailscale, ZeroTier
 Hamachi), or forward UDP port 24686 on the host's router and give the others the
 public address.
 
+The first wave waits until everybody's computer has the town ready, or a minute and a half: the
+first time ever on a computer takes longer (`Rehearsal`, `docs/ARCHITECTURE.md`).
+
 The host's choice of pace (the slow tide or the frenzy, the line under Hold the Town on the
 title) is everybody's, and everybody has to have the same version of the game.
 

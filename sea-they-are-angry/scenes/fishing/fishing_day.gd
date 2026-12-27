@@ -158,13 +158,40 @@ func _ready() -> void:
 	Audio.loop("waves", true, -15.0)
 	Audio.music("harbour_day", 5.0)
 	_light_day()
-	get_tree().create_timer(2.6).timeout.connect(func() -> void:
+	get_tree().create_timer(2.6, false).timeout.connect(func() -> void:
 		if is_inside_tree() and phase == "fishing":
 			_says("start"))
 	Loading.done(self)
 
 func _build_rod() -> void:
 	pass
+
+## What may yet come of an evening, for when the place is gone through (Rehearsal).
+func rehearsal(r: Rehearsal) -> Array[Callable]:
+	var sea := _body.global_position + Vector3(0.0, 0.0, 9.0)
+	sea.y = Terrain.SEA_LEVEL
+	r.after = fishing.angler._undress
+	return [
+		func() -> void:
+			FX.ripple(r.stage, sea)
+			FX.ambient_plunge(r.stage, sea)
+			FX.plunge(r.stage, sea),
+		func() -> void:
+			var b := Boil.new()
+			r.stage.add_child(b)
+			b.up(sea, 1.0),
+		func() -> void:
+			for id: String in FishData.ORDER:
+				if FishData.is_fish(id):
+					fishing.angler._wear(id)
+					break,
+		func() -> void:
+			var had := get_child_count()
+			_open_eyes()
+			for n in get_children().slice(had):
+				n.reparent(r.stage)
+			_eyes.clear(),
+	]
 
 func _build_people() -> void:
 	_body = Node3D.new()

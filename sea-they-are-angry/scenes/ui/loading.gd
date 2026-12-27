@@ -5,9 +5,9 @@ class_name Loading
 ## and the window answers nobody. The rock takes some seconds: on Windows the window went a
 ## plain grey for as long as that, and after five seconds Windows says "Not Responding". So
 ## the building stops for a moment between its parts (at()), to draw how far it has got and
-## let the window answer. Then the place is drawn for the first time, a bit more of it at a
-## time (done()): that's when the graphics card is told how to draw each thing in it, and it
-## takes as long again.
+## let the window answer. Then, the first time it's opened, the place is gone through behind
+## the line (done(), Rehearsal): that's when the graphics card is told how to draw each thing
+## in it, and it takes as long again.
 ##
 ## The line is drawn by the RenderingServer, with no nodes: what a node has to draw is only
 ## drawn on the next frame, and that's after all of it.
@@ -23,40 +23,59 @@ const WORD := Color(0.62, 0.6, 0.58)
 const WIDE := 300.0
 const THICK := 2.0
 const SIZE := 20
+const SMALL := 17
+## The rehearsal's a second or so on a card that has seen it all before. When it's been as
+## long as this (ms), it hasn't, and the line says so.
+const LONG := 3000
 ## Over the studio's logo (layer 128) and everything else.
 const LAYER := 1000
-## How much of the line is for the building; the rest is for the first drawing of it. (A
-## place that's been drawn before is all building.)
+## How much of the line is for the building; the rest is for the rehearsal. (A place that's
+## been gone through before is all building.)
 const BUILT := 0.5
-## How many goes that's drawn in.
-const GOES := 5
 
 static var _window: Window
 static var _canvas := RID()
 static var _item := RID()
 static var _font: Font
-static var _word := ""
 static var _share := BUILT
-## The places drawn already since the game was started: the card has been told about those.
+static var _glance := false
+## The places gone through already since the game was started: the card has been told about
+## those.
 static var _drawn := {}
+static var _now: Rehearsal
+static var _since := 0
 
 ## Is there a window to draw in? (Not in the tests, and it has no place in a film.)
 static func shows() -> bool:
 	return DisplayServer.get_name() != "headless" and not OS.has_feature("movie")
 
-static func begin(place: Node, word: String = "Loading") -> void:
+## Is the line up? (Whatever's behind it isn't being played yet.)
+static func up() -> bool:
+	return _canvas.is_valid()
+
+## Has this place still to be gone through?
+static func new_to(place: Node) -> bool:
+	return shows() and not _drawn.has(_as_seen(place, false))
+
+## (With `glance`, it's only to be looked at: Rehearsal.)
+static func begin(place: Node, glance: bool = false) -> void:
 	if not shows():
 		return
-	_share = 1.0 if _drawn.has(place.scene_file_path) else BUILT
+	if _now != null:
+		# The last one was left before it had been gone through.
+		_now.stop()
+		_now = null
+		_since = 0
+	_glance = glance
+	_share = BUILT if new_to(place) and not _drawn.has(_as_seen(place, _glance)) else 1.0
 	_window = place.get_tree().root
-	if RenderingServer.frame_post_draw.is_connected(_gone):
-		# One place straight after another: the same line goes on.
-		RenderingServer.frame_post_draw.disconnect(_gone)
-		RenderingServer.viewport_set_disable_3d(_window.get_viewport_rid(), true)
 	if _canvas.is_valid():
+		# One place straight after another: the same line goes on.
+		if RenderingServer.frame_post_draw.is_connected(_gone):
+			RenderingServer.frame_post_draw.disconnect(_gone)
+		RenderingServer.viewport_set_disable_3d(_window.get_viewport_rid(), true)
 		return
 	_font = Fonts.logbook()
-	_word = word
 	_canvas = RenderingServer.canvas_create()
 	_item = RenderingServer.canvas_item_create()
 	RenderingServer.canvas_item_set_parent(_item, _canvas)
@@ -81,57 +100,56 @@ static func _show(done: float) -> void:
 	DisplayServer.process_events()
 	if not RenderingServer.render_loop_enabled:
 		return
+	_draw(done)
+	RenderingServer.force_draw()
+
+static func _draw(done: float) -> void:
 	var room := _window.get_visible_rect().size
 	RenderingServer.canvas_item_clear(_item)
 	RenderingServer.canvas_item_add_rect(_item, Rect2(-room, room * 3.0), DARK)
 	var from := Vector2((room.x - WIDE) * 0.5, room.y * 0.5)
 	RenderingServer.canvas_item_add_rect(_item, Rect2(from, Vector2(WIDE, THICK)), LINE)
 	RenderingServer.canvas_item_add_rect(_item, Rect2(from, Vector2(WIDE * clampf(done, 0.0, 1.0), THICK)), LIT)
-	_font.draw_string(_item, from + Vector2(0.0, 34.0), _word, HORIZONTAL_ALIGNMENT_CENTER, WIDE, SIZE, WORD)
-	RenderingServer.force_draw()
+	_font.draw_string(_item, from + Vector2(0.0, 34.0), "Loading", HORIZONTAL_ALIGNMENT_CENTER, WIDE, SIZE, WORD)
+	if _since > 0 and Time.get_ticks_msec() - _since > LONG:
+		_font.draw_string(_item, from + Vector2(-WIDE, 64.0), "The first time takes longer.", HORIZONTAL_ALIGNMENT_CENTER, WIDE * 3.0, SMALL, WORD)
 
-## All built, and the camera's where it's to be: draw it, under the line: the sky and the
-## air first, then from the nearest things out to the farthest, as many more of them each
-## time. The line goes with the next frame, which is the game's own.
+## All built, and the camera's where it's to be. The line goes with the next frame, which is
+## the game's own; the first time, when the place has been gone through.
+##
+## (That's in the engine's own frames, after the building. What's made in code is only given
+## its shaders at the end of one: drawn from in the middle of the building it was all to be
+## done again at the first real frame.)
 static func done(place: Node) -> void:
 	if not _canvas.is_valid():
 		return
 	# (As the place has it: with the screen split, the window's own view draws nothing.)
 	RenderingServer.viewport_set_disable_3d(_window.get_viewport_rid(), _window.disable_3d)
-	if not _drawn.has(place.scene_file_path):
-		_drawn[place.scene_file_path] = true
-		_draw_first(place)
+	var what := _as_seen(place, _glance)
+	if new_to(place) and not _drawn.has(what):
+		var now := Rehearsal.new()
+		_now = now
+		_since = Time.get_ticks_msec()
+		now.run(place, _glance, _gone_through)
+		while now.going_on():
+			await RenderingServer.frame_post_draw
+			# (If it ever got stuck, nobody would be let in.)
+			if Engine.get_frames_drawn() > now.beat + 4:
+				now.stop()
+		if _now != now:
+			return
+		_now = null
+		_since = 0
+		if now.through:
+			_drawn[what] = true
 	RenderingServer.frame_post_draw.connect(_gone, CONNECT_ONE_SHOT)
 
-static func _draw_first(place: Node) -> void:
-	# The camera, or both of them with the screen split.
-	var eyes: Array[Camera3D] = []
-	var fars: Array[float] = []
-	var sizes: Array[float] = []
-	for c: Camera3D in place.find_children("*", "Camera3D", true, false):
-		if c.current:
-			eyes.append(c)
-			fars.append(c.far)
-			# (Small: nobody sees these, and it's the same things to be told at any size.)
-			sizes.append(c.get_viewport().scaling_3d_scale)
-			c.get_viewport().scaling_3d_scale = 0.25
-	if eyes.is_empty():
-		return
-	# (The drawing is only told where things are at the end of a frame, or if asked to be.)
-	place.propagate_call("force_update_transform", [], true)
-	var away := PackedFloat32Array()
-	for n: Node3D in place.find_children("*", "GeometryInstance3D", true, false):
-		away.append(eyes[0].global_position.distance_to(n.global_position))
-	away.sort()
-	away.append(INF)
-	for k in GOES + 1:
-		var reach := away[(away.size() - 1) * k / GOES] if k > 0 else 0.0
-		for i in eyes.size():
-			eyes[i].far = clampf(reach, eyes[i].near + 1.0, fars[i])
-		_show(lerpf(BUILT, 0.96, float(k) / float(GOES)))
-	for i in eyes.size():
-		eyes[i].far = fars[i]
-		eyes[i].get_viewport().scaling_3d_scale = sizes[i]
+# (Each quality of graphics has its own way of drawing all of it.)
+static func _as_seen(place: Node, glance: bool) -> String:
+	return "%s, %s%s" % [place.scene_file_path, Settings.QUALITY[Settings.quality], " at a glance" if glance else ""]
+
+static func _gone_through(share: float) -> void:
+	_draw(lerpf(BUILT, 1.0, share))
 
 # The window's been closed: the game ends with this frame, so no more's drawn, and it's soon.
 static func _closed() -> void:

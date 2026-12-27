@@ -97,6 +97,7 @@ var wave := 0
 ## "breath" (between waves), "wave", "flee" (the town lost, to the boat), "won" (away), "lost".
 var phase := "breath"
 var phase_t := FIRST_BREATH
+var _wait_t := 0.0
 var kirk_hp := KIRK_HP
 var folk: HordeFolk
 ## Why it was lost: "folk" or "keepers".
@@ -282,7 +283,13 @@ func _ready() -> void:
 		phase_t = 0.5
 	# CUTSCENE: the opening (scenes/ui/horde_intro.gd). It skips itself for tests, LAN and Again.
 	HordeIntro.play(self)
+	# (Where it'll be on the first frame: the town's gone through before there is one.)
+	cam._process(0.0)
 	Loading.done(self)
+
+## What may yet come, for when it's gone through (Rehearsal).
+func rehearsal(r: Rehearsal) -> Array[Callable]:
+	return HordeRehearsal.acts(self, r)
 
 # ---- who's playing ----
 
@@ -498,6 +505,14 @@ func wave_plan(n: int) -> Array:
 	return out
 
 func _run_waves(delta: float) -> void:
+	# (On a network, the first of them doesn't come until everybody's in the town.)
+	var who := HordeNet.waiting_for() if wave == 0 and phase == "breath" else ""
+	if who != "":
+		_wait_t -= delta
+		if _wait_t <= 0.0:
+			_wait_t = 2.5
+			alert("Waiting for %s" % who, false)
+		return
 	phase_t -= delta
 	if phase == "flee":
 		_flee()

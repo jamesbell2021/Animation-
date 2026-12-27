@@ -47,6 +47,17 @@ func _go() -> void:
 	var other = g.fighters[1]
 	var x0: float = other.global_position.x
 	check(await _until(func(): return other.global_position.x > x0 + 2.0, 1800), "the other keeper walks (%.1f m east)" % (other.global_position.x - x0))
+	# The first wave waits for whoever's still loading, and for nobody else.
+	check(HNet.waiting_for() == "", "everybody's in the town")
+	HNet._in.clear()
+	var t0: float = g.phase_t
+	for i in 20:
+		await physics_frame
+	check(HNet.waiting_for() == String(Net.lobby[1]["name"]) and g.phase_t == t0, "with %s still loading, the first wave waits" % HNet.waiting_for())
+	HNet._there = HNet.LATE + 1.0
+	for i in 20:
+		await physics_frame
+	check(HNet.waiting_for() == "" and g.phase_t < t0, "but not for ever")
 	# The sea off the quay comes to the boil, and one climbs out of it.
 	var wall = g.field.fronts[0][0]
 	var up = g.swarm.come_ashore("drowned", (wall.from + wall.to) * 0.5, wall, false, 1.0)

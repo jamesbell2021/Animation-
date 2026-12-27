@@ -140,7 +140,8 @@ func _ready() -> void:
 	Run.chapter = 1
 	Terrain.chapter = 1
 	KeeperNav.reset()
-	Loading.begin(self)
+	# (For the title it's only looked at; and nobody else on the network is kept waiting.)
+	Loading.begin(self, Net.online() or Run.carry.is_empty() and not Run.quick_start)
 	_build_environment()
 	_build_ground()
 	Loading.at(0.17)
@@ -282,7 +283,7 @@ func keeper_left(slot: int) -> void:
 ## Start (or continue) a run with n keepers.
 ## Playing alone, a word on the camera a moment after the run starts (on a pad, the pad's).
 func _camera_hint() -> void:
-	await get_tree().create_timer(1.0).timeout
+	await get_tree().create_timer(1.0, false).timeout
 	if not CameraDirector.free_on or not Run.active:
 		return
 	var k := func(a: String) -> String: return Settings.key_name(a)
@@ -358,6 +359,12 @@ func begin_run(continue_save: bool, n: int) -> void:
 		# (Begun already, as it is by itself with no screen: a second lot of keepers would
 		# stand in the first one's boots.)
 		return
+	# From the title the rock's there already, but only what's seen from the title has been
+	# gone through (Loading).
+	var line := title != null and not Net.online() and Loading.new_to(self)
+	if line:
+		Loading.begin(self)
+		Loading.at(1.0)
 	if title != null:
 		title.queue_free()
 		title = null
@@ -462,6 +469,22 @@ func begin_run(continue_save: bool, n: int) -> void:
 	add_child(jobs)
 	if Net.online():
 		Net.game_started(self)
+	if line:
+		Loading.done(self)
+
+## What may yet come, on the rock and in the town and on the crossing, for when they're gone
+## through (Rehearsal): the sea's creatures, the water they come up out of, and what's thrown
+## about when they're fought.
+func rehearsal(r: Rehearsal) -> Array[Callable]:
+	var at := player.global_position + Vector3(0.0, 0.0, 1.5) if player != null else Vector3(0.0, 6.0, 0.0)
+	var sea := Vector3(at.x, Terrain.SEA_LEVEL, at.z)
+	var out := r.creatures(at)
+	out.append(func() -> void: FX.churn(r.stage, sea, 0.0, Vector2(3.0, 2.0), 1.0))
+	out.append_array(r.effects(at, sea))
+	if Run.chapter == 1:
+		# The rock's last night.
+		out.append(func() -> void: r.put(KrakenBody.new(), sea))
+	return out
 
 func _process(delta: float) -> void:
 	if _title_cam != null:

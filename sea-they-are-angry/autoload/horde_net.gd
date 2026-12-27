@@ -20,6 +20,9 @@ const SNAP_HZ := 15.0
 const OWNER_HZ := 30.0
 const BUILT_HZ := 2.0
 const MAX_PLAYERS := 4
+## The longest the first wave waits for somebody whose computer's still getting the town
+## ready (s). The first time ever on a computer that's a minute and more (Rehearsal).
+const LATE := 90.0
 
 var lobby: Array:
 	get:
@@ -32,6 +35,11 @@ var _game: Node
 var _snap_t := 0.0
 var _owner_t := 0.0
 var _built_t := 0.0
+## Which game this is since the lobby (Again is another); and, for the host, who's in the
+## town, by their place in the lobby, and how long the host has been.
+var _round := 0
+var _in := {}
+var _there := 0.0
 
 func online() -> bool:
 	return Net.fast and Net.online() and Net.started
@@ -62,13 +70,16 @@ func start() -> void:
 		return
 	Net.started = true
 	multiplayer.multiplayer_peer.refuse_new_connections = true
-	_go.rpc(HordeGame.frenzy)
-	_go(HordeGame.frenzy)
+	_go.rpc(HordeGame.frenzy, _round + 1)
+	_go(HordeGame.frenzy, _round + 1)
 
 ## Into the town, at the host's pace.
 @rpc("authority", "reliable")
-func _go(frenzy: bool) -> void:
+func _go(frenzy: bool, which: int) -> void:
 	HordeGame.frenzy = frenzy
+	_round = which
+	_in.clear()
+	_there = 0.0
 	Net.started = true
 	Net.fast = true
 	_game = null
@@ -78,8 +89,22 @@ func _go(frenzy: bool) -> void:
 
 func restart() -> void:
 	if Net.is_host():
-		_go.rpc(HordeGame.frenzy)
-		_go(HordeGame.frenzy)
+		_go.rpc(HordeGame.frenzy, _round + 1)
+		_go(HordeGame.frenzy, _round + 1)
+
+## A machine that's in the town, telling the host so.
+@rpc("any_peer", "reliable")
+func _here(which: int) -> void:
+	if Net.is_host() and which == _round:
+		_in[_slot_of(multiplayer.get_remote_sender_id())] = true
+
+## The host: who isn't in the town yet ("" when everybody is, or it's been long enough).
+func waiting_for() -> String:
+	if is_host() and _there < LATE:
+		for e in Net.lobby:
+			if int(e["slot"]) > 0 and not _in.has(int(e["slot"])):
+				return String(e["name"])
+	return ""
 
 func _slot_of(id: int) -> int:
 	for e in Net.lobby:
@@ -91,7 +116,10 @@ func _find_game() -> Node:
 	if _game != null and is_instance_valid(_game):
 		return _game
 	var s := get_tree().current_scene
-	_game = s if s is HordeGame and s.is_node_ready() else null
+	# (Not while it's still behind the loading line: what's in it then isn't the game's.)
+	_game = s if s is HordeGame and s.is_node_ready() and not Loading.up() else null
+	if _game != null and is_client():
+		_here.rpc_id(1, _round)
 	return _game
 
 # ---- the stream ----
@@ -103,6 +131,7 @@ func _physics_process(delta: float) -> void:
 	if g == null:
 		return
 	if Net.is_host():
+		_there += delta
 		_snap_t -= delta
 		if _snap_t <= 0.0:
 			_snap_t = 1.0 / SNAP_HZ

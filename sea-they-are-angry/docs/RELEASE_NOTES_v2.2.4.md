@@ -22,6 +22,15 @@ Windows runs it since [2.2.3](RELEASE_NOTES_v2.2.3.md). This one's about the fir
 - **You can close the window while it loads.** The next place shows the same line: the town, the
   fishing, the crossing, the story.
 
+## The first fight
+
+- **It shouldn't stop and start any more.** The first time anything's drawn on a computer, the
+  graphics card has to be told how, and the picture stands still until it has been. That used to
+  come in the middle of the fight: at the first creature, the first shot, the first splash. Now
+  the game goes through all of it behind the loading line.
+- So **the first time you open each place takes longer**, and the line says so. How much longer
+  depends on the graphics card, but never more than a minute. After that it's about a second.
+
 ## Graphics
 
 - **The first time, the game finds the graphics settings that suit your computer.** Everybody
@@ -34,6 +43,7 @@ Windows runs it since [2.2.3](RELEASE_NOTES_v2.2.3.md). This one's about the fir
 
 ## Also
 
+- On a network, the first wave of Hold the Town waits until everybody's in the town.
 - Fish keep to the water: a shoal goes only where there's room for all of it.
 
 ## Known

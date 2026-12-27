@@ -8,6 +8,7 @@ Most of what's below has passed the automated tests but hasn't yet been played b
 
 - [ ] **Does it run?** On Windows: unzip it, keep the `.pck` beside the `.exe`, and if Windows warns choose "More info", "Run anyway". Is it smooth? What does Settings say under Render scale (which graphics, and what the game chose for them)? If it isn't smooth, what makes it so? If it is, how far up can you turn them? (Windows refused to start 2.2.2. That's mended, but nobody has seen it running there yet.)
 - [ ] **How long does it take to open?** Count from the double-click to the studio's name, the first time and again the second. Does the line under "Loading" keep moving, or does it stand still anywhere? Does Windows ever say "Not Responding"?
+- [ ] **The first game of Hold the Town on that computer:** how long is the line up before it (it says "The first time takes longer")? Once you're in, does the picture ever stop for a moment, and at what?
 - [ ] **Hold the Town, alone, twenty minutes,** at the slow tide (the line under it on the title). Does it feel like a horde advancing on you? Too slow, too fast, too many, too few? Is it fun by wave three? Which wave did you get to? Where did it drag, and where was it unfair?
 - [ ] **Then one go at the frenzy.** Which do you like better? Which should come first on the title?
 - [ ] **Watch the sea.** Do you see it boil before they come up, and does it give you time to turn round? Does anything still seem to come from anywhere else?

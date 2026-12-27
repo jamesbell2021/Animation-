@@ -5,7 +5,8 @@ TO PLAY
            If Windows warns about an unknown publisher: More info, then Run anyway.
   Linux:   run ./SeaTheyAreAngry.x86_64 (keep the .pck file beside it).
   It needs a graphics card with Vulkan. The first time, the game finds the graphics
-  settings that suit your computer; change them in Settings if you like.
+  settings that suit your computer; change them in Settings if you like. Each place
+  takes longer to open the first time than it does after that.
 
 HOLD THE TOWN (first on the title: all fighting)
   Kirkhaven at night, and the sea coming up over the quay in waves. Seven people live
