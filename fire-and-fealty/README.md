@@ -25,6 +25,10 @@ For itch.io, zip the *contents* of `build/web` and tick "This file will be playe
 single-threaded, so it doesn't need the SharedArrayBuffer option. `itch/PAGE.md` has the page text and settings, with the pictures beside it.
 `python3 tools/itch_pack.py` puts the three builds, the pictures, the text and a page of steps into one zip in `build`.
 
+`python3 tools/site_pack.py ../../gamesdevni-site` puts the browser version and the two downloads into a checkout of the
+studio's website, in `fire-and-fealty/play` and `fire-and-fealty/downloads`. The browser version there shares Costa
+Chaos's copy of the Godot 4.3 engine, and the script stops if the two are ever different.
+
 To have GitHub test, build and upload a new version: change `config/version` in `project.godot`, write the same number
 in `itch/VERSION`, and push. `.github/workflows/fire-and-fealty.yml` does the rest, once the repository has the secret
 `BUTLER_API_KEY`. It uses its own channels (`tabletop-web`, `tabletop-windows`, `tabletop-linux`), so the original

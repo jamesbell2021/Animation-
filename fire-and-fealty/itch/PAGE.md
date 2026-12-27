@@ -81,6 +81,8 @@ ON THE TABLE
 NEW HERE?
 Start with Sir Gilbert's Bad Day: a handful of figures and one very cross knight. How to play has the full rules.
 
+Inspired by a game my brother and I loved and played together in the 1980s. Happy memories.
+
 Inspired by the rules of Cry Havoc (Standard Games, 1981). Fire & Fealty is an independent fan remake, not connected with the original's makers or publisher.
 
 Made by 3BL_Indie.
