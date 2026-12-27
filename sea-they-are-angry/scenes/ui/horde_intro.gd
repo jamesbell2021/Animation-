@@ -28,6 +28,8 @@ const SOAK_TO := 11.8
 const SLAM_AT := 6.5
 const PENCIL := Color(0.16, 0.16, 0.19)
 const PALE := Color(0.92, 0.94, 0.96)
+## The page itself, rubbed clean round the words where they cross the drawing.
+const PAGE := Color(0.87, 0.81, 0.65, 0.78)
 const GOLD := Color(1.0, 0.8, 0.45)
 const SHADER := "res://shaders/sketch_live.gdshader"
 
@@ -135,7 +137,7 @@ func _build() -> void:
 	_under.modulate.a = 0.0
 	root.add_child(_under)
 	_line = _label(root, Fonts.logbook(), 30, PENCIL)
-	_line.add_theme_constant_override("outline_size", 6)
+	_line.add_theme_constant_override("outline_size", 14)
 	_title = _label(root, Fonts.title(), 120, GOLD)
 	_title.text = "Hold the Town"
 	_title.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85))
@@ -322,10 +324,14 @@ func _words(delta: float, soak: float) -> void:
 		if n % 2 == 1:
 			Audio.sfx("type_key", Vector3.INF, -19.0, 0.1)
 	_line.visible_characters = -1 if n >= _line.text.length() else n
-	# (Pencil on the paper; pale with a dark edge, which reads on either, from when it turns.)
+	# (Pencil on the paper, the drawing rubbed out round it; pale with a dark edge, which reads
+	# on either, from when it turns.)
 	var turned := smoothstep(0.18, 0.34, soak)
 	_line.add_theme_color_override("font_color", PENCIL.lerp(PALE, turned))
-	_line.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85 * turned))
+	_line.add_theme_color_override("font_outline_color", PAGE.lerp(Color(0.0, 0.0, 0.0, 0.85), turned))
+	var edge := roundi(lerpf(14.0, 6.0, turned))
+	if _line.get_theme_constant("outline_size") != edge:
+		_line.add_theme_constant_override("outline_size", edge)
 	_line.modulate.a = 1.0 - smoothstep(SOAK_TO - 0.4, SOAK_TO + 0.6, _t)
 	# Gone for the turn of the page.
 	if _own_cam:

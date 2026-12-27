@@ -4,7 +4,7 @@ extends Node3D
 ## and lie in the street until there are too many of them, and the shell of a petrol drum,
 ## sent up by its own blast. Only to be looked at: nothing trips on any of it.
 
-const BOARDS := 90
+const BOARDS := 120
 const SHELLS := 5
 ## How long a drum's shell lies there (s), and how long it takes to be gone.
 const SHELL_LIES := 9.0
@@ -46,8 +46,17 @@ func clear() -> void:
 func _hide(i: int) -> void:
 	_boards.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO))
 
+## Something of timber gives way all at once: its boards, splinters from all along it, and the
+## dust out of its joints. (`struck`: how hard and which way it was hit, m/s; they go that way.)
+func give_way(at: Vector3, half: Vector3, n: int, struck: Vector3) -> void:
+	boards(at, half, n, struck)
+	var ends := [-0.62, 0.0, 0.62] if half.length() > 1.2 else [0.0]
+	for k: float in ends:
+		FX.splinters(get_parent(), at + half * k + Vector3(0.0, 0.6, 0.0))
+		FX.dust(get_parent(), at + half * k + struck * 0.06 + Vector3(0.0, 0.35, 0.0), 0.8 + 0.08 * struck.length())
+
 ## `n` boards out of something broken at `at`, `half` its half length (along what it lay).
-func boards(at: Vector3, half: Vector3, n: int) -> void:
+func boards(at: Vector3, half: Vector3, n: int, struck: Vector3 = Vector3.ZERO) -> void:
 	for i in n:
 		var side := Vector3(-half.z, 0.0, half.x).normalized() if half.length_squared() > 0.01 else Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
 		var which := _next
@@ -58,7 +67,7 @@ func boards(at: Vector3, half: Vector3, n: int) -> void:
 		var axis := Vector3(randf_range(-1.0, 1.0), randf_range(-0.4, 0.4), randf_range(-1.0, 1.0)).normalized()
 		_flying.append([which, at + half * randf_range(-0.9, 0.9) + Vector3(0.0, randf_range(0.25, 1.1), 0.0),
 			Basis(Vector3.UP, randf() * TAU) * Basis(Vector3.RIGHT, randf_range(-0.6, 0.6)),
-			side * randf_range(-3.0, 3.0) + half * randf_range(-0.7, 0.7) + Vector3(0.0, randf_range(2.4, 5.2), 0.0),
+			(side * randf_range(-3.0, 3.0) if struck == Vector3.ZERO else struck * randf_range(0.35, 1.3) + side * randf_range(-1.0, 1.0)) + half * randf_range(-0.7, 0.7) + Vector3(0.0, randf_range(2.4, 5.2), 0.0),
 			axis, randf_range(5.0, 13.0), randf_range(0.8, 1.45)])
 
 ## A petrol drum's shell, burnt out, thrown up from where it stood.

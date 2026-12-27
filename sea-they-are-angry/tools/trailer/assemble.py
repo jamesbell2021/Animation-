@@ -92,7 +92,7 @@ EDITS["trailer"] = {
 
 NAME = 30
 EDITS["gameplay"] = {
-    "size": (1280, 720), "out": "SeaTheyAreAngry-gameplay.mp4", "poster": ("light", 3.4), "tag": "One to four keepers · Windows and Linux",
+    "size": (1280, 720), "out": "SeaTheyAreAngry-gameplay.mp4", "poster": ("light", 2.7), "tag": "One to four keepers · Windows and Linux",
     "rows": [
         # Straight in: up out of the sea, four blows, a bar each, and the name.
         {"shot": "tide", "in": 0.6, "len": "1.5b", "mark": "open", "fade_in": 0.1},

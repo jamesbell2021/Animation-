@@ -25,7 +25,48 @@ func _lines(path: String) -> Array:
 			out.append(l)
 	return out
 
+## Every sign outside plain ASCII in the words of the game's own scripts: sign -> where first.
+func _signs() -> Dictionary:
+	var found := {}
+	var dirs := ["res://scenes", "res://autoload"]
+	while not dirs.is_empty():
+		var d: String = dirs.pop_back()
+		for sub in DirAccess.get_directories_at(d):
+			dirs.append(d + "/" + sub)
+		for f in DirAccess.get_files_at(d):
+			if f.get_extension() != "gd":
+				continue
+			for line in FileAccess.get_file_as_string(d + "/" + f).split("\n"):
+				var q := ""
+				var i := 0
+				while i < line.length():
+					var c := line[i]
+					if q == "":
+						if c == "#":
+							break
+						if c == "\"" or c == "'":
+							q = c
+					elif c == "\\":
+						i += 1
+					elif c == q:
+						q = ""
+					elif c.unicode_at(0) > 126 and not found.has(c):
+						found[c] = f
+					i += 1
+	return found
+
 func _go() -> void:
+	# ---- lettering ----
+	# nothing the game says may lean on the computer's own fonts: not every computer has them
+	var signs := _signs()
+	var fonts := {"the title face": Fonts.title(), "the serif": Fonts.serif(), "the typewriter": Fonts.logbook(), "the menus' default": ThemeDB.get_project_theme().default_font if ThemeDB.get_project_theme() != null else ThemeDB.fallback_font}
+	for who in fonts:
+		var lacks := ""
+		for c: String in signs:
+			if not (fonts[who] as Font).has_char(c.unicode_at(0)):
+				lacks += " %s (%s)" % [c, signs[c]]
+		check(signs.size() >= 12 and lacks == "", "%s has every sign the game writes, %d of them%s" % [who, signs.size(), "" if lacks == "" else ", but lacks" + lacks])
+
 	if FileAccess.file_exists("user://run.json"):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://run.json"))
 	var pl = root.get_node("Players")

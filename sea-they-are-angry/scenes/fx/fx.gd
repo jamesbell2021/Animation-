@@ -740,6 +740,11 @@ static func splinters(parent: Node, at: Vector3) -> void:
 		pm.angular_velocity_min = 0.0
 		pm.angular_velocity_max = 0.0
 
+## Dry dust driven out all round something that has come apart, low, and hanging a moment.
+## (The fast game's, where every machine makes its own.)
+static func dust(parent: Node, at: Vector3, size: float = 1.0) -> void:
+	_soft_burst(parent, at, Color(0.40, 0.36, 0.30, 0.5), 9, 1.6, 78.0, 0.7 * size, 2.5 * size, 0.25, 0.8 * size, 1.9 * size)
+
 ## Sparks when the lamp is lit.
 static func sparks(parent: Node, at: Vector3) -> void:
 	if not ambient and not Net.fx_gate("sparks", [at]):

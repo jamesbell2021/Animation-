@@ -232,7 +232,10 @@ func _go() -> void:
 	check(wall.hp < wall.max_hp, "a crab's claw breaks it down (%d of %d)" % [int(wall.hp), int(wall.max_hp)])
 	build.damage(wall, wall.hp - wall.max_hp * 0.5)
 	check(wall.courses.size() == 3 and wall.courses[1].visible and not wall.courses[2].visible, "half broken, it has lost its top course")
-	check(not build.wreck._flying.is_empty(), "and the boards of it fly")
+	var gone_back := 0
+	for board: Array in build.wreck._flying:
+		gone_back += int(board[3].x < 0.0)
+	check(not build.wreck._flying.is_empty() and gone_back == 0, "and the boards of it fly, the way the claw went (%d, none of them back at it)" % build.wreck._flying.size())
 	build.mend(wall)
 	build.mend(wall)
 	check(wall.courses[2].visible, "mended, it has it back")

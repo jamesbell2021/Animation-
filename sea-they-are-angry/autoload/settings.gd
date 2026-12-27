@@ -81,6 +81,7 @@ func _ready() -> void:
 	# InputSetup has bound the defaults by now; remember them so they can be restored.
 	for row in REBINDABLE:
 		_defaults[row[0]] = _primary(row[0])
+	Fonts.logbook()  # the GUI's own font from the start: asked for once, it has its signs behind it
 	_load()
 	apply_audio()
 	apply_window()

@@ -164,5 +164,5 @@ how), so a new version can have new ones.
 
 ## Before it goes public
 
-- **The Windows build has never been run on Windows.** Try it yourself first.
+- **The Windows build has been run under Wine, never on Windows itself.** Try it yourself first.
 - The trailer needs to be on YouTube or Vimeo before itch can show it.

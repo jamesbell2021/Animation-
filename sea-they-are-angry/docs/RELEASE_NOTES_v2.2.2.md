@@ -68,13 +68,19 @@ everything else that looked odd while the new films were being made.
 
 - A place for a trap is marked with a driftwood stake and a strip of old sail, and scrap on the
   shore is a piece of a wrecked boat. They were a red box on a stick and a rusty box.
+- **A barricade goes down with a crash**: boards, splinters and dust, thrown the way it was
+  struck. It used to be there and then not.
 - Arrows and labels at the edge of the screen keep out of each other's way.
+- **The arrows in the menus, the stars and the ticks are the game's own.** They were borrowed
+  from the computer's fonts, and on a PC that hadn't got them they'd have been empty boxes.
+- The words on the opening's drawn pages can be read wherever they cross the drawing.
 - On a network, a creature's warnings (the swelling, the raised claw) are seen on every screen.
 
 ## Known
 
 - **Everyone in a network game needs the same version**: a 2.2.1 machine can't join a 2.2.2
   one, or the other way about.
-- Nothing here has been run on a real graphics card or on Windows by the people who made
-  it: if it's slow, turn the graphics down in Settings and say what card it is.
+- The Windows build has been started and played under Wine, which stands in for Windows, but
+  not on a real Windows PC, nor either build on a real graphics card, by the people who made
+  it. If it's slow, turn the graphics down in Settings and say what card it is.
 - Steam isn't in yet. Four can play on a network, or over Tailscale or ZeroTier.

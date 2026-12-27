@@ -1497,6 +1497,10 @@ func _land_blow(m: Mob, cfg: Dictionary) -> void:
 			f.take_hit(roundi(dmg), m.pos)
 		return
 	if what.has_method("take_hit"):
+		if what is HordeBuild.Built:
+			var way: Vector3 = what.at - m.pos
+			way.y = 0.0
+			what.struck = way.normalized() * (1.0 + 0.7 * float(cfg["wreck"]))
 		what.take_hit((dmg if dmg > 0.0 else 10.0 * _slowly()) * float(cfg["wreck"]))
 
 # ---- being hit ----

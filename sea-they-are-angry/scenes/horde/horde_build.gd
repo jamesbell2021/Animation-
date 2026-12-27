@@ -62,6 +62,8 @@ class Built extends RefCounted:
 	var life := 0.0
 	var burning := 0.0
 	var by := -1
+	## The last blow on it: which way, and how fast it would send a board (m/s).
+	var struck := Vector3.ZERO
 	func take_hit(amount: float) -> void:
 		owner_build.damage(self, amount)
 
@@ -181,7 +183,7 @@ func show_damage(b: Built) -> void:
 			continue
 		mi.visible = stands
 		if not stands:
-			wreck.boards(b.at + Vector3(0.0, 0.35 * float(i), 0.0), _half(b), 5)
+			wreck.boards(b.at + Vector3(0.0, 0.35 * float(i), 0.0), _half(b), 5, b.struck)
 			Audio.sfx("boards_break", b.at, -3.0, 0.12)
 
 # Half of its length, the way it lies.
@@ -212,8 +214,7 @@ func destroy(b: Built) -> void:
 		"tar":
 			pass
 		_:
-			FX.splinters(get_parent(), b.at + Vector3(0.0, 0.6, 0.0))
-			wreck.boards(b.at, _half(b), {"barricade": 9, "spikes": 6, "lamp": 3}[b.kind])
+			wreck.give_way(b.at, _half(b), {"barricade": 14, "spikes": 6, "lamp": 3}[b.kind], b.struck)
 			Audio.sfx("boards_break", b.at, 0.0, 0.1)
 			if b.kind == "lamp":
 				Audio.sfx("glass", b.at, 0.0, 0.1)

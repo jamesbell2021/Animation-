@@ -3,15 +3,23 @@ extends RefCounted
 ## Typefaces: IM Fell English (old-print serif) for titles and warnings,
 ## Special Elite (typewriter, the keeper's logbook) for everyday text.
 ## Special Elite is also the project's default GUI font (project.godot).
+## Behind each of them stands Sea Marks, the few signs they haven't got (arrows, stars, a
+## tick), drawn for the game by tools/make_marks_font.py: borrowed from the computer, they
+## were another shape on every machine, and empty boxes on some.
 
 const TITLE := "res://fonts/IMFellEnglishSC.ttf"
 const SERIF := "res://fonts/IMFellEnglish.ttf"
 const LOGBOOK := "res://fonts/SpecialElite.ttf"
+const MARKS := "res://fonts/SeaMarks.ttf"
 
 static func get_font(path: String) -> Font:
-	if ResourceLoader.exists(path):
-		return load(path)
-	return null
+	if not ResourceLoader.exists(path):
+		return null
+	var f := load(path) as Font
+	if f != null and f.fallbacks.is_empty() and ResourceLoader.exists(MARKS):
+		var behind: Array[Font] = [load(MARKS)]
+		f.fallbacks = behind
+	return f
 
 static func title() -> Font:
 	return get_font(TITLE)

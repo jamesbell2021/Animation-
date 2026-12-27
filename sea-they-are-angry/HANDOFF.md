@@ -6,7 +6,7 @@
 - **The Story**, the slower one: described below, and in `docs/STORY.md`, which everything written for players must agree with.
 - **An Evening's Fishing** (`scenes/fishing/`, `docs/FISHING.md`).
 
-What they need most is the owner's hands on them, on a real graphics card: every picture and film so far was drawn by a machine without one, and the Windows build has never been run on Windows. Steam needs an app id and GodotSteam from the owner (`docs/MULTIPLAYER.md`).
+What they need most is the owner's hands on them, on a real graphics card: every picture and film so far was drawn by a machine without one, and the Windows build has been run under Wine (it starts, plays and saves) but never on Windows itself. Steam needs an app id and GodotSteam from the owner (`docs/MULTIPLAYER.md`).
 
 **The owner's standing wishes**, in their words where it matters: no cel shading ("No I don't like it in this game"); no big pop-ups or crowded menus; realistic, textured, atmospheric; more mess and bigger explosions; a light that is exciting to control; the villagers are who it's about.
 

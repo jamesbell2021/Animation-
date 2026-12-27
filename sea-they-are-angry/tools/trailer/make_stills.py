@@ -28,7 +28,7 @@ LIMIT = 2.4e6   # bytes: itch's limit is 3 MB
 STILLS = {
     "01_hold_the_town": ("over", 5.1, 60),
     "02_over_the_shoulder": ("rescue", 2.7, 40),
-    "03_the_harbour_light": ("light", 3.4, 45),
+    "03_the_harbour_light": ("light", 2.7, 45),
     "04_through_their_eyes": ("first", 2.1, 40),
     "05_the_eel": ("eel", 4.6, 40),
     "06_what_they_have_to_break": ("build", 9.5, 45),
