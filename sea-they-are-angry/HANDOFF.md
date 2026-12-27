@@ -1,6 +1,6 @@
 # Handoff: Sea They Are Angry
 
-**v2.2.0 is the current build** (`docs/RELEASE_NOTES_v2.2.0.md`: the eight creatures sculpted anew, the harbour light worth waiting for, new films and pictures for the page; `docs/RELEASE_NOTES_v2.1.0.md`: Hold the Town about its seven people, everybody and everything modelled again, three views, storms, fishing, things to find, achievements). The title has three games on it:
+**v2.2.2 is the current build** (`docs/RELEASE_NOTES_v2.2.2.md`: nothing jumps from one frame to the next, and new films of it; `docs/RELEASE_NOTES_v2.2.1.md`: the slow tide and the frenzy, everything out of a boiling sea, knockback, nothing through anything; `docs/RELEASE_NOTES_v2.2.0.md`: the eight creatures sculpted anew, the harbour light worth waiting for; `docs/RELEASE_NOTES_v2.1.0.md`: Hold the Town about its seven people, everybody and everything modelled again, three views, storms, fishing, things to find, achievements). The title has three games on it:
 
 - **Hold the Town**, the fast one: a twin-stick horde game on Kirkhaven for one to four (`docs/HOLD_THE_TOWN.md`, `docs/MULTIPLAYER.md`; code in `scenes/horde/` and `autoload/horde_net.gd`). Made on 2026-12-24 because the owner said the game "isn't fun to play at present".
 - **The Story**, the slower one: described below, and in `docs/STORY.md`, which everything written for players must agree with.

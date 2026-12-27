@@ -158,7 +158,8 @@ func _cut_short(main: Node, p: Player) -> void:
 				break
 		await _wait(30)
 		var ground := _floor(p)
-		check(wet > 40 and not p.rig.is_ragdoll() and p.global_position.y > Terrain.SEA_LEVEL and absf(p.global_position.y - ground) < 0.06 and dry < 0.4,
+		# (On ground a keeper can walk on, that is: it may be over their ankles.)
+		check(wet > 40 and not p.rig.is_ragdoll() and Terrain.walkable(p.global_position.x, p.global_position.z) and absf(p.global_position.y - ground) < 0.06 and dry < 0.4,
 			"knocked off %s (%.0f, %.0f) into the sea, it has them %.1f s, throws them back, and they get up at (%.0f, %.1f, %.0f) (%.2f m in a frame at most)" % [off[2], stand.x, stand.z, wet / 60.0, p.global_position.x, p.global_position.y, p.global_position.z, dry])
 	# Gone down on a ladder, and got up: at the foot of it, or wherever they fell; not on it.
 	p.global_position = Vector3(45.0, Terrain.height_at(45.0, 3.0), 3.0)

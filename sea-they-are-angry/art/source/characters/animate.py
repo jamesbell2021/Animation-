@@ -915,10 +915,11 @@ def creature_strike(b, reach=1.0, T=1.0):
     wind-up is the warning: the arms go up, it rears back and sinks, holds there
     trembling, then crashes down at STRIKE_HIT of the clip (the game deals the blow
     then)."""
-    keys = [(0.0, {"lean": 10.0, "up": 0.0, "coil": 0.0}), (0.4 * T, {"lean": -8.0, "up": 0.9, "coil": 0.6}),
-            (0.6 * T, {"lean": -14.0, "up": 1.05, "coil": 1.0}),
-            (STRIKE_HIT * T, {"lean": 32.0, "up": -0.4, "coil": 0.2}), (0.82 * T, {"lean": 28.0, "up": -0.3, "coil": 0.0}),
-            (T, {"lean": 10.0, "up": 0.0, "coil": 0.0})]
+    # over: how far round the arms have swung, from in front of it (0) to over its head (1).
+    keys = [(0.0, {"lean": 10.0, "up": 0.0, "coil": 0.0, "over": 0.0}), (0.4 * T, {"lean": -8.0, "up": 0.9, "coil": 0.6, "over": 1.0}),
+            (0.57 * T, {"lean": -14.0, "up": 1.05, "coil": 1.0, "over": 1.0}),
+            (STRIKE_HIT * T, {"lean": 32.0, "up": -0.4, "coil": 0.2, "over": 0.0}), (0.82 * T, {"lean": 28.0, "up": -0.3, "coil": 0.0, "over": 0.0}),
+            (T, {"lean": 10.0, "up": 0.0, "coil": 0.0, "over": 0.0})]
 
     def pose(t):
         k = keyed(keys, t * T)
@@ -928,15 +929,15 @@ def creature_strike(b, reach=1.0, T=1.0):
         over = b.stand_feet(0.06, 12.0)
         b.trunk(spine=(k["lean"] * 0.35, 0.0, 0.0), chest=(k["lean"] * 0.3, 1.5 * shake, 0.0), neck=(8.0 + 6.0 * coil, 0.0, 0.0))
         up = k["up"] + 0.03 * shake
-        # Swung up and over from in front of it (0 and under) to over its head, and down the
-        # same way. (They were at its waist one frame and up by its ears the next.)
+        # Swung up and over, and down the same way, the elbows under them and then before them.
+        # (They were at its waist one frame and up by its ears the next.)
         most, least = max(0.0, up), min(0.0, up)
-        a = ease(up / 0.6)
+        a = min(1.0, max(0.0, k["over"]))
         for s, sx in SIDES:
             low = Vector((sx * 0.05, -0.55 * reach, -b.arm_len * (0.35 - least * 0.6)))
             high = Vector((sx * 0.08, -0.15 * reach - 0.05 * most, b.arm_len * (0.1 + 0.75 * most)))
             w = low.normalized().slerp(high.normalized(), a) * lerp(low.length, high.length, a)
-            over = max(over, b.arm_to(s, b.shoulder(s) + w, pole=b.sk.W["chest"] @ Vector((sx * 0.8, 0.6, -0.2)), soft=0.05))
+            over = max(over, b.arm_to(s, b.shoulder(s) + w, pole=b.sk.W["chest"] @ Vector((sx * lerp(0.6, 0.8, a), lerp(0.2, -0.6, a), lerp(-0.8, 0.0, a))), soft=0.09))
         b.look(20.0, 0.0, 0.0, amount=0.6)
         return over
     return pose
@@ -1472,17 +1473,19 @@ def horde_claw(b, T=0.5, hit=0.25, both=False, reach=1.0, heavy=0.0, lean0=8.0, 
     rakes with both arms, scissoring in (the Smotherer); `heavy` makes it a slower-
     starting, deeper lurch (the Bloated)."""
     A = b.arm_len
-    wind = hit * 0.5
+    wind = hit * 0.6
     keys = [
-        (0.0, {"w": (0.10, -0.06, -0.92), "tw": 0.0, "lean": lean0, "fwd": 0.0, "sink": 0.0, "o": (0.10, -0.04, -0.92)}),
-        # (Up by the front of its shoulder. Straight there, the arm went through the line its
-        # elbow's turned to, and wrung half round in a frame.)
-        (wind * 0.5, {"w": (0.24, -0.40, -0.24), "tw": 11.0, "lean": lean0 - 6.0, "fwd": -0.02, "sink": 0.25, "o": (0.13, -0.12, -0.78)}),
-        (wind, {"w": (0.34, 0.16, 0.42), "tw": 26.0, "lean": lean0 - 14.0, "fwd": -0.05, "sink": 0.6, "o": (0.16, -0.22, -0.55)}),
-        (hit, {"w": (-0.18, -0.86 * reach, 0.02), "tw": -34.0, "lean": lean0 + 20.0 + 6.0 * heavy, "fwd": 0.16, "sink": 1.0,
-               "o": (0.24, 0.30, -0.55)}),
-        (hit + (T - hit) * 0.3, {"w": (-0.34, -0.5 * reach, -0.5), "tw": -40.0, "lean": lean0 + 16.0, "fwd": 0.12, "sink": 0.8, "o": (0.22, 0.26, -0.6)}),
-        (T, {"w": (0.10, -0.06, -0.92), "tw": 0.0, "lean": lean0, "fwd": 0.0, "sink": 0.0, "o": (0.10, -0.04, -0.92)}),
+        # w: the hand of the arm that strikes, from its shoulder (outward, back, up), and p: where
+        # that elbow's turned; o: the other hand.
+        (0.0, {"w": (0.07, -0.30, -0.88), "p": (0.35, 1.0, 0.0), "tw": 0.0, "lean": lean0, "fwd": 0.0, "sink": 0.0, "o": (0.08, -0.22, -0.94)}),
+        # (Round by the front, well clear of the shoulder, and the elbow turning with it. Close
+        # by, the arm went half round in a frame.)
+        (wind * 0.5, {"w": (0.44, -0.58, -0.05), "p": (0.7, 0.4, -0.6), "tw": 11.0, "lean": lean0 - 6.0, "fwd": -0.02, "sink": 0.25, "o": (0.11, -0.32, -0.90)}),
+        (wind, {"w": (0.40, -0.12, 0.54), "p": (0.8, -0.1, -0.7), "tw": 26.0, "lean": lean0 - 14.0, "fwd": -0.05, "sink": 0.6, "o": (0.15, -0.42, -0.84)}),
+        (hit, {"w": (-0.18, -0.86 * reach, 0.02), "p": (0.8, 0.3, -0.4), "tw": -34.0, "lean": lean0 + 20.0 + 6.0 * heavy, "fwd": 0.16, "sink": 1.0,
+               "o": (0.20, 0.40, -0.86)}),
+        (hit + (T - hit) * 0.3, {"w": (-0.34, -0.5 * reach, -0.5), "p": (0.6, 0.8, 0.0), "tw": -40.0, "lean": lean0 + 16.0, "fwd": 0.12, "sink": 0.8, "o": (0.18, 0.30, -0.90)}),
+        (T, {"w": (0.07, -0.30, -0.88), "p": (0.35, 1.0, 0.0), "tw": 0.0, "lean": lean0, "fwd": 0.0, "sink": 0.0, "o": (0.08, -0.22, -0.94)}),
     ]
 
     def pose(t):
@@ -1498,8 +1501,10 @@ def horde_claw(b, T=0.5, hit=0.25, both=False, reach=1.0, heavy=0.0, lean0=8.0, 
             w = Vector((-w.x if s == "R" else w.x, w.y, w.z)) * A
             if both and s == "L":
                 w.z -= 0.08 * A * math.sin(math.pi * min(1.0, t * T / max(hit, 1e-3)) * 0.5)
-            pole = b.sk.W["chest"] @ Vector((sx * 0.9, 0.5, 0.25 if lead else -0.3))
-            over = max(over, b.arm_to(s, b.shoulder(s) + b.sk.W["chest"] @ w, pole=pole))
+            # (The other arm swings by its side, the elbow behind it: out to the side, it struck
+            # with a hand on its hip.)
+            pole = b.sk.W["chest"] @ (Vector((sx * k["p"][0], k["p"][1], k["p"][2])) if lead else Vector((sx * 0.35, 1.0, -0.1)))
+            over = max(over, b.arm_to(s, b.shoulder(s) + b.sk.W["chest"] @ w, pole=pole, soft=0.035))
             if lead:
                 b.hand_turn(s, -30.0 + 70.0 * ease(t * T / hit), 0.0, 0.0)
         b.look(8.0, 0.0, -tw * 0.3, amount=0.7)
@@ -1684,6 +1689,33 @@ def horde_hit(b, lean0=8.0, arms=None, crouch=0.04):
     return pose
 
 
+# From the hips up.
+UPPER = ("spine", "chest", "neck", "head", "upper_arm.L", "forearm.L", "hand.L", "upper_arm.R", "forearm.R", "hand.R")
+
+
+def as_it_stands(b, pose, idle, T, back):
+    """`pose` (T seconds, done once), but ending as the creature stands: from the hips up it
+    goes into its `idle` (the start of it) from `back` seconds on. Each ended in a stance of
+    its own, and stood in that till the next clip came: with its hands on its hips after a
+    blow, or to attention after a stagger. (How it begins is the game's to see to: it goes
+    over from whatever it was doing.)"""
+    sk = b.sk
+    sk.reset()
+    idle(0.0)
+    rest = {n: sk.L[n].copy() for n in UPPER}
+    sk.reset()
+
+    def stood(t):
+        over = pose(t)
+        k = ease((t * T - back) / (T - back))
+        if k > 0.0:
+            for n in UPPER:
+                sk.L[n] = sk.L[n].slerp(rest[n], k)
+            sk.fk()
+        return over
+    return stood
+
+
 def creature_set(sk, kind):
     """The clips of the humanoid creatures: "drowned" (all three looks), "bloated",
     "smotherer"."""
@@ -1715,13 +1747,14 @@ def creature_set(sk, kind):
                     width=0.02, drag={"side": "L", "lift": 0.3, "toe": 16.0})
         run = Gait(b, 0.56, 0.25, 0.9, 0.11, 0.055, 0.34, strike=2.0, toe_off=42.0, heel=0.08, toe=0.42, runner=True,
                    sway=0.02, list_=4.0, yaw=11.0, lean=27.0, kick=0.3)
-        add("idle", 3.0, drowned_idle(b), True)
+        idle = drowned_idle(b)
+        add("idle", 3.0, idle, True)
         cycle("walk", walk, drowned_cycle(b, walk))
         cycle("run", run, drowned_cycle(b, run, run=True), grip=(-8.0, -8.0))
-        add("claw", 0.5, horde_claw(b, 0.5, 0.25, reach=1.0, lean0=10.0), False, grip=(30.0, claw_grip(0.25, 0.5, 38.0)), hit=0.25)
-        add("hit", 0.4, horde_hit(b, 10.0), False)
-        add("stagger_back", 0.7, stagger(b, True, 0.5, 0.7), False, travel=0.5, slide=STAGGER_SLIDE)
-        add("stagger_fwd", 0.7, stagger(b, False, 0.5, 0.7), False, travel=0.5, slide=STAGGER_SLIDE)
+        add("claw", 0.5, as_it_stands(b, horde_claw(b, 0.5, 0.25, reach=1.0, lean0=10.0), idle, 0.5, 0.32), False, grip=(30.0, claw_grip(0.25, 0.5, 38.0)), hit=0.25)
+        add("hit", 0.4, as_it_stands(b, horde_hit(b, 10.0), idle, 0.4, 0.2), False)
+        add("stagger_back", 0.7, as_it_stands(b, stagger(b, True, 0.5, 0.7), idle, 0.7, 0.3), False, travel=0.5, slide=STAGGER_SLIDE)
+        add("stagger_fwd", 0.7, as_it_stands(b, stagger(b, False, 0.5, 0.7), idle, 0.7, 0.3), False, travel=0.5, slide=STAGGER_SLIDE)
 
         def clawing(t):
             return 40.0 + 45.0 * (0.5 + 0.5 * math.sin(2 * math.pi * t * 2.0))
@@ -1730,13 +1763,15 @@ def creature_set(sk, kind):
         gb, hb, tb = getup_back(b, slow=0.7)
         gf, hf, tf = getup_front(b, slow=0.72)
         em, he, te = horde_emerge(b, 1.2)
+        em = as_it_stands(b, em, idle, te, 0.75 * te)
         add("emerge", te, em, False, grip=(lambda t: lerp(70.0, 30.0, ease(t)), lambda t: lerp(70.0, 30.0, ease(t))), hips=rig_space(he))
     elif kind == "bloated":
         walk = Gait(b, 0.9, 0.64, 0.92, 0.07, 0.03, 0.09, strike=6.0, toe_off=18.0, sway=0.07, list_=8.0, yaw=8.0, lean=10.0,
                     width=0.05, drag={"side": "R", "lift": 0.3, "toe": 16.0})
         run = Gait(b, 0.62, 0.32, 0.79, 0.1, 0.045, 0.2, strike=3.0, toe_off=30.0, heel=0.1, toe=0.5, runner=True,
                    sway=0.06, list_=8.0, yaw=11.0, lean=17.0, width=0.06, kick=0.1)
-        add("idle", 3.2, bloated_idle(b), True)
+        idle = bloated_idle(b)
+        add("idle", 3.2, idle, True)
         cycle("walk", walk, bloated_cycle(b, walk))
         cycle("run", run, bloated_cycle(b, run, run=True), grip=(60.0, 60.0))
 
@@ -1752,11 +1787,11 @@ def creature_set(sk, kind):
         def clawing(t):
             return 40.0 + 45.0 * (0.5 + 0.5 * math.sin(2 * math.pi * t * 2.0))
         add("burn", 0.9, burn_writhe(b), True, grip=(clawing, clawing))
-        add("strike", 1.0, creature_strike(b, 0.9, 1.0), False, grip=(95.0, 95.0), hit=STRIKE_HIT * 1.0)
-        add("claw", 0.5, horde_claw(b, 0.5, 0.25, reach=0.8, heavy=1.0, lean0=10.0, crouch=0.05), False, grip=(35.0, claw_grip(0.25, 0.5, 35.0)), hit=0.25)
-        add("hit", 0.4, horde_hit(b, 10.0, lambda t: bloated_arms(0.0), crouch=0.05), False)
-        add("stagger_back", 0.9, stagger(b, True, 0.35, 0.9, heavy=1.0), False, travel=0.35, slide=STAGGER_SLIDE)
-        add("stagger_fwd", 0.9, stagger(b, False, 0.35, 0.9, heavy=1.0), False, travel=0.35, slide=STAGGER_SLIDE)
+        add("strike", 1.0, as_it_stands(b, creature_strike(b, 0.9, 1.0), idle, 1.0, 0.78), False, grip=(95.0, 95.0), hit=STRIKE_HIT * 1.0)
+        add("claw", 0.5, as_it_stands(b, horde_claw(b, 0.5, 0.25, reach=0.8, heavy=1.0, lean0=10.0, crouch=0.05), idle, 0.5, 0.32), False, grip=(35.0, claw_grip(0.25, 0.5, 35.0)), hit=0.25)
+        add("hit", 0.4, as_it_stands(b, horde_hit(b, 10.0, lambda t: bloated_arms(0.0), crouch=0.05), idle, 0.4, 0.2), False)
+        add("stagger_back", 0.9, as_it_stands(b, stagger(b, True, 0.35, 0.9, heavy=1.0), idle, 0.9, 0.4), False, travel=0.35, slide=STAGGER_SLIDE)
+        add("stagger_fwd", 0.9, as_it_stands(b, stagger(b, False, 0.35, 0.9, heavy=1.0), idle, 0.9, 0.4), False, travel=0.35, slide=STAGGER_SLIDE)
         deaths(heavy=1.0)
         gb, hb, tb = getup_back(b, slow=1.35, heavy=1.0)
         gf, hf, tf = getup_front(b, slow=1.35, heavy=1.0)
@@ -1764,7 +1799,8 @@ def creature_set(sk, kind):
         walk = Gait(b, 0.95, 0.62, 0.94, 0.1, 0.025, 0.14, strike=10.0, toe_off=28.0, sway=0.015, list_=3.0, yaw=7.0, lean=16.0)
         run = Gait(b, 0.6, 0.27, 0.74, 0.17, 0.05, 0.3, strike=2.0, toe_off=40.0, heel=0.08, toe=0.42, runner=True,
                    sway=0.02, list_=4.0, yaw=12.0, lean=30.0, kick=0.26)
-        add("idle", 3.0, smotherer_idle(b), True)
+        idle = smotherer_idle(b)
+        add("idle", 3.0, idle, True)
         cycle("walk", walk, smotherer_cycle(b, walk))
         cycle("run", run, smotherer_cycle(b, run, run=True), grip=(10.0, 10.0))
 
@@ -1783,17 +1819,17 @@ def creature_set(sk, kind):
             return g
         add("climb", 1.0, climb, True, grip=(climb_grip(0.5), climb_grip(0.0)), rise=rise)
         add("smother", 2.5, smotherer_smother(b), True, grip=(-12.0, -12.0))
-        add("strike", 0.95, creature_strike(b, 1.2, 0.95), False, grip=(65.0, 65.0), hit=STRIKE_HIT * 0.95)
-        add("claw", 0.5, horde_claw(b, 0.5, 0.25, both=True, reach=0.95, lean0=16.0, crouch=0.1), False,
+        add("strike", 0.95, as_it_stands(b, creature_strike(b, 1.2, 0.95), idle, 0.95, 0.74), False, grip=(65.0, 65.0), hit=STRIKE_HIT * 0.95)
+        add("claw", 0.5, as_it_stands(b, horde_claw(b, 0.5, 0.25, both=True, reach=0.95, lean0=16.0, crouch=0.1), idle, 0.5, 0.32), False,
             grip=(claw_grip(0.25, 0.5, 50.0), claw_grip(0.25, 0.5, 50.0)), hit=0.25)
-        add("hit", 0.4, horde_hit(b, 16.0, lambda t: smotherer_arms(0.0), crouch=0.1), False)
-        add("stagger_back", 0.8, stagger(b, True, 0.45), False, travel=0.45, slide=STAGGER_SLIDE)
-        add("stagger_fwd", 0.8, stagger(b, False, 0.45), False, travel=0.45, slide=STAGGER_SLIDE)
+        add("hit", 0.4, as_it_stands(b, horde_hit(b, 16.0, lambda t: smotherer_arms(0.0), crouch=0.1), idle, 0.4, 0.2), False)
+        add("stagger_back", 0.8, as_it_stands(b, stagger(b, True, 0.45), idle, 0.8, 0.35), False, travel=0.45, slide=STAGGER_SLIDE)
+        add("stagger_fwd", 0.8, as_it_stands(b, stagger(b, False, 0.45), idle, 0.8, 0.35), False, travel=0.45, slide=STAGGER_SLIDE)
         deaths()
         gb, hb, tb = getup_back(b, slow=1.1)
         gf, hf, tf = getup_front(b, slow=1.1)
-    add("getup_back", tb, gb, False, grip=open_hand, hips=rig_space(hb))
-    add("getup_front", tf, gf, False, grip=open_hand, hips=rig_space(hf))
+    add("getup_back", tb, as_it_stands(b, gb, idle, tb, 0.7 * tb), False, grip=open_hand, hips=rig_space(hb))
+    add("getup_front", tf, as_it_stands(b, gf, idle, tf, 0.7 * tf), False, grip=open_hand, hips=rig_space(hf))
     return clips, meta
 
 

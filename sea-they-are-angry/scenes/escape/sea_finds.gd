@@ -76,6 +76,17 @@ func _leaning(side: float) -> bool:
 			return true
 	return false
 
+## Where the sea's own light is stirred, for the sea's shader (escape_sea.gdshader): x and z
+## as the boat sees them, how wide, how much.
+func fires() -> PackedVector4Array:
+	var out := PackedVector4Array()
+	for d: Dictionary in adrift:
+		if out.size() < 2:
+			out.append(Vector4(float(d["x"]) - float(escape.get("travelled")), float(d["z"]) - float(escape.get("lateral")), 2.6, 1.0))
+	while out.size() < 2:
+		out.append(Vector4.ZERO)
+	return out
+
 func _set_adrift(id: String, x: float) -> void:
 	# Clear water about it.
 	for r: Dictionary in escape.get("rocks"):
@@ -95,17 +106,6 @@ func _set_adrift(id: String, x: float) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(id)
 	_wreckage(n, rng)
-	var fire := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(5.2, 5.2)
-	fire.mesh = pm
-	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/sea_fire.gdshader")
-	m.render_priority = 5
-	fire.material_override = m
-	fire.position.y = 0.10
-	fire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	n.add_child(fire)
 	var l := OmniLight3D.new()
 	l.light_color = Color(0.45, 1.0, 0.88)
 	l.light_energy = 1.1

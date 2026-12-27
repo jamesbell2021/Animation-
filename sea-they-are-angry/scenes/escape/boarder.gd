@@ -530,7 +530,7 @@ func _knock_off(from_dir: Vector3, source: Node, amount: int, overboard: bool = 
 		if overboard:
 			# Up and over her rail, head first.
 			rig.tumble(Vector3(out.z * TIPS_OVER, 0.0, 0.0))
-	var push := out * (4.0 if overboard else 3.6) + Vector3(0.0, 4.2 if overboard else 1.3, 0.0)
+	var push := out * (4.0 if overboard else 3.6) + Vector3(0.0, HEAVED_UP if overboard else 1.3, 0.0)
 	if rig == null or not _ragdoll_corpse(push):
 		queue_free()
 		return
@@ -556,5 +556,7 @@ func _splash_in(at: Vector3) -> void:
 	FX.plunge(on, Vector3(at.x, Terrain.SEA_LEVEL, at.z))
 	Audio.sfx("splash", at, 0.0, 0.15)
 
-## How fast one that's put over the rail goes over (rad/s).
+## How fast one that's put over the rail goes over (rad/s), and up (m/s): enough to clear it.
+## (At 4.2 its feet went over the wheelhouse roof.)
 const TIPS_OVER := 5.0
+const HEAVED_UP := 2.9

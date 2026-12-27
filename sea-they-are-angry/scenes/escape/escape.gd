@@ -840,6 +840,8 @@ func _reefs_to_sea() -> void:
 	while flat.size() < 2:
 		flat.append(Vector4.ZERO)
 	_sea_mat.set_shader_parameter("slicks", flat)
+	if finds != null:
+		_sea_mat.set_shader_parameter("fires", finds.fires())
 
 func _rocks_step() -> void:
 	var lvl := Difficulty.level()

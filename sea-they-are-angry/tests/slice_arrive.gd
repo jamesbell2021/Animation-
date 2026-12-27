@@ -192,11 +192,23 @@ func _rock() -> void:
 	_judge("the rock", 6, 3.5)
 	await _landings(main, true)
 	_judge("the holm", 6, 3.5)
-	# And the great one: the water's in a turmoil over it before it's to be seen.
-	main.spawner.force_eel()
-	await _wait(3)
-	var eel: Node3D = null
-	for e in get_nodes_in_group("enemies"):
-		if e is Eel:
-			eel = e
-	check(eel != null and Terrain.height_at(eel.origin.x, eel.origin.z) < Terrain.SEA_LEVEL - 0.5 and _boiled(eel.origin) >= 0.0 and not eel._head.is_visible_in_tree(), "the Eel: the sea boils over it, and it isn't there to be seen yet")
+	# And the great one, off every beach it may come at: out of deep water, in a turmoil over
+	# it before it's to be seen.
+	var from := ""
+	for at: Vector3 in main.spawner.points:
+		_boils.clear()
+		main.spawner._spawn_eel(at)
+		await _wait(3)
+		var eel: Node3D = null
+		for e in get_nodes_in_group("enemies"):
+			if e is Eel:
+				eel = e
+		if eel == null:
+			from += " none came at %v;" % at
+			continue
+		var deep: float = Terrain.SEA_LEVEL - Terrain.height_at(eel.origin.x, eel.origin.z)
+		if deep < 0.9 or _boiled(eel.origin) < 0.0 or eel._head.is_visible_in_tree():
+			from += " at %v: %.2f m deep, boiled %.1f s, seen %s;" % [eel.origin, deep, _boiled(eel.origin), eel._head.is_visible_in_tree()]
+		eel.queue_free()
+		await _wait(3)
+	check(from == "", "the Eel, off each of the %d landings: the sea boils over it, deep, and it isn't there to be seen yet%s" % [main.spawner.points.size(), from])

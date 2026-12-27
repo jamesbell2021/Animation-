@@ -18,6 +18,8 @@ static var _round := {}
 static var _stick := {}
 static var _going := {}
 static var _mark := {}
+# The next corner on its way to a thief, and how long before it looks again.
+static var _corner := {}
 
 # The nearest it could hit from here: not the far side of a house.
 # (`mark`: the one it's at already, which it keeps to unless another's a good deal nearer.)
@@ -78,6 +80,17 @@ static func ctl(game: Node, f: Fighter) -> Dictionary:
 	c["move"] = stick if stick.length() > 0.12 else Vector2.ZERO
 	return c
 
+# Which way to walk to get to somewhere, round whatever's between.
+static func _toward(game: Node, f: Fighter, to: Vector3) -> Vector2:
+	var key := f.get_instance_id()
+	var next: Array = _corner.get(key, [0.0, to])
+	next[0] = float(next[0]) - 1.0 / 60.0
+	if float(next[0]) <= 0.0:
+		next = [0.25, game.field.route(f.global_position, to)[0]]
+	_corner[key] = next
+	var by: Vector3 = next[1] - f.global_position
+	return Vector2(by.x, by.z).normalized() if Vector2(by.x, by.z).length() > 0.1 else Vector2.ZERO
+
 static func _what_now(game: Node, f: Fighter) -> Dictionary:
 	var c := HordeInput.blank()
 	var swarm: Swarm = game.swarm
@@ -104,21 +117,31 @@ static func _what_now(game: Node, f: Fighter) -> Dictionary:
 			c["fire"] = true
 			c["kick"] = a.length() < 2.0
 		return c
+	var key := f.get_instance_id()
 	# Whoever has one of the seven, before anything else.
+	var thief: Mob = null
 	for o in swarm.mobs:
-		if o.carry >= 0 and o.state < Mob.FLYING:
-			var a := o.pos - here
+		if o.carry >= 0 and o.state < Mob.FLYING and (thief == null or Geo.flat_dist(o.pos, here) < Geo.flat_dist(thief.pos, here)):
+			thief = o
+	if thief != null:
+		# Round the houses after it, shooting whatever's in the way. (It used to make for the
+		# sea, to cut it off, and stand at the edge of the quay until it was killed.)
+		var off := Geo.flat_dist(thief.pos, here)
+		var open := swarm._clear(here, thief.pos)
+		if off > 4.0 or not open:
+			c["move"] = _toward(game, f, thief.pos)
+		var at := thief if open and off < 16.0 else _in_sight(swarm, here, 9.0)
+		if at != null:
+			var a := at.pos - here
 			a.y = 0.0
 			c["aim"] = a.normalized()
-			c["point"] = o.pos
-			c["fire"] = a.length() < 16.0
+			c["point"] = at.pos
+			c["fire"] = true
 			c["kick"] = a.length() < 2.0
-			c["sweep"] = swarm.in_radius(here, 2.4).size() >= 3
-			if a.length() > 4.0:
-				var by: Vector3 = game.field.downhill(game.field.to_sea, here.x, here.z) if not swarm._clear(here, o.pos) else a.normalized()
-				c["move"] = Vector2(by.x, by.z)
-			return c
-	var key := f.get_instance_id()
+		elif c["move"] != Vector2.ZERO:
+			c["aim"] = Vector3(c["move"].x, 0.0, c["move"].y)
+		c["sweep"] = swarm.in_radius(here, 2.4).size() >= 3
+		return c
 	var m := _in_sight(swarm, here, 24.0, int(_mark.get(key, -1)))
 	_mark[key] = m.id if m != null else -1
 	_roll_t[key] = float(_roll_t.get(key, 0.0)) - 1.0 / 60.0

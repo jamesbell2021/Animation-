@@ -77,6 +77,7 @@ func _go() -> void:
 	for v in g.folk.all:
 		v.state = g.folk.INSIDE
 	await _wait(6)
+	_clips()
 	await _climbers()
 	await _thief()
 	await _struck()
@@ -85,6 +86,42 @@ func _go() -> void:
 	await _walkers()
 	print("ALL PASS" if fails == 0 else "FAILED: %d" % fails)
 	quit(0 if fails == 0 else 1)
+
+# In the clips themselves: what a creature does once leaves it standing as it stands (it had
+# its hands on its hips after every blow), and no arm goes most of the way in one frame of it.
+func _clips() -> void:
+	var arms := ["upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R"]
+	var off := 0.0
+	var off_in := ""
+	var fast := 0.0
+	var fast_in := ""
+	for who: String in ["drowned", "drowned_b", "drowned_c", "bloated", "smotherer"]:
+		var n: Node = load("res://art/characters/%s.glb" % who).instantiate()
+		var p: AnimationPlayer = n.find_children("*", "AnimationPlayer", true, false)[0]
+		var idle := p.get_animation("idle")
+		for clip: String in ["claw", "strike", "hit", "stagger_back", "stagger_fwd", "getup_back", "getup_front", "emerge"]:
+			if not p.has_animation(clip):
+				continue
+			var a := p.get_animation(clip)
+			for t in a.get_track_count():
+				var bone := String(a.track_get_path(t)).get_slice(":", 1)
+				if a.track_get_type(t) != Animation.TYPE_ROTATION_3D or not (bone in arms or bone in ["spine", "chest", "neck", "head"]):
+					continue
+				var stands := idle.rotation_track_interpolate(idle.find_track(a.track_get_path(t), Animation.TYPE_ROTATION_3D), 0.0)
+				var d := rad_to_deg(a.rotation_track_interpolate(t, a.length).angle_to(stands))
+				if d > off:
+					off = d
+					off_in = "%s, %s, %s" % [who, clip, bone]
+				if not (clip in ["claw", "strike"]) or not (bone in arms):
+					continue
+				for i in ceili(a.length * 60.0):
+					var turn := rad_to_deg(a.rotation_track_interpolate(t, i / 60.0).angle_to(a.rotation_track_interpolate(t, (i + 1) / 60.0)))
+					if turn > fast:
+						fast = turn
+						fast_in = "%s, %s, %s" % [who, clip, bone]
+		n.free()
+	check(off < 6.0, "a blow, a stagger or getting up leaves a creature as it stands (%.0f degrees off, %s)" % [off, off_in])
+	check(fast < 32.0, "no arm whips round in a frame of a blow (%.0f degrees, %s)" % [fast, fast_in])
 
 func _clear() -> void:
 	for o in sw.mobs.duplicate():

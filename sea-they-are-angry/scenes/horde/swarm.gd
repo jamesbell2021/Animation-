@@ -1079,6 +1079,9 @@ func _step(m: Mob, delta: float) -> void:
 				m.t = RECOVER * _slowly()
 		Mob.RECOVER:
 			m.t -= delta
+			if m.anim != null and not m.anim.is_playing():
+				# (The blow's done: it sways where it stands. It had stood stock still.)
+				_play(m, "idle", 1.0, 0.15)
 			_knock(m, delta)
 			_give_way(m, delta)
 			if m.t <= 0.0:

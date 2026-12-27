@@ -281,7 +281,9 @@ func _spawn_eel(at: Vector3) -> void:
 		return
 	var e := Eel.new()
 	e.lighthouse = lighthouse
-	e.origin = Vector3(at.x, Terrain.SEA_LEVEL, at.z)
+	# (Off one of the beaches it rose out of a hand's depth of water.)
+	var from := _deep(at)
+	e.origin = Vector3(from.x, Terrain.SEA_LEVEL, from.z)
 	enemies_root.add_child(e)
 
 func _process(delta: float) -> void:

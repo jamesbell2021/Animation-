@@ -23,6 +23,10 @@ uniform vec4 reefs[10];
 // Where a great arm means to come down (world x, z): the water over it lies strangely
 // flat, so that the ring it shows there can be read (z how wide, w how much).
 uniform vec4 slicks[2];
+// Something adrift (sea_finds.gd): where it is (world x, z), how far round it the sea's own
+// light is stirred, and how much. It's in the water here, not on a card laid over it: a
+// card was cut off in a line wherever a wave came up through it.
+uniform vec4 fires[2];
 // The foam's own picture, the same as the harbour's (art/textures/sea_foam.png).
 uniform sampler2D foam_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 global uniform float storm;
@@ -127,6 +131,21 @@ void vertex() {
 	sea_pos = w + scroll;
 }
 
+// The sea's own light round something adrift (`q`: from it, 1 at the edge): a pale green ring
+// of it breathing outward, and sparks.
+vec3 stirred(vec2 q) {
+	float r = length(q);
+	if (r > 1.0) {
+		return vec3(0.0);
+	}
+	float swirl = noise(q * 4.0 + vec2(TIME * 0.35, -TIME * 0.25)) * 0.6 + noise(q * 9.0 - vec2(TIME * 0.5, TIME * 0.2)) * 0.4;
+	float body = exp(-r * r * 5.0) * 0.55;
+	float wave = fract(TIME * 0.32);
+	float ring = exp(-sq((r - 0.18 - wave * 0.62) / 0.07)) * (1.0 - wave);
+	float sparks = smoothstep(0.90, 0.99, noise(q * 26.0 + vec2(TIME * 0.6, -TIME * 0.4))) * exp(-r * r * 3.0) * 2.2;
+	return vec3(0.022, 0.692, 0.448) * (body * (0.35 + 0.9 * swirl) + ring * 0.38 * (0.4 + 0.8 * swirl) + sparks) * (1.0 - smoothstep(0.7, 1.0, r));
+}
+
 // How white the water is where so much of it (0 to 1) is broken: heaped where it's thick, and
 // never a sheet, the dark water shows through all of it; a net of it where it's thinning.
 float broken(float much, float heaps, float lace) {
@@ -212,6 +231,11 @@ void fragment() {
 	specks *= smoothstep(0.3, 0.9, noise(p * 0.35 + vec2(TIME * 0.05, 0.0)));
 	specks *= 0.5 + 0.5 * sin(TIME * 1.3 + p.x * 0.9 + p.y * 0.7);
 	EMISSION = vec3(0.15, 0.8, 0.7) * (specks * 0.7 + foam * (mine + surf * 0.8) * 0.045) * night_glow;
+	for (int i = 0; i < 2; i++) {
+		if (fires[i].w > 0.0) {
+			EMISSION += stirred((world_pos.xz - fires[i].xy) / fires[i].z) * fires[i].w;
+		}
+	}
 	SPECULAR = 0.45;
 	METALLIC = 0.0;
 }
