@@ -162,6 +162,13 @@ static func _block(kit: RockKit, p: Vector2, out: Vector2, y0: float, y1: float,
 ## doesn't divide the width evenly), which showed as a ribbon of sea along the foot of the
 ## holm's cliff. This closes it: looks only, the two meshes and their collision are as they were.
 static func seam() -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = "Seam"
+	mi.mesh = Baked.take("ground_seam", _seam_mesh)
+	mi.material_override = Look.crag_mat()
+	return mi
+
+static func _seam_mesh() -> ArrayMesh:
 	var half := Terrain.GRID_HALF
 	var step := Terrain.GRID_STEP
 	var n := int(roundf(half * 2.0 / step)) + 1
@@ -180,8 +187,4 @@ static func seam() -> MeshInstance3D:
 			st.set_uv(Vector2(l.x, l.y))
 			st.set_uv2(Vector2(l.z, l.w))
 			st.add_vertex(Vector3(q.x, h, q.y))
-	var mi := MeshInstance3D.new()
-	mi.name = "Seam"
-	mi.mesh = st.commit()
-	mi.material_override = Look.crag_mat()
-	return mi
+	return st.commit()

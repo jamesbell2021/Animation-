@@ -91,6 +91,7 @@ func _ready() -> void:
 	Terrain.chapter = 2
 	HarbourMap.start_over()
 	KeeperNav.reset()
+	Loading.begin(self)
 	_build_environment()
 	_build_harbour_ground()
 	_build_harbour_sea()
@@ -104,6 +105,7 @@ func _ready() -> void:
 	_build_lamps()
 	_build_kirk()
 	_build_dressing()
+	Loading.at(0.8)
 	_build_stores()
 	FindPlaces.town(self)
 	_build_camera()
@@ -141,6 +143,7 @@ func _ready() -> void:
 	Audio.start_ambience()
 	HarbourMap.look_about(self)
 	begin_run(cont, Players.wanted)
+	Loading.done(self)
 
 # ---- the world ----
 
@@ -168,6 +171,7 @@ func _build_harbour_ground() -> void:
 	var cs := CollisionShape3D.new()
 	cs.shape = mesh.create_trimesh_shape()
 	ground.add_child(cs)
+	Loading.at(0.2)
 	# The quay's face, the pier's sides and the slips' cheeks, with their coping (looks only).
 	QuayWorks.build(self)
 	# Setts, flags and the pier's blocks, laid over the terrain (looks only).
@@ -176,6 +180,7 @@ func _build_harbour_ground() -> void:
 	_build_green()
 	# The land behind, out to the horizon (looks only).
 	Backdrop.harbour(self)
+	Loading.at(0.45)
 
 # Rocks along the arms and the strand's edges, and weed-dark boulders at the slips' feet.
 func _build_harbour_rocks() -> void:

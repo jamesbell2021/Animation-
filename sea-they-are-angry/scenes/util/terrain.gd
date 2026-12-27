@@ -1000,20 +1000,20 @@ static func normal_at(x: float, z: float) -> Vector3:
 ## carries its painted colour and, for the terrain shader, its texture layer weights
 ## (UV: rock, shingle; UV2: dirt, wet).
 static func build_mesh() -> ArrayMesh:
-	return _grid_mesh(-GRID_HALF, GRID_HALF, -GRID_HALF, GRID_HALF)
+	return Baked.take("ground_rock", _grid_mesh.bind(-GRID_HALF, GRID_HALF, -GRID_HALF, GRID_HALF))
 
 ## Gull Rock's ground: a patch of its own, out past the main island's square.
 static func build_islet_mesh() -> ArrayMesh:
-	return _grid_mesh(ISLET_GRID.position.x, ISLET_GRID.end.x, ISLET_GRID.position.y, ISLET_GRID.end.y)
+	return Baked.take("ground_islet", _grid_mesh.bind(ISLET_GRID.position.x, ISLET_GRID.end.x, ISLET_GRID.position.y, ISLET_GRID.end.y))
 
-## The holm's ground, beside the main island's: the same grid, so the two meet exactly.
 ## Kirkhaven's ground (Chapter Two).
 static func build_harbour_mesh() -> ArrayMesh:
 	var r := HarbourMap.GRID
-	return _grid_mesh(r.position.x, r.end.x, r.position.y, r.end.y)
+	return Baked.take("ground_harbour", _grid_mesh.bind(r.position.x, r.end.x, r.position.y, r.end.y))
 
+## The holm's ground, beside the main island's: the same grid, so the two meet exactly.
 static func build_holm_mesh() -> ArrayMesh:
-	return _grid_mesh(HOLM_GRID_X.x, HOLM_GRID_X.y, -GRID_HALF, GRID_HALF)
+	return Baked.take("ground_holm", _grid_mesh.bind(HOLM_GRID_X.x, HOLM_GRID_X.y, -GRID_HALF, GRID_HALF))
 
 static func _grid_mesh(x0: float, x1: float, z0: float, z1: float) -> ArrayMesh:
 	var nx := int(roundf((x1 - x0) / GRID_STEP)) + 1

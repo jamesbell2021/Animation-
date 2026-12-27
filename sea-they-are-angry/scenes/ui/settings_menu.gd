@@ -18,6 +18,8 @@ var _listening := ""
 var _listen_btn: Button
 var _bind_btns := {}
 var _first: Control
+## What each row of choices shows, to be shown again.
+var _shows: Array[Callable] = []
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -50,24 +52,27 @@ func _ready() -> void:
 	_cycler(Strings.t("settings.screen"), func() -> String: return Strings.t("settings.fullscreen") if Settings.fullscreen else Strings.t("settings.window"),
 		func(_d: int) -> void:
 			Settings.fullscreen = not Settings.fullscreen
-			Settings.apply_window())
+			Settings.resized())
 	_cycler(Strings.t("settings.window_size"), func() -> String:
 			var v: Vector2i = Settings.SIZES[Settings.size_idx]
 			return "%d × %d" % [v.x, v.y],
 		func(d: int) -> void:
 			Settings.size_idx = wrapi(Settings.size_idx + d, 0, Settings.SIZES.size())
-			Settings.apply_window())
+			Settings.resized())
 	_cycler(Strings.t("settings.graphics"), func() -> String: return Settings.QUALITY[Settings.quality],
 		func(d: int) -> void:
 			Settings.quality = wrapi(Settings.quality + d, 0, Settings.QUALITY.size())
+			Settings.graphics_by = Settings.By.PLAYER
 			Settings.apply_graphics()
 			_note.text = Settings.QUALITY_BLURBS[Settings.quality])
 	_note = _label(_box, Settings.QUALITY_BLURBS[Settings.quality], 16, DIM)
 	_cycler(Strings.t("settings.render_scale"), func() -> String: return "%d%%" % roundi(Settings.SCALES[Settings.scale_idx] * 100.0),
 		func(d: int) -> void:
 			Settings.scale_idx = clampi(Settings.scale_idx + d, 0, Settings.SCALES.size() - 1)
+			Settings.graphics_by = Settings.By.PLAYER
 			Settings.apply_graphics())
 	_label(_box, Strings.t("settings.render_note"), 16, DIM)
+	_label(_box, Strings.t("settings.card") % RenderingServer.get_video_adapter_name(), 16, DIM)
 	_cycler(Strings.t("settings.ui_scale"), func() -> String: return "%d%%" % roundi(Settings.UI_SCALES[Settings.ui_scale_idx] * 100.0),
 		func(d: int) -> void:
 			Settings.ui_scale_idx = wrapi(Settings.ui_scale_idx + d, 0, Settings.UI_SCALES.size())
@@ -120,6 +125,7 @@ func _ready() -> void:
 	_box.add_child(gap)
 	_button(_box, Strings.t("settings.back"), _close, 32)
 	_first.grab_focus.call_deferred()
+	Settings.changed.connect(_show_all)
 
 # What finishing the story on a harder sea has unlocked (SaveSys.UNLOCKS), kept with
 # the profile, not the settings file. Nothing shows until something is unlocked.
@@ -211,6 +217,7 @@ func _cycler(text: String, value: Callable, change: Callable) -> void:
 	var b := _button(_box, "", Callable(), 24)
 	var show := func() -> void: b.text = "%s:  ◀ %s ▶" % [text, value.call()]
 	show.call()
+	_shows.append(show)
 	# Replace the plain press with a step forward.
 	for c in b.pressed.get_connections():
 		b.pressed.disconnect(c["callable"])
@@ -225,6 +232,12 @@ func _cycler(text: String, value: Callable, change: Callable) -> void:
 			show.call()
 			Audio.sfx("ui_move", Vector3.INF, -4.0, 0.0)
 			b.accept_event())
+
+# (The game may be finding the graphics that suit a window of another size: Fit.)
+func _show_all() -> void:
+	for show in _shows:
+		show.call()
+	_note.text = Settings.QUALITY_BLURBS[Settings.quality]
 
 func _refresh_binds() -> void:
 	for row in Settings.REBINDABLE:

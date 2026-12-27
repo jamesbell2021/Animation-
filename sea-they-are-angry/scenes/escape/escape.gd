@@ -150,6 +150,7 @@ func _ready() -> void:
 	Terrain.deck_walkable = EscapeMap.walkable
 	Terrain.chapter = 3
 	add_to_group("escape")
+	Loading.begin(self)
 	_build_environment()
 	_build_escape_sea()
 	_build_boat()
@@ -177,6 +178,7 @@ func _ready() -> void:
 	Events.enemy_killed.connect(_on_enemy_killed)
 	Audio.start_ambience()
 	begin_run(cont, Players.wanted)
+	Loading.done(self)
 
 # What came off the pier: the save's (Continue), from Kirkhaven just now, the last try
 # (Try again), or, begun on its own, the town's kit and all seven.

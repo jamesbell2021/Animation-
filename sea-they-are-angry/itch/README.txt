@@ -1,10 +1,11 @@
-SEA THEY ARE ANGRY  ·  version 2.2.3
+SEA THEY ARE ANGRY  ·  version 2.2.4
 
 TO PLAY
   Windows: run SeaTheyAreAngry.exe (keep the .pck file beside it).
            If Windows warns about an unknown publisher: More info, then Run anyway.
   Linux:   run ./SeaTheyAreAngry.x86_64 (keep the .pck file beside it).
-  It needs a graphics card with Vulkan. If it's slow, turn the graphics down in Settings.
+  It needs a graphics card with Vulkan. The first time, the game finds the graphics
+  settings that suit your computer; change them in Settings if you like.
 
 HOLD THE TOWN (first on the title: all fighting)
   Kirkhaven at night, and the sea coming up over the quay in waves. Seven people live

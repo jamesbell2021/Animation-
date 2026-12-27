@@ -49,6 +49,7 @@ const EN := {
 	"settings.graphics": "Graphics",
 	"settings.render_scale": "Render scale",
 	"settings.render_note": "Below 100% the world is drawn smaller and sharpened up: faster, a little softer.",
+	"settings.card": "This computer's graphics: %s. The game finds what suits them, unless you choose for yourself.",
 	"settings.shake": "Screen shake",
 	"settings.hitstop": "Pause on a heavy blow",
 	"settings.numbers": "Damage numbers",

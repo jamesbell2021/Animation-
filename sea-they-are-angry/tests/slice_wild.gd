@@ -34,6 +34,21 @@ func _open(path: String) -> Node:
 			return current_scene
 	return null
 
+# Five minutes of swimming for every shoal, with a look at where they are every two seconds.
+func _swim(w: Node) -> void:
+	var T = load("res://scenes/util/terrain.gd")
+	for s in w.shoals:
+		var worst := 0
+		for i in 3000:
+			s._process(0.1)
+			if i % 20 == 0:
+				var dry := 0
+				for p: Vector2 in s._pos:
+					if T.height_at(p.x, p.y) > -0.35:
+						dry += 1
+				worst = maxi(worst, dry)
+		check(worst <= s.count / 8, "the %s keep to the water (%d of %d over land at the most)" % [s.kind, worst, s.count])
+
 func _go() -> void:
 	var splash := root.get_node_or_null("StudioSplash")
 	if splash != null:
@@ -80,11 +95,7 @@ func _go() -> void:
 	check(await _until(func(): return w.birds.birds.any(func(b): return b.species == "gannet" and b.afloat), 600), "and comes up")
 	check(w.shoals.all(func(s): return s.shown > 0.9), "the shoals are in")
 	var s0 = w.shoals[0]
-	var dry := 0
-	for i in s0.count:
-		if Terrain_.height_at(s0._pos[i].x, s0._pos[i].y) > -0.35:
-			dry += 1
-	check(dry <= s0.count / 8, "the fish keep to the water (%d of %d over land)" % [dry, s0.count])
+	_swim(w)
 	var spread := func() -> float:
 		var t := 0.0
 		for i in s0.count:

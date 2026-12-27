@@ -1,6 +1,7 @@
 extends Node
-## Sound for the whole game. Every effect and ambience is synthesised in code at
-## startup (then cached in user://), so the game has sound with no audio files.
+## Sound for the whole game. Every effect and ambience is synthesised in code, so the game
+## has sound with no audio files: once for a build, which has them with it (Baked), and in
+## the project itself at the first start (then cached in user://).
 ## Drop a real recording at res://audio/<key>.ogg and it is used instead.
 ##
 ## Audio.sfx("swing", position)   one-shot; positional when a position is given
@@ -373,8 +374,25 @@ func _on_run_ended(_reason: String, _night: int) -> void:
 
 # ---- building the sounds ----
 
-func _build_all() -> void:
+## Every sound that's made and not recorded, by name: sixteen bits a step.
+func made_sounds() -> Dictionary:
 	DirAccess.make_dir_recursive_absolute(CACHE_DIR)
+	var out := {}
+	for key in SOUNDS:
+		if ResourceLoader.exists("res://audio/%s.ogg" % key):
+			continue
+		var cache := "%s/%s.pcm" % [CACHE_DIR, key]
+		if FileAccess.file_exists(cache):
+			out[key] = FileAccess.get_file_as_bytes(cache)
+			continue
+		out[key] = _to_pcm(call(SOUNDS[key][0]))
+		var f := FileAccess.open(cache, FileAccess.WRITE)
+		if f:
+			f.store_buffer(out[key])
+	return out
+
+func _build_all() -> void:
+	var made: Dictionary = Baked.take("sounds", made_sounds)
 	for key in SOUNDS:
 		var file := "res://audio/%s.ogg" % key
 		if ResourceLoader.exists(file):
@@ -384,16 +402,7 @@ func _build_all() -> void:
 				(rec as AudioStreamOggVorbis).loop = bool(SOUNDS[key][1])
 			_streams[key] = rec
 			continue
-		var cache := "%s/%s.pcm" % [CACHE_DIR, key]
-		var data: PackedByteArray
-		if FileAccess.file_exists(cache):
-			data = FileAccess.get_file_as_bytes(cache)
-		else:
-			var buf: PackedFloat32Array = call(SOUNDS[key][0])
-			data = _to_pcm(buf)
-			var f := FileAccess.open(cache, FileAccess.WRITE)
-			if f:
-				f.store_buffer(data)
+		var data: PackedByteArray = made[key]
 		var wav := AudioStreamWAV.new()
 		wav.format = AudioStreamWAV.FORMAT_16_BITS
 		wav.mix_rate = RATE

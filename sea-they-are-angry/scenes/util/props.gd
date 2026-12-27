@@ -206,24 +206,24 @@ static func flowers(parent: Node, count: int) -> void:
 				st.add_vertex(top + Vector3(cos(b + 2.1), 0.3, sin(b + 2.1)) * 0.05)
 		st.generate_normals()
 		var mesh := st.commit()
-		var xforms: Array[Transform3D] = []
-		var clumps := count / palette.size()
-		for c in clumps:
-			var ca := rng.randf() * TAU
-			var cr := rng.randf_range(4.0, 14.2)
-			var centre := Vector3(sin(ca) * cr, 0.0, cos(ca) * cr)
-			for f in 7:
-				var p := centre + Vector3(rng.randf_range(-0.6, 0.6), 0.0, rng.randf_range(-0.6, 0.6))
-				if not Terrain.is_grassy(p.x, p.z):
-					continue
-				p.y = Terrain.height_at_v(p)
-				xforms.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.3)), p))
+		var at: PackedFloat32Array = Baked.take("flowers_%d" % k, func() -> PackedFloat32Array:
+			var xforms: Array[Transform3D] = []
+			for c in count / palette.size():
+				var ca := rng.randf() * TAU
+				var cr := rng.randf_range(4.0, 14.2)
+				var centre := Vector3(sin(ca) * cr, 0.0, cos(ca) * cr)
+				for f in 7:
+					var p := centre + Vector3(rng.randf_range(-0.6, 0.6), 0.0, rng.randf_range(-0.6, 0.6))
+					if not Terrain.is_grassy(p.x, p.z):
+						continue
+					p.y = Terrain.height_at_v(p)
+					xforms.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.3)), p))
+			return Geo.many(xforms))
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = mesh
-		mm.instance_count = xforms.size()
-		for i in xforms.size():
-			mm.set_instance_transform(i, xforms[i])
+		mm.instance_count = at.size() / 12
+		mm.buffer = at
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		var mat := ShaderMaterial.new()

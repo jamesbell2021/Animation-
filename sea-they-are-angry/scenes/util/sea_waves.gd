@@ -50,7 +50,7 @@ static func set_place(mat: ShaderMaterial, shores: Array, shelter: float = 1.0, 
 		var img: Image
 		if i < shores.size():
 			r = shores[i][0]
-			img = Terrain.shore_picture(r, shores[i][1])
+			img = Baked.take("shore_%d_%d" % [Terrain.chapter, i], Terrain.shore_picture.bind(r, shores[i][1]))
 			_maps.append([r, img])
 		else:
 			img = Image.create(2, 2, false, Image.FORMAT_RF)

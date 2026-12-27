@@ -8,6 +8,20 @@ static func mat(color: Color, unshaded: bool = false) -> StandardMaterial3D:
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	return m
 
+## Where a lot of the same thing go, as the row of numbers a MultiMesh keeps them in (its
+## buffer): twelve for each.
+static func many(places: Array[Transform3D]) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(places.size() * 12)
+	var k := 0
+	for t in places:
+		var b := t.basis
+		for row: Array in [[b.x.x, b.y.x, b.z.x, t.origin.x], [b.x.y, b.y.y, b.z.y, t.origin.y], [b.x.z, b.y.z, b.z.z, t.origin.z]]:
+			for v: float in row:
+				out[k] = v
+				k += 1
+	return out
+
 ## Something to bump into, not see: a box on the props' solid layer (layer 4, which keepers
 ## collide with), for furniture and the like that is otherwise only drawn.
 static func solid(parent: Node, size: Vector3, pos: Vector3) -> StaticBody3D:

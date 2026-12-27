@@ -48,7 +48,7 @@ func _go() -> void:
 	var tide := await _wave(false)
 	var fast := await _wave(true)
 	check(tide["pace"] > 1.0 and tide["pace"] < 2.0, "at the game's own pace they walk (%.1f m/s)" % tide["pace"])
-	check(fast["pace"] > 1.7 * float(tide["pace"]), "in the frenzy they run (%.1f m/s)" % fast["pace"])
+	check(fast["pace"] > 2.0 * float(tide["pace"]), "in the frenzy they run (%.1f m/s)" % fast["pace"])
 	check(tide["most"] >= 24 and tide["plan"] > 1.7 * float(fast["plan"]), "and there are more of them at the walk (%d in the sixth wave, %d at once; %d in the frenzy)" % [tide["plan"], tide["most"], fast["plan"]])
 	check(tide["abreast"] >= 5, "in ranks: %d abreast, shoulder to shoulder" % tide["abreast"])
 	for r: Array in [["at the walk", tide], ["in the frenzy", fast]]:
@@ -72,8 +72,7 @@ func _wave(frenzy: bool) -> Dictionary:
 		out["plan"] += int(row[1])
 	var was := {}
 	var over := {}
-	var way := 0.0
-	var secs := 0.0
+	var speeds: Array[float] = []
 	for i in 1700:
 		await physics_frame
 		if g.picking():
@@ -91,8 +90,7 @@ func _wave(frenzy: bool) -> Dictionary:
 					out["off"] = " %s at %v" % [m.kind, m.pos.snappedf(0.1)]
 			if m.state == m.CHASE and m.moving > 0.4 and m.kind == "drowned":
 				if was.has(m.id):
-					way += Geo.flat_dist(m.pos, was[m.id])
-					secs += 0.25
+					speeds.append(Geo.flat_dist(m.pos, was[m.id]) / 0.25)
 				was[m.id] = m.pos
 			else:
 				was.erase(m.id)
@@ -116,7 +114,10 @@ func _wave(frenzy: bool) -> Dictionary:
 				if absf(p.pos.z - q.pos.z) < 0.9 and absf(p.pos.x - q.pos.x) < 6.0:
 					row += 1
 			out["abreast"] = maxi(out["abreast"], row)
-	out["pace"] = way / maxf(secs, 0.01)
+	# The pace of those with room to go. (On the average of them all it's luck: it depends on
+	# how many were held up behind the others just then.)
+	speeds.sort()
+	out["pace"] = speeds[speeds.size() * 3 / 4]
 	return out
 
 # Sixteen of them after the seven, with the doors shut: how many are up there at once.

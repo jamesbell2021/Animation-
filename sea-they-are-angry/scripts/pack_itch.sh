@@ -12,9 +12,13 @@ VERSION="$(sed -n 's/^config\/version="\(.*\)"/\1/p' project.godot)"
 [ -n "$VERSION" ] || { echo "no application/config/version in project.godot" >&2; exit 1; }
 grep -q "version $VERSION" itch/README.txt || { echo "itch/README.txt isn't for $VERSION" >&2; exit 1; }
 
-# The class list the exporter needs, and the characters' pictures stored smaller.
+# The class list the exporter needs, the characters' pictures stored smaller, and the
+# ground, the sounds and the like ready made, so that the game needn't work them out itself.
 "$GODOT" --headless --editor --quit --path . >/dev/null 2>&1 || true
 python3 tools/pack_textures.py
+saves="$(mktemp -d)"   # (it opens the game's places: not among your own saved games)
+trap 'rm -rf art/baked "$saves"' EXIT
+XDG_DATA_HOME="$saves" "$GODOT" --headless --path . --script res://tools/bake.gd 2>&1 | grep "^baked\|BAKE FAILED"
 "$GODOT" --headless --editor --quit --path . >/dev/null 2>&1 || true
 
 mkdir -p build/windows build/linux
@@ -22,6 +26,11 @@ mkdir -p build/windows build/linux
 python3 tools/brand_exe.py build/windows/SeaTheyAreAngry.exe >/dev/null
 "$GODOT" --headless --path . --export-release "Linux" build/linux/SeaTheyAreAngry.x86_64 >/dev/null 2>&1
 chmod +x build/linux/SeaTheyAreAngry.x86_64
+for system in windows linux; do
+	for made in ground_rock sounds; do
+		grep -aq "art/baked/$made.res" build/$system/SeaTheyAreAngry.pck || { echo "the ready-made $made isn't in the $system game" >&2; exit 1; }
+	done
+done
 
 for system in windows linux; do
 	to="build/itch/$system"

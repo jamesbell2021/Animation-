@@ -4,11 +4,11 @@ config_version=5
 [application]
 
 config/name="Sea They Are Angry"
-config/version="2.2.3"
-run/main_scene="res://scenes/main.tscn"
+config/version="2.2.4"
+run/main_scene="res://scenes/boot.tscn"
 config/icon="res://art/ui/icon.png"
 boot_splash/bg_color=Color(0.02, 0.02, 0.03, 1)
-boot_splash/show_image=false
+boot_splash/image="res://art/ui/loading.png"
 config/features=PackedStringArray("4.3", "Forward Plus")
 
 [autoload]
@@ -48,6 +48,7 @@ theme/custom_font="res://fonts/SpecialElite.ttf"
 [rendering]
 
 renderer/rendering_method="forward_plus"
+environment/defaults/default_clear_color=Color(0.02, 0.02, 0.03, 1)
 reflections/reflection_atlas/reflection_size=64
 reflections/reflection_atlas/reflection_count=16
 

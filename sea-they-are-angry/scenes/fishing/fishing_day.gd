@@ -108,6 +108,7 @@ func _ready() -> void:
 	Run.active = false
 	Run.prizes = Finds.prizes()
 	HarbourMap.start_over()
+	Loading.begin(self)
 	_build_environment()
 	_build_harbour_ground()
 	_build_harbour_sea()
@@ -120,6 +121,7 @@ func _ready() -> void:
 	_build_lamps()
 	_build_kirk()
 	_build_dressing()
+	Loading.at(0.8)
 	generator.running = false
 	for lamp in lamps:
 		lamp.on = false
@@ -159,6 +161,7 @@ func _ready() -> void:
 	get_tree().create_timer(2.6).timeout.connect(func() -> void:
 		if is_inside_tree() and phase == "fishing":
 			_says("start"))
+	Loading.done(self)
 
 func _build_rod() -> void:
 	pass

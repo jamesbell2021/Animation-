@@ -140,20 +140,26 @@ func _ready() -> void:
 	Run.chapter = 1
 	Terrain.chapter = 1
 	KeeperNav.reset()
+	Loading.begin(self)
 	_build_environment()
 	_build_ground()
+	Loading.at(0.17)
 	_build_sea()
+	Loading.at(0.2)
 	lighthouse = Lighthouse.new()
 	lighthouse.position = Vector3(0.0, Terrain.height_at(0.0, 0.0), 0.0)
 	add_child(lighthouse)
 	_build_homestead()
+	Loading.at(0.42)
 	_build_holm()
+	Loading.at(0.7)
 	_build_islet()
 	SeaWaves.stand_rocks(_sea_mat, Rect2(-40.0, -60.0, 130.0, 100.0), _standing)
 	_build_fences()
 	_build_ladders()
 	FindPlaces.rock(self)
 	FindPlaces.camp(self, camp)
+	Loading.at(0.9)
 	_build_scavenge()
 	_build_wildlife()
 	_build_trap_slots()
@@ -220,6 +226,7 @@ func _ready() -> void:
 		HordeGame.start.call_deferred(get_tree(), 2 if OS.get_cmdline_user_args().has("two") else 1)
 	else:
 		_show_title()
+	Loading.done(self)
 
 ## The --escape argument is read once a launch (later visits to the title are the title).
 static var _escape_asked := false
@@ -242,6 +249,7 @@ func _show_title() -> void:
 	title.story_requested.connect(start_story)
 	title.rock_requested.connect(start_on_rock)
 	add_child(title)
+	add_child(Fit.new())
 
 ## A LAN game, begun on every machine together (Net.start_game): `humans` keepers, one
 ## per machine in the lobby's order, and helpers make up the rest. The host's run is the
@@ -955,6 +963,22 @@ var _stack_tops := PackedVector3Array()
 var _standing: Array[Vector3] = []
 
 func _build_grass() -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = Look.grass_tuft_mesh()
+	var tufts: PackedFloat32Array = Baked.take("grass", _plant_grass)
+	mm.instance_count = tufts.size() / 12
+	mm.buffer = tufts
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/grass.gdshader")
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
+
+# Where every tuft goes, and which way it's turned (Geo.many).
+func _plant_grass() -> PackedFloat32Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1890
 	var xforms: Array[Transform3D] = []
@@ -997,19 +1021,7 @@ func _build_grass() -> void:
 				continue
 			var lean := Basis(Vector3(n.y, 0.0, -n.x), rng.randf_range(0.25, 0.8))
 			xforms.append(Transform3D(lean * Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.5, 0.9)), Vector3(at.x, y - 0.02, at.y)))
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = Look.grass_tuft_mesh()
-	mm.instance_count = xforms.size()
-	for i in xforms.size():
-		mm.set_instance_transform(i, xforms[i])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/grass.gdshader")
-	mmi.material_override = mat
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mmi)
+	return Geo.many(xforms)
 
 func _on_pad(x: float, z: float) -> Vector3:
 	return Vector3(x, Terrain.height_at(x, z), z)

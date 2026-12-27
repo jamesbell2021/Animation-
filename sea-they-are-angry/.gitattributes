@@ -1,2 +1,4 @@
 # Two kilobytes, made by tools/make_marks_font.py: kept in the repository itself, not in Git LFS.
 fonts/SeaMarks.ttf -filter -diff -merge -text
+# The same for the loading picture, made by tools/make_loading_picture.gd.
+art/ui/loading.png -filter -diff -merge -text

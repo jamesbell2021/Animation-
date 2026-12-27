@@ -21,6 +21,7 @@ var shown := 0.0
 var centre := Vector2.ZERO
 
 var _goal := Vector2.ZERO
+var _stay := 0.0
 var _pos := PackedVector2Array()
 var _yaw := PackedFloat32Array()
 var _phase := PackedFloat32Array()
@@ -51,7 +52,8 @@ func _ready() -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	custom_aabb = AABB(Vector3(-90, -6, -90), Vector3(180, 12, 180))
 	if not waters.is_empty():
-		centre = waters[randi() % waters.size()]
+		var roomy := waters.filter(func(w: Vector2) -> bool: return SeaWaves.shore_dist(w) > width * 1.25)
+		centre = roomy.pick_random() if not roomy.is_empty() else waters.pick_random()
 	_next_goal()
 	for i in count:
 		var a := randf() * TAU
@@ -68,9 +70,21 @@ func _ready() -> void:
 func _next_goal() -> void:
 	if waters.is_empty():
 		return
-	# One of the nearer waters, so it goes along the shore and not over the land.
-	var near: Array = waters.filter(func(w: Vector2) -> bool: return w.distance_to(centre) < 9.0 and w.distance_to(centre) > 0.5)
-	_goal = near[randi() % near.size()] if not near.is_empty() else waters[randi() % waters.size()]
+	# One of the nearer waters, with room for them all the way there: so it goes along the
+	# shore, round the headlands and not through them. If there's none, it stays where it is
+	# for a while.
+	var near: Array = waters.filter(func(w: Vector2) -> bool: return w.distance_to(centre) < 9.0 and w.distance_to(centre) > 0.5 and _wet(w))
+	_goal = near[randi() % near.size()] if not near.is_empty() else centre
+	_stay = 5.0 if near.is_empty() else 0.0
+
+# Does the way there keep off the shore by as much as the shoal is wide, and a bit over (they
+# swing wide on a turn)? Or, from somewhere tighter, by as much as here.
+func _wet(to: Vector2) -> bool:
+	var room := minf(width * 1.25, SeaWaves.shore_dist(centre) - 0.05)
+	for i in range(1, 11):
+		if SeaWaves.shore_dist(centre.lerp(to, float(i) / 10.0)) < room:
+			return false
+	return true
 
 ## Something frightened them.
 func startle(at: Vector3) -> void:
@@ -86,7 +100,9 @@ func _process(delta: float) -> void:
 	_scare_t -= delta
 	centre = centre.move_toward(_goal, delta * 0.55 * pace)
 	if centre.distance_to(_goal) < 0.3:
-		_next_goal()
+		_stay -= delta
+		if _stay <= 0.0:
+			_next_goal()
 	var turn := _t * 0.42 * pace
 	var cs := cos(turn)
 	var sn := sin(turn)

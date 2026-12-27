@@ -150,6 +150,7 @@ func _ready() -> void:
 	Run.prizes = Finds.prizes()
 	HarbourMap.start_over()
 	_rng.randomize()
+	Loading.begin(self)
 	_build_environment()
 	_build_harbour_ground()
 	_build_harbour_sea()
@@ -162,6 +163,7 @@ func _ready() -> void:
 	_build_lamps()
 	_build_kirk()
 	_build_dressing()
+	Loading.at(0.8)
 	generator.running = true
 	for lamp in lamps:
 		lamp.on = true
@@ -280,6 +282,7 @@ func _ready() -> void:
 		phase_t = 0.5
 	# CUTSCENE: the opening (scenes/ui/horde_intro.gd). It skips itself for tests, LAN and Again.
 	HordeIntro.play(self)
+	Loading.done(self)
 
 # ---- who's playing ----
 

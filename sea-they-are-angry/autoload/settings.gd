@@ -37,6 +37,11 @@ var fullscreen := false
 var size_idx := 1
 var quality := 2
 var scale_idx := 4
+## Whose choice those two are. While they're nobody's, the game finds what suits this computer
+## as soon as the title's up (Fit); and again if the window's made bigger or smaller, unless
+## the player has chosen for themselves.
+enum By { NOBODY, GAME, PLAYER }
+var graphics_by := By.NOBODY
 ## How much the camera shakes with blows and blasts (Feel): 0 off, 1 low, 2 full.
 const SHAKE_LEVELS := ["Off", "Low", "Full"]
 const SHAKE_SCALE := [0.0, 0.4, 1.0]
@@ -83,6 +88,10 @@ func _ready() -> void:
 		_defaults[row[0]] = _primary(row[0])
 	Fonts.logbook()  # the GUI's own font from the start: asked for once, it has its signs behind it
 	_load()
+	if Fit.wanted(graphics_by):
+		var rung: Array = Fit.RUNGS[Fit.guess(RenderingServer.get_video_adapter_type())]
+		quality = rung[0]
+		scale_idx = rung[1]
 	apply_audio()
 	apply_window()
 	apply_ui()
@@ -101,6 +110,9 @@ func _load() -> void:
 	size_idx = clampi(int(cf.get_value("display", "size", size_idx)), 0, SIZES.size() - 1)
 	quality = clampi(int(cf.get_value("display", "quality", quality)), 0, QUALITY.size() - 1)
 	scale_idx = clampi(int(cf.get_value("display", "scale", scale_idx)), 0, SCALES.size() - 1)
+	# (A file from before the game did any finding says nothing about it. If it has them as
+	# they came, nobody chose them.)
+	graphics_by = clampi(int(cf.get_value("display", "graphics_by", By.NOBODY if quality == 2 and scale_idx == 4 else By.PLAYER)), 0, By.PLAYER) as By
 	hud_mode = clampi(int(cf.get_value("display", "hud_mode", hud_mode)), 0, HUD_MODES.size() - 1)
 	shake_level = clampi(int(cf.get_value("access", "shake_level", 2 if bool(cf.get_value("display", "shake", true)) else 0)), 0, 2)
 	hitstop = bool(cf.get_value("access", "hitstop", hitstop))
@@ -125,6 +137,7 @@ func save() -> void:
 	cf.set_value("display", "size", size_idx)
 	cf.set_value("display", "quality", quality)
 	cf.set_value("display", "scale", scale_idx)
+	cf.set_value("display", "graphics_by", graphics_by)
 	cf.set_value("display", "hud_mode", hud_mode)
 	cf.set_value("access", "shake_level", shake_level)
 	cf.set_value("access", "hitstop", hitstop)
@@ -162,6 +175,12 @@ func apply_ui() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	get_window().content_scale_factor = float(UI_SCALES[ui_scale_idx])
+
+## The window's been given another size: what suited the last may not suit this.
+func resized() -> void:
+	apply_window()
+	if graphics_by == By.GAME:
+		graphics_by = By.NOBODY
 
 func apply_window() -> void:
 	# Headless runs (the tests) and the editor's embedded game have no window to change.

@@ -8,4 +8,6 @@ build/
 # Textures Godot extracts from the GLBs on import.
 art/characters/*.png
 art/characters/*.jpg
+# Made for each build by tools/bake.gd, and cleared away after it.
+art/baked/
 __pycache__/

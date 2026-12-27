@@ -100,6 +100,12 @@ func _floor(p: Player) -> float:
 	var hit := p.get_world_3d().direct_space_state.intersect_ray(q)
 	return (hit["position"] as Vector3).y if not hit.is_empty() else INF
 
+# Do they stand on the ground: their own feet find it within six centimetres below them,
+# and they aren't down in it? (Not by a ray down the middle of them: on the lip of a rock
+# they stand with the slope against one side of a rounded foot, and nothing under the rest.)
+func _stands(p: Player) -> bool:
+	return p.test_move(p.global_transform, Vector3.DOWN * 0.06) and p.global_position.y > _floor(p) - 0.06
+
 func _up_again(p: Player) -> void:
 	for i in 500:
 		await physics_frame
@@ -157,9 +163,8 @@ func _cut_short(main: Node, p: Player) -> void:
 			if i > 60 and not p.rig.is_ragdoll():
 				break
 		await _wait(30)
-		var ground := _floor(p)
 		# (On ground a keeper can walk on, that is: it may be over their ankles.)
-		check(wet > 40 and not p.rig.is_ragdoll() and Terrain.walkable(p.global_position.x, p.global_position.z) and absf(p.global_position.y - ground) < 0.06 and dry < 0.4,
+		check(wet > 40 and not p.rig.is_ragdoll() and Terrain.walkable(p.global_position.x, p.global_position.z) and _stands(p) and dry < 0.4,
 			"knocked off %s (%.0f, %.0f) into the sea, it has them %.1f s, throws them back, and they get up at (%.0f, %.1f, %.0f) (%.2f m in a frame at most)" % [off[2], stand.x, stand.z, wet / 60.0, p.global_position.x, p.global_position.y, p.global_position.z, dry])
 	# Gone down on a ladder, and got up: at the foot of it, or wherever they fell; not on it.
 	p.global_position = Vector3(45.0, Terrain.height_at(45.0, 3.0), 3.0)
