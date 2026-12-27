@@ -1,6 +1,6 @@
 extends Node
 ## Measures how much the finished picture twinkles as the camera turns, exactly as it reaches the screen. Needs a display.
-##   godot --path . res://tests/flicker.tscn -- --no-splash --battle=siege [--set=dither:0,warp:0,lines:720] [--views=close,eye] [--still] [--crop=4] [--save=DIR]
+##   godot --path . res://tests/flicker.tscn -- --no-splash --battle=siege [--set=dither:0,warp:0,lines:720] [--ease=1..3 as after so many slowdowns] [--views=close,eye] [--still] [--crop=4] [--save=DIR]
 ##
 ## The camera turns by a fraction of a pixel a frame, which is where a turn at full speed leaves every edge too, only
 ## at random. A steady picture then changes smoothly. For several views of the table this prints two numbers:
@@ -31,6 +31,9 @@ func _ready() -> void:
 	await get_tree().create_timer(1.0).timeout
 	while game.state == Game.BUSY:   # still laying the table: that must not be taken for twinkling
 		await get_tree().process_frame
+	if opts.has("ease"):   # not before now, or laying the table on a slow machine would ease it further
+		Settings.values.lines = 0
+		game.ease_off(int(opts.ease))
 	game.hud.visible = false
 	game.menus.visible = false
 	game.process_mode = Node.PROCESS_MODE_DISABLED

@@ -93,6 +93,9 @@ func _do(w: PackedStringArray) -> void:
 		"lines":
 			Settings.values.lines = int(w[1])
 			game._apply_settings()
+		"ease":   # the picture a slow machine ends up with
+			Settings.values.lines = 0
+			game.ease_off(int(w[1]))
 		"scanlines":
 			Settings.values.scanlines = true
 			game._apply_settings()
@@ -150,8 +153,6 @@ func _do(w: PackedStringArray) -> void:
 			while game.playback.now != "":
 				await get_tree().process_frame
 			await _do(PackedStringArray(["shot", "%s_after" % w[1]]))
-		"pace": Settings.values.pace = float(w[1])
-		"call": game.call(w[1])
 		# Take a picture the moment the next event of this kind starts, SECS into it.
 		"when":
 			# Everything before it goes by at top speed.

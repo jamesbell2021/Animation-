@@ -7,10 +7,12 @@ extends Control
 enum { TITLE, READY, BUSY, OVER }
 
 const SAVE := "user://battle.json"
-# How many of the window's pixels one of the picture's may cover, side to side. Always a whole number, or the four
-# picture pixels to one of the window's that make the steadiest picture of all.
-const PIXELS := [0.5, 1.0, 2.0, 3.0, 4.0, 6.0]
-const FEWEST_LINES := 340.0
+# How many of the window's pixels one of the picture's may cover, side to side, when the game chooses for itself. A half
+# makes the steadiest picture of all: four of its pixels to each of the window's. Past one, screen.gdshader blends the
+# picture up to size, so a slow machine gets a slightly softer game and never a blocky one.
+const PIXELS := [0.5, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0]
+const FEWEST_LINES := 470.0      # any fewer and the figures lose their faces, which is worse than losing some speed
+const EASE := 0.72               # how much less to draw each time the machine can't keep up: one step along PIXELS
 const HINTS := ["Short bows: pick up an archer, then choose a target.", "Crossbows, guns and engines: pick a figure, then a target.",
 	"Movement: pick up a figure, then choose where to put it down.", "Short bows again: archers get a second shot.", "Hand to hand: pick a figure, then the neighbour to attack."]
 
@@ -47,7 +49,7 @@ var _laying := false
 var _picture := Vector2(640, 360)   # how much of the 3D view the window shows, in its own pixels
 var _pixel := 1.0                # which of PIXELS is in use
 # The most pixels the picture may have. A slow machine is allowed fewer: see _watch_speed.
-var _allowance := 2.0e6 if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") else 8.4e6
+var _allowance := 1.6e6 if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") else 8.4e6
 var _watched := 0.0
 var _frames := 0
 var _late := 0
@@ -140,6 +142,12 @@ func _finest(glass: Vector2, most: float) -> float:
 	return best
 
 
+## The picture as it is after the machine has been too slow for it this many times. For the tests.
+func ease_off(times: int) -> void:
+	_allowance = float(get_window().size.x * get_window().size.y) * pow(EASE, times)
+	_apply_settings()
+
+
 func _apply_settings() -> void:
 	# Every pixel of the picture covers a whole number of the window's, the same number for all of them. If some
 	# were two wide and some three, fine patterns would crawl whenever the camera moved. So the setting is the
@@ -162,6 +170,8 @@ func _apply_settings() -> void:
 	var paint: ShaderMaterial = _screen.material
 	paint.set_shader_parameter("res", _picture)
 	paint.set_shader_parameter("finer", _pixel < 1.0)
+	# Lines the player asked for by number are left as hard squares: that is the look they are after.
+	paint.set_shader_parameter("soft", lines <= 0 and _pixel > 1.0)
 	paint.set_shader_parameter("dither", 1.0 if Settings.read("dither") else 0.0)
 	paint.set_shader_parameter("scanlines", 1.0 if Settings.read("scanlines") else 0.0)
 	paint.set_shader_parameter("tv_lines", glass.y / (_pixel if _pixel >= 2.0 else maxf(2.0, floorf(short / 240.0))))
@@ -851,7 +861,7 @@ func _watch_speed(delta: float) -> void:
 		return
 	# Most frames, not the average: one long stall while a battle is laid out says nothing about the machine.
 	if _late * 2 > _frames:
-		_allowance = view.size.x * view.size.y * 0.5
+		_allowance = view.size.x * view.size.y * EASE
 		_apply_settings()
 	_watched = 0.0
 	_frames = 0

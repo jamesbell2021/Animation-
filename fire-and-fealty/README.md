@@ -112,7 +112,7 @@ fires for the battle, eight fixed lamps for the room.
 - a long thin face takes only a strip of its swatch (`MeshKit.quad`), so no texels are crushed into a sliver;
 - edges have four samples a pixel, and the picture is drawn at twice the size of the window and averaged down. This
   does the most good and costs the most, so a machine that can't keep it up gets the window's own size, and a really
-  slow one a coarser picture still (`Game._watch_speed`);
+  slow one a little less, blended up to fit so it goes soft and never blocky (`Game._watch_speed`, `screen.gdshader`);
 - smoke and lifted roofs are truly see-through, not stippled.
 
 **A 1997 console's faults** are under Options, together as "1997 console" or one by one. They all twinkle in a turn,

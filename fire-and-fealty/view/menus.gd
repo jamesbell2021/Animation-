@@ -116,7 +116,18 @@ func _title() -> Control:
 	v.set_anchors_and_offsets_preset(PRESET_CENTER_LEFT)
 	v.grow_vertical = GROW_DIRECTION_BOTH
 	v.offset_left = 50 if _tall else 70
-	return v
+	# In a corner, so anybody can say which version they are looking at.
+	var which := Look.label(version.capitalize(), 22, Look.INK)
+	which.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.02, 0.9))
+	which.add_theme_constant_override("outline_size", 8)
+	which.set_anchors_and_offsets_preset(PRESET_BOTTOM_LEFT, PRESET_MODE_MINSIZE, 16)
+	which.grow_vertical = GROW_DIRECTION_BEGIN
+	var all := Control.new()
+	all.set_anchors_preset(PRESET_FULL_RECT)
+	all.mouse_filter = MOUSE_FILTER_IGNORE
+	all.add_child(v)
+	all.add_child(which)
+	return all
 
 
 # ---------------------------------------------------------------- choosing a battle
