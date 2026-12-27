@@ -266,7 +266,8 @@ func _dress() -> void:
 			_k.bevelled("beam", Vector3(0.5, 0.025, 0.1), at + Vector3(0.01 * float(k % 2), 0.06, -0.34 + float(k) * 0.135), GREY_WOOD.darkened(0.07 * float((k * 5 + i) % 3)), Basis(Vector3.UP, 0.03 * sin(float(k * 4 + i))), 0.006)
 	_flagpole(_ground(Vector2(c.x - 1.6, c.y - 1.4)))
 	_sign(_ground(Vector2(c.x - 12.3, c.y - 2.2)))
-	_water_tank(_ground(Vector2(c.x + 9.6, c.y - 5.6)))
+	# (Against the wire, with room to get by it to the tower.)
+	_water_tank(_ground(Vector2(c.x + 10.2, c.y - 5.6)))
 	for i in 5:
 		var a := float(i) * 1.3
 		_drum(_ground(Vector2(c.x + 9.2 + cos(a) * 0.55 * float(i % 3), c.y + 4.0 + sin(a) * 0.6 * float(i % 3))), i)
@@ -574,7 +575,7 @@ func _tower(corner: Vector2) -> void:
 	for e in ladder.get_children():
 		if e is LadderEnd and e.to.y < ladder.top.y - 1.0:
 			e.global_position = t.to_global(Vector3(0.0, TOWER_DECK + 0.1, -L * 1.15))
-	KeeperNav.add_ladder(ladder.top, ladder.bottom, Ladder.DOWN_TIME, Ladder.UP_TIME * 1.2)
+	KeeperNav.add_ladder(ladder.top, ladder.bottom, ladder.takes(false), ladder.takes(true))
 	# The searchlight on its yoke at the platform's outer corner, looking out from the wire.
 	var sl := Searchlight.new()
 	sl.name = "Searchlight"

@@ -44,6 +44,8 @@ const GRAVITY := Balance.KEEPER_GRAVITY
 ## Walking into a fence this long climbs over it.
 const VAULT_AFTER := 0.25
 const VAULT_TIME := 0.6
+## How fast one goes over something with no way round it (m/s).
+const SCRAMBLE := 2.4
 const VAULT_LIFT := 1.5
 const BODY_COLOR := Color(0.85, 0.65, 0.2)
 # Knocked down by a hard hit: how hard (per point of damage) and for how long.
@@ -172,6 +174,8 @@ var _push := Vector3.ZERO
 var _job_action := "interact"
 ## In a menu (the cottage, a trap slot): stands still, takes no other input.
 var in_menu := false
+## How they're being walked while they are (the last step or two to the wheel: EscapeHelm).
+var led := Vector3.ZERO
 # Holding interact over a downed mate this frame (kneels over them).
 var _reviving := false
 ## The boathook is in hand (false while it lies where it was thrown).
@@ -218,6 +222,8 @@ func _ready() -> void:
 	collision_mask = 1 | 4 | 8
 	# Faceted ground: let the keeper step over small rises. Terrain.walkable keeps them off cliffs.
 	floor_max_angle = deg_to_rad(60.0)
+	# (Or it takes a crease in the ground for a wall, and there they stick.)
+	floor_block_on_wall = false
 	_pose = Node3D.new()
 	_pose.name = "Pose"
 	add_child(_pose)
@@ -250,7 +256,15 @@ func _ready() -> void:
 	if not _build_hook():
 		Geo.box(_hook_holder, Vector3(0.06, 0.06, 1.6), Color(0.18, 0.15, 0.12), Vector3(0.0, 0.0, -0.6))
 		Geo.box(_hook_holder, Vector3(0.06, 0.25, 0.06), Color(0.3, 0.3, 0.32), Vector3(0.0, -0.1, -1.4))
-	Geo.cyl_shape(self, 0.35, 1.6, Vector3(0.0, 0.8, 0.0))
+	# (Rounded underfoot. A drum's flat end stuck fast now and then where two slopes of the
+	# ground met, with nothing in the way: a keeper stood walking on the spot.)
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.35
+	cap.height = 1.6
+	var cs := CollisionShape3D.new()
+	cs.shape = cap
+	cs.position = Vector3(0.0, 0.8, 0.0)
+	add_child(cs)
 	arsenal = Arsenal.new(self)
 	add_child(arsenal)
 
@@ -556,6 +570,7 @@ var _vault_from := Vector3.ZERO
 var _vault_to := Vector3.ZERO
 var _vault_push := 0.0
 var _vault_mask := 0
+var _vault_time := VAULT_TIME
 var _air_layered := false
 
 # Up while a jump carries the keeper, then falling; standing, nothing.
@@ -593,6 +608,7 @@ func _check_vault(delta: float, wish: Vector3) -> void:
 	_vault_from = global_position
 	_vault_to = to
 	_vault_k = 0.0
+	_vault_time = VAULT_TIME
 	_vault_mask = collision_mask
 	collision_mask = 0
 	_vy = 0.0
@@ -600,36 +616,67 @@ func _check_vault(delta: float, wish: Vector3) -> void:
 	rotation.y = facing
 	Audio.sfx("step", global_position, -2.0, 0.15)
 
+## Up and over whatever's between them and `to` (a helper with no way round it).
+func scramble(to: Vector3) -> void:
+	_vault_from = global_position
+	_vault_to = to
+	_vault_k = 0.0
+	_vault_time = maxf(VAULT_TIME, Geo.flat_dist(global_position, to) / SCRAMBLE)
+	_vault_mask = collision_mask
+	collision_mask = 0
+	_vy = 0.0
+	facing = atan2(-(to.x - global_position.x), -(to.z - global_position.z))
+	rotation.y = facing
+
 func _vaulting(delta: float) -> void:
-	_vault_k = minf(1.0, _vault_k + delta / VAULT_TIME)
+	_vault_k = minf(1.0, _vault_k + delta / _vault_time)
 	var k := smoothstep(0.0, 1.0, _vault_k)
 	global_position = _vault_from.lerp(_vault_to, k) + Vector3(0.0, sin(PI * _vault_k) * VAULT_LIFT, 0.0)
 	velocity = Vector3.ZERO
-	_air_pose(true)
+	_air_pose(delta, true)
 	_animate(delta)
 	if _vault_k >= 1.0:
 		_vault_k = -1.0
 		collision_mask = _vault_mask
-		_air_pose()
+
+# Struck in the middle of it: that's the end of it. (They'd got up from where they were
+# knocked to, and were back at the fence to finish it.)
+func _end_vault() -> void:
+	if _vault_k >= 0.0:
+		_vault_k = -1.0
+		collision_mask = _vault_mask
 
 func is_vaulting() -> bool:
 	return _vault_k >= 0.0
 
-# Off the ground (a jump, a fence): knees up.
-func _air_pose(force: bool = false) -> void:
+# Off the ground (a jump, a fence): knees up, as quickly as knees go, and down again as they
+# land. (A step off a kerb or the foot of a ladder is no jump.)
+const KNEES := 10.0
+const NO_JUMP := 0.1
+var _knees := 0.0
+var _off_ground := 0.0
+
+func _air_pose(delta: float, force: bool = false) -> void:
 	if not _clips():
 		return
-	var up := force or (not is_on_floor() and _vy > -1.0)
-	if up:
-		rig.layer("thigh.L", Vector3(-0.9, 0.0, 0.0))
-		rig.layer("thigh.R", Vector3(-0.5, 0.0, 0.0))
-		rig.layer("shin.L", Vector3(1.2, 0.0, 0.0))
-		rig.layer("shin.R", Vector3(0.8, 0.0, 0.0))
+	_off_ground = 0.0 if is_on_floor() else _off_ground + delta
+	var up := force or (_off_ground > 0.0 and _vy > -1.0 and (_vy > 0.0 or _off_ground > NO_JUMP))
+	_knees = move_toward(_knees, 1.0 if up else 0.0, delta * KNEES)
+	if _knees > 0.0:
+		var k := smoothstep(0.0, 1.0, _knees)
+		rig.layer("thigh.L", Vector3(-0.9 * k, 0.0, 0.0))
+		rig.layer("thigh.R", Vector3(-0.5 * k, 0.0, 0.0))
+		rig.layer("shin.L", Vector3(1.2 * k, 0.0, 0.0))
+		rig.layer("shin.R", Vector3(0.8 * k, 0.0, 0.0))
 		_air_layered = true
 	elif _air_layered and not _ride_layers:
-		_air_layered = false
-		for b in ["thigh.L", "thigh.R", "shin.L", "shin.R"]:
-			rig.layer(b, Vector3.ZERO)
+		_knees_down()
+
+func _knees_down() -> void:
+	_knees = 0.0
+	_air_layered = false
+	for b in ["thigh.L", "thigh.R", "shin.L", "shin.R"]:
+		rig.layer(b, Vector3.ZERO)
 
 ## A person's keeper shows as an outline in their colour through whatever hides them (the
 ## lighthouse, a tower, a hut's roof). Alone, inside a building, the roof is cut away instead.
@@ -655,6 +702,10 @@ var _indoors_t := 0.0
 var _below := false
 
 func _process(delta: float) -> void:
+	# (Turned since their own frame, by a helper's mind or on the way in at a door: the body's
+	# still where it was.)
+	if not is_nan(_body_yaw) and not (rig != null and rig.is_ragdoll()):
+		_set_body()
 	# A person's keeper shows through whatever hides them. Alone, the room's roof comes off
 	# while they're inside it (Interior): it shows through what's left of that, and no more.
 	var want := Run.active and not ai and visible \
@@ -755,11 +806,18 @@ func _flash_hurt() -> void:
 		_ghost.wear(rig, true)
 
 func _physics_process(delta: float) -> void:
+	_live(delta)
+	_come_about(delta)
+
+func _live(delta: float) -> void:
 	if puppet:
 		_puppet_step(delta)
 		return
 	if not Run.active:
 		return
+	if _air_layered and not _ride_layers and rig.is_ragdoll():
+		# (Knocked flat in the middle of a jump: they don't get up with their knees in the air.)
+		_knees_down()
 	if remote:
 		Net.input_frame(idx)
 	_update_tag()
@@ -779,6 +837,8 @@ func _physics_process(delta: float) -> void:
 	if downed:
 		if rig != null and rig.is_ragdoll():
 			_follow_ragdoll()
+			# (Down in the water, they'd to be got up from the quay above it, by nobody's side.)
+			_in_the_sea(delta)
 			return
 		velocity = Vector3(0.0, 0.0 if is_on_floor() else FALL_SPEED, 0.0)
 		move_and_slide()
@@ -802,7 +862,7 @@ func _physics_process(delta: float) -> void:
 		facing = rotation.y
 		return
 	if in_menu:
-		velocity = Vector3.ZERO
+		velocity = led
 		_animate(delta)
 		return
 	if _scripted:
@@ -861,11 +921,13 @@ func _physics_process(delta: float) -> void:
 	var before := global_position
 	var wish := Vector3(velocity.x, 0.0, velocity.z)
 	move_and_slide()
+	if not _step_up(before, wish, delta):
+		_prise_loose(before, wish)
 	_clamp_to_island(before)
 	_check_vault(delta, wish)
 	_update_facing(delta)
 	_animate(delta)
-	_air_pose()
+	_air_pose(delta)
 	var mate := _downed_mate()
 	_reviving = mate != null and _held("interact")
 	if _reviving:
@@ -893,6 +955,58 @@ func _physics_process(delta: float) -> void:
 ## Whether the person playing them is looking out of their eyes (CameraDirector).
 func own_eyes() -> bool:
 	return CameraDirector.through and CameraDirector.person == self
+
+## The most a body turns in a second (radians). The game turns a keeper at once, to strike or
+## shoot or set to a job, or go in at a door; nobody's body can, and it was round from one
+## frame to the next. Theirs comes about in a moment, and what's in their hands with it.
+const COMES_ABOUT := 17.0
+## How soon it's up to that (radians a second, a second), and how it settles (the share of
+## what's left, a second). It gets going and it stops, as a body does: they change their mind
+## for a sixtieth of a second and it hardly tells, where it threw them round and back.
+const GETS_ROUND := 300.0
+const SETTLES := 18.0
+## Which way the body's turned, as it's seen; how fast it's turning; and which way they faced.
+var _body_yaw := NAN
+var _body_turn := 0.0
+var _faced_yaw := 0.0
+
+func _come_about(delta: float) -> void:
+	if _pose == null or (rig != null and rig.is_ragdoll()):
+		return
+	if is_nan(_body_yaw) or own_eyes() or angling != null:
+		_body_yaw = rotation.y
+		_body_turn = 0.0
+	else:
+		var off := wrapf(_faced_yaw - _body_yaw, -PI, PI)
+		var goes := wrapf(rotation.y - _faced_yaw, -PI, PI) / maxf(delta, 0.0001)
+		_body_turn = move_toward(_body_turn, clampf(goes + off * SETTLES, -COMES_ABOUT, COMES_ABOUT), delta * GETS_ROUND)
+		_body_yaw = wrapf(_body_yaw + _body_turn * delta, -PI, PI)
+	_faced_yaw = rotation.y
+	if _lag != Vector3.ZERO:
+		_lag *= exp(-delta * STEPS)
+		if _lag.length() < 0.002:
+			_lag = Vector3.ZERO
+			_pose.position = Vector3.ZERO
+	_set_body()
+
+func _set_body() -> void:
+	if _pose != null and not is_nan(_body_yaw):
+		_pose.rotation.y = wrapf(_body_yaw - rotation.y, -PI, PI)
+		if _lag != Vector3.ZERO:
+			_pose.position = global_basis.inverse() * _lag
+
+# Up off the ground where they lay: they're facing just as they are.
+func _faced() -> void:
+	_body_yaw = rotation.y
+	_body_turn = 0.0
+	_faced_yaw = rotation.y
+	if _pose != null:
+		_pose.rotation.y = 0.0
+
+## Where the body stands, turned as it's seen to be: what they hold goes by this.
+func body_stands() -> Transform3D:
+	var b := global_basis.orthonormalized()
+	return Transform3D(b * Basis(Vector3.UP, _pose.rotation.y) if _pose != null else b, global_position + _lag)
 
 func _update_facing(delta: float) -> void:
 	var flat := Vector2(velocity.x, velocity.z)
@@ -955,11 +1069,7 @@ func _drive_clips(speed: float) -> void:
 		rig.locomote(0.0)
 		return
 	if _climb_t >= 0.0:
-		rig.locomote(0.0)
-		var rise := float(rig.clips.get("climb", {}).get("rise", 0.6))
-		var natural := rise / maxf(rig.clip_length("climb"), 0.1)
-		var v := absf(_climb_to.y - _climb_from.y) / maxf(_climb_len * 0.8, 0.1)
-		rig.activity("climb", v / natural)
+		_climb_clips(velocity)
 		return
 	if _job_tool == "hammer":
 		rig.activity("hammer", rig.clip_length("hammer") / STRIKE_TIME * work_speed())
@@ -1132,8 +1242,80 @@ func _move(delta: float) -> void:
 	else:
 		_sprint_t = maxf(0.0, _sprint_t - delta)
 	spd *= need_speed() * arsenal.move_mult() * Players.perk(idx, "walk")
-	velocity.x = dir.x * spd
-	velocity.z = dir.z * spd
+	# (Straight on from whatever they were doing: out of a roll, or stood still.)
+	var now := Engine.get_physics_frames()
+	if _going_at != now - 1:
+		_going = Vector2(velocity.x, velocity.z)
+	_going_at = now
+	_going = _going.move_toward(Vector2(dir.x, dir.z) * spd, GETS_GOING * delta)
+	velocity.x = _going.x
+	velocity.z = _going.y
+
+## How soon they're up to a walk, and stood still again (m/s, a second): under a tenth of a
+## second. (It was at full pace from one frame to the next, and stopped dead on another.)
+const GETS_GOING := 55.0
+var _going := Vector2.ZERO
+var _going_at := -1
+
+## A step this high (m) they just take. (Where the bank stands a hand's breadth over the end of
+## the rope bridge it stopped them dead.)
+const STEPS_UP := 0.30
+## How quickly the body's seen to go up one: the share of what's left, a second.
+const STEPS := 14.0
+## Where the body's seen to be, from where the keeper is: a step behind.
+var _lag := Vector3.ZERO
+
+func _step_up(before: Vector3, wish: Vector3, delta: float) -> bool:
+	var pace := wish.length()
+	if pace < 0.5 or get_slide_collision_count() == 0:
+		return false
+	var way := wish / pace
+	if (global_position - before).dot(way) > pace * delta * 0.3:
+		return false
+	var low := false
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		low = low or (c.get_normal().dot(way) < -0.2 and c.get_position().y < before.y + STEPS_UP)
+	var at := global_transform
+	if not low or test_move(at, Vector3.UP * STEPS_UP):
+		return false
+	at.origin.y += STEPS_UP
+	var under := KinematicCollision3D.new()
+	for far: float in [0.08, 0.16, 0.24]:
+		if test_move(at, way * far):
+			return false
+		var there := at.translated(way * far)
+		if not test_move(there, Vector3.DOWN * STEPS_UP, under) or under.get_normal().y < 0.75:
+			continue
+		there.origin += under.get_travel()
+		if there.origin.y < global_position.y + 0.01:
+			continue
+		if Terrain.walkable(before.x, before.z) and not Terrain.walkable(there.origin.x, there.origin.z):
+			return false
+		_lag += global_position - there.origin
+		global_position = there.origin
+		velocity = wish
+		return true
+	return false
+
+## How far the body's seen to be from where the keeper is.
+func lag() -> Vector3:
+	return _lag
+
+# Now and then a keeper's foot comes to rest a hair into the ground, and the physics holds
+# them there: told to walk, touching nothing but level ground, and not moving at all.
+# Lifted clear of it, they walk on.
+const PRISE := 0.02
+
+func _prise_loose(before: Vector3, wish: Vector3) -> void:
+	if wish.length() < 0.5 or global_position.distance_to(before) > 0.002 or get_slide_collision_count() == 0:
+		return
+	for i in get_slide_collision_count():
+		if get_slide_collision(i).get_normal().y < 0.7:
+			return
+	global_position.y += PRISE
+	velocity = wish
+	move_and_slide()
 
 # Keepers don't wade into the sea or step off a cliff or the ledge. If a move would,
 # keep whichever half of it is safe so they slide along the edge instead of sticking.
@@ -1361,16 +1543,54 @@ func is_climbing() -> bool:
 	return _climb_t >= 0.0
 
 func _climbing(delta: float) -> void:
-	_climb_t += delta
-	var k := clampf(_climb_t / _climb_len, 0.0, 1.0)
-	# Up or down the rungs first, then step off.
-	var up := _climb_to.y > _climb_from.y
-	var kv := smoothstep(0.0, 0.8, k) if up else smoothstep(0.2, 1.0, k)
-	var kh := smoothstep(0.6, 1.0, k) if up else smoothstep(0.0, 0.4, k)
+	_climb_t = minf(_climb_len, _climb_t + delta)
+	# Up the rungs and then off onto the top; or over the edge and then down them.
+	var off := minf(0.55, _climb_len * 0.6)
+	var lap := off * 0.45
+	var kv := 0.0
+	var kh := 0.0
+	if _climb_to.y > _climb_from.y:
+		kv = _along(_climb_t, _climb_len - lap)
+		kh = _along(_climb_t - (_climb_len - off), off)
+	else:
+		kh = _along(_climb_t, off)
+		kv = _along(_climb_t - lap, _climb_len - lap)
+	var was := global_position
 	global_position = Vector3(lerpf(_climb_from.x, _climb_to.x, kh), lerpf(_climb_from.y, _climb_to.y, kv), lerpf(_climb_from.z, _climb_to.z, kh))
+	# (What the clip goes by, and what the other machines are told.)
+	velocity = (global_position - was) / maxf(delta, 0.0001)
 	_animate(delta)
-	if k >= 1.0:
+	if _climb_t >= _climb_len:
 		_climb_t = -1.0
+		velocity = Vector3.ZERO
+
+# How far along (0 to 1) something is that takes `long` seconds, `t` seconds in: soon up to
+# its pace, and slowing just at the end.
+static func _along(t: float, long: float) -> float:
+	var soft := minf(0.15, long * 0.5)
+	t = clampf(t, 0.0, long)
+	if t < soft:
+		return 0.5 * t * t / soft / (long - soft)
+	if t > long - soft:
+		return 1.0 - 0.5 * (long - t) * (long - t) / soft / (long - soft)
+	return (t - 0.5 * soft) / (long - soft)
+
+## Past this many times the pace the climb was made at, they take the rungs two at a time:
+## limbs that kept up with every one were a blur.
+const RUNGS := 2.2
+
+# Hand over hand, up or down it as they're going; getting on and off, they step.
+func _climb_clips(v: Vector3) -> void:
+	if absf(v.y) < 0.3:
+		rig.activity("")
+		rig.locomote(Vector2(v.x, v.z).length())
+		return
+	var natural := float(rig.clips.get("climb", {}).get("rise", 0.6)) / maxf(rig.clip_length("climb"), 0.1)
+	var rate := absf(v.y) / natural
+	if rate > RUNGS:
+		rate = RUNGS + (rate - RUNGS) * 0.25
+	rig.locomote(0.0)
+	rig.activity("climb", rate * signf(v.y))
 
 func _update_swing(delta: float) -> void:
 	if _swing_t > 0.0:
@@ -1487,6 +1707,8 @@ func _walk_along(k: float, a: Vector3, b: Vector3) -> void:
 	if d.length() > 0.01:
 		facing = atan2(-d.x, -d.z)
 		rotation.y = facing
+		# (This is after everything else this frame: their body's still to be held back.)
+		_set_body()
 
 # Up to the door, then through it.
 func _go_in() -> void:
@@ -1725,6 +1947,7 @@ func knock(impulse: Vector3, time: float) -> void:
 	_swing_t = 0.0
 	if _climb_t >= 0.0:
 		return
+	_end_vault()
 	_stagger_t = 0.0
 	# The blow shows first, then the body goes.
 	var react := 0.0
@@ -1744,7 +1967,7 @@ func _play_stagger(push: Vector3) -> void:
 func stagger_from(away: Vector3) -> void:
 	leave_light()
 	_drop_rod()
-	if not _clips() or _inside or rig.is_ragdoll() or _climb_t >= 0.0:
+	if not _clips() or _inside or rig.is_ragdoll() or _climb_t >= 0.0 or _vault_k >= 0.0:
 		return
 	if _job_tool != "":
 		_end_job(false)
@@ -1776,17 +1999,55 @@ func _staggering(delta: float) -> void:
 	_animate(delta)
 
 func _ragdolled(delta: float) -> void:
-	_follow_ragdoll()
 	if rig.is_getting_up():
+		# (Where the clip has them get up. Taken back to where they'd lain, they slid half a
+		# metre along the ground on their way up.)
+		velocity = Vector3.ZERO
+		return
+	_follow_ragdoll()
+	if _in_the_sea(delta):
 		return
 	_rag_t -= delta
-	var c := rig.ragdoll_centre()
-	# Over a cliff and into the sea: back up on the last safe ground.
-	if c.y < Terrain.SEA_LEVEL - 0.3:
-		_rag_t = 0.0
-		global_position = _last_safe
-	if _rag_t <= 0.0:
+	if _rag_t <= 0.0 and not _in_the_air():
 		_stand_up()
+
+# Still on the way down (off a cliff): nobody gets up before they've landed.
+func _in_the_air() -> bool:
+	var g := rig.ragdoll_ground()
+	return _rag_t > -2.0 and (g == Vector3.INF or rig.ragdoll_centre().y - g.y > 0.9)
+
+## Knocked off the edge and into the sea, it has them for so long (s); then a wave throws them
+## back on the last ground they lay on, and they lie there so long before they get up like
+## anybody else. (They'd been stood up on it the moment they went under.)
+const UNDER := 0.8
+const GETS_BREATH := 0.8
+var _under := 0.0
+
+# Whether the sea has them.
+func _in_the_sea(delta: float) -> bool:
+	if not rig.is_limp():
+		return false
+	var c := rig.ragdoll_centre()
+	var g := rig.ragdoll_ground()
+	if c.y > Terrain.SEA_LEVEL - 0.3 and (c.y > Terrain.SEA_LEVEL + 0.15 or (g != Vector3.INF and g.y > Terrain.SEA_LEVEL)):
+		_under = 0.0
+		return false
+	if _under <= 0.0:
+		if g == Vector3.INF or g.y < Terrain.SEA_LEVEL - 0.6:
+			FX.plunge(get_parent(), Vector3(c.x, Terrain.SEA_LEVEL, c.z))
+		else:
+			FX.splash(get_parent(), Vector3(c.x, Terrain.SEA_LEVEL, c.z), 1.3)
+		Audio.sfx("splash", c, 0.0, 0.15)
+	_under += delta
+	if _under < UNDER:
+		return true
+	_under = 0.0
+	var way := Vector3(_last_safe.x - c.x, 0.0, _last_safe.z - c.z).normalized()
+	rig.wash_up(_last_safe + Vector3(0.0, 0.45, 0.0), way * 1.5 + Vector3(0.0, 0.6, 0.0))
+	FX.splash(get_parent(), _last_safe, 1.4)
+	Audio.sfx("splash", _last_safe, -3.0, 0.15)
+	_rag_t = maxf(_rag_t, GETS_BREATH)
+	return true
 
 # The keeper's body goes where the ragdoll lies, so enemies and the camera follow it.
 func _follow_ragdoll() -> void:
@@ -1797,8 +2058,8 @@ func _follow_ragdoll() -> void:
 		_last_safe = global_position
 
 func _stand_up() -> void:
-	# Blend up from where it lies; if it's lying somewhere it can't stand (in the sea),
-	# it's simply back on its feet on the last safe ground.
+	# Blend up from where it lies; if it's lying somewhere it can't stand (down among the
+	# rocks), it's back on its feet on the last safe ground.
 	var far := Geo.flat_dist(rig.ragdoll_centre(), global_position) > 1.2
 	var plan := {} if far else rig.getup_plan()
 	if not plan.is_empty():
@@ -1808,14 +2069,25 @@ func _stand_up() -> void:
 		rotation.y = facing
 		var root: Vector3 = plan["root"]
 		if Terrain.walkable(root.x, root.z):
-			global_position.x = root.x
-			global_position.z = root.z
+			global_position = rig.stood_on(_room_at(root))
+		_faced()
 		rig.get_up(CharacterRig.GET_UP_TIME, plan["clip"])
 		return
 	var f := rig.ragdoll_facing()
 	facing = atan2(-f.x, -f.z)
 	rotation.y = facing
-	rig.get_up(0.05 if far else CharacterRig.GET_UP_TIME)
+	_faced()
+	# (From somewhere nobody can stand: over to where they can, and not there in a frame.)
+	rig.get_up(CharacterRig.GET_UP_TIME)
+
+# As near to `at` as they can stand, from where they lie: the clip's place for them may be
+# the other side of a wall, or have something standing in it.
+func _room_at(at: Vector3) -> Vector3:
+	var way := Vector3(at.x - global_position.x, 0.0, at.z - global_position.z)
+	var hit := KinematicCollision3D.new()
+	if test_move(Transform3D(global_basis, global_position + Vector3(0.0, 0.15, 0.0)), way, hit):
+		way = hit.get_travel()
+	return global_position + Vector3(way.x, 0.0, way.z)
 
 func _on_got_up() -> void:
 	_rag_t = 0.0
@@ -1912,6 +2184,9 @@ func _update_tag() -> void:
 func go_down() -> void:
 	leave_light()
 	_drop_rod()
+	_end_vault()
+	# (Off the ladder, too: once they'd been got up they were back on it.)
+	_climb_t = -1.0
 	downed = true
 	revive_progress = 0.0
 	_stop_operating()
@@ -2170,7 +2445,12 @@ func net_apply(a: Array) -> void:
 	if rig != null:
 		var seq := int(a[15])
 		if _net_shot >= 0 and seq != _net_shot and String(a[16]) != "":
-			rig.shot(String(a[16]))
+			if String(a[16]).begins_with("getup"):
+				# Up from where they lie here: no two machines have them fall the same.
+				if rig.is_limp():
+					_stand_up()
+			else:
+				rig.shot(String(a[16]))
 		_net_shot = seq
 		var rag := flags & 4 != 0
 		if rag and not rig.is_ragdoll():
@@ -2192,7 +2472,11 @@ func _puppet_step(delta: float) -> void:
 	if _net.is_empty():
 		return
 	var ragdolled := rig != null and rig.is_ragdoll()
-	if not ragdolled:
+	if ragdolled:
+		if rig.is_limp():
+			_follow_ragdoll()
+			_in_the_sea(delta)
+	else:
 		var target: Vector3 = _net[0]
 		var k := 1.0 - exp(-delta * Net.FOLLOW)
 		global_position = target if global_position.distance_to(target) > 4.0 else global_position.lerp(target, k)
@@ -2214,8 +2498,7 @@ func _puppet_step(delta: float) -> void:
 		_clear_seated()
 		arsenal.refresh()
 	if _clips() and int(_net[7]) & 16 != 0:
-		rig.locomote(0.0)
-		rig.activity("climb")
+		_climb_clips(velocity)
 		return
 	_animate(delta)
 

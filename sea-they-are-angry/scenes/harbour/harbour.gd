@@ -139,6 +139,7 @@ func _ready() -> void:
 	Events.structure_destroyed.connect(_on_structure_destroyed)
 	Events.lore.connect(_on_lore)
 	Audio.start_ambience()
+	HarbourMap.look_about(self)
 	begin_run(cont, Players.wanted)
 
 # ---- the world ----

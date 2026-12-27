@@ -42,14 +42,18 @@ static func door_point() -> Vector3:
 static func _ensure() -> void:
 	if not _nodes.is_empty():
 		return
+	# (Not the sea floor off the beaches, nor any of the holm: the creatures go straight at the
+	# camp's wire and through it, and so would whoever followed them. It has its own below.)
 	var base := Nav.nodes()
-	var goal := Nav._goal
-	for p in base:
-		_add(p)
+	var ours: Array[int] = []
 	for i in base.size():
-		for j in Nav._links[i]:
-			if i < j and i != goal and j != goal:
-				_link(i, j)
+		var p := base[i]
+		var dry := i != Nav._goal and Terrain.walkable(p.x, p.z) and Terrain.island_of(p.x, p.z) == 0 and not Terrain.on_holm(p.x, p.z)
+		ours.append(_add(p) if dry else -1)
+	for i in base.size():
+		for j: int in Nav._links[i]:
+			if i < j and ours[i] >= 0 and ours[j] >= 0:
+				_link(ours[i], ours[j])
 	# The yard round the tower, and the door on its south side.
 	var yard: Array[int] = []
 	for i in YARD_NODES:
@@ -93,7 +97,7 @@ static func _build_holm() -> void:
 	var inside := _add(_on(g.x + 1.6, g.y))
 	_link(outside, inside)
 	var parade := _add(_on(c.x, c.y))
-	var west := _add(_on(c.x - 9.6, c.y - 1.8))
+	var west := _add(_on(c.x - 9.0, c.y - 1.8))
 	_link(inside, parade)
 	_link(inside, west)
 	_link(west, parade)
@@ -108,7 +112,7 @@ static func _build_holm() -> void:
 	for k in spots:
 		ids[k] = _add(spots[k])
 		_link(parade, ids[k])
-	var ne_gap := _add(_on(c.x + 9.8, c.y - 2.0))
+	var ne_gap := _add(_on(c.x + 8.9, c.y - 2.0))
 	_link(ids["generator"], ne_gap)
 	var se_lane := _add(_on(c.x + 4.6, c.y + 7.7))
 	_link(ids["south"], se_lane)
@@ -206,11 +210,21 @@ static func _link_near(n: int, count: int, max_d: float, among: Array = []) -> v
 		if Terrain.in_camp(_nodes[i].x, _nodes[i].z) != Terrain.in_camp(_nodes[n].x, _nodes[n].z):
 			continue
 		var d := Geo.flat_dist(_nodes[i], _nodes[n])
-		if d <= max_d:
+		if d <= max_d and _open(_nodes[i], _nodes[n]):
 			cands.append([d, i])
 	cands.sort_custom(func(x, y): return x[0] < y[0])
 	for k in mini(count, cands.size()):
 		_link(n, int(cands[k][1]))
+
+# Whether it's ground to walk on all the way (and not a ladder's top and its foot, with the
+# lip of the crag between them: all three keepers set off from the lighthouse at that).
+static func _open(a: Vector3, b: Vector3) -> bool:
+	var n := int(ceilf(Geo.flat_dist(a, b) / 0.25))
+	for i in range(1, n):
+		var p := a.lerp(b, float(i) / float(n))
+		if not Terrain.walkable(p.x, p.z):
+			return false
+	return true
 
 static func _nearest(p: Vector3) -> int:
 	_ensure()
@@ -218,8 +232,12 @@ static func _nearest(p: Vector3) -> int:
 	var best_d := INF
 	var any := 0
 	var any_d := INF
+	var fenced := _fenced(p)
 	for i in _nodes.size():
 		var d := Geo.flat_dist(p, _nodes[i])
+		if _fenced(_nodes[i]) != fenced:
+			# (There's the wire between, however near it is.)
+			continue
 		if d < any_d:
 			any_d = d
 			any = i
@@ -228,9 +246,58 @@ static func _nearest(p: Vector3) -> int:
 			best = i
 	return best if best >= 0 else any
 
+# The markers that can be walked straight to from `p`, nothing in the way, of the nearest few on
+# its level and its side of the wire. (None of them: the nearest there is.)
+const TRY := 8
+## Stopping short of whatever it is they're going to.
+const SHORT := 0.5
+## Two on the same deck are no further apart than this.
+const ON_DECK := 2.8
+
+static func _within_reach(p: Vector3, clear: Callable, coming: bool) -> Array[int]:
+	var near := []
+	var fenced := _fenced(p)
+	for i in _nodes.size():
+		if absf(_nodes[i].y - p.y) < SAME_LEVEL + 0.4 and _fenced(_nodes[i]) == fenced:
+			near.append([Geo.flat_dist(p, _nodes[i]), i])
+	near.sort_custom(func(a, b): return a[0] < b[0])
+	var out: Array[int] = []
+	for k in mini(TRY, near.size()):
+		var n: Vector3 = _nodes[near[k][1]]
+		if _straight(n if coming else p, p if coming else n, clear, SHORT if coming else 0.0):
+			out.append(near[k][1])
+	if out.is_empty():
+		out.append(_nearest(p))
+	return out
+
+# Which side of the camp's wire that is. (Up on one of its towers is inside it, though the deck
+# reaches out over the wire: that's where its ladder comes down.)
+static func _fenced(p: Vector3) -> bool:
+	return Terrain.in_camp(p.x, p.z, -2.5 if p.y > Terrain.HOLM_HEIGHT + 2.5 else 0.0)
+
+# Up on something: a tower's deck, the bridge.
+static func _up(p: Vector3) -> bool:
+	return p.y > Terrain.height_at(p.x, p.z) + 0.9
+
+static func _straight(a: Vector3, b: Vector3, clear: Callable, short: float) -> bool:
+	var far := Geo.flat_dist(a, b)
+	if _up(a) or _up(b):
+		# (Nothing's in plain reach from up there but what's up there too. From one tower they
+		# set off straight for another, at the same height, through the air.)
+		return _up(a) and _up(b) and far < ON_DECK and absf(a.y - b.y) < SAME_LEVEL
+	if far <= short + 0.1:
+		return true
+	var q := a.lerp(b, 1.0 - short / far)
+	return _open(a, q) and clear.call(a, q)
+
 ## A keeper's way from here to there: an Array of steps {"p": where to walk, and
 ## "climb": the far end of a ladder to climb from p, with "time"}. Ends at `to`.
-static func route(from: Vector3, to: Vector3) -> Array:
+## `clear` says whether there's nothing standing between two points (Skirt.open): with it,
+## they set off for whichever marker makes the whole way shortest, and leave the last of them
+## the same. Without, it's from the nearest to the nearest, which may be the one they've just
+## come from. (Someone following across the camp turned back to the middle of it every time,
+## and never got there.)
+static func route(from: Vector3, to: Vector3, clear: Callable = Callable()) -> Array:
 	if Terrain.chapter == 3:
 		return EscapeMap.route(from, to)
 	if Terrain.chapter == 2:
@@ -240,8 +307,13 @@ static func route(from: Vector3, to: Vector3) -> Array:
 		way.append({"p": to})
 		return way
 	_ensure()
-	var s := _nearest(from)
-	var g := _nearest(to)
+	var starts: Array[int] = [_nearest(from)]
+	var ends: Array[int] = [_nearest(to)]
+	if clear.is_valid():
+		if absf(from.y - to.y) < SAME_LEVEL and _fenced(from) == _fenced(to) and _straight(from, to, clear, SHORT):
+			return [{"p": to}]
+		starts = _within_reach(from, clear, false)
+		ends = _within_reach(to, clear, true)
 	var dist: Array[float] = []
 	var prev: Array[int] = []
 	var climb: Array[float] = []
@@ -251,8 +323,10 @@ static func route(from: Vector3, to: Vector3) -> Array:
 	dist.fill(INF)
 	prev.fill(-1)
 	climb.fill(0.0)
-	dist[s] = 0.0
-	var open: Array[int] = [s]
+	var open: Array[int] = []
+	for s in starts:
+		dist[s] = Geo.flat_dist(from, _nodes[s]) if clear.is_valid() else 0.0
+		open.append(s)
 	while not open.is_empty():
 		var bi := 0
 		for k in open.size():
@@ -260,8 +334,6 @@ static func route(from: Vector3, to: Vector3) -> Array:
 				bi = k
 		var u: int = open[bi]
 		open.remove_at(bi)
-		if u == g:
-			break
 		for l in _links[u]:
 			var v: int = l[0]
 			var cost := LADDER_COST if float(l[1]) > 0.0 else _nodes[u].distance_to(_nodes[v])
@@ -271,6 +343,10 @@ static func route(from: Vector3, to: Vector3) -> Array:
 				dist[v] = dist[u] + cost
 				prev[v] = u
 				climb[v] = float(l[1])
+	var g := ends[0]
+	for e in ends:
+		if dist[e] + Geo.flat_dist(_nodes[e], to) < dist[g] + Geo.flat_dist(_nodes[g], to):
+			g = e
 	var chain: Array[int] = []
 	var n := g
 	while n >= 0:

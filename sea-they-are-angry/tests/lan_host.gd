@@ -137,9 +137,19 @@ func _go() -> void:
 	sq._ink(0.016)
 	check(me.has_hook, "the host's keeper has the boathook to throw")
 	me._let_fly(null)
+	# (And a crab, off on the west beach, that rears up to slam over and over.)
+	var crab = load("res://scenes/enemies/crab.gd").new()
+	crab.lighthouse = main.lighthouse
+	crab.position = Terrain.beach_point(2, 0.9)
+	main.get_node("Enemies").add_child(crab)
 	_stage(5)
 	await _unack()
-	check(await _ack(), "the client saw the ink and the boathook")
+	var rears := func() -> bool:
+		if not (crab.state in [&"WindUp", &"Slam", &"Recover"]):
+			crab.change_state(&"WindUp")
+		return root.get_node("Net").held(1, "sprint")
+	check(await _until(rears, 3600), "the client saw the ink, the boathook and the crab rear up")
+	crab.queue_free()
 	for h in get_nodes_in_group("harpoons"):
 		h._give_back()
 

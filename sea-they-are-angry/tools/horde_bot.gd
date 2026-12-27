@@ -13,24 +13,51 @@ static var _built := {}
 static var _was := {}
 static var _stuck := {}
 static var _round := {}
+# The way its stick was a moment ago, the way it last made up its mind to go and for how long
+# yet, and the one it's shooting at.
+static var _stick := {}
+static var _going := {}
+static var _mark := {}
 
 # The nearest it could hit from here: not the far side of a house.
-static func _in_sight(swarm: Swarm, here: Vector3, reach: float) -> Mob:
+# (`mark`: the one it's at already, which it keeps to unless another's a good deal nearer.)
+static func _in_sight(swarm: Swarm, here: Vector3, reach: float, mark: int = -1) -> Mob:
 	var best: Mob = null
 	var best_d := reach
 	for o in swarm.mobs:
 		if o.state >= Mob.DYING or not swarm._shows(o):
 			continue
-		var d := Geo.flat_dist(o.pos, here)
+		var d := Geo.flat_dist(o.pos, here) - (1.2 if o.id == mark else 0.0)
 		if d < best_d and (d < 2.0 or swarm._clear(here, o.pos)):
 			best_d = d
 			best = o
 	return best
 
+## How fast it brings its gun round (radians a second), and how near it has to be before it
+## fires: nobody's aim is on the next one the moment the last is down.
+const TURN := 15.0
+const ON_IT := 0.35
+## How quickly it goes over from one way to another (a second). It thinks again on every frame,
+## and nobody's thumb does: in the thick of them it was off and stopped again ten times a second.
+const THUMB := 9.0
+const HOLDS := 0.2
+
 static func ctl(game: Node, f: Fighter) -> Dictionary:
 	var c := _what_now(game, f)
+	var want: Vector3 = c["aim"]
+	if want.length() > 0.1 and f.aim.length() > 0.1:
+		var off := f.aim.signed_angle_to(want, Vector3.UP)
+		if absf(off) > TURN / 60.0:
+			c["aim"] = f.aim.rotated(Vector3.UP, signf(off) * TURN / 60.0)
+			c["fire"] = c["fire"] and absf(off) < ON_IT
 	var key := f.get_instance_id()
 	var here := f.global_position
+	var held: Array = _going.get(key, [Vector2.ZERO, 0.0])
+	held[1] = float(held[1]) - 1.0 / 60.0
+	if float(held[1]) <= 0.0:
+		held = [c["move"], HOLDS]
+	_going[key] = held
+	c["move"] = held[0]
 	var way: Vector2 = c["move"]
 	if way != Vector2.ZERO and Geo.flat_dist(here, _was.get(key, Vector3.INF)) < 0.02:
 		_stuck[key] = float(_stuck.get(key, 0.0)) + 1.0 / 60.0
@@ -46,6 +73,9 @@ static func ctl(game: Node, f: Fighter) -> Dictionary:
 			_round.erase(key)
 		elif way != Vector2.ZERO:
 			c["move"] = _round[key][0]
+	var stick: Vector2 = (_stick.get(key, Vector2.ZERO) as Vector2).lerp(c["move"], 1.0 - exp(-THUMB / 60.0))
+	_stick[key] = stick
+	c["move"] = stick if stick.length() > 0.12 else Vector2.ZERO
 	return c
 
 static func _what_now(game: Node, f: Fighter) -> Dictionary:
@@ -88,8 +118,9 @@ static func _what_now(game: Node, f: Fighter) -> Dictionary:
 				var by: Vector3 = game.field.downhill(game.field.to_sea, here.x, here.z) if not swarm._clear(here, o.pos) else a.normalized()
 				c["move"] = Vector2(by.x, by.z)
 			return c
-	var m := _in_sight(swarm, here, 24.0)
 	var key := f.get_instance_id()
+	var m := _in_sight(swarm, here, 24.0, int(_mark.get(key, -1)))
+	_mark[key] = m.id if m != null else -1
 	_roll_t[key] = float(_roll_t.get(key, 0.0)) - 1.0 / 60.0
 	if m == null and game.phase == "wave" and swarm.nearest(game.swarm.kirk_point, 9.0) != null:
 		# Something at the kirk's doors: up there.

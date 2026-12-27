@@ -183,7 +183,7 @@ func _model(model: String) -> Dictionary:
 # The clips made for one of the man-shaped ones that all of them can use: how they climb, and
 # how they haul themselves up. (Their skeletons are the same but for size: the hips go by the
 # length of the leg.)
-const LENT := {"climb": "smotherer", "emerge": "drowned"}
+const LENT := {"climb": "smotherer", "emerge": "drowned", "burn": "drowned"}
 
 func _lend(model: String, player: AnimationPlayer, skeleton: Skeleton3D) -> void:
 	if skeleton.find_bone("hips") < 0:
@@ -297,6 +297,7 @@ func _make_body(m: Mob) -> void:
 			for n in m.clips:
 				if m.anim.has_animation(n):
 					m.anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR if m.clips[n].get("loop", false) else Animation.LOOP_NONE
+			_twin(m.anim)
 			info["rate"] = CharacterRig.made_at(m.anim.get_animation_library(""), m.clips)
 		m.clip_rate = float(info["rate"])
 	# Eyes that glow: two beads on the head (or the body, for those without one).
@@ -354,19 +355,62 @@ static func _eye_mat() -> ShaderMaterial:
 		_eye_mt.set_shader_parameter("color", EYE)
 	return _eye_mt
 
+## The clips that are played again on top of themselves (a blow, and another before it's over
+## the first). Each has a twin to go over to: a player can't blend a clip into itself, and
+## stopped and started afresh they twitched from pose to pose.
+const TWICE := ["hit", "burn", "stagger_back", "stagger_fwd", "claw", "strike", "lunge", "slam"]
+const TWIN := "~"
+
+func _twin(player: AnimationPlayer) -> void:
+	var lib := player.get_animation_library("")
+	for clip: String in TWICE:
+		if lib.has_animation(clip) and not lib.has_animation(clip + TWIN):
+			lib.add_animation(clip + TWIN, lib.get_animation(clip).duplicate())
+
 # Play a clip, at so many times the speed it was made to go.
 func _play(m: Mob, clip: String, speed: float = 1.0, blend: float = 0.15, again: bool = false) -> bool:
 	if m.anim == null or not m.anim.has_animation(clip):
 		return false
+	if m.limp != null and m.rise <= 0.0:
+		# Limp: no clip has hold of it. (The light set the fallen ones writhing where nobody saw,
+		# and the moment one lay still it was on its feet again, metres off, to do it.)
+		return false
 	m.anim.speed_scale = speed * m.clip_rate
 	if m.clip == clip and m.anim.is_playing() and not again:
 		return true
+	var which := clip
+	if m.anim.assigned_animation == clip:
+		if m.anim.has_animation(clip + TWIN):
+			which = clip + TWIN
+		else:
+			m.anim.stop(true)
+	# The last one hasn't taken over yet (shot, shot again, and caught in the light, all in a
+	# few frames). A player gives a third one whatever the first two let go of: its arms flew
+	# up in a single frame. It goes over from the pose it's in.
+	# (On a wall, always: its clips are all but stopped as it's shot back down, and a player's
+	# blend stops with them.)
+	var ours := m.fades > 0.0 or m.from_left > 0.0 or m.state == Mob.EMERGE and m.wall and m.clip != ""
 	m.clip = clip
-	if again:
-		m.anim.stop(true)
-	# (A player's blends run at its own speed: this one's in seconds.)
-	m.anim.play(clip, blend * m.anim.speed_scale)
+	# (A player's blends run at its own speed.)
+	m.fades = blend * absf(m.anim.speed_scale)
+	m.from_left = 0.0
+	if ours and blend > 0.0 and m.skel != null and m.carry < 0:
+		m.from.clear()
+		for i in m.skel.get_bone_count():
+			m.from.append(m.skel.get_bone_pose_rotation(i))
+		m.from_hips = m.skel.get_bone_pose_position(0)
+		m.from_time = blend
+		m.from_left = blend
+		m.fades = 0.0
+	m.anim.play(which, m.fades)
 	return true
+
+# Part of the way from the pose it was in to its clip's.
+func _go_over(m: Mob) -> void:
+	var k := 1.0 - m.from_left / m.from_time
+	for i in m.from.size():
+		m.skel.set_bone_pose_rotation(i, m.from[i].slerp(m.skel.get_bone_pose_rotation(i), k))
+	m.skel.set_bone_pose_position(0, m.from_hips.lerp(m.skel.get_bone_pose_position(0), k))
 
 # How long a clip lasts, as it was made.
 func _length(m: Mob, clip: String) -> float:
@@ -519,7 +563,12 @@ func _wade_from(m: Mob, cfg: Dictionary) -> float:
 func _rise(m: Mob, delta: float) -> void:
 	var cfg: Dictionary = KINDS[m.kind]
 	var was := m.out
-	if not m.held:
+	if m.slip > 0.0:
+		# Knocked back down: it slides, and gets its grip again.
+		var by := minf(maxf(m.slip * (1.0 - exp(-delta * SLIPS)), minf(m.slip, delta * 0.05)), SLIDES * delta / _path(m, cfg))
+		m.slip -= by
+		m.rise = maxf(0.0, m.rise - by)
+	elif not m.held:
 		m.rise = minf(1.0, m.rise + delta / maxf(0.1, m.rise_t))
 	if m.wall:
 		_climb(m, cfg)
@@ -532,6 +581,27 @@ func _rise(m: Mob, delta: float) -> void:
 		_gait(m)
 	if was < 0.15 and m.out >= 0.15:
 		_fx_splash(Vector3(m.pos.x, Terrain.SEA_LEVEL, m.pos.z + (0.4 if m.wall else 0.0)))
+
+## How fast one comes round to what it's striking at (radians a second; a crab, half that).
+const FACES := 14.0
+
+## How quickly one that's knocked back down as it comes ashore goes: the share of the way left,
+## a second, and no more than this (m/s).
+const SLIPS := 11.0
+const SLIDES := 3.6
+
+# How far it is (metres) all the way up, at the pace it's going just where it is.
+func _path(m: Mob, cfg: Dictionary) -> float:
+	if not m.wall:
+		return maxf(1.0, m.rise_from - m.land.z)
+	var haul := _haul_time(cfg)
+	var u := (m.rise * m.rise_t - (m.rise_t - haul)) / haul
+	if u <= 0.0:
+		return m.rise_t * _climb_speed(cfg)
+	# (Going back over the edge it swings about it, and its feet go furthest.)
+	var here := _over_edge(u)
+	var back := _over_edge(maxf(0.0, u - 0.03))
+	return m.rise_t / haul * maxf(2.2, (absf(here.x - back.x) + 0.6 * absf(here.y - back.y)) / 0.03)
 
 ## So much room (metres) between one on the wall and the next below it.
 const LADDER := 1.5
@@ -547,6 +617,10 @@ func _queue_up() -> void:
 	for m in on:
 		m.held = false
 		var h := _how_high(m)
+		if h >= 0.0:
+			# (Its chest's over the edge: it comes the rest of the way. Held there, it hung on
+			# the slant with nothing under it.)
+			continue
 		for o in on:
 			if o == m or absf(o.land.x - m.land.x) > (m.girth + o.girth) * 0.85:
 				continue
@@ -568,6 +642,17 @@ func _how_high(m: Mob) -> float:
 	var t := m.rise * m.rise_t - (m.rise_t - haul)
 	return t * _climb_speed(cfg) if t < 0.0 else t / haul * 2.2
 
+# So far into hauling itself over (0 to 1): how far its middle is past the edge, and how it's
+# tipped, going over it about that.
+func _over_edge(u: float) -> Vector2:
+	var c := 0.0
+	if u < KNEES_AT:
+		var k := maxf(u, 0.0) / KNEES_AT
+		c = lerpf(HANG, KNEES_IN, k * lerpf(k, 2.0 - k, k))
+	else:
+		c = lerpf(KNEES_IN, OVER, smoothstep(0.0, 1.0, (u - KNEES_AT) / (STANDS_AT - KNEES_AT)))
+	return Vector2(c, PI * 0.5 * (1.0 - smoothstep(-0.32, 0.46, c)))
+
 # How it hangs on the wall and comes over the lip, so far into it: hand over hand till its
 # arms are over, then on its belly across the edge, its legs swinging up after it, and up.
 func _climb(m: Mob, cfg: Dictionary) -> void:
@@ -579,31 +664,35 @@ func _climb(m: Mob, cfg: Dictionary) -> void:
 	# (Held up, it paws at the stones.)
 	var going := speed * (0.35 if m.held else 1.0)
 	var upright := _climbs_upright(m)
-	var c := HANG
 	var pitch := PI * 0.5
 	var root := Vector3.ZERO
 	var hips := CLIMB_HIPS
 	var stood := lip.y + HANG - 1.2
+	if upright and m.skel != null and m.clip in ["climb", "emerge"] and (m.clip == "climb") != (t < up) and is_instance_valid(m.body) and was_shown(m):
+		# From hanging there to hauling itself over, or knocked back off the edge: its hips go
+		# straight from where they're seen to be to where the other has them.
+		var shown := m.skel.get_bone_pose_position(0)
+		m.slid = 1.0
+		m.slid_pitch = m.body.rotation.x
+		m.slid_hips = Vector3(-shown.x, shown.y, -shown.z)
+		m.slid_from = m.body.position + Basis(Vector3.RIGHT, m.slid_pitch) * m.slid_hips
+		m.anim_t = 0.0
 	if t < up:
 		var under := (up - t) * speed
 		if upright:
-			_play(m, "climb", going / maxf(0.2, float(m.clips["climb"].get("rise", 0.9))) if m.clips.has("climb") else 1.0, 0.0)
+			_play(m, "climb", going / maxf(0.2, float(m.clips["climb"].get("rise", 0.9))) if m.clips.has("climb") else 1.0, TO_HAUL)
 			root = Vector3(m.land.x, stood - under, lip.x + CLIMB_OFF)
 			pitch = 0.0
 			m.out = root.y + CLIMB_REACH - 0.25 - Terrain.SEA_LEVEL
 		else:
-			_play(m, "walk", going / maxf(0.2, float(m.clips.get("walk", {}).get("speed", 1.0))) / maxf(0.2, float(m.clips.get("walk", {}).get("period", 1.0))), 0.0)
+			_play(m, "walk", going / maxf(0.2, float(m.clips.get("walk", {}).get("speed", 1.0))) / maxf(0.2, float(m.clips.get("walk", {}).get("period", 1.0))), 0.15)
 			root = Vector3(m.land.x, lip.y + HANG - under, lip.x)
 			m.out = root.y + float(cfg["front"]) - Terrain.SEA_LEVEL
 	else:
 		var u := clampf((t - up) / haul, 0.0, 1.0)
-		if u < KNEES_AT:
-			var k := u / KNEES_AT
-			c = lerpf(HANG, KNEES_IN, k * lerpf(k, 2.0 - k, k))
-		else:
-			c = lerpf(KNEES_IN, OVER, smoothstep(0.0, 1.0, (u - KNEES_AT) / (STANDS_AT - KNEES_AT)))
-		# (It goes over the edge about its middle.)
-		pitch = PI * 0.5 * (1.0 - smoothstep(-0.32, 0.46, c))
+		var over := _over_edge(u)
+		var c := over.x
+		pitch = over.y
 		root = Vector3(m.land.x, lip.y + c * sin(pitch), lip.x - c * cos(pitch))
 		m.out = 1.5
 		if upright and m.anim != null and m.anim.has_animation("emerge"):
@@ -613,21 +702,30 @@ func _climb(m: Mob, cfg: Dictionary) -> void:
 			if m.clip != "emerge":
 				_play(m, "emerge", rate, TO_HAUL)
 				m.anim.seek(clip_t * m.clip_rate, false)
-			m.anim.speed_scale = rate * m.clip_rate
-			var w := clampf((t - up) / TO_HAUL, 0.0, 1.0)
-			if w < 1.0:
-				# Its hips go straight from where the one has them to where the other does.
-				var lying := _hips_in(m, "emerge", clip_t * m.clip_rate)
-				var a := Vector3(m.land.x, stood, lip.x + CLIMB_OFF) + CLIMB_HIPS
-				var b := root + Basis(Vector3.RIGHT, pitch) * lying
-				pitch *= w
-				hips = CLIMB_HIPS.lerp(lying, w)
-				root = a.lerp(b, w) - Basis(Vector3.RIGHT, pitch) * hips
+			elif not m.anim.is_playing():
+				m.anim.play("emerge")
+				m.anim.seek(minf(clip_t, _length(m, "emerge") - 0.01) * m.clip_rate, false)
+			# (Its limbs keep step with the way it's come: shot back down a bit, it had finished
+			# getting up, and stood there on the slant till the rest of it was over.)
+			var late := clip_t * m.clip_rate - m.anim.current_animation_position
+			m.anim.speed_scale = (rate + clampf(late * 8.0, -1.5 * rate, rate)) * m.clip_rate
+			if m.slid > 0.0:
+				hips = _hips_in(m, "emerge", m.anim.current_animation_position)
 		elif not upright:
-			_play(m, "walk", 1.6, 0.0)
+			_play(m, "walk", 1.6, 0.15)
+	if m.slid > 0.0:
+		m.slid = maxf(0.0, m.slid - get_physics_process_delta_time() / TO_HAUL)
+		var to := root + Basis(Vector3.RIGHT, pitch) * hips
+		pitch = lerpf(pitch, m.slid_pitch, m.slid)
+		hips = hips.lerp(m.slid_hips, m.slid)
+		root = to.lerp(m.slid_from, m.slid) - Basis(Vector3.RIGHT, pitch) * hips
 	m.pos = Vector3(root.x, clampf(root.y, Terrain.SEA_LEVEL - 3.0, m.land.y), root.z)
 	if is_instance_valid(m.body):
 		m.body.transform = Transform3D(Basis(Vector3.RIGHT, pitch).scaled(Vector3.ONE * _size(m)), root)
+
+# Whether it has been on the wall already (its body's where the wall has it).
+func was_shown(m: Mob) -> bool:
+	return m.rise > 0.0 and m.body.position != Vector3.ZERO
 
 # Where a clip has its hips at a moment (the body's own space).
 func _hips_in(m: Mob, clip: String, at: float) -> Vector3:
@@ -720,15 +818,25 @@ func _animate(delta: float) -> void:
 		if m.anim == null or not m.anim.is_playing():
 			continue
 		m.anim_t += delta
-		if (m.id + _tick) % (m.seen if m.seen > 0 else 4) == 0:
+		# (Going over the edge, its body's moved to keep its hips where they are: every tick.)
+		if (m.id + _tick) % (4 if m.seen == 0 else (1 if m.slid > 0.0 else m.seen)) == 0:
 			m.anim.advance(m.anim_t)
+			m.fades = maxf(0.0, m.fades - m.anim_t * absf(m.anim.speed_scale))
+			if m.from_left > 0.0:
+				m.from_left -= m.anim_t
+				if m.from_left > 0.0:
+					_go_over(m)
+			var has := m.carry >= 0 or (puppet and _carrying(m))
+			if has or m.holds > 0.0:
+				m.holds = move_toward(m.holds, 1.0 if has else 0.0, m.anim_t / HordeFolk.HOIST)
+				if m.kind != "crab" and m.state < Mob.FLYING:
+					_hold(m, smoothstep(0.0, 1.0, m.holds))
 			m.anim_t = 0.0
-			if m.kind != "crab" and m.state < Mob.FLYING and (m.carry >= 0 or (puppet and folk != null and folk.carried_by(m.id) >= 0)):
-				_hold(m)
 
 # One of the seven over its right shoulder: its neck bent out of their way, and that arm up
-# round the backs of their legs. (Over the top of whatever its clip has it do.)
-func _hold(m: Mob) -> void:
+# round the backs of their legs. (Over the top of whatever its clip has it do; `k` of the way
+# there, as it hoists them up.)
+func _hold(m: Mob, k: float) -> void:
 	var sk := m.skel
 	if sk == null:
 		return
@@ -739,16 +847,16 @@ func _hold(m: Mob) -> void:
 		return
 	var b := m.body.global_basis.orthonormalized()
 	var fwd := -b.z
-	_twist(sk, sk.find_bone("chest"), Quaternion(fwd, -0.12))
-	_twist(sk, sk.find_bone("neck"), Quaternion(fwd, -0.42))
+	_twist(sk, sk.find_bone("chest"), Quaternion(fwd, -0.12 * k))
+	_twist(sk, sk.find_bone("neck"), Quaternion(fwd, -0.42 * k))
 	var at := sk.global_transform
 	var s := at * sk.get_bone_global_pose(arm).origin
 	var e := at * sk.get_bone_global_pose(fore).origin
 	var h := at * sk.get_bone_global_pose(hand).origin
 	var long := s.distance_to(e) + e.distance_to(h)
-	var to := s + (fwd * 0.62 + Vector3.DOWN * 0.30 + b.x * 0.16) * long
+	var to := h.lerp(s + (fwd * 0.62 + Vector3.DOWN * 0.30 + b.x * 0.16) * long, k)
 	# (Its elbow down and out.)
-	var elbow := _elbow(s, to, s.distance_to(e), e.distance_to(h), Vector3.DOWN + b.x * 0.7)
+	var elbow := _elbow(s, to, s.distance_to(e), e.distance_to(h), (e - s).normalized().lerp(Vector3.DOWN + b.x * 0.7, k))
 	_twist(sk, arm, Quaternion((e - s).normalized(), (elbow - s).normalized()))
 	at = sk.global_transform
 	e = at * sk.get_bone_global_pose(fore).origin
@@ -949,6 +1057,9 @@ func _step(m: Mob, delta: float) -> void:
 			if m.state >= Mob.DYING:
 				return
 	m.slow_t = maxf(0.0, m.slow_t - delta)
+	if m.state != Mob.CHASE:
+		# (Up out of the sea it comes on without a stop; after anything else it starts from standing.)
+		m.goes = clampf(m.moving / maxf(m.speed, 0.1), 0.0, 1.0) if m.state == Mob.EMERGE else 0.0
 	match m.state:
 		Mob.EMERGE:
 			_rise(m, delta)
@@ -959,6 +1070,7 @@ func _step(m: Mob, delta: float) -> void:
 			_chase(m, cfg, delta)
 		Mob.WINDUP:
 			m.t -= delta
+			m.yaw = rotate_toward(m.yaw, m.face, (CRAB_TURN if m.kind == "crab" else FACES) * delta)
 			_knock(m, delta)
 			_give_way(m, delta)
 			if m.t <= 0.0:
@@ -977,9 +1089,12 @@ func _step(m: Mob, delta: float) -> void:
 				_die(m, Vector3.ZERO, -1)
 		Mob.STAGGER:
 			m.t -= delta
+			if m.reel_to != INF:
+				m.yaw = rotate_toward(m.yaw, m.reel_to, _reel_turn(m) * delta)
 			_knock(m, delta)
 			_give_way(m, delta)
 			if m.t <= 0.0:
+				m.reel_to = INF
 				m.state = Mob.CHASE
 		Mob.FLYING:
 			_fly(m, delta)
@@ -1098,11 +1213,8 @@ func _press(m: Mob, prey: Node3D, prey_d: float) -> void:
 			if o != m and o.state != Mob.FLYING:
 				push += _apart(m.pos, o.pos, o.id, m.girth + o.girth) * 0.25
 	if m.girth > 0.5:
-		var need := m.girth * 0.85
-		var have := field.room[_cell(m.pos)]
-		if have < need:
-			var out := field.off[_cell(m.pos)]
-			var clear := Vector3(out.x, 0.0, out.y) * minf(need - have, 0.5)
+		var clear := field.squeeze(m.pos, m.girth * 0.85)
+		if clear != Vector3.ZERO:
 			# (To the middle of a narrow way, never back out of it.)
 			clear -= m.want * minf(0.0, clear.dot(m.want))
 			push += clear
@@ -1113,7 +1225,8 @@ func _press(m: Mob, prey: Node3D, prey_d: float) -> void:
 		var away := m.pos - prey.global_position
 		away.y = 0.0
 		push += away / prey_d * (m.girth + KEEPER_GIRTH - prey_d)
-	m.sep = (push * 0.6).limit_length(0.22)
+	# (Half of it this time and half the next: shoved from both sides by turns, it stays put.)
+	m.sep = m.sep.lerp((push * 0.6).limit_length(0.22), 0.5)
 
 func _cell(p: Vector3) -> int:
 	var c := HordeField.cell_of(p.x, p.z)
@@ -1195,23 +1308,21 @@ func _chase(m: Mob, cfg: Dictionary, delta: float) -> void:
 	var prey_d := Geo.flat_dist(m.pos, prey.global_position) if prey != null else INF
 	# One of the seven within its grasp.
 	if m.victim >= 0 and m.reel <= 0.0 and Geo.flat_dist(folk.all[m.victim].pos, m.pos) < HordeFolk.GRAB:
-		if folk.all[m.victim].state <= HordeFolk.RUNNING and folk.may_take():
+		if folk.can_be_taken(m.victim) and folk.may_take():
 			folk.grab(m.victim, m)
 			return
 	# The kirk door.
+	var waited := m.waits
+	m.waits = false
 	if m.for_kirk or prey == null:
-		if kirk != null and Geo.flat_dist(m.pos, kirk_point) < float(cfg["reach"]) + 1.2:
+		if kirk != null and Geo.flat_dist(m.pos, kirk_point) < float(cfg["reach"]) + (2.0 if waited else 1.2):
 			if _broken:
-				# Nothing between it and them. (While it waits its turn it stands to one side:
-				# whatever's bringing one of them out comes this way.)
+				# Nothing between it and them.
 				if m.taker and _inside and folk.may_take():
 					folk.grab_inside(m)
+					m.moving = 0.0
 				else:
-					var to_side := m.pos.x - kirk_point.x
-					if absf(to_side) < 1.5:
-						_move(m, Vector3((1.0 if to_side > 0.0 or (to_side == 0.0 and m.id % 2 == 0) else -1.0) * m.speed * 0.6 * delta, 0.0, 0.0))
-					_give_way(m, delta)
-				m.moving = 0.0
+					_wait(m, cfg, delta)
 				return
 			if m.reel <= 0.0:
 				_begin_blow(m, cfg, kirk_point, null)
@@ -1228,6 +1339,20 @@ func _chase(m: Mob, cfg: Dictionary, delta: float) -> void:
 		_begin_blow(m, cfg, prey.global_position, prey)
 		return
 	_advance(m, cfg, delta, game_pace * hurry)
+
+# At the kirk's broken doors till it's its turn: off to one side, since whatever's bringing one
+# of them out comes this way, and there it stands, facing them. (It slid there without moving
+# its feet, and at the edge of the place it was off again and back by turns.)
+func _wait(m: Mob, cfg: Dictionary, delta: float) -> void:
+	var aside := m.pos.x - kirk_point.x
+	m.waits = true
+	if absf(aside) < (2.0 if m.goes > 0.0 else 1.5):
+		m.want = Vector3(signf(aside) if aside != 0.0 else (1.0 if m.id % 2 == 0 else -1.0), 0.0, 0.0)
+	else:
+		m.want = Vector3.ZERO
+		m.yaw = lerp_angle(m.yaw, atan2(aside, m.pos.z - kirk_point.z), 1.0 - exp(-delta * 4.0))
+	m.bar = null
+	_advance(m, cfg, delta, 0.6 * game_pace)
 
 ## How near a keeper with nothing between is gone straight for.
 const STRAIGHT := 9.0
@@ -1266,6 +1391,13 @@ func _let_go(m: Mob) -> void:
 		var i := m.carry
 		m.carry = -1
 		folk.drop(i, m.pos if field.is_open(m.pos.x, m.pos.z) else m.last_open)
+		if m.state == Mob.FLYING:
+			# Off the quay with them already: on it goes without them, the way it was going.
+			# (It went back to wherever it was last thrown from. The light caught one as it
+			# leapt, and it was in the middle of the town.)
+			m.arc = m.pos + Vector3(0.0, 0.5 * float(KINDS[m.kind]["tall"]), 0.0)
+			m.touched = false
+			m.slaps = 0
 
 # What's built in its way: ahead of its claws, and to either side of what they'd take.
 func _look_ahead(m: Mob, cfg: Dictionary) -> void:
@@ -1287,9 +1419,15 @@ func _look_ahead(m: Mob, cfg: Dictionary) -> void:
 				return
 		near += 0.5
 
+## How quickly it's stopped by a blow, or by whoever's in front of it, and how quickly it gets
+## going again (shares of its pace a second). (At once, it was: a crab with a Sten going at it
+## was at a run and stood still by turns, eight times a second.)
+const PULLED_UP := 14.0
+const GETS_GOING := 9.0
+
 func _advance(m: Mob, cfg: Dictionary, delta: float, pace: float) -> void:
 	var was := m.pos
-	var slow := (0.45 if m.slow_t > 0.0 else 1.0) * pace
+	var goes := 0.0
 	var step := m.sep * minf(1.0, delta * 20.0)
 	if m.reel <= 0.0 and m.want != Vector3.ZERO:
 		# Something built in the way: tear at it.
@@ -1298,8 +1436,9 @@ func _advance(m: Mob, cfg: Dictionary, delta: float, pace: float) -> void:
 				_begin_blow(m, cfg, m.bar_at, m.bar)
 		else:
 			# (It pulls up short of whoever's in front of it.)
-			var pull := clampf(1.0 - m.ahead / PULLS_UP, 0.1, 1.0)
-			step += m.want * m.speed * slow * delta * pull
+			goes = (0.45 if m.slow_t > 0.0 else 1.0) * pace * clampf(1.0 - m.ahead / PULLS_UP, 0.1, 1.0)
+	m.goes = move_toward(m.goes, goes, delta * (GETS_GOING if goes > m.goes else PULLED_UP))
+	step += m.want * m.speed * m.goes * delta
 	if step.length_squared() > 0.0000001:
 		_move(m, step)
 	# How fast it's really going, the way it means to: held up by the ones in front it
@@ -1328,7 +1467,7 @@ func _begin_blow(m: Mob, _cfg: Dictionary, at: Vector3, what: Object) -> void:
 	m.target_at = at
 	m.moving = 0.0
 	var to := at - m.pos
-	m.yaw = atan2(-to.x, -to.z)
+	m.face = atan2(-to.x, -to.z)
 	_play_blow(m)
 
 func _play_blow(m: Mob) -> void:
@@ -1409,7 +1548,7 @@ func _jolt(m: Mob, flat: Vector3, push: float, w: float) -> void:
 			# Off the wall and back where it came from.
 			_throw(m, Vector3(flat.x * 0.6, 0.0, 1.0).normalized(), 2.4, 1.0)
 		else:
-			m.rise = maxf(m.rise * 0.6, m.rise - 0.05 * push / w)
+			m.slip = minf(m.slip + 0.05 * push / w, m.rise * 0.4)
 		return
 	if m.state >= Mob.FLYING:
 		return
@@ -1426,15 +1565,40 @@ func _jolt(m: Mob, flat: Vector3, push: float, w: float) -> void:
 		m.state = Mob.STAGGER
 		m.t = STAGGER_TIME
 		m.knock = (m.knock + flat * 3.4 / sqrt(w)).limit_length(SHOVE_MOST)
-		m.yaw = atan2(flat.x, flat.z)
-		if not _play(m, "stagger_back", _length(m, "stagger_back") / STAGGER_TIME, 0.05, true):
-			_play(m, "hit", 1.0, 0.05, true)
+		# It reels back from the blow, coming round to it; or, struck from behind, it's pitched
+		# on forward.
+		m.pitched = _from_behind(m, flat)
+		m.reel_to = atan2(-flat.x, -flat.z) if m.pitched else atan2(flat.x, flat.z)
+		_play_stagger(m)
 	elif (m.state == Mob.CHASE or m.state == Mob.RECOVER) and m.reel > 0.1:
-		_play(m, "hit", 1.15, 0.04, true)
+		if _from_behind(m, flat):
+			_play(m, "stagger_fwd", 1.5, 0.07, true)
+		else:
+			_play(m, "hit", 1.1, 0.07, true)
+
+## How fast one that's reeling comes round to the blow (radians a second): it turned about
+## from one frame to the next.
+const REEL_TURN := 11.0
+## The crab's as broad as a cart: at a man's pace its claw went half a metre in a frame.
+const CRAB_TURN := 3.0
+const CRAB_ROCKS := 3.5
+
+func _reel_turn(m: Mob) -> float:
+	return CRAB_TURN if m.kind == "crab" else REEL_TURN
+
+# Whether a blow going this way took it from behind (and it has a way to show it).
+func _from_behind(m: Mob, flat: Vector3) -> bool:
+	return -sin(m.yaw) * flat.x - cos(m.yaw) * flat.z > 0.2 and m.clips.has("stagger_fwd")
+
+func _play_stagger(m: Mob) -> void:
+	var clip := "stagger_fwd" if m.pitched else "stagger_back"
+	# (A crab's claw has a long way to come back.)
+	if not _play(m, clip, _length(m, clip) / STAGGER_TIME, 0.16 if m.kind == "crab" else 0.08, true):
+		_play(m, "hit", 1.0, 0.08, true)
 
 # Rocked on its feet: its head goes the way the blow went and comes back.
 func _rock(m: Mob, flat: Vector3, push: float, w: float) -> void:
-	m.lean_v += Vector2(flat.x, flat.z) * minf(ROCK * push / sqrt(w), 9.0)
+	m.lean_v += Vector2(flat.x, flat.z) * minf(ROCK * push / sqrt(w), CRAB_ROCKS if m.kind == "crab" else 9.0)
 
 # ---- off its feet ----
 
@@ -1459,6 +1623,10 @@ func _slacken(m: Mob, going: Vector3) -> bool:
 	l.start(going)
 	m.limp = l
 	m.limp_t = 0.0
+	# (From here on it's its bones that go: _place leaves the rest of it where it stood.)
+	m.rise = 0.0
+	m.slip = 0.0
+	m.reel_to = INF
 	_limps += 1
 	# (It goes a long way from where the model stands.)
 	m.mesh.extra_cull_margin = 16.0
@@ -1478,6 +1646,8 @@ func _stiffen(m: Mob, as_it_is: bool) -> void:
 	if m.limp == null:
 		return
 	if as_it_is:
+		if m.anim != null:
+			m.anim.pause()
 		m.limp.freeze()
 	else:
 		m.limp.free_parts()
@@ -1677,7 +1847,7 @@ func _lie(m: Mob, delta: float) -> void:
 		elif m.rise < 1.0:
 			# (Its bones its own again, a little at a time.)
 			m.rise = minf(1.0, m.rise + delta / TO_CLIP)
-			m.limp.sim.influence = 1.0 - smoothstep(0.0, 1.0, m.rise)
+			m.limp.up = smoothstep(0.0, 1.0, m.rise)
 			if m.rise >= 1.0:
 				_stiffen(m, false)
 	if m.t > 0.0:
@@ -1712,7 +1882,11 @@ func _get_up(m: Mob) -> void:
 		m.pos = Vector3(p.x, 0.0, p.y)
 	m.pos.y = field.height(m.pos.x, m.pos.z)
 	m.want = Vector3.ZERO
+	m.trod = m.pos.y
+	m.step = 0.0
 	_place(m, 0.0)
+	if m.limp != null:
+		m.limp.moved()
 
 # Over the edge and under: a splash, and that's all.
 func _sink(m: Mob, at: Vector3) -> void:
@@ -1763,6 +1937,9 @@ func slow(m: Mob, seconds: float) -> void:
 
 func _die(m: Mob, dir: Vector3, by: int, push: float = 1.0) -> void:
 	var was := m.state
+	var at := m.pos
+	# (On its way off the quay on its own two feet, with one of the seven.)
+	var leaps := was == Mob.FLYING and m.limp == null
 	if was == Mob.FLYING and not field.is_open(m.pos.x, m.pos.z):
 		m.pos = m.last_open
 	_let_go(m)
@@ -1783,12 +1960,12 @@ func _die(m: Mob, dir: Vector3, by: int, push: float = 1.0) -> void:
 		return
 	# (Told before it falls: what the light has done for goes up in steam, and there's
 	# nothing to fall.)
-	var at := m.pos
 	if was == Mob.EMERGE:
 		m.pos = m.land
 	killed.emit(m, by)
-	m.pos = at
-	_fall(m, dir, push, was == Mob.EMERGE and m.wall)
+	if was == Mob.EMERGE or leaps:
+		m.pos = at
+	_fall(m, dir, push, was == Mob.EMERGE and m.wall or leaps and m.fly_y != 0.0)
 	Audio.sfx("pop" if m.kind == "squid" or m.blown else "hit", m.pos, -6.0, 0.3)
 	# They don't go quietly.
 	if randf() < 0.4:
@@ -1810,6 +1987,11 @@ func _fall(m: Mob, dir: Vector3, push: float, off_wall: bool = false) -> void:
 		go = Vector3(dir.x * 0.6, 0.35, 1.0) * 2.2
 	elif dir != Vector3.ZERO and push > 0.0:
 		go = (dir * clampf(1.5 + push * 0.9, 1.5, 7.0) + Vector3(0.0, clampf(0.7 + push * 0.42, 0.7, 3.4), 0.0)) / sqrt(w)
+	if m.limp != null and m.rise > 0.0:
+		# Half up again: it goes limp from just where it's got to. (It was half limp still, with
+		# its getting up still running: shot at that moment, it got up dead.)
+		_stiffen(m, true)
+		m.rise = 0.0
 	if m.limp != null:
 		# In the air or on the ground already.
 		m.limp.push(go * m.limp.weight() * 0.6)
@@ -1828,11 +2010,20 @@ func _fall(m: Mob, dir: Vector3, push: float, off_wall: bool = false) -> void:
 			m.limp.fling(dir, clampf(push / 6.0, 0.4, 1.0))
 			m.limp.tumble(Vector3.UP.cross(dir) * randf_range(0.8, 1.8))
 		return
+	if off_wall:
+		# Off it, backwards, and into the water.
+		m.drops = true
+		m.fly = go
+		m.fly_y = go.y
+		return
+	m.reel_to = m.yaw
+	var front := false
 	if dir != Vector3.ZERO:
 		m.knock += dir * (1.8 + push * 0.7) / w
-		m.yaw = atan2(dir.x, dir.z)
-	if not _play(m, "die_back", 1.0, 0.05, true):
-		_play(m, "stagger_back", 1.4, 0.05, true)
+		front = -sin(m.yaw) * dir.x - cos(m.yaw) * dir.z > 0.2 and m.clips.has("die_front")
+		m.reel_to = atan2(-dir.x, -dir.z) if front else atan2(dir.x, dir.z)
+	if not _play(m, "die_front" if front else "die_back", 1.0, 0.1, true):
+		_play(m, "stagger_back", 1.4, 0.1, true)
 	m.toppling = not m.clips.has("die_back")
 
 # Dead: it comes to rest, lies there a while, and goes to slime.
@@ -1849,11 +2040,28 @@ func _lie_dead(m: Mob, delta: float) -> void:
 			return
 		if m.limp.settled() or m.limp_t > 3.0:
 			_stiffen(m, true)
+	elif m.drops:
+		_drop_off_wall(m, delta)
+		return
 	else:
+		if m.limp_t <= 0.0 and not m.blown:
+			m.yaw = rotate_toward(m.yaw, m.reel_to, _reel_turn(m) * delta)
 		_knock(m, delta)
 	if m.t <= FADE_TIME:
 		m.fade = clampf(1.0 - m.t / FADE_TIME, m.fade, 1.0)
 	if m.t <= 0.0:
+		_remove(m)
+
+# Killed on its way up the wall, with too many limp already: it peels off it and goes under.
+func _drop_off_wall(m: Mob, delta: float) -> void:
+	m.fly_y -= THROW_FALL * delta
+	m.pos += Vector3(m.fly.x, m.fly_y, m.fly.z) * delta
+	if is_instance_valid(m.body):
+		m.body.global_position += Vector3(m.fly.x, m.fly_y, m.fly.z) * delta
+		m.body.rotate_object_local(Vector3.RIGHT, 2.4 * delta)
+	if m.pos.y < Terrain.SEA_LEVEL - 0.9 or m.t <= 0.0:
+		FX.plunge(get_parent(), Vector3(m.pos.x, Terrain.SEA_LEVEL, m.pos.z))
+		Audio.sfx("splash", m.pos, 1.0, 0.2)
 		_remove(m)
 
 func _burst(m: Mob, by: int) -> void:
@@ -1951,6 +2159,10 @@ func nearest(at: Vector3, reach: float) -> Mob:
 ## How quickly one that's been rocked on its feet comes back, and how much it sways about it.
 const SPRING := 13.0
 const SPRING_DAMP := 0.5
+## How fast one fills in the light once it's done for (of itself, a second); and how quickly
+## one's up a kerb, or down it (the share of the way left, a second).
+const FILLS := 5.0
+const STEPS := 15.0
 
 func _place(m: Mob, delta: float) -> void:
 	if m.size0 <= 0.0:
@@ -1964,14 +2176,20 @@ func _place(m: Mob, delta: float) -> void:
 			m.lean = Vector2.ZERO
 			m.lean_v = Vector2.ZERO
 	var at := m.pos
-	if m.swell > 0.0:
-		# Cooking in the light: it shakes, and swells before it goes.
-		size *= 1.0 + 0.24 * m.swell * m.swell
-		at += Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0)) * (0.015 + 0.04 * m.swell)
+	var quakes := Vector2.ZERO
+	if m.swell > 0.0 or m.swelled > 0.0:
+		# Cooking in the light: it shakes, and swells before it goes. (Fills, that is: it was a
+		# quarter as big again from one frame to the next.)
+		m.swelled = move_toward(m.swelled, m.swell, delta * FILLS)
+		size *= 1.0 + 0.24 * m.swelled * m.swelled
+		# (From the feet up, and they stay where they are. The whole of it was somewhere else
+		# every frame, like a thing on a string.)
+		m.shudder += delta
+		quakes = Vector2(sin(m.shudder * 67.0 + float(m.id)), sin(m.shudder * 53.0 + float(m.id) * 2.1)) * (0.012 * minf(m.swelled * 5.0, 1.0) + 0.038 * m.swelled)
 		m.swell = maxf(0.0, m.swell - delta * 2.0)
 	if m.state == Mob.SWELL:
 		size *= 1.0 + 0.35 * clampf(1.0 - m.t / (SWELL_TIME * _slowly()), 0.0, 1.0)
-	if m.limp != null and m.rise <= 0.0 or m.state == Mob.DYING and m.limp == null and m.limp_t > 0.0:
+	if m.limp != null and m.rise <= 0.0 or m.state == Mob.DYING and m.limp == null and (m.limp_t > 0.0 or m.drops):
 		# Limp, or lying as it fell: it's its bones that go, not where it stands.
 		pass
 	elif m.state == Mob.EMERGE and m.wall:
@@ -1981,14 +2199,23 @@ func _place(m: Mob, delta: float) -> void:
 	else:
 		if m.state == Mob.FLYING and m.carry < 0:
 			at.y = m.arc.y - 0.5 * float(KINDS[m.kind]["tall"])
+		else:
+			# Up a kerb, or down off the edge of the paving: it takes the step.
+			var by := m.pos.y - m.trod
+			if absf(by) > 0.05 and absf(by) < 0.5:
+				m.step -= by
+			m.step *= exp(-delta * STEPS)
+			at.y += m.step
+		m.trod = m.pos.y
 		var b := Basis(Vector3.UP, m.yaw)
 		if m.state == Mob.DYING and m.toppling:
 			m.cook = move_toward(m.cook, PI * 0.47, delta * 7.0)
 			b = b * Basis(Vector3.RIGHT, m.cook)
-		var l := m.lean.length()
+		var lean := m.lean + quakes
+		var l := lean.length()
 		if l > 0.001:
 			# About its feet, its head going the way of the blow.
-			b = Basis(Vector3(m.lean.y, 0.0, -m.lean.x) / l, l) * b
+			b = Basis(Vector3(lean.y, 0.0, -lean.x) / l, l) * b
 		m.body.transform = Transform3D(b.scaled(Vector3.ONE * size), at)
 	if m.state == Mob.CHASE and m.reel <= 0.0:
 		_gait(m)
@@ -2008,7 +2235,7 @@ func _place(m: Mob, delta: float) -> void:
 		if absf(m.heat - m.shown_heat) > 0.04 or (m.heat != m.shown_heat and (m.heat == 0.0 or m.heat == 1.0)):
 			m.shown_heat = m.heat
 			m.mesh.set_instance_shader_parameter("burn", m.heat)
-		var tight := 1.0 - m.t / (SWELL_TIME * _slowly()) if m.state == Mob.SWELL else m.swell
+		var tight := 1.0 - m.t / (SWELL_TIME * _slowly()) if m.state == Mob.SWELL else m.swelled
 		if absf(tight - m.shown_swell) > 0.03 or (tight != m.shown_swell and (tight <= 0.0 or tight >= 1.0)):
 			m.shown_swell = tight
 			m.mesh.set_instance_shader_parameter("swell", tight)
@@ -2058,8 +2285,8 @@ const SNAP_BYTES := 10
 
 ## Every creature in 10 bytes: id (2), x and z in centimetres (2 + 2), heading (1), state
 ## and flags (1), kind and how much of it is left (1), and one more (1) that goes by the
-## state: how far ashore it is, how high it's flying, whether it's getting up, which way and
-## how hard it was thrown as it died.
+## state: how far ashore it is, how high it's flying, whether it's getting up or was struck
+## from behind, which way and how hard it was thrown as it died.
 func snap() -> PackedByteArray:
 	var kinds := KINDS.keys()
 	var out := PackedByteArray()
@@ -2083,6 +2310,8 @@ func snap() -> PackedByteArray:
 				more = clampi(int((m.arc.y + 3.0) * 20.0), 0, 255)
 			Mob.DOWN:
 				more = 1 if m.rise > 0.0 else 0
+			Mob.STAGGER:
+				more = 1 if m.pitched else 0
 			Mob.DYING:
 				more = (int(fposmod(atan2(m.death_dir.x, m.death_dir.z), TAU) / TAU * 16.0) & 0x0F) | (clampi(int(m.death_push * 2.0), 0, 15) << 4)
 		out.encode_u8(o + 9, more)
@@ -2168,7 +2397,8 @@ func _puppet_state(m: Mob, state: int) -> void:
 			_play(m, "bloat", _length(m, "bloat") / m.t)
 		Mob.STAGGER:
 			m.t = STAGGER_TIME
-			_play(m, "stagger_back", _length(m, "stagger_back") / STAGGER_TIME, 0.05, true)
+			m.pitched = m.net_more == 1
+			_play_stagger(m)
 		Mob.FLYING:
 			if m.carry < 0 and not _carrying(m):
 				_slacken(m, Vector3(0.0, 1.5, 0.0))
@@ -2239,6 +2469,6 @@ func _puppet_down(m: Mob, delta: float) -> void:
 			_get_up(m)
 	else:
 		m.rise = minf(1.0, m.rise + delta / TO_CLIP)
-		m.limp.sim.influence = 1.0 - smoothstep(0.0, 1.0, m.rise)
+		m.limp.up = smoothstep(0.0, 1.0, m.rise)
 		if m.rise >= 1.0:
 			_stiffen(m, false)

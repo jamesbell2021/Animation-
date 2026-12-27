@@ -339,7 +339,13 @@ static func _tip(model: Node3D, at: Vector3) -> Node3D:
 func _muzzle_seen() -> Vector3:
 	var t: Node3D = _tips.get(weapon)
 	if t != null and is_instance_valid(t) and t.is_visible_in_tree():
-		return t.global_position
+		# (Fired off to one side of them, it's going to be there before the body's come
+		# round to it.)
+		var at := t.global_position - keeper.global_position
+		var out := Vector2(at.x, at.z)
+		var aim := keeper.aim_dir()
+		if out.length() < 0.15 or absf(out.angle_to(Vector2(aim.x, aim.z))) < 0.9:
+			return t.global_position
 	return _muzzle()
 
 ## Hurt a creature as this keeper's weapon of this kind (for the dawn tally), shoving it

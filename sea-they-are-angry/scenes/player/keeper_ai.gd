@@ -22,6 +22,14 @@ extends Node
 
 const THINK_EVERY := 0.4
 const ARRIVE := 0.55
+## Once they've stopped somewhere they don't set off after it again till it's this much
+## further off.
+const STAYS_PUT := 0.4
+## They slow over the last of the way (m), to this much of a walk.
+const SLOWS_FROM := 0.9
+const SLOWS_TO := 0.35
+## How near they keep to somebody they're seeing down to the boat.
+const BY_THEM := 1.3
 const FIGHT_RANGE := 7.0
 const STRIKE_RANGE := 1.7
 ## Back away from a Bloated about to burst, to this far.
@@ -35,6 +43,13 @@ const AIM_ERROR_DEG := 3.0
 ## The shotgun at this range or closer; the bow out to this, past the boathook's reach.
 const GUN_RANGE := 6.0
 const BOW_RANGE := 11.0
+## Stood shooting at something (or laying about it) they go on till it's this much further off
+## than they'd have stopped for. At the very edge of it they set off after it and stopped
+## again thirty times a second, the gun down and up each time.
+const RANGE_GIVE := 0.9
+const STRIKE_GIVE := 0.35
+## How near it has to be, with something to shoot, before it's the boathook.
+const TO_THE_HOOK := 2.9
 ## How far it draws the bow before it looses (a full draw is 1).
 const BOW_DRAW := 0.8
 ## Cartridges it leaves in the box for the people when it takes the shotgun.
@@ -56,12 +71,23 @@ var _dwell := 0.0
 var _round := 0
 var _stuck_t := 0.0
 var _last_d := INF
+# What they're standing to fight with: "shotgun", "bow", "hook", or "" while they close with it.
+var _stood := ""
 var _lamp_target: Node3D = null
 var _lamp_think := 0.0
+var _tower_think := 0.0
+# The light they mean to leave this one for, or have, and how much longer they'll keep to it.
+const KEEPS_TO := 12.0
+var _bound: Searchlight = null
+var _bound_t := 0.0
 # Stepping off a body: how much longer they'll give it, where to, and when they next look.
 var _step_t := 0.0
 var _step_to := Vector3.ZERO
 var _look_down := 0.0
+# Stopped, where they were going.
+var _put := false
+var _skirt: Skirt
+var _turned := 0
 var _lamp_error := 0.0
 
 func _init(k: Player = null, r: String = "light") -> void:
@@ -77,13 +103,15 @@ func _physics_process(delta: float) -> void:
 		return
 	keeper.ai_held.clear()
 	keeper.ai_just.clear()
-	if keeper.downed or keeper.is_climbing() or keeper.is_busy() or keeper.is_staggering():
+	if keeper.downed or keeper.is_climbing() or keeper.is_busy() or keeper.is_staggering() or keeper.is_prone():
+		# (Flat on their back as well: they struck out from there, and were spun round by it.)
 		keeper.ai_move = Vector2.ZERO
 		return
 	if Terrain.chapter == 3 and keeper.in_menu:
 		# The Escape: at the Mary Ann's wheel, which steers for it (EscapeHelm).
 		keeper.ai_move = Vector2.ZERO
 		return
+	_bound_t = maxf(0.0, _bound_t - delta)
 	_think -= delta
 	if _think <= 0.0:
 		_think = THINK_EVERY
@@ -254,7 +282,7 @@ func _harbour(night: bool) -> void:
 	if night and role == "lamps":
 		var walker := _someone_abroad()
 		if walker != null:
-			_set_task("escort", walker, walker.global_position + Vector3(0.0, 0.0, 1.2))
+			_set_task("escort", walker, _by_them(walker))
 			return
 	var fix := _nearest_fixable(false)
 	if fix != null:
@@ -360,6 +388,8 @@ func _night_camp() -> void:
 		_set_task("generator", gen, gen.global_position)
 		return
 	var light := _pick_light()
+	if _bound_t > 0.0 and is_instance_valid(_bound) and _bound.operator == null and not _spoken_for(_bound) and (light == null or not _threat_near(light)):
+		light = _bound
 	if light != null and gen != null and gen.has_power():
 		var ladder_top := _ladder_top(light)
 		_set_task("tower", light, ladder_top)
@@ -468,6 +498,8 @@ func _act(delta: float) -> void:
 				_task_target.interact(keeper)
 			if keeper.warmth > 80.0:
 				_task = ""
+		"escort":
+			_go_with(delta)
 		"round", "patrol":
 			if here:
 				_dwell += delta
@@ -568,8 +600,11 @@ func _fight() -> void:
 		return
 	if arms != null and arms.in_hand():
 		arms.cease()
-		arms.select("hook")
-	if d <= STRIKE_RANGE:
+		if d <= TO_THE_HOOK or not _loaded(arms.weapon):
+			# (Coming up to it to shoot, the gun stays where it is.)
+			arms.select("hook")
+	if d <= STRIKE_RANGE + (STRIKE_GIVE if _stood == "hook" else 0.0):
+		_stood = "hook"
 		_route.clear()
 		_goal = Vector3.INF
 		keeper.ai_move = Vector2.ZERO
@@ -579,24 +614,23 @@ func _fight() -> void:
 			keeper._attack()
 	else:
 		# Step in on the near side.
+		_stood = ""
 		_route.clear()
 		_goal = e.global_position - to.normalized() * (STRIKE_RANGE - 0.4)
 
 # Fight with what it carries from the shed: stand, aim and fire the shotgun when it's
-# close, or draw and loose the bow at something past the boathook's reach. False to
-# fight with the boathook instead.
+# close, or draw and loose the bow at something past the boathook's reach. False to go up
+# to it, or to fight with the boathook instead.
 func _shoot(e: Node3D, to: Vector3, d: float) -> bool:
 	var arms := keeper.arsenal
-	var free := Difficulty.free_ammo()
-	var gun := arms.available("shotgun") and (Run.barrels > 0 or Stock.get_amount("shells") > 0 or free)
-	var bow := arms.available("bow") and (Stock.get_amount("arrows") > 0 or free or arms.draw >= 0.0)
 	var use := ""
-	if gun and d <= GUN_RANGE:
+	if _loaded("shotgun") and d <= GUN_RANGE + (RANGE_GIVE if _stood == "shotgun" else 0.0):
 		use = "shotgun"
-	elif bow and d > STRIKE_RANGE + 0.5 and d <= BOW_RANGE:
+	elif _loaded("bow") and d > STRIKE_RANGE + (STRIKE_GIVE if _stood == "bow" else 0.8) and d <= BOW_RANGE + (RANGE_GIVE if _stood == "bow" else 0.0):
 		use = "bow"
 	if use == "":
 		return false
+	_stood = use
 	if arms.weapon != use:
 		arms.cease()
 		arms.select(use)
@@ -615,6 +649,15 @@ func _shoot(e: Node3D, to: Vector3, d: float) -> bool:
 		# Hold the draw until it's far enough back, then let go.
 		keeper.ai_held["attack"] = arms.draw < BOW_DRAW
 	return true
+
+# It has this from the shed, and something to put in it.
+func _loaded(what: String) -> bool:
+	var arms := keeper.arsenal
+	if arms == null or not arms.available(what):
+		return false
+	if what == "shotgun":
+		return Run.barrels > 0 or Stock.get_amount("shells") > 0 or Difficulty.free_ammo()
+	return what == "bow" and (Stock.get_amount("arrows") > 0 or Difficulty.free_ammo() or arms.draw >= 0.0)
 
 func _shed() -> Shed:
 	for s in get_tree().get_nodes_in_group("structures"):
@@ -635,7 +678,7 @@ func _work_lamp(delta: float) -> void:
 	if lamp == null:
 		return
 	var night := Cycle.phase == Cycle.Phase.DUSK or Cycle.phase == Cycle.Phase.NIGHT
-	if not night or _climber_up() or _task == "board":
+	if not night or _climber_up() or _task == "board" or _called_down():
 		keeper._toggle_operate()
 		return
 	_lamp_think -= delta
@@ -683,25 +726,53 @@ static func _reachable(lamp: Lamp, at: Vector3) -> bool:
 	var dep := rad_to_deg(atan2(lamp.global_position.y - at.y, d))
 	return dep > -lamp.tilt_deg - Lamp.FOCUS_ANGLE + 1.0 and dep < -lamp.tilt_deg + Lamp.FOCUS_ANGLE - 1.0
 
+## How much further off (metres) one who's up at a light counts as, when somebody's down and
+## it's a question of who goes to them.
+const UP_THERE := 8.0
+
+# A keeper's down, and of the helpers this is the one who'd get to them soonest: the light
+# can wait. (They stayed at it, and whoever it was lay under the tower till the dawn.)
+func _called_down() -> bool:
+	if _task != "revive" or _task_target == null or not is_instance_valid(_task_target):
+		return false
+	var mate := _task_target as Node3D
+	var mine := Geo.flat_dist(keeper.global_position, mate.global_position) + UP_THERE
+	for m in get_tree().get_nodes_in_group("keeper_minds"):
+		if m == self or m.keeper == null or not is_instance_valid(m.keeper) or not m.keeper.ai or m.keeper.downed or m.keeper == mate:
+			continue
+		var theirs := Geo.flat_dist(m.keeper.global_position, mate.global_position) + (UP_THERE if m.keeper.operating or m.keeper.manning != null else 0.0)
+		if theirs < mine:
+			return false
+	return true
+
 # Up a tower: sweep its ground, and when something comes near, swing onto it and burn
 # it in the focused beam. Down again at dawn.
 func _work_light(delta: float) -> void:
 	var sl := keeper.manning
 	var night := Cycle.phase == Cycle.Phase.DUSK or Cycle.phase == Cycle.Phase.NIGHT
-	if not night or not sl.is_lit():
+	if not night or not sl.is_lit() or _called_down():
 		keeper.leave_light()
 		_task = ""
 		_think = 0.0
 		return
 	# A better tower for what's coming: go to it.
-	_think -= delta
-	if _think <= 0.0:
-		_think = THINK_EVERY * 3.0
+	# (On a clock of its own. It ran on the one they decide everything by and always got there
+	# first: up at a light, they never noticed anything else.)
+	_tower_think -= delta
+	if _tower_think <= 0.0:
+		_tower_think = THINK_EVERY * 3.0
 		var best := _pick_light()
 		if best != null and best != sl and best.operator == null and _threat_near(best) and not _threat_near(sl):
-			keeper.leave_light()
-			_task = ""
-			return
+			# (Still so the next time they look: down for something that's dead by the time
+			# they're at the foot of the ladder, they went straight back up it.)
+			if best == _bound:
+				_bound_t = KEEPS_TO
+				keeper.leave_light()
+				_task = ""
+				return
+			_bound = best
+		else:
+			_bound = null
 	_lamp_think -= delta
 	if _lamp_think <= 0.0 or _lamp_target == null or not is_instance_valid(_lamp_target):
 		_lamp_think = REACTION
@@ -840,18 +911,59 @@ func _ladder_top(sl: Searchlight) -> Vector3:
 
 # ---- walking ----
 
+func _feeler() -> void:
+	if _skirt == null:
+		_skirt = Skirt.new(keeper, func(o: Object) -> bool: return o is Fence)
+
 func _go(where: Vector3) -> void:
 	if _goal != Vector3.INF and _goal.distance_to(where) < 0.6 and not _route.is_empty():
 		_goal = where
 		_route[_route.size() - 1]["p"] = where
 		return
 	_goal = where
-	_route = KeeperNav.route(keeper.global_position, where)
+	# (Somewhere new to go: near as it may be, they go. One never went back to the wheel,
+	# with the first corner of the way to it half a step off.)
+	_put = false
+	_feeler()
+	_route = KeeperNav.route(keeper.global_position, where, func(a: Vector3, b: Vector3): return _skirt.open(keeper.get_world_3d(), a, b))
 	_last_d = INF
 	_stuck_t = 0.0
 
 func _arrived() -> bool:
 	return _goal != Vector3.INF and _route.size() <= 1 and Geo.flat_dist(keeper.global_position, _goal) <= ARRIVE + _beside(_goal)
+
+# Along with somebody, at their pace: the place beside them goes where they go.
+func _go_with(delta: float) -> void:
+	var who := _task_target as Node3D
+	if who == null or not is_instance_valid(who) or not who.is_visible_in_tree():
+		return
+	_with_t -= delta
+	if _with_t <= 0.0:
+		# (And the way to it with it, round a corner.)
+		_with_t = THINK_EVERY
+		_route.clear()
+	_go(_by_them(who))
+
+var _with_t := 0.0
+
+# Beside whoever it is, on the side they're on already: level with them or a little behind,
+# and not in front, to be walked into.
+func _by_them(who: Node3D) -> Vector3:
+	var at := who.global_position
+	var off := Vector2(keeper.global_position.x - at.x, keeper.global_position.z - at.z)
+	var going: Variant = who.get("going")
+	var way := (going as Vector2) if going is Vector2 else Vector2.ZERO
+	if way.length() > 0.3:
+		way = way.normalized()
+		off -= way * maxf(off.dot(way) + 0.3, 0.0)
+		if off.length() < 0.2:
+			off = way.orthogonal()
+	elif off.length() < 0.2:
+		off = Vector2.RIGHT
+	off = off.normalized() * BY_THEM
+	var to := Vector3(at.x + off.x, at.y, at.z + off.y)
+	_feeler()
+	return to if Terrain.walkable(to.x, to.z) and _skirt.open(keeper.get_world_3d(), at, to) else at
 
 # How much further off will do, if somebody's standing there already: beside them.
 func _beside(spot: Vector3) -> float:
@@ -883,7 +995,8 @@ func _steer(delta: float) -> void:
 				_route.pop_front()
 			keeper.ai_move = Vector2.ZERO
 			return
-		if not step.has("climb") and d <= ARRIVE and _route.size() > 1:
+		if not step.has("climb") and _route.size() > 1 and d <= ARRIVE + _beside(q):
+			# (Or as near as they can get, with somebody stood on it: they stopped there.)
 			_route.pop_front()
 			_last_d = INF
 			continue
@@ -902,7 +1015,8 @@ func _steer(delta: float) -> void:
 	if target != Vector3.INF and _route.size() <= 1 and _task != "fight":
 		# (Nor go to stand under one.)
 		target = _off_the_dead(target)
-	if target == Vector3.INF or Geo.flat_dist(p, target) <= ARRIVE * 0.6 + _beside(target):
+	if target == Vector3.INF or Geo.flat_dist(p, target) <= ARRIVE * 0.6 + _beside(target) + (STAYS_PUT if _put and _route.size() <= 1 else 0.0):
+		_put = true
 		keeper.ai_move = Vector2.ZERO
 		_look_down -= delta
 		if _look_down <= 0.0:
@@ -910,22 +1024,48 @@ func _steer(delta: float) -> void:
 			_step_to = _off_the_dead(p)
 			_step_t = 1.0 if _step_to != p else 0.0
 		return
+	_put = false
 	var to := Vector2(target.x - p.x, target.z - p.z)
-	keeper.ai_move = _round_the_dead(p, to.normalized())
+	_feeler()
+	# (Right up to what they've come to see to.)
+	var left := to.length() - (0.35 if _route.size() <= 1 else 0.0)
+	keeper.ai_move = _skirt.round(keeper.get_world_3d(), p, _round_the_dead(p, to.normalized()), left, delta)
 	keeper.ai_held["sprint"] = _task in ["revive", "lamp"] and to.length() > 6.0
-	# Not getting any closer: sidestep, then as a last resort hop to the waypoint.
+	if _route.size() <= 1 and not (_task in ["revive", "fight"]):
+		keeper.ai_move *= clampf((to.length() - ARRIVE * 0.6) / SLOWS_FROM, SLOWS_TO, 1.0)
+	# Not getting any closer: round it the other way, then as a last resort over it.
 	var dist := to.length()
 	if dist < _last_d - 0.05:
 		_last_d = dist
 		_stuck_t = 0.0
+		_turned = 0
 	else:
 		_stuck_t += delta
-		if _stuck_t > STUCK_TIME:
-			keeper.ai_move = to.normalized().rotated(PI * 0.5 * (1.0 if randf() < 0.5 else -1.0))
-		if _stuck_t > STUCK_TIME * 2.5:
-			keeper.global_position = Vector3(target.x, Terrain.height_at(target.x, target.z) + 0.1, target.z)
-			_stuck_t = 0.0
-			_last_d = INF
+		if _stuck_t > STUCK_TIME * float(_turned + 1):
+			_turned += 1
+			_skirt.other_side()
+			if _route.size() > 1 and _skirt.open(keeper.get_world_3d(), p, _route[1]["p"]):
+				# (Something's standing on the very spot they were to turn at. They needn't.)
+				_route.pop_front()
+				_last_d = INF
+			elif _turned > TRIES:
+				_over_it(p, to)
+
+## How many times they try the other way round something before they climb over it.
+const TRIES := 3
+## No further than this at a time (metres).
+const OVER := 2.2
+
+# Shut in, and there's no way round: up and over it, toward where they're going.
+func _over_it(p: Vector3, to: Vector2) -> void:
+	_turned = 0
+	_stuck_t = 0.0
+	_last_d = INF
+	var far := minf(to.length(), OVER)
+	while far < to.length() and not Terrain.walkable(p.x + to.normalized().x * far, p.z + to.normalized().y * far):
+		far += 0.4
+	var q := Vector2(p.x, p.z) + to.normalized() * minf(far, to.length())
+	keeper.scramble(Vector3(q.x, Terrain.height_at(q.x, q.y) + 0.05, q.y))
 
 ## How far from the nearest part of one lying dead a helper keeps.
 const BODY_CLEAR := 0.45
@@ -942,13 +1082,18 @@ func _off_the_dead(p: Vector3) -> Vector3:
 	return to
 
 # How they go, `way` being straight there: round one of the dead that's in it, not over it;
-# and round anybody standing in it, or coming the other way.
+# and round anybody or anything standing in it, or coming the other way.
 func _round_the_dead(p: Vector3, way: Vector2) -> Vector2:
-	var who := Elbows.in_the_way(keeper, way, 1.7, Elbows.MAN * 1.9)
-	if who != Vector3.INF and _task != "fight":
-		var at := Vector2(who.x - p.x, who.z - p.z)
-		var left := way.cross(at)
-		return way.rotated((-1.0 if left > 0.05 else 1.0) * lerpf(1.1, 0.35, clampf((at.length() - 0.6) / 1.1, 0.0, 1.0)))
+	var who := Elbows.in_the_way(keeper, way, 1.7, Elbows.MAN * 1.9, true) if _task != "fight" else []
+	if not who.is_empty():
+		var at := Vector2(who[0].x - p.x, who[0].z - p.z)
+		var off: float = at.length() - (who[1] - Elbows.MAN)
+		var now := Engine.get_physics_frames()
+		if now > _pass_till:
+			_pass = -1.0 if way.cross(at) > 0.05 else 1.0
+		# (And on that side till they're by.)
+		_pass_till = now + 20
+		return way.rotated(_pass * lerpf(1.1, 0.35, clampf((off - 0.6) / 1.1, 0.0, 1.0)))
 	for e in get_tree().get_nodes_in_group("fallen"):
 		var c := (e as Enemy).rig.ragdoll_centre()
 		var to := Vector2(c.x - p.x, c.z - p.z)
@@ -960,6 +1105,10 @@ func _round_the_dead(p: Vector3, way: Vector2) -> Vector2:
 		var side := -1.0 if by > 0.0 else 1.0
 		return way.rotated(side * lerpf(1.25, 0.25, clampf((to.length() - 0.6) / (ROUND_FROM - 0.6), 0.0, 1.0)))
 	return way
+
+# Which side they're passing somebody on, and till when it stands.
+var _pass := 1.0
+var _pass_till := -1
 
 const ROUND_FROM := 2.2
 const ROUND_BY := 0.9

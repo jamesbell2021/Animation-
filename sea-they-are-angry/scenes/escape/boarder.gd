@@ -154,7 +154,11 @@ func _show_mark() -> void:
 	_mark.scale = Vector3.ONE * (0.7 + 0.3 * k + 0.2 * k * absf(sin(state_t * 8.0)))
 
 func _physics_process(delta: float) -> void:
+	if _off:
+		_gone_in(delta)
+		return
 	super._physics_process(delta)
+	_arms_up(delta)
 	_show_mark()
 
 func fire_size() -> Vector2:
@@ -191,7 +195,9 @@ func _tick_Swim(delta: float) -> void:
 	var k := clampf(state_t / SWIM_TIME, 0.0, 1.0)
 	var to := EscapeMap.slot_point(slot)
 	global_position = _from.lerp(to, smoothstep(0.0, 1.0, k))
-	face(to - _from if k < 0.8 else Vector3(0.0, 0.0, -_side), k >= 0.8)
+	# (Round to her side as it gets there: it was swimming one way on one frame and facing the
+	# other on the next.)
+	face(to - _from if k < 0.75 else Vector3(0.0, 0.0, -_side))
 	velocity = Vector3.ZERO
 	var tall := 1.7 if kind == "bloated" else 1.85
 	var up := smoothstep(UNDER - 0.3, UNDER + 0.5, state_t)
@@ -212,12 +218,23 @@ func _enter_Climb() -> void:
 		if rig.has_clip("climb"):
 			var natural := float(rig.clips.get("climb", {}).get("rise", 0.9)) / maxf(rig.clip_length("climb"), 0.1)
 			rig.activity("climb", clampf(1.4 / climb_time / maxf(natural, 0.05), 0.3, 2.0))
-		else:
-			# The bloated has no climbing clip: arms up over the rail.
-			rig.layer("upper_arm.L", Vector3(-2.5, 0.0, -0.2))
-			rig.layer("upper_arm.R", Vector3(-2.5, 0.0, 0.2))
-			rig.layer("forearm.L", Vector3(-0.4, 0.0, 0.0))
-			rig.layer("forearm.R", Vector3(-0.4, 0.0, 0.0))
+
+# The bloated has no climbing clip: its arms go up over the rail, and down again once it's
+# aboard. (They were there on one frame and at its sides on the next.)
+func _arms_up(delta: float) -> void:
+	if rig == null or not rig.has_clips() or rig.has_clip("climb"):
+		return
+	var want := 1.0 if state == &"Climb" else 0.0
+	if want == 0.0 and _arms_k <= 0.0:
+		return
+	_arms_k = move_toward(_arms_k, want, delta * 2.8)
+	var k := smoothstep(0.0, 1.0, _arms_k)
+	for side: float in [-1.0, 1.0]:
+		var s := "L" if side < 0.0 else "R"
+		rig.layer("upper_arm." + s, Vector3(-2.5, 0.0, 0.2 * side) * k)
+		rig.layer("forearm." + s, Vector3(-0.4, 0.0, 0.0) * k)
+
+var _arms_k := 0.0
 
 func _tick_Climb(_delta: float) -> void:
 	velocity = Vector3.ZERO
@@ -230,7 +247,7 @@ func _tick_Climb(_delta: float) -> void:
 	var pulls := 4.0
 	var k: float = (floor(_climb * pulls) + smoothstep(0.0, 1.0, fmod(_climb * pulls, 1.0))) / pulls
 	_hang(lerpf(low, high, k))
-	_visual.position.z = _side * 0.12 * (1.0 - k)
+	_visual.position.z = _side * 0.12 * (1.0 - k) * smoothstep(0.0, 0.3, state_t)
 	if _climb >= 1.0:
 		change_state(&"Board")
 
@@ -239,8 +256,6 @@ func _enter_Board() -> void:
 	Audio.sfx("creak", global_position, 0.0, 0.2)
 	if rig != null and rig.has_clips():
 		rig.activity("")
-		for b in ["upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R"]:
-			rig.layer(b, Vector3.ZERO)
 
 func _tick_Board(_delta: float) -> void:
 	velocity = Vector3.ZERO
@@ -319,6 +334,14 @@ func _tick_Aboard(delta: float) -> void:
 	face(dir)
 	velocity = dir * speed * speed_mult
 	_stay_aboard(delta)
+
+# On her deck, and not in the wheelhouse.
+func _room_at(at: Vector3) -> Vector3:
+	return EscapeMap.nearest_walkable(at)
+
+# (It's her deck they're on.)
+func _keep_feet(_delta: float) -> void:
+	pass
 
 # Its next step stays on her deck: slide along the bulwark or the wheelhouse.
 func _stay_aboard(delta: float) -> void:
@@ -412,6 +435,11 @@ func flee() -> void:
 	if clinging():
 		_drop_off()
 		return
+	if rig != null and rig.is_ragdoll():
+		# (Down already: that's the end of it, where it lies.)
+		hp = 0
+		_ragdoll_corpse()
+		return
 	change_state(&"Flee")
 
 func _enter_Flee() -> void:
@@ -420,25 +448,29 @@ func _enter_Flee() -> void:
 	remove_from_group("enemies")
 	collision_layer = 0
 	collision_mask = 0
-	if rig != null and rig.is_ragdoll():
-		rig.get_up(0.05)
+	_solid_again = 0
 
-func _tick_Flee(_delta: float) -> void:
+## How fast it turns to go (rad/s).
+const FLEE_TURN := 13.0
+
+func _tick_Flee(delta: float) -> void:
 	velocity = Vector3.ZERO
 	var k := clampf(state_t / 0.7, 0.0, 1.0)
 	var side := EscapeMap.side_of(_from)
 	var to := Vector3(_from.x, Terrain.SEA_LEVEL - 1.5, side * (EscapeMap.CLIMB_OUT + 0.8))
 	global_position = _from.lerp(to, k) + Vector3(0.0, sin(k * PI) * 1.4, 0.0)
-	face(Vector3(0.0, 0.0, side), true)
+	# (It turns as it goes: it had been facing the other way the frame before.)
+	rotation.y = rotate_toward(rotation.y, 0.0 if side < 0.0 else PI, delta * FLEE_TURN)
 	if k >= 1.0:
-		FX.splash(get_parent(), Vector3(to.x, Terrain.SEA_LEVEL, to.z), 1.2)
-		Audio.sfx("splash", to, 0.0, 0.1)
+		_splash_in(to)
 		hp = 0
 		queue_free()
 
 # Lets go of her side and drops back into the sea, unhurt (the light at the end).
 func _drop_off() -> void:
 	hp = 0
+	if _mark != null:
+		_mark.visible = false
 	remove_from_group("enemies")
 	collision_layer = 0
 	collision_mask = 0
@@ -476,6 +508,9 @@ func _knock_off(from_dir: Vector3, source: Node, amount: int, overboard: bool = 
 		return
 	_off = true
 	hp = 0
+	# (Nothing there to point at now. It had gone on pointing for as long as the body lasted.)
+	if _mark != null:
+		_mark.visible = false
 	var out := Vector3(0.0, 0.0, EscapeMap.side_of(global_position))
 	if source != null:
 		FX.spray(get_parent(), global_position + Vector3(0.0, 1.0, 0.0), from_dir if from_dir != Vector3.ZERO else out, Color(0.55, 0.65, 0.45))
@@ -490,12 +525,36 @@ func _knock_off(from_dir: Vector3, source: Node, amount: int, overboard: bool = 
 	if escape != null:
 		escape.call("knocked_off", self, overboard)
 	Events.enemy_killed.emit(self)
-	var at := Vector3(global_position.x, Terrain.SEA_LEVEL, global_position.z + out.z * (1.2 if overboard else 0.4))
-	var parent := get_parent()
-	get_tree().create_timer(0.45 if overboard else 0.3).timeout.connect(func() -> void:
-		if is_instance_valid(parent) and parent.is_inside_tree():
-			FX.splash(parent, at, 1.3)
-			Audio.sfx("splash", at, 0.0, 0.15))
-	var push := out * 5.0 + Vector3(0.0, 3.0 if overboard else 1.5, 0.0)
+	if rig != null:
+		rig.fall_clear()
+		if overboard:
+			# Up and over her rail, head first.
+			rig.tumble(Vector3(out.z * TIPS_OVER, 0.0, 0.0))
+	var push := out * (4.0 if overboard else 3.6) + Vector3(0.0, 4.2 if overboard else 1.3, 0.0)
 	if rig == null or not _ragdoll_corpse(push):
 		queue_free()
+		return
+	set_physics_process(true)
+
+# Off her, and limp: a splash where it goes in, and then the sea has it. It's left astern as
+# she goes on, and under in a moment.
+const SINKS := 0.6
+var _in_sea := false
+
+func _gone_in(delta: float) -> void:
+	var c := rig.ragdoll_centre()
+	if c.y > Terrain.SEA_LEVEL + (float(escape.call("sea_height", c.x, c.z)) if escape != null else 0.0) + 0.1:
+		return
+	if not _in_sea:
+		_in_sea = true
+		_splash_in(c)
+	rig.sweep_off(Vector3(-float(escape.get("speed")) if escape != null else 0.0, -SINKS, 0.0), 1.0 - exp(-5.0 * delta))
+
+# (The water it throws up goes astern with the rest of it.)
+func _splash_in(at: Vector3) -> void:
+	var on: Node = escape.get("world") if escape != null else get_parent()
+	FX.plunge(on, Vector3(at.x, Terrain.SEA_LEVEL, at.z))
+	Audio.sfx("splash", at, 0.0, 0.15)
+
+## How fast one that's put over the rail goes over (rad/s).
+const TIPS_OVER := 5.0

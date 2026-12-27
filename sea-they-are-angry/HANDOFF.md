@@ -51,14 +51,14 @@ On a fresh clone, run `./play.sh` (or `play.bat`) or open the project in the edi
 
 ```
 godot --headless --quit --path sea-they-are-angry          # does it load
-GODOT=/path/to/godot sea-they-are-angry/tests/run_all.sh   # every test: 45 slices, both LAN tests, a whole run at 20x
+GODOT=/path/to/godot sea-they-are-angry/tests/run_all.sh   # every test: 52 slices, both LAN tests, a whole run at 20x
 GODOT=/path/to/godot sea-they-are-angry/tests/run_all.sh horde talk    # only those slices
 godot --headless --path sea-they-are-angry --script res://tests/slice_talk.gd    # one by hand (it uses your own saves)
 ```
 
 `run_all.sh` wants Linux; it gives each test a save folder of its own and runs three at a time (about a quarter of an hour on four cores). By hand, run them one at a time, because they share `user://run.json`. On Windows use `Godot_v4.3-stable_win64_console.exe` in place of `godot`. The holm, survival, research and camp-raid tests reach the camp's classes only through the scene, never by name: `--script` compiles whatever a test names before the autoloads exist, and that left a camp script unusable. The older seven turn the helper keepers off (`Players.helpers = false`) because they script every keeper themselves; `slice_holm.gd` covers the holm, the bridge, the split screen and the helpers. For balance, `tools/playtest.gd` plays several nights with a bot and prints a line per night (see README). `slice_behaviour.gd` covers every item of the slice's verify list, from W moving up-screen to New Run restarting at night 1.
 
-One intermittent failure to know about: in one of seven full runs on 2026-11-01, `slice_holm.gd`'s keeper stalled at the holm end of the rope bridge (x 28.07) instead of walking on to the camp gate. It didn't happen in six re-runs, in eight walks under different winds, or in 24 more walks from different starting offsets and moments of the bridge's sway (2026-11-09). If it happens in play, a keeper may catch on the seam where the bridge's deck meets the holm's clifftop (the deck's collision is a concave surface rebuilt every physics step in `rope_bridge.gd`).
+The game can also look for its own faults: `godot --headless --fixed-fps 60 --path sea-they-are-angry --script res://tools/scan_jumps.gd` with `MODE=hold|town|rock|escape W=<wave or night> SECS=60 SEED=<n>` plays it by itself and lists every head, hand, hip and knee that went further, turned further or shook more in a frame than a body can (`TELL=3` prints the frames round the first three of each). It should list next to nothing in the story and only blows landing in Hold the Town. Run it after touching anything that moves. (The keeper that now and then stalled at the holm end of the rope bridge was a crease in the ground 4 cm high: `Player._step_up`.)
 
 Two kinds of console noise are expected and harmless:
 

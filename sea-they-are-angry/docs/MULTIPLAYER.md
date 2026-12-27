@@ -33,6 +33,12 @@ How it's carried (`autoload/horde_net.gd`):
   twice a second, and one-off things (a crate, a bomb, a level, the end) reliably;
 - a hundred and fifty creatures are about 20 kB a second to each player.
 
+In the story the host has the creatures' minds too, and sends for each one where it is, which
+way it faces and **what it's doing**: the state, the clip and the clip's speed
+(`Enemy.net_snap`). So a Bloated swelling and a crab's claw going up are seen on every screen
+in time to be dodged. What's sent changes from version to version, which is why every machine
+must have the same one.
+
 ## Steam
 
 Not in yet, and it cannot be finished without things only the game's owner has:

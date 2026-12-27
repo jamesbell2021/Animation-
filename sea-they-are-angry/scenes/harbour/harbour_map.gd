@@ -372,13 +372,56 @@ static var hulls: Array = []
 ## The ground under the quay's furniture (HarbourProps.firm): walked round, but no wall. A
 ## shot goes over a bench, and so does whatever's been kicked.
 static var furniture: Array = []
+## And every other solid thing that stands about (the lamp posts, a crate, the light's own
+## tower). The way across keeps off them where there's room to.
+static var posts: Array = []
+## What a step by one of them costs, against one in the open.
+const BY_A_POST := 8.0
 
 ## A new town's being built.
 static func start_over() -> void:
 	extra_solids = []
 	hulls = []
 	furniture = []
+	posts = []
 	reset_nav()
+
+## The town's built: see what stands about in it.
+static func look_about(town: Node) -> void:
+	posts = []
+	for b: StaticBody3D in town.find_children("*", "StaticBody3D", true, false):
+		if b.collision_layer & 5 == 0 or b.name == &"Ground":
+			continue
+		for cs in b.get_children():
+			if not cs is CollisionShape3D or cs.disabled:
+				continue
+			var half := _half(cs.shape)
+			if half == Vector3.ZERO:
+				continue
+			var box: AABB = cs.global_transform * AABB(-half, half * 2.0)
+			var mid := box.get_center()
+			var on := height_at(mid.x, mid.z)
+			if box.end.y > on + 0.25 and box.position.y < on + 1.6:
+				posts.append(Rect2(box.position.x, box.position.z, box.size.x, box.size.z))
+	reset_nav()
+
+# Half a shape's size each way (nothing for the kinds nothing here's made of).
+static func _half(shape: Shape3D) -> Vector3:
+	if shape is BoxShape3D:
+		return shape.size * 0.5
+	if shape is CylinderShape3D or shape is CapsuleShape3D:
+		return Vector3(shape.radius, shape.height * 0.5, shape.radius)
+	if shape is SphereShape3D:
+		return Vector3.ONE * shape.radius
+	return Vector3.ZERO
+
+# Whether somebody crossing this cell, from side to side or up and down it, would walk into
+# one of the posts.
+static func _by_a_post(p: Vector2) -> bool:
+	for r: Rect2 in posts:
+		if r.grow_individual(0.45, CELL * 0.5, 0.45, CELL * 0.5).has_point(p) or r.grow_individual(CELL * 0.5, 0.45, CELL * 0.5, 0.45).has_point(p):
+			return true
+	return false
 
 static func reset_nav() -> void:
 	_keepers = null
@@ -425,6 +468,8 @@ static func _grid(for_creatures: bool) -> AStarGrid2D:
 			if ok and (_blocked(p.x, p.y) or _under(furniture, p.x, p.y, 0.45)):
 				ok = false
 			g.set_point_solid(Vector2i(i, j), not ok)
+			if ok and _by_a_post(p):
+				g.set_point_weight_scale(Vector2i(i, j), BY_A_POST)
 	return g
 
 static func _cell(g: AStarGrid2D, p: Vector2) -> Vector2i:
@@ -473,7 +518,48 @@ static func path(from: Vector3, to: Vector3, for_creatures: bool) -> Array[Vecto
 		out.append(Vector3(raw[i].x, height_at(raw[i].x, raw[i].y), raw[i].y))
 	if out.size() > 1:
 		out.pop_front()
+	# (To where they're going, and not to the middle of its square and back.)
+	if not out.is_empty() and b == Vector2i(((Vector2(to.x, to.z) - NAV_RECT.position) / CELL).floor()):
+		out[-1] = Vector3(to.x, height_at(to.x, to.z), to.z)
+	return _straighten(g, from, out)
+
+# Straight across wherever it's open: the squares are how the way was found, and not how
+# anybody walks. (They went in eighths of a turn, like men on a board.)
+static func _straighten(g: AStarGrid2D, from: Vector3, way: Array[Vector3]) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	var at := from
+	var i := 0
+	while i < way.size():
+		while i + 1 < way.size() and _open(g, at, way[i + 1]):
+			i += 1
+		out.append(way[i])
+		at = way[i]
+		i += 1
 	return out
+
+# Nothing between the two: every square a body's width of the line goes over is open, and
+# none of them is up against a post.
+static func _open(g: AStarGrid2D, p: Vector3, q: Vector3) -> bool:
+	var a := Vector2(p.x, p.z) - NAV_RECT.position
+	var b := Vector2(q.x, q.z) - NAV_RECT.position
+	var far := a.distance_to(b)
+	if far < 0.01:
+		return true
+	var way := (b - a) / far
+	var wide := way.orthogonal() * 0.4
+	var here := Vector2i((a / CELL).floor())
+	var there := Vector2i((b / CELL).floor())
+	var all := Rect2i(Vector2i.ZERO, g.region.size)
+	var n := ceili(far / 0.35)
+	for i in n + 1:
+		var on := a + way * (far * float(i) / float(n))
+		for side: Vector2 in [on, on + wide, on - wide]:
+			var c := Vector2i((side / CELL).floor())
+			if c == here or c == there:
+				continue
+			if not all.has_point(c) or g.is_point_solid(c) or g.get_point_weight_scale(c) > 1.0:
+				return false
+	return true
 
 ## A creature's way back to the sea: the nearest landing's foot.
 static func path_to_sea(from: Vector3) -> Array[Vector3]:

@@ -70,10 +70,17 @@ var sim: PhysicalBoneSimulator3D
 var flying := false
 ## Called each time the skeleton has been put where the physics says (for hair and rags).
 var after := Callable()
+## Getting up: how far it has gone from how it lay to how its clip has it (0 to 1).
+var up := 0.0
 
 var _skeleton: Skeleton3D
 var _joints: Array[Joint] = []
+var _clip: Clip
 var _lengths: Lengths
+# How the clip has each bone, for one on its way up; and the ways round it's going.
+var _clip_turn: Array[Quaternion] = []
+var _clip_at := PackedVector3Array()
+var _ways := Turns.new()
 var _t := 0.0
 var _hold := LET_GO
 var _still := 0.0
@@ -100,8 +107,25 @@ class Joint:
 	var share := 0.5
 	var stiff := 0.0
 
+# On the way up, keeps what the clip says before the physics has its say.
+class Clip extends SkeletonModifier3D:
+	var of: Limp
+
+	func _process_modification() -> void:
+		var sk := get_skeleton()
+		if sk == null or of == null or of.up <= 0.0:
+			return
+		var n := sk.get_bone_count()
+		of._clip_turn.resize(n)
+		of._clip_at.resize(n)
+		for i in n:
+			of._clip_turn[i] = sk.get_bone_pose_rotation(i)
+			of._clip_at[i] = sk.get_bone_pose_position(i)
+
 # Keeps the bones as long as they are: a joint pulled apart in the physics is never seen as a
-# limb drawn out like dough.
+# limb drawn out like dough. And the first of them, which carries the rest, the size it's
+# drawn at (the physics knows nothing of that: a keeper was a sixth bigger lying down than
+# standing up) and where it is.
 class Lengths extends SkeletonModifier3D:
 	var of: Limp
 	var bones := PackedInt32Array()
@@ -113,12 +137,81 @@ class Lengths extends SkeletonModifier3D:
 			return
 		for i in bones.size():
 			sk.set_bone_pose_position(bones[i], at[i])
-		if of != null and of.after.is_valid():
+		if of == null:
+			return
+		of.put_root(sk)
+		if of.up > 0.0:
+			of._go_up(sk)
+		if of.after.is_valid():
 			of.after.call()
+
+# So much of the way from how it lies to how its clip has it. (The engine would do this, by
+# the skeleton's `influence`, but takes the shorter way round every frame: Turns.)
+func _go_up(sk: Skeleton3D) -> void:
+	if _clip_turn.size() != sk.get_bone_count():
+		return
+	for i in _clip_turn.size():
+		sk.set_bone_pose_rotation(i, _ways.between(i, sk.get_bone_pose_rotation(i), _clip_turn[i], up))
+		sk.set_bone_pose_position(i, sk.get_bone_pose_position(i).lerp(_clip_at[i], up))
+
+## The ground now and then has one part of a body out from under it sideways, a foot at a
+## time: nobody's middle goes further than it was going, and this much, in a tick (metres).
+const SHOVED := 0.05
+var _root := -1
+var _was := Vector3.INF
+# On its way up, its owner has been stood somewhere else since the physics last put the bones
+# where it says (a tick ago): when that was (Engine.get_physics_frames).
+var _moved_at := -1
+
+## Its owner's been stood somewhere else, to get up from where it lies.
+func moved() -> void:
+	_moved_at = Engine.get_physics_frames()
+
+## (Lengths, each time the skeleton's drawn.) It lies where it lies, whatever its owner does.
+## The physics puts the bones by where their owner is a tick before they're drawn: as it
+## followed the body along it was ahead of itself, turned round it was somewhere else
+## altogether for a frame, and so was every one that got up. (Halfway up, it's as much where
+## the clip has it as where it lay, and only that first frame's put right.)
+func put_root(sk: Skeleton3D) -> void:
+	if _root < 0 or parts.is_empty():
+		return
+	sk.set_bone_pose_scale(_root, Vector3.ONE)
+	if _moved_at >= 0 or up < 0.001:
+		var p := sk.get_bone_parent(_root)
+		var over := sk.global_transform * (sk.get_bone_global_pose(p) if p >= 0 else Transform3D.IDENTITY)
+		var own := over.affine_inverse() * (parts[0].global_transform * parts[0].body_offset.affine_inverse())
+		sk.set_bone_pose_position(_root, own.origin)
+		sk.set_bone_pose_rotation(_root, own.basis.get_rotation_quaternion())
+
+# Its middle no further on than it was going.
+func _hold_root(delta: float) -> void:
+	if Engine.get_physics_frames() != _moved_at:
+		_moved_at = -1
+	var pb := parts[0]
+	var at := pb.global_position
+	if _was != Vector3.INF:
+		var by := at - _was
+		var fair := pb.linear_velocity.length() * delta * 1.5 + SHOVED
+		if by.length() > fair:
+			at = _was + by.limit_length(fair)
+			pb.global_position = at
+	_was = at
+
+## What it's stopped by: the ground, and what's built.
+var touches := 1 | 4
+
+## From now on, stopped by these (0: by nothing).
+func touch(what: int) -> void:
+	touches = what
+	for pb: PhysicalBone3D in parts:
+		pb.collision_mask = what
 
 ## Hang the parts on the skeleton, as it stands now.
 func build(skeleton: Skeleton3D) -> void:
 	_skeleton = skeleton
+	_clip = Clip.new()
+	_clip.of = self
+	skeleton.add_child(_clip)
 	sim = PhysicalBoneSimulator3D.new()
 	skeleton.add_child(sim)
 	_lengths = Lengths.new()
@@ -153,7 +246,7 @@ func build(skeleton: Skeleton3D) -> void:
 		pb.add_child(col)
 		pb.mass = mass * float(WEIGHTS.get(part, WEIGHT_ELSE))
 		pb.collision_layer = LAYER
-		pb.collision_mask = 1 | 4
+		pb.collision_mask = touches
 		pb.friction = 0.9
 		pb.linear_damp = 0.1
 		pb.angular_damp = 1.2
@@ -163,6 +256,8 @@ func build(skeleton: Skeleton3D) -> void:
 		PhysicsServer3D.body_set_param(pb.get_rid(), PhysicsServer3D.BODY_PARAM_INERTIA, Vector3.ONE * pb.mass * broad * broad)
 		bodies[bn] = pb
 		parts.append(pb)
+		if _root < 0:
+			_root = i
 		if on != "":
 			_joints.append(_joint(bn, on, spec))
 			_lengths.bones.append(i)
@@ -208,16 +303,65 @@ func _hangs_on(i: int) -> String:
 
 ## Let it go: it carries on the way it was going (m/s), as bent as it was.
 func start(going: Vector3 = Vector3.ZERO) -> void:
-	sim.influence = 1.0
+	up = 0.0
 	sim.physical_bones_start_simulation()
 	_t = 0.0
 	_hold = LET_GO
 	_still = 0.0
+	_was = Vector3.INF
 	_mean = going
 	for pb in parts:
 		pb.linear_velocity = going
 	for j in _joints:
 		j.first = (_turn_of(j.on) * j.rest).inverse() * _turn_of(j.part)
+	_find_through()
+
+# What a part was in, or the far side of, as it went limp (a hand in a wall, an arm over a
+# rail): [part, that]. It isn't stopped by it till it's been drawn back out. Pushed out of it,
+# it was half a metre off in a frame; caught on the far side, the whole of it hung there from
+# one hand and shook.
+var _through: Array = []
+var _looks := 0
+const LOOK_EVERY := 4
+
+func _find_through() -> void:
+	_let_through()
+	if touches == 0 or parts.size() < 2 or not parts[0].is_inside_tree():
+		return
+	# (Never the ground it's over: it would go down through that.)
+	var mid := parts[0].global_position
+	var under := _hits(mid, mid + Vector3(0.0, -4.0, 0.0))
+	for i in range(1, parts.size()):
+		var o := _hits(mid, parts[i].global_position)
+		if o != null and o != under:
+			parts[i].add_collision_exception_with(o)
+			_through.append([parts[i], o])
+
+func _look_through() -> void:
+	_looks += 1
+	if _looks % LOOK_EVERY != 0:
+		return
+	var mid := parts[0].global_position
+	for i in range(_through.size() - 1, -1, -1):
+		var pb: PhysicalBone3D = _through[i][0]
+		if not is_instance_valid(_through[i][1]):
+			_through.remove_at(i)
+		elif _hits(mid, pb.global_position) != _through[i][1]:
+			pb.remove_collision_exception_with(_through[i][1])
+			_through.remove_at(i)
+
+func _let_through() -> void:
+	for w: Array in _through:
+		if is_instance_valid(w[0]) and is_instance_valid(w[1]):
+			(w[0] as PhysicalBone3D).remove_collision_exception_with(w[1])
+	_through.clear()
+
+# The first solid thing between here and there, or null.
+func _hits(from: Vector3, to: Vector3) -> Node:
+	if from.is_equal_approx(to):
+		return null
+	var hit := parts[0].get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, touches))
+	return hit["collider"] as Node if hit else null
 
 ## What it weighs altogether: a blow of this much (kg·m/s) for every metre a second it's to
 ## be sent off at.
@@ -279,6 +423,17 @@ func steer(v: Vector3, hold: float = 1.0) -> void:
 	var by := (v - going()) * hold
 	for pb in parts:
 		pb.linear_velocity += by
+
+## All of it somewhere else, as it lies, and going this way (m/s): what the sea's had, a wave
+## throws back.
+func carry_to(at: Vector3, v: Vector3) -> void:
+	var by := at - middle()
+	for pb in parts:
+		pb.global_position += by
+		pb.linear_velocity = v
+		pb.angular_velocity *= 0.3
+	_was = Vector3.INF
+	_still = 0.0
 
 ## How fast its middle is going.
 func going() -> Vector3:
@@ -349,19 +504,31 @@ func rising(clips: Dictionary, size: float = 1.0) -> Dictionary:
 	return {"clip": clip, "facing": d, "root": Vector3(root.x, hips.y, root.z)}
 
 ## Stop it as it lies: the skeleton keeps the pose it has come to, and the weights go. (What
-## was playing on the skeleton must be stopped first, or it'll have it back.)
+## was playing on the skeleton must be stopped first, or it'll have it back.) Half up again,
+## it's the pose it has got to, between the limp one and its clip's.
 func freeze() -> void:
 	if _skeleton != null and is_instance_valid(_skeleton):
 		var here := _skeleton.global_transform.affine_inverse()
+		var share := 1.0 - clampf(up, 0.0, 1.0)
+		var own_turn: Array[Quaternion] = []
+		var own_at := Vector3.ZERO
 		for k in parts.size():
 			var pb := parts[k]
 			var i := _skeleton.find_bone(pb.bone_name)
 			var p := _skeleton.get_bone_parent(i)
+			own_turn.append(_skeleton.get_bone_pose_rotation(i))
 			var over := _skeleton.get_bone_global_pose(p) if p >= 0 else Transform3D.IDENTITY
 			var own := over.affine_inverse() * (here * pb.global_transform * pb.body_offset.affine_inverse())
 			_skeleton.set_bone_pose_rotation(i, own.basis.get_rotation_quaternion())
 			if k == 0:
+				own_at = _skeleton.get_bone_pose_position(i)
 				_skeleton.set_bone_pose_position(i, own.origin)
+		if share < 1.0:
+			for k in parts.size():
+				var i := _skeleton.find_bone(parts[k].bone_name)
+				_skeleton.set_bone_pose_rotation(i, _ways.between(i, _skeleton.get_bone_pose_rotation(i), own_turn[k], up))
+				if k == 0:
+					_skeleton.set_bone_pose_position(i, own_at.lerp(_skeleton.get_bone_pose_position(i), share))
 	free_parts()
 
 ## Whether it has been lying still for a while.
@@ -383,6 +550,10 @@ static func _turn_vector(q: Quaternion) -> Vector3:
 func step(delta: float) -> void:
 	_t += delta
 	var n := parts.size()
+	if n > 0:
+		_hold_root(delta)
+		if not _through.is_empty():
+			_look_through()
 	var turns: Array[Quaternion] = []
 	var spins := PackedVector3Array()
 	var speeds := PackedVector3Array()
@@ -466,6 +637,10 @@ func free_parts() -> void:
 		sim.physical_bones_stop_simulation()
 		sim.queue_free()
 	sim = null
+	if _clip != null and is_instance_valid(_clip):
+		_clip.of = null
+		_clip.queue_free()
+	_clip = null
 	if _lengths != null and is_instance_valid(_lengths):
 		_lengths.of = null
 		_lengths.queue_free()

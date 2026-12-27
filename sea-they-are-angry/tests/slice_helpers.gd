@@ -225,5 +225,58 @@ func _go() -> void:
 	check(p.arsenal.take_from_helper("shotgun") and p.arsenal.carries("shotgun") and not h.arsenal.carries("shotgun") and h.arsenal.weapon != "shotgun", "the person asks for the shotgun a helper has: it changes hands")
 	check(not h.arsenal.take_from_helper("shotgun"), "a helper never takes it back from a person that way")
 
+	# ---- somebody down, and the helpers up at the lights ----
+	# (They stayed there. In the camp, whoever it was lay under the tower till the dawn.)
+	p.leave_light()
+	p.arsenal.select("hook")
+	Cyc._enter(Cyc.Phase.NIGHT)
+	Cyc.running = false
+	await _clear()
+	var w: Player = main.players[2]
+	var tower = null
+	for l in get_nodes_in_group("searchlights"):
+		if l.is_lit():
+			tower = l
+			break
+	check(tower != null, "a searchlight lit in the camp")
+	if tower != null:
+		# (Its ladder's top, where they'd stand to work it.)
+		var stand: Vector3 = w.get_node("KeeperAI")._ladder_top(tower)
+		w.global_position = stand + Vector3(0.0, 0.1, 0.0)
+		w.man(tower)
+		if not h.operating:
+			h.global_position = lamp.lighthouse.global_position + Vector3(2.0, 0.0, 3.4)
+			h.lamp = lamp
+			h._toggle_operate()
+		for i in 400:
+			await _wait(1)
+			if h.operating:
+				break
+		check(w.manning == tower and h.operating, "the camp's keeper at a searchlight, the other at the lamp")
+		p.global_position = Vector3(48.0, 1.5, 4.0)
+		await _wait(3)
+		p.take_damage(500)
+		var up := false
+		for i in 1500:
+			await physics_frame
+			if not p.downed:
+				up = true
+				break
+		check(up, "somebody goes down in the camp: the one on the searchlight comes down to them")
+		check(h.operating and lamp.operator == h, "and the one at the lamp, much further off, stays at it")
+
+		# From one tower to another, at the same height: not straight across, through the air.
+		var other = null
+		for l in get_nodes_in_group("searchlights"):
+			if l != tower and l.global_position.distance_to(tower.global_position) > 12.0:
+				other = l
+				break
+		var mind = w.get_node("KeeperAI")
+		mind._feeler()
+		for from: Vector3 in [stand, Vector3(tower.global_position.x, stand.y, tower.global_position.z)]:
+			var way: Array = load("res://scenes/util/keeper_nav.gd").route(from, mind._ladder_top(other), func(a: Vector3, b: Vector3): return mind._skirt.open(w.get_world_3d(), a, b))
+			var climbs := way.filter(func(step: Dictionary): return step.has("climb")).size()
+			check(climbs == 2 and way[0].has("climb") and way[0]["p"].distance_to(stand) < 0.6, "from one watch tower to another: down its ladder, across and up (%d ladders)" % climbs)
+
 	print("\n%s" % ("ALL PASS" if fails == 0 else "%d FAILED" % fails))
 	quit(1 if fails > 0 else 0)

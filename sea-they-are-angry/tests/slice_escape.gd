@@ -205,6 +205,26 @@ func _go() -> void:
 	esc.add_child(arrow)
 	check(await _until(func(): return b3.hp <= 0, 60), "and an arrow knocks it off")
 	check(root.get_node("Achievements").so_far("knocked") >= ach_knocked + 3, "three more towards \"Not on this boat\"")
+	# Off her side, or off her deck with the boathook, it's into the sea: clear of her rail
+	# and her side, and not hung there by a hand.
+	for how: Array in [[&"Climb", "up her side"], [&"Aboard", "on her deck"]]:
+		var o: Boarder = esc.spawn_boarder("drowned", 10)
+		o.state_t = 99.0
+		await _wait(2)
+		o.change_state(&"Climb")
+		if how[0] == &"Aboard":
+			o.state_t = 99.0
+			await _until(func(): return o.aboard(), 200)
+			# (In off the rail, as it is when a keeper gets to it.)
+			o.global_position = EscapeMap.nearest_walkable(o.global_position)
+		else:
+			await _wait(100)
+		var out := Vector3(0.0, 0.0, EscapeMap.side_of(o.global_position))
+		o.take_damage(200, out, p)
+		var wet: bool = await _until(func(): return not is_instance_valid(o) or o._in_sea, 150)
+		var c := o.rig.ragdoll_centre() if is_instance_valid(o) and o.rig != null else Vector3.INF
+		check(wet and c != Vector3.INF and c.y < Terrain.SEA_LEVEL + 0.8 and EscapeMap.into_hull(c, 0.0) <= 0.0,
+			"struck %s, it goes into the sea beside her (at %.1f, %.1f, %.1f)" % [how[1], c.x, c.y, c.z])
 	# One that gets aboard goes for the seven.
 	p.global_position = Vector3(-4.6, EscapeMap.DECK_Y + 0.05, 0.0)
 	var b4: Boarder = esc.spawn_boarder("drowned", 9)

@@ -196,11 +196,12 @@ def shuffle_cycle(b, g):
 
 # ---------------------------------------------------------------- arm-led actions
 
-def keyed_upper(b, keys, seconds, legs=None, two_hands=False):
+def keyed_upper(b, keys, seconds, legs=None, two_hands=False, overhead=False):
     """Arm-led actions on a standing body: the right hand to a wrist point (scaled to the
     body), the tool along a direction, the trunk turning into it. Keys: lean, twist, wrist,
     dir, lf (how far the left arm goes out for balance), and optionally sink (the knees
-    give) and step (the hips go forward into the blow)."""
+    give) and step (the hips go forward into the blow). `overhead`: the tool goes over the
+    shoulder (Body.tool)."""
     scale = scale_of(b)
 
     def pose(t):
@@ -212,7 +213,7 @@ def keyed_upper(b, keys, seconds, legs=None, two_hands=False):
         b.trunk(spine=(k["lean"] * 0.4, 0.0, k["twist"] * 0.33), chest=(k["lean"] * 0.3, 0.0, k["twist"] * 0.37))
         w = Vector(k["wrist"]) * scale
         b.arm_to("R", w, pole=b.sk.W["chest"] @ Vector((-0.8, 0.6, -0.3)))
-        b.tool("R", Vector(k["dir"]))
+        b.tool("R", Vector(k["dir"]), overhead=overhead)
         # The lantern arm goes out for balance as the blow comes round.
         b.arm_swing("L", 10.0 + 10.0 * lf, 14.0 + 16.0 * lf, 35.0 + 20.0 * lf)
         b.hand_world("L", body_q(-6.0 * lf, 0.0, 0.0))
@@ -267,7 +268,7 @@ def swing3(b):
         (0.3, {"lean": 27.0, "twist": 14.0, "wrist": (-0.1, -0.54, 0.9), "dir": (0.1, -0.84, -0.54), "lf": 0.9, "step": 1.1, "sink": 2.4}),
         (SWING3_TIME, dict(CARRY_KEY, sink=0.0)),
     ]
-    return keyed_upper(b, keys, SWING3_TIME)
+    return keyed_upper(b, keys, SWING3_TIME, overhead=True)
 
 
 def flare(b):
@@ -354,13 +355,15 @@ def hammer(b):
     down hard to land at 65% of the cycle, a small rebound. The keeper stands square to
     the work, knees bent, the left hand steadying it."""
     scale = scale_of(b)
+    # `d`: how far down from level the hammer points (- up, and over past 90). It came down
+    # through half a circle in the one frame.
     keys = [
-        (0.00, {"w": (-0.2, -0.4, 0.9), "d": (0.0, -0.6, -0.8), "lean": 16.0}),
-        (0.30, {"w": (-0.24, -0.18, 1.32), "d": (-0.1, 0.25, 0.97), "lean": 6.0}),
-        (0.55, {"w": (-0.24, -0.12, 1.42), "d": (-0.1, 0.55, 0.83), "lean": 4.0}),
-        (0.65, {"w": (-0.18, -0.5, 0.82), "d": (0.0, -0.55, -0.83), "lean": 20.0}),
-        (0.78, {"w": (-0.19, -0.47, 0.86), "d": (0.0, -0.75, -0.66), "lean": 18.0}),
-        (1.00, {"w": (-0.2, -0.4, 0.9), "d": (0.0, -0.6, -0.8), "lean": 16.0}),
+        (0.00, {"w": (-0.2, -0.4, 0.9), "d": 53.0, "lean": 16.0}),
+        (0.28, {"w": (-0.25, -0.2, 1.32), "d": -95.0, "lean": 6.0}),
+        (0.40, {"w": (-0.24, -0.12, 1.42), "d": -122.0, "lean": 4.0}),
+        (0.65, {"w": (-0.18, -0.5, 0.82), "d": 56.0, "lean": 20.0}),
+        (0.78, {"w": (-0.19, -0.47, 0.86), "d": 42.0, "lean": 18.0}),
+        (1.00, {"w": (-0.2, -0.4, 0.9), "d": 53.0, "lean": 16.0}),
     ]
 
     def pose(t):
@@ -373,7 +376,7 @@ def hammer(b):
         b.trunk(spine=(k["lean"] * 0.4, 0.0, -4.0), chest=(k["lean"] * 0.3, 0.0, -4.0))
         w = Vector(k["w"]) * scale
         b.arm_to("R", w, pole=b.sk.W["chest"] @ Vector((-0.8, 0.4, -0.4)))
-        b.tool("R", Vector(k["d"]))
+        b.tool("R", body_q(k["d"], 0.0, 5.0) @ FWD, overhead=True)
         b.arm_to("L", Vector((0.18, -0.48, 0.92)) * scale, pole=b.sk.W["chest"] @ Vector((0.9, 0.3, -0.4)))
         b.hand_turn("L", 30.0, 0.0, 0.0)
         b.look(30.0, 0.0, 0.0, amount=0.8)

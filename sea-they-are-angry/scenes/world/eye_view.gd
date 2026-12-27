@@ -171,6 +171,9 @@ func place(cam: Camera3D, body: Node3D, rig: CharacterRig, velocity: Vector3, ov
 	# From behind the shoulder: back along the view, up, and a little to the right;
 	# pulled in if a wall is in the way.
 	var at := body.global_position
+	if body.has_method("lag"):
+		# (Up a step as the body's seen to go up it.)
+		at += body.lag()
 	var fwd := forward()
 	var right := Vector3(-fwd.z, 0.0, fwd.x)
 	if _hang == Vector3.INF or _hang.distance_to(at) > 4.0:

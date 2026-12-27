@@ -90,7 +90,11 @@ var _roll_cd := 0.0
 var _roll_dir := Vector3.ZERO
 var _mercy := 0.0
 var _legs := 0.0
+## How fast they're really getting on (m/s), and where they stood on the last tick.
+var _gets_on := 0.0
+var _stood := Vector3.ZERO
 var _kick := 0.0
+var _kick_to := 0.0
 var _push := Vector3.ZERO
 var _ring: MeshInstance3D
 var _tag: Label3D
@@ -251,8 +255,14 @@ func muzzle() -> Vector3:
 		return (m.get_node("Tip") as Node3D).global_position
 	return global_position + Vector3(0.0, 1.2, 0.0) + aim * 0.8
 
+## Where its shots are reckoned from: the muzzle, as it will be when the gun has come round to
+## the aim (_swing_gun).
+func shoots_from() -> Vector3:
+	var turn := wrapf(atan2(-aim.x, -aim.z) - _gun_yaw, -PI, PI) if _gun_yaw != INF else 0.0
+	return global_position + (muzzle() - global_position).rotated(Vector3.UP, turn)
+
 func kick(amount: float) -> void:
-	_kick = minf(0.3, _kick + amount)
+	_kick_to = minf(0.3, _kick_to + amount)
 
 func can_act() -> bool:
 	return not down and rolling <= 0.0
@@ -268,9 +278,13 @@ func _physics_process(delta: float) -> void:
 	_kick_cd = maxf(0.0, _kick_cd - delta)
 	_kick_t = maxf(0.0, _kick_t - delta)
 	_throw_cd = maxf(0.0, _throw_cd - delta)
-	_kick = move_toward(_kick, 0.0, delta * 1.6)
+	# (Back as fast as a gun goes, not from one frame to the next, and forward again slower.)
+	_kick_to = move_toward(_kick_to, 0.0, delta * 1.6)
+	_kick = move_toward(_kick, _kick_to, delta * 4.8)
 	if down:
 		_boot = 0.0
+		_gets_on = 0.0
+		_stood = global_position
 		_stop_flame()
 		_show(delta, 0.0)
 		return
@@ -279,7 +293,15 @@ func _physics_process(delta: float) -> void:
 	else:
 		_follow(delta)
 	_fight(delta)
-	_show(delta, Vector2(velocity.x, velocity.z).length())
+	# (Its feet go as fast as it's getting anywhere: up against a wall, or at the edge of the
+	# quay, it ran on the spot.)
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	var going := flat.length()
+	if local and going > 0.01:
+		going = clampf((global_position - _stood).dot(flat / going) / maxf(delta, 0.0001), 0.0, going)
+	_stood = global_position
+	_gets_on = lerpf(_gets_on, going, 1.0 - exp(-delta * 14.0)) if local else going
+	_show(delta, _gets_on)
 
 func _control(delta: float) -> void:
 	var a: Vector3 = ctl["aim"]
@@ -396,8 +418,6 @@ func _fight(delta: float) -> void:
 		_fire_t += 1.0 / (float(g["rate"]) * mod("rate"))
 		HordeArms.fire(self, game, real)
 		_fire_seq += 1
-		if rig != null and rig.has_clip("fire"):
-			rig.shot("fire")
 		if (real or mine) and gun != "revolver":
 			ammo -= 1
 			if ammo <= 0:
@@ -597,6 +617,16 @@ func _see_through(delta: float) -> void:
 		_outlined = false
 		_overlay()
 
+## How fast a gun's swung round to a new aim (radians a second), and the hands with it: about
+## as quick as anybody could, where it went from one side of them to the other in a frame.
+const SWINGS := 26.0
+var _gun_yaw := INF
+
+func _swing_gun(aim_yaw: float, delta: float) -> void:
+	# (Through their own eyes it's fixed to the look of them.)
+	_gun_yaw = aim_yaw if _gun_yaw == INF or eyes != null else rotate_toward(_gun_yaw, aim_yaw, SWINGS * delta)
+	_gun_pivot.rotation.y = _gun_yaw
+
 func _show(delta: float, speed: float) -> void:
 	_see_through(delta)
 	_tag.modulate.a = 1.0
@@ -628,9 +658,9 @@ func _show(delta: float, speed: float) -> void:
 		want_legs = atan2(-_roll_dir.x, -_roll_dir.z)
 	_legs = lerp_angle(_legs, want_legs, 1.0 - exp(-delta * 16.0))
 	_pose.rotation.y = _legs
-	_gun_pivot.rotation.y = aim_yaw
+	_swing_gun(aim_yaw, delta)
 	_ring.rotation.y = aim_yaw
-	var twist := clampf(wrapf(aim_yaw - _legs, -PI, PI), -TWIST_MAX, TWIST_MAX) if rolling <= 0.0 else 0.0
+	var twist := clampf(wrapf(_gun_yaw - _legs, -PI, PI), -TWIST_MAX, TWIST_MAX) if rolling <= 0.0 else 0.0
 	if rig != null:
 		rig.reverse = back
 		if strafes:
@@ -648,9 +678,11 @@ func _show(delta: float, speed: float) -> void:
 			_side_on = lerpf(0.55, -0.95, 1.0 - _sweep_t / HordeArms.SWEEP_TIME)
 		else:
 			_side_on = lerpf(_side_on, side_on, 1.0 - exp(-delta * 14.0))
+		# (And knocked back by it as it goes off, the eyes staying on the mark.)
 		for part: Array in [["spine", 0.4, 0.4], ["chest", 0.4, 0.6], ["neck", 0.2, -0.45], ["head", 0.0, -0.55]]:
 			var turn: float = twist * float(part[1]) + _side_on * float(part[2])
-			rig.layer(String(part[0]), Vector3(0.0, turn, 0.0) if absf(turn) > 0.01 else Vector3.ZERO)
+			var jolt: float = _kick * float(Carry.JOLTS[part[0]])
+			rig.layer(String(part[0]), Vector3(jolt, turn + jolt * 0.6, 0.0) if absf(turn) > 0.01 or absf(jolt) > 0.002 else Vector3.ZERO)
 		if rolling > 0.0 and not rig.has_clip("roll"):
 			# No roll clip in this model: tuck and tumble the whole body.
 			var k := 1.0 - rolling / ROLL_TIME

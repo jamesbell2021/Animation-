@@ -20,6 +20,14 @@ const SLAM_PLAYER_DMG := 25
 const SLAM_SHOVE := 9.0
 const WINDUP_TIME := 1.5
 const SLAM_TIME := 0.15
+## How long the claw takes to come down (the last of the wind-up: it lands as the blow does).
+## It was up on one frame and down on the next.
+const CLAW_FALLS := 0.1
+const CLAW_DROPS := 9.0
+var _claw_at := Vector2.ZERO
+var _claw_to := Vector2.ZERO
+## And the shell with it, in its clip.
+const SHELL_FALLS := 0.07
 const RECOVER_TIME := 1.0
 const FRONT_MULT := 0.5
 const RECOVER_MULT := 2.0
@@ -55,6 +63,7 @@ const PHYS := {
 	"claw_arm": [0.1, 40, 10], "claw": [0.13, 35, 10],
 }
 var _flipping := false
+var _falling := false
 
 func _init() -> void:
 	max_hp = BASE_HP
@@ -149,6 +158,20 @@ func at_target() -> bool:
 
 # Raise the big claw (0 at rest, 1.3 cocked high, negative slammed down), with a lift.
 func _set_claw(raise: float, lift: float = 0.0) -> void:
+	_claw_to = Vector2(raise, lift)
+	_claw_at = _claw_to
+	_show_claw(raise, lift)
+
+# The same, in its own time: struck in the middle of a wind-up it lets it drop.
+func _drop_claw(raise: float = 0.0) -> void:
+	_claw_to = Vector2(raise, 0.0)
+
+func _ease_claw(delta: float) -> void:
+	if _claw_at != _claw_to:
+		_claw_at = _claw_at.move_toward(_claw_to, delta * CLAW_DROPS)
+		_show_claw(_claw_at.x, _claw_at.y)
+
+func _show_claw(raise: float, lift: float) -> void:
 	if rig != null:
 		if rig.has_clips():
 			# On top of the clips: the big claw cocked up for a slam, or driven down.
@@ -208,6 +231,7 @@ func _enter_Arrived() -> void:
 
 func _enter_WindUp() -> void:
 	velocity = Vector3.ZERO
+	_falling = false
 	Audio.sfx("crab_windup", global_position, -2.0, 0.05)
 	if rig != null and rig.has_clip("windup"):
 		# The whole body rears back and braces, held at the top until it slams.
@@ -222,18 +246,45 @@ func _tick_WindUp(delta: float) -> void:
 	_follow_ground(delta)
 	if _slam_target != null and is_instance_valid(_slam_target):
 		face(_slam_target.global_position - global_position)
-	# The tell: the claw rises and reddens.
-	var k := clampf(state_t / WINDUP_TIME, 0.0, 1.0)
-	_set_claw(lerpf(0.0, 1.3, k), 0.4 * k)
-	_set_claw_hot(k)
+	_rear(state_t)
+	if not _falling and state_t >= WINDUP_TIME - SHELL_FALLS and rig != null and rig.has_clip("slam"):
+		_falling = true
+		rig.shot("slam")
 	if state_t >= WINDUP_TIME:
 		change_state(&"Slam")
+
+# The tell, `t` seconds in: the claw rises and reddens, and comes down.
+func _rear(t: float) -> void:
+	var k := clampf(t / WINDUP_TIME, 0.0, 1.0)
+	var down := clampf(1.0 - (WINDUP_TIME - t) / CLAW_FALLS, 0.0, 1.0)
+	down *= down
+	_set_claw(lerpf(lerpf(0.0, 1.3, k), -0.3, down), lerpf(0.4 * k, -0.15, down))
+	_set_claw_hot(k)
+
+# And back to where it's carried, after.
+func _claw_back(t: float) -> void:
+	var k := smoothstep(0.0, 1.0, t / RECOVER_TIME)
+	_set_claw(lerpf(-0.3, 0.0, k), lerpf(-0.15, 0.0, k))
+
+func _puppet_looks(t: float) -> void:
+	match state:
+		&"WindUp":
+			_rear(t)
+		&"Slam":
+			_set_claw(-0.3, -0.15)
+			_set_claw_hot(0.0)
+		&"Recover":
+			_claw_back(t)
+		_:
+			_drop_claw()
+			_set_claw_hot(0.0)
 
 func _enter_Slam() -> void:
 	velocity = Vector3.ZERO
 	_set_claw(-0.3, -0.15)
-	if rig != null and rig.has_clip("slam"):
+	if rig != null and rig.has_clip("slam") and not _falling:
 		rig.shot("slam")
+	_falling = false
 	_set_claw_hot(0.0)
 	var fwd := Vector3(-sin(rotation.y), 0.0, -cos(rotation.y))
 	var c := global_position
@@ -269,7 +320,7 @@ func _tick_Slam(_delta: float) -> void:
 
 func _tick_Recover(_delta: float) -> void:
 	velocity = Vector3.ZERO
-	_set_claw(lerpf(-0.3, 0.0, clampf(state_t / RECOVER_TIME, 0.0, 1.0)))
+	_claw_back(state_t)
 	if state_t >= RECOVER_TIME:
 		# Keep smashing the same thing while it stands and is in reach; else move on.
 		var t := _slam_target
@@ -298,11 +349,11 @@ func _tick_Rummage(delta: float) -> void:
 	velocity = Vector3.ZERO
 	_scuttle(delta)
 	if rig == null or not rig.has_clips():
-		_set_claw(0.3 + 0.25 * sin(state_t * 9.0))
+		_drop_claw(0.3 + 0.25 * sin(state_t * 9.0))
 	if fmod(state_t, 0.8) < delta and _slam_target != null and is_instance_valid(_slam_target):
 		FX.splinters(get_parent(), global_position.lerp(_slam_target.global_position, 0.5) + Vector3(0.0, 0.4, 0.0))
 	if state_t >= RUMMAGE_TIME:
-		_set_claw(0.0)
+		_drop_claw()
 		change_state(&"WindUp")
 
 func _in_slam_reach(t: Node3D) -> bool:
@@ -368,7 +419,7 @@ func in_light(mode: int, _delta: float) -> void:
 	# The shell shrugs off the beam; but in the eyes mid-wind-up, it reels.
 	if mode == Lamp.Mode.FOCUSED and state == &"WindUp" and _stagger_cd <= 0.0:
 		_stagger_cd = STAGGER_COOLDOWN
-		_set_claw(0.0)
+		_drop_claw()
 		_set_claw_hot(0.0)
 		Audio.sfx("hit", global_position, -2.0, 0.1)
 		stagger(STAGGER_TIME)
@@ -385,6 +436,7 @@ func _physics_process(delta: float) -> void:
 	exposed_t = maxf(0.0, exposed_t - delta)
 	_hit_t = maxf(0.0, _hit_t - delta)
 	super._physics_process(delta)
+	_ease_claw(delta)
 	if is_inside_tree() and rig != null and state != &"WindUp":
 		rig.tint(Color.WHITE.lerp(Color(1.8, 1.8, 1.8), _hit_t / 0.1 * 0.5) if state != &"Recover" else Color(1.3, 1.1, 1.0))
 	elif is_inside_tree() and _shell_mat:

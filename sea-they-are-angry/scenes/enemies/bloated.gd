@@ -165,19 +165,23 @@ func _physics_process(delta: float) -> void:
 		# The texture carries the colour: tint it by how far the look has moved.
 		rig.tint(Color.WHITE.lerp(Color(c.r / BODY_COLOR.r, c.g / BODY_COLOR.g, c.b / BODY_COLOR.b), 0.45), BURN_COLOR, _burn_k * 0.13)
 		_animate_walk(delta, 2.2, 0.45, 0.25, 0.35 + _lit_k * 0.3, 0.15 + _lit_k * 0.6)
-		if rig.has_clips():
-			# Cowering from the beam: hunched lower, the arms up over its face.
-			rig.layer("spine", Vector3(0.25 * _lit_k, 0.0, 0.0))
-			rig.layer("upper_arm.L", Vector3(-0.9 * _lit_k, 0.0, -0.2 * _lit_k))
-			rig.layer("upper_arm.R", Vector3(-0.9 * _lit_k, 0.0, 0.2 * _lit_k))
-			rig.layer("forearm.L", Vector3(-0.8 * _lit_k, 0.0, 0.0))
-			rig.layer("forearm.R", Vector3(-0.8 * _lit_k, 0.0, 0.0))
+		_cower()
 		if not rig.is_ragdoll():
 			_visual.scale = Vector3.ONE.lerp(COWER_SCALE, _lit_k)
 		return
 	_body_mat.albedo_color = c
 	# Cower: squat and swell while the light is on it.
 	_visual.scale = Vector3.ONE.lerp(COWER_SCALE, _lit_k)
+
+# Cowering from the beam: hunched lower, the arms up over its face.
+func _cower() -> void:
+	if not rig.has_clips():
+		return
+	rig.layer("spine", Vector3(0.25 * _lit_k, 0.0, 0.0))
+	rig.layer("upper_arm.L", Vector3(-0.9 * _lit_k, 0.0, -0.2 * _lit_k))
+	rig.layer("upper_arm.R", Vector3(-0.9 * _lit_k, 0.0, 0.2 * _lit_k))
+	rig.layer("forearm.L", Vector3(-0.8 * _lit_k, 0.0, 0.0))
+	rig.layer("forearm.R", Vector3(-0.8 * _lit_k, 0.0, 0.0))
 
 func _on_hit() -> void:
 	_hit_t = 0.1
@@ -219,17 +223,32 @@ func _enter_Bloat() -> void:
 		if rig.is_ragdoll():
 			rig.get_up(0.1)
 		if rig.has_clips():
-			for b in ["spine", "upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R"]:
-				rig.layer(b, Vector3.ZERO)
 			rig.activity("bloat", rig.clip_length("bloat") / BLOAT_TIME)
 		return
 	_body_mat.emission_enabled = true
 
-func _tick_Bloat(_delta: float) -> void:
+## How fast it straightens up out of its cower as it swells (it snapped upright).
+const UNBENDS := 3.5
+
+func _tick_Bloat(delta: float) -> void:
 	velocity = Vector3.ZERO
-	var k := clampf(state_t / BLOAT_TIME, 0.0, 1.0)
+	_lit_k = move_toward(_lit_k, 0.0, UNBENDS * delta)
+	_burn_k = move_toward(_burn_k, 0.0, UNBENDS * delta)
+	_swells(state_t)
+	if state_t >= BLOAT_TIME:
+		change_state(&"Burst")
+
+func _puppet_looks(t: float) -> void:
+	if state == &"Bloat":
+		_swells(t)
+
+# The warning, `t` seconds in: it fills, greens and throbs.
+func _swells(t: float) -> void:
+	var k := clampf(t / BLOAT_TIME, 0.0, 1.0)
 	if rig != null:
-		rig.tint(Color.WHITE.lerp(Color(1.10, 1.16, 0.86), k))
+		var lit := Color.WHITE.lerp(Color(LIT_COLOR.r / BODY_COLOR.r, LIT_COLOR.g / BODY_COLOR.g, LIT_COLOR.b / BODY_COLOR.b), 0.45 * _lit_k)
+		rig.tint(lit.lerp(Color(1.10, 1.16, 0.86), k), BURN_COLOR, _burn_k * 0.13)
+		_cower()
 		rig.swell(k, BELLY)
 		if not rig.has_clips():
 			rig.pose("upper_arm.L", Vector3(-0.4 * k, 0.0, -0.6 * k))
@@ -237,10 +256,8 @@ func _tick_Bloat(_delta: float) -> void:
 	else:
 		_body_mat.albedo_color = BODY_COLOR.lerp(GLOW_COLOR, k)
 		_body_mat.emission = GLOW_COLOR * k * 0.6
-	var s := 1.0 + MAX_PULSE * k * absf(sin(state_t * 12.0))
-	_visual.scale = Vector3(s, s, s)
-	if state_t >= BLOAT_TIME:
-		change_state(&"Burst")
+	var s := 1.0 + MAX_PULSE * k * absf(sin(t * 12.0))
+	_visual.scale = Vector3.ONE.lerp(COWER_SCALE, _lit_k) * s
 
 func _enter_Burst() -> void:
 	if _burst_done:

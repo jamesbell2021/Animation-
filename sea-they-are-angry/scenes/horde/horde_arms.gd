@@ -42,6 +42,7 @@ const BOMB_FLIGHT := 0.45
 static func fire(f: Fighter, game: Node, real: bool) -> void:
 	var g: Dictionary = GUNS[f.gun]
 	var from := f.muzzle()
+	var at_from := f.shoots_from()
 	var aim := f.aim
 	var pellets := int(g["pellets"])
 	var spread := deg_to_rad(float(g["spread"]))
@@ -57,8 +58,8 @@ static func fire(f: Fighter, game: Node, real: bool) -> void:
 		elif spread > 0.0:
 			a = randf_range(-spread, spread) * 0.5
 		var d := aim.rotated(Vector3.UP, a)
-		var reach := swarm.shot_reach(from, d, float(g["reach"]))
-		var got := swarm.ray(from, d, reach, float(g["width"]), int(g["pierce"]) + int(f.mod("pierce")))
+		var reach := swarm.shot_reach(at_from, d, float(g["reach"]))
+		var got := swarm.ray(at_from, d, reach, float(g["width"]), int(g["pierce"]) + int(f.mod("pierce")))
 		var end := reach
 		for h: Array in got:
 			var m: Mob = h[0]
@@ -67,7 +68,7 @@ static func fire(f: Fighter, game: Node, real: bool) -> void:
 			end = float(h[1])
 		if got.size() < int(g["pierce"]) + int(f.mod("pierce")):
 			end = reach
-		var to := from + d * end
+		var to := at_from + d * end
 		to.y = maxf(to.y - f.drop() * end, f.global_position.y + 0.15)
 		game.fx.tracer(from, to, g["tracer"], 0.09 if pellets == 1 else 0.05)
 		if end >= reach and reach < float(g["reach"]) - 0.5 and struck < 3:
@@ -75,7 +76,7 @@ static func fire(f: Fighter, game: Node, real: bool) -> void:
 			game.fx.strike(to, d)
 		if real and end >= reach:
 			for b in f.get_tree().get_nodes_in_group("boarded"):
-				if b.in_line(from, d, reach + 1.2):
+				if b.in_line(at_from, d, reach + 1.2):
 					wood[b] = float(wood.get(b, 0.0)) + float(g["dmg"]) * f.mod("dmg")
 	if real:
 		for m: Mob in hits:

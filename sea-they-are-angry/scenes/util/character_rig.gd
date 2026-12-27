@@ -83,9 +83,12 @@ var _turn_rate := 0.0
 var _turn_last := INF
 var _activity := ""
 var _act_speed := 1.0
+# The one the tree's on, whether or not it shows.
+var _picked := ""
 var _layers := {}
 # A ragdoll waiting on a reaction: the blow shows first, then the body goes.
 var _rag_wait := -1.0
+var _rising: Tween
 var _rag_impulse := Vector3.ZERO
 var _rag_bone := "chest"
 # Leaning into turns and speed changes, and the head turning to look.
@@ -298,7 +301,7 @@ func _build_tree(lib: AnimationLibrary) -> AnimationNodeBlendTree:
 	if not upper.is_empty():
 		var os := AnimationNodeOneShot.new()
 		os.fadein_time = 0.08
-		os.fadeout_time = 0.25
+		os.fadeout_time = LETS_GO["upper"]
 		os.fadein_curve = ease_curve()
 		os.fadeout_curve = ease_curve()
 		os.filter_enabled = true
@@ -320,7 +323,7 @@ func _build_tree(lib: AnimationLibrary) -> AnimationNodeBlendTree:
 	if not full.is_empty():
 		var os := AnimationNodeOneShot.new()
 		os.fadein_time = 0.0
-		os.fadeout_time = 0.3
+		os.fadeout_time = LETS_GO["full"]
 		os.fadein_curve = ease_curve()
 		os.fadeout_curve = ease_curve()
 		bt.add_node(&"full", os)
@@ -368,10 +371,17 @@ func activity(n: String, speed: float = 1.0) -> void:
 	_busy_want = 1.0
 	if n != _activity:
 		_activity = n
-		tree.set("parameters/act/transition_request", n)
+		# (Down a ladder and straight back up it: the climb's still letting go of them, and
+		# goes on from there. Begun again, their legs were somewhere else in a frame.)
+		if n != _picked or _busy <= 0.0 or tree.get_animation(n).loop_mode == Animation.LOOP_NONE:
+			_picked = n
+			tree.set("parameters/act/transition_request", n)
 
 func current_activity() -> String:
 	return _activity
+
+func activity_speed() -> float:
+	return _act_speed
 
 ## Play a one-off clip over whatever else is going on: arm actions on the upper body,
 ## get-ups and lunges on the whole body.
@@ -385,17 +395,69 @@ func shot(n: String) -> void:
 		return
 	shot_seq += 1
 	last_shot = n
+	if n in told:
+		return
 	var which := "upper" if n in UPPER_SHOTS else "full"
+	var os := (tree.tree_root as AnimationNodeBlendTree).get_node(StringName(which)) as AnimationNodeOneShot
 	if which == "full":
 		# A get-up takes over from the ragdoll in its own time; anything else eases in
 		# from what the body was doing (a kick, quickly).
-		var os := (tree.tree_root as AnimationNodeBlendTree).get_node(&"full") as AnimationNodeOneShot
 		os.fadein_time = 0.0 if n in GET_UPS else (0.05 if n == "kick" else 0.12)
+	# (No longer going than there's left of it: the tree has a short one part gone the moment
+	# it's all the way in, and the body jumped.)
+	os.fadeout_time = clampf(tree.get_animation(n).length - os.fadein_time - 0.01, 0.02, float(LETS_GO[which]))
+	_over = 0.0
+	if _shot_on and not n in GET_UPS and not _ragdoll and _clips_had.size() == skeleton.get_bone_count():
+		_over = GOES_OVER
+		_over_ways = Turns.new()
+		_over_from = _clips_had
+		_over_hips = _clips_hips
+	_shot_on = true
 	tree.set("parameters/%s_pick/transition_request" % which, n)
 	tree.set("parameters/%s/request" % which, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 
+## Shots that are only told of (shot_seq, last_shot) and not played: whoever put the thing in
+## these hands shows them (a gun's recoil: Carry). The clip for a gun brings the shoulders and
+## both arms round to a rifleman's stance and away again, all in a quarter of a second.
+var told: Array[String] = []
+
+## How long a shot takes to let go of the body (s).
+const LETS_GO := {"upper": 0.25, "full": 0.3}
+## One that comes while the last still has some hold of the body: how long it takes to go over
+## to it from what's shown (s). (The tree starts to fade again from nothing, so the arms were
+## back at their sides for one frame, and up again.)
+const GOES_OVER := 0.09
+var _shot_on := false
+var _over := 0.0
+var _over_from: Array[Quaternion] = []
+var _over_ways: Turns
+var _over_hips := Vector3.ZERO
+var _clips_had: Array[Quaternion] = []
+var _clips_hips := Vector3.ZERO
+
+# What the clips have the body in, kept while there's a shot on it; and the going over.
+func _shots(delta: float) -> void:
+	var n := skeleton.get_bone_count()
+	var hips := skeleton.find_bone("hips")
+	if _over > 0.0:
+		_over = maxf(0.0, _over - delta)
+		var k := _smooth(_over / GOES_OVER)
+		for i in n:
+			skeleton.set_bone_pose_rotation(i, _over_ways.between(i, skeleton.get_bone_pose_rotation(i), _over_from[i], k))
+		if hips >= 0:
+			skeleton.set_bone_pose_position(hips, skeleton.get_bone_pose_position(hips).lerp(_over_hips, k))
+	_shot_on = shot_playing("upper") or shot_playing("full")
+	var had: Array[Quaternion] = []
+	if _shot_on:
+		had.resize(n)
+		for i in n:
+			had[i] = skeleton.get_bone_pose_rotation(i)
+		if hips >= 0:
+			_clips_hips = skeleton.get_bone_pose_position(hips)
+	_clips_had = had
+
 func shot_playing(which: String = "upper") -> bool:
-	return tree != null and bool(tree.get("parameters/%s/active" % which))
+	return tree != null and tree.get("parameters/%s/active" % which) == true
 
 ## A turn (model axes, like pose()) added on top of whatever the clips put a bone in;
 ## Vector3.ZERO clears it.
@@ -404,6 +466,10 @@ func layer(bone: String, euler: Vector3) -> void:
 		_layers.erase(bone)
 	elif _rest.has(bone):
 		_layers[bone] = euler
+
+## So much more, on top of the turn it has been given.
+func more(bone: String, euler: Vector3) -> void:
+	layer(bone, (_layers.get(bone, Vector3.ZERO) as Vector3) + euler)
 
 func _model_q(bone: String, euler: Vector3) -> Quaternion:
 	var g: Quaternion = _rest_global[bone]
@@ -467,6 +533,8 @@ func _run_clips(delta: float) -> void:
 		tree.set("parameters/busy/blend_amount", _smooth(_busy))
 		tree.set("parameters/act_ts/scale", _act_speed)
 	tree.advance(delta * _clip_rate)
+	if _shot_on:
+		_shots(delta)
 	for bone in _layers:
 		var i := skeleton.find_bone(bone)
 		skeleton.set_bone_pose_rotation(i, skeleton.get_bone_pose_rotation(i) * _model_q(bone, _layers[bone]))
@@ -626,24 +694,88 @@ func arm_reach(side: String) -> float:
 	return (u.distance_to(f) + f.distance_to(h) - 0.012 + SHOULDER_GIVE) * skeleton.global_basis.get_scale().x
 
 func _run_reach(delta: float) -> void:
+	# (Struck, and not gone limp yet, their hands are still their own.)
+	var limp := _ragdoll and _rag_wait < 0.0
 	# The shoulders back where they belong, whichever reached last time.
-	if not _ragdoll:
+	if not limp:
 		for side: String in _given:
 			var i := skeleton.find_bone("upper_arm." + side)
 			skeleton.set_bone_pose_position(i, skeleton.get_bone_rest(i).origin)
 		_given.clear()
 	if placing.is_valid():
 		placing.call(delta)
-	if _ragdoll:
+	if limp:
+		_eased.clear()
 		return
 	for side: String in _grips:
 		_close(side, _grips[side], 1.0)
+	_reaches += 1
+	_reach_dt = delta
 	for side in _reach:
 		var r: Array = _reach[side]
 		if r.size() > 3:
 			_hold_hand(String(side), r[0], r[1], float(r[2]), r[3], r[4], float(r[5]))
 		else:
 			_ik_arm(String(side), r[0], r[1], float(r[2]))
+	if not _reach.is_empty() and _eased.size() < 2:
+		# (Both, whichever has something to hold: the other may be wanted next.)
+		for side: String in ["L", "R"]:
+			if not _eased.has(side):
+				_eased[side] = {"n": 0, "w": 0.0}
+	for side: String in _eased:
+		_ease_arm(side, _eased[side], delta)
+
+## A hand that's wanted somewhere else all at once (on a pole where there was a gun, or let go
+## of one) goes there, in about this long (s), where it was simply there the next frame. All at
+## once is this far off the way it was going (m, in a sixtieth of a second).
+const HAND_GOES := 0.07
+## And one with half a turn of the arm to go: a bow let down, and a boathook picked up.
+const HAND_GOES_FAR := 0.15
+const HAND_JUMPS := 0.09
+## Or turned this far round where it is (radians, in as long): from a gun's grip to a pole's.
+const HAND_TURNS := 0.9
+const ARM := ["upper_arm.", "forearm.", "hand."]
+var _eased := {}
+
+func _ease_arm(side: String, a: Dictionary, delta: float) -> void:
+	if not a.has("bones"):
+		a["bones"] = ARM.map(func(b: String) -> int: return skeleton.find_bone(b + side))
+	var bones: Array = a["bones"]
+	if bones.has(-1):
+		return
+	var p := skeleton.get_bone_global_pose(int(bones[2])).origin
+	var wants: Array = bones.map(func(b: int) -> Quaternion: return skeleton.get_bone_pose_rotation(b))
+	var n: int = a["n"]
+	if n >= 1:
+		# (Two in as many frames, now and then: the bow let go of, and the boathook in its place.
+		# Which way it was going isn't known yet, so it's a plainer jump that tells.)
+		var going: Vector3 = 2.0 * (a["p1"] as Vector3) - (a["p2"] as Vector3)
+		var slow := maxf(1.0, delta * 60.0) * (1.0 if n >= 2 else 1.5)
+		var turned := 0.0
+		for i in 3:
+			turned = maxf(turned, (wants[i] as Quaternion).angle_to(a["wanted"][i]))
+		if p.distance_to(going) > HAND_JUMPS * slow * slow or turned > HAND_TURNS * slow:
+			a["from"] = a["shown"]
+			a["w"] = 1.0
+			a["ways"] = Turns.new()
+			var far := 0.0
+			for i in 3:
+				far = maxf(far, (a["shown"][i] as Quaternion).angle_to(wants[i]))
+			a["goes"] = lerpf(HAND_GOES, HAND_GOES_FAR, clampf((far - 0.9) / 1.6, 0.0, 1.0))
+			n = 0
+	a["p2"] = a.get("p1", p) if n > 0 else p
+	a["p1"] = p
+	a["n"] = n + 1
+	a["wanted"] = wants
+	var w: float = a["w"]
+	if w > 0.0:
+		w = maxf(0.0, w - delta / float(a["goes"]))
+		a["w"] = w
+		var k := _smooth(w)
+		for i in 3:
+			var b := int(bones[i])
+			skeleton.set_bone_pose_rotation(b, (a["ways"] as Turns).between(i, skeleton.get_bone_pose_rotation(b), a["from"][i], k))
+	a["shown"] = bones.map(func(b: int) -> Quaternion: return skeleton.get_bone_pose_rotation(b))
 
 # The hand's own frame at rest, in the skeleton's space: [along (wrist to knuckles), palm
 # normal, how long the palm is].
@@ -726,17 +858,36 @@ func _ik_arm(side: String, world_pt: Vector3, elbow_world: Vector3, weight: floa
 	var dir := to_t.normalized()
 	var x := (d * d + a * a - b * b) / (2.0 * d)
 	var h := sqrt(maxf(a * a - x * x, 0.0))
-	var perp := pole - dir * pole.dot(dir)
+	var perp := pole.normalized()
+	perp -= dir * perp.dot(dir)
+	# (Reaching straight at where its elbow should be, or straight away from it, there's
+	# nothing to say which way that goes, and it went over from one side to the other in a
+	# frame. It stays by where it was.)
+	var elb: Array = _elbows.get(side, [])
+	if perp.length() < ELBOW_SURE and not elb.is_empty() and int(elb[1]) >= _reaches - 1:
+		var kept: Vector3 = elb[0]
+		perp += (kept - dir * kept.dot(dir)) * (ELBOW_SURE - perp.length())
 	if perp.length() < 0.01:
 		perp = dir.cross(Vector3.RIGHT)
 	perp = perp.normalized()
+	if not elb.is_empty() and int(elb[1]) >= _reaches - 1:
+		# (And round to the other side no quicker than an elbow goes.)
+		var kept: Vector3 = elb[0]
+		kept -= dir * kept.dot(dir)
+		if kept.length() > 0.05:
+			kept = kept.normalized()
+			var turn := kept.signed_angle_to(perp, dir)
+			var most := ELBOW_GOES * _reach_dt
+			if absf(turn) > most:
+				perp = kept.rotated(dir, signf(turn) * most)
+	_elbows[side] = [perp, _reaches]
 	var elbow := shoulder + dir * x + perp * h
 	var wrist := shoulder + dir * d
 	# Upper arm: from where it points at rest to the elbow.
 	var up_dir := (elbow - shoulder).normalized()
 	var rest_up_dir := (rest_f.origin - rest_u.origin).normalized()
 	var rest_q_u: Quaternion = _rest_global[skeleton.get_bone_name(ub)]
-	var g_u: Quaternion = Quaternion(rest_up_dir, up_dir) * rest_q_u
+	var g_u: Quaternion = _rolled("upper." + side, up_dir, Quaternion(rest_up_dir, up_dir) * rest_q_u, rest_q_u.inverse() * rest_up_dir, ub)
 	var p_u := skeleton.get_bone_parent(ub)
 	var par_u: Quaternion = skeleton.get_bone_global_pose(p_u).basis.get_rotation_quaternion() if p_u >= 0 else Quaternion.IDENTITY
 	var local_u: Quaternion = par_u.inverse() * g_u
@@ -745,9 +896,38 @@ func _ik_arm(side: String, world_pt: Vector3, elbow_world: Vector3, weight: floa
 	var fo_dir := (wrist - elbow).normalized()
 	var rest_fo_dir := (rest_h.origin - rest_f.origin).normalized()
 	var rest_q_f: Quaternion = _rest_global[skeleton.get_bone_name(fb)]
-	var g_f: Quaternion = Quaternion(rest_fo_dir, fo_dir) * rest_q_f
+	var g_f: Quaternion = _rolled(side, fo_dir, Quaternion(rest_fo_dir, fo_dir) * rest_q_f, rest_q_f.inverse() * rest_fo_dir, fb)
 	var par_f: Quaternion = skeleton.get_bone_global_pose(ub).basis.get_rotation_quaternion()
 	skeleton.set_bone_pose_rotation(fb, skeleton.get_bone_pose_rotation(fb).slerp(par_f.inverse() * g_f, weight))
+
+## How quickly a forearm comes round about its own length (the share of what's left, a
+## second).
+const ROLLS := 10.0
+## How far to one side of the way the arm's reaching its elbow has to be wanted for that to
+## settle it (the sine of the angle).
+const ELBOW_SURE := 0.4
+## And how fast it comes round (radians a second).
+const ELBOW_GOES := 20.0
+var _elbows := {}
+var _rolls := {}
+var _reaches := 0
+var _reach_dt := 0.0
+
+# Part of an arm pointing this way (`dir`), as `q` has it, its roll eased from the frame before.
+# (Bent right up it's half a turn from how it hangs, and there a few degrees of recoil sent
+# the sleeve sixty degrees round and back with every shot. The hand doesn't mind: it's turned
+# to what it holds afterwards.) `along`: which way the bone lies in its own frame.
+func _rolled(side: String, dir: Vector3, q: Quaternion, along: Vector3, bone: int) -> Quaternion:
+	var r: Array = _rolls.get(side, [])
+	var was: Quaternion = r[0] if not r.is_empty() and int(r[1]) == _reaches - 1 else skeleton.get_bone_global_pose(bone).basis.get_rotation_quaternion()
+	var pointed := (was * along).normalized()
+	if pointed.dot(dir) > -0.9:
+		var left := q * (Quaternion(pointed, dir) * was).inverse()
+		var a := wrapf(left.get_angle() * (1.0 if left.get_axis().dot(dir) >= 0.0 else -1.0), -PI, PI)
+		if absf(a) > 0.001:
+			q = (Quaternion(dir, -a * exp(-ROLLS * _reach_dt)) * q).normalized()
+	_rolls[side] = [q, _reaches]
+	return q
 
 # How fast the character is turning (rad/s, + to its left), smoothed.
 func _track_turn(delta: float) -> void:
@@ -1161,9 +1341,19 @@ func ragdoll(impulse: Vector3 = Vector3.ZERO, at_bone: String = "chest", react: 
 	_go_limp(impulse, at_bone)
 
 func _go_limp(impulse: Vector3, at_bone: String) -> void:
+	if _getting_up:
+		# Struck down again on the way up: limp from just where it's got to. (The getting up
+		# went on: one killed at it stood up dead.)
+		if _rising != null:
+			_rising.kill()
+		if _limp != null:
+			_limp.freeze()
+			_limp = null
 	_getting_up = false
 	if _limp == null:
 		_limp = Limp.new()
+		if _falls_clear:
+			_limp.touches = 0
 		_limp.physics = physics
 		_limp.mass = mass
 		_limp.thickness = thickness
@@ -1179,6 +1369,25 @@ func _go_limp(impulse: Vector3, at_bone: String) -> void:
 	if _rag_spin != Vector3.ZERO:
 		_limp.tumble(_rag_spin)
 		_rag_spin = Vector3.ZERO
+
+## Limp, and in the water: it goes the way the water does (m/s; `hold` how much of it, 0 to 1).
+func sweep_off(v: Vector3, hold: float) -> void:
+	if is_limp() and _limp != null:
+		_limp.steer(v, hold)
+
+## Limp, and thrown up somewhere else by the sea, going this way.
+func wash_up(at: Vector3, v: Vector3) -> void:
+	if is_limp() and _limp != null:
+		_limp.carry_to(at, v)
+
+## Limp, nothing stops it: off the side of a boat and into the sea. (Its arms had been over
+## her rail: they caught on it, and it hung there and shook.)
+func fall_clear() -> void:
+	_falls_clear = true
+	if _limp != null:
+		_limp.touch(0)
+
+var _falls_clear := false
 
 ## What it weighs when it's limp: a blow of this much (kg·m/s) for every metre a second it's
 ## to be sent off at.
@@ -1236,6 +1445,14 @@ func ragdoll_ground() -> Vector3:
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	return hit["position"] if hit else Vector3.INF
 
+## `at` on the ground that's under it: where they stand up isn't always as high as where
+## they lay. (Down off the edge of the yard they lay on the slope, stood up on the yard, and
+## were in it to the shins till their first step.)
+func stood_on(at: Vector3) -> Vector3:
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3(0.0, 0.7, 0.0), at + Vector3(0.0, -1.2, 0.0), 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return Vector3(at.x, (hit["position"] as Vector3).y, at.z) if hit else at
+
 ## Which way the ragdoll is lying, head from hips, flattened: for facing on getting up.
 func ragdoll_facing() -> Vector3:
 	var d := bone_position("head") - bone_position("hips")
@@ -1278,13 +1495,15 @@ func get_up(time: float = GET_UP_TIME, clip: String = "") -> void:
 		got_up.emit.call_deferred()
 		return
 	_getting_up = true
+	_limp.moved()
 	var tw := create_tween()
+	_rising = tw
 	if clip != "" and clips.has(clip) and tree != null:
 		shot(clip)
-		tw.tween_property(_limp.sim, "influence", 0.0, RAG_TO_CLIP).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_limp, "up", 1.0, RAG_TO_CLIP).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 		tw.tween_interval(maxf(0.0, clip_length(clip) - RAG_TO_CLIP - 0.2))
 	else:
-		tw.tween_property(_limp.sim, "influence", 0.0, time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_property(_limp, "up", 1.0, time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_callback(_stood)
 
 func _stood() -> void:

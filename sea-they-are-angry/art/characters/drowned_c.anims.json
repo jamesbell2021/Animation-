@@ -31,6 +31,12 @@
    "loop": false,
    "length": 0.7
   },
+  "stagger_fwd": {
+   "travel": 0.5,
+   "slide": 0.45,
+   "loop": false,
+   "length": 0.7
+  },
   "burn": {
    "loop": true,
    "length": 0.9

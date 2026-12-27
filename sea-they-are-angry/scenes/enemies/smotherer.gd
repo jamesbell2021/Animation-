@@ -166,6 +166,7 @@ func _enter_Climb() -> void:
 	velocity = Vector3.ZERO
 	collision_mask = 0
 	collision_layer = 0
+	_solid_again = 0
 	var d := global_position - lighthouse.global_position
 	_angle = atan2(d.x, d.z)
 	_height = maxf(_height, 0.0)

@@ -265,14 +265,28 @@ func _tick_BackOff(delta: float) -> void:
 	if state_t >= BACK_OFF / DASH_SPEED:
 		change_state(&"Stalk")
 
+## It swims where it's deep, just under.
+func stands_y() -> float:
+	return maxf(ground_y(), Terrain.SEA_LEVEL - 0.5)
+
+## How fast it goes up what it can cling to, and tips to suit it (m/s, rad/s).
+const CLIMBS := 6.0
+const VAULTS := 12.0
+const TIPS := 6.0
+
 # Clings to whatever it's on: no falling, it just crawls down or up the face.
 func _crawl(dir: Vector3) -> void:
-	position.y = maxf(ground_y(), Terrain.SEA_LEVEL - 0.5) + _lift()
+	var delta := get_physics_process_delta_time()
+	var on := stands_y()
+	position.y = move_toward(position.y, on + _lift(), (CLIMBS if _vault == null else VAULTS) * delta)
 	# Lean into slopes so it reads as clinging to the rock.
 	if dir != Vector3.ZERO:
 		var ahead := global_position + dir * 0.6
-		var rise := Terrain.height_at(ahead.x, ahead.z) - ground_y()
-		_visual.rotation.x = clampf(atan2(rise, 0.6), -1.2, 1.2)
+		var rise := maxf(Terrain.height_at(ahead.x, ahead.z), Terrain.SEA_LEVEL - 0.5) - on
+		_visual.rotation.x = rotate_toward(_visual.rotation.x, clampf(atan2(rise, 0.6), -1.2, 1.2), TIPS * delta)
+
+func _keep_feet(_delta: float) -> void:
+	_crawl(Vector3.ZERO)
 
 func _ink(delta: float) -> void:
 	_ink_t -= delta

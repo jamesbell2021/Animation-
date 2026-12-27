@@ -208,6 +208,7 @@ func _ready() -> void:
 	_bank = atmosphere._bank_mat.density
 
 	FindPlaces.hold(self)
+	HarbourMap.look_about(self)
 	field = HordeField.new()
 	fx = HordeFx.new()
 	fx.field = field

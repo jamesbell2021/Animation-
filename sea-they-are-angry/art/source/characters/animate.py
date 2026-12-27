@@ -163,11 +163,19 @@ class Skel:
         q = (frame(d, pole) @ frame(self.t0[n] - self.h0[n], pole0).inverted()).to_quaternion()
         self.set_world(n, q)
 
-    def limb(self, upper, lower, end, target, pole, pole0):
-        """Two-bone IK: the end joint (end bone's head) to target, bending toward pole."""
+    def limb(self, upper, lower, end, target, pole, pole0, soft=0.0):
+        """Two-bone IK: the end joint (end bone's head) to target, bending toward pole.
+        `soft`: the last of its length (a share) it only goes into by degrees, falling a
+        little short of the target. Pulled out straight and let go, a limb bends all at once
+        otherwise: fifty degrees at the elbow for a couple of centimetres at the hand."""
         hp = self.H[upper]
         a0, b0, c0 = self.h0[upper], self.h0[lower], self.h0[end]
         l1, l2 = (b0 - a0).length, (c0 - b0).length
+        far = (Vector(target) - hp).length
+        s = soft * (l1 + l2)
+        if s > 0.0 and far > l1 + l2 - s:
+            near = l1 + l2 - s * math.exp(-(far - (l1 + l2 - s)) / s)
+            target = hp + (Vector(target) - hp) * (near / far)
         k = two_bone(hp, Vector(target), l1, l2, pole)
         # One hinge for both bones. Squared to the pole each on its own, a bone would turn
         # half round about its length once it swung past the pole, and wring its cloth.
@@ -178,7 +186,7 @@ class Skel:
         d1, d2 = k - hp, Vector(target) - k
         self.set_world(upper, (frame(d1, toward(d1)) @ frame(b0 - a0, pole0).inverted()).to_quaternion())
         self.set_world(lower, (frame(d2, toward(d2)) @ frame(c0 - b0, pole0).inverted()).to_quaternion())
-        return (Vector(target) - hp).length - (l1 + l2)
+        return far - (l1 + l2)
 
     def local_rotations(self):
         """Pose-bone rotations (each in its own rest frame) and the root's location."""
@@ -373,12 +381,12 @@ class Body:
             p0 = a0
         return p0 + Vector(at) + q @ (a0 - p0), q
 
-    def leg(self, s, ankle, foot_q, pole=None):
+    def leg(self, s, ankle, foot_q, pole=None, soft=0.0):
         sk = self.sk
         sx = 1.0 if s == "L" else -1.0
         if pole is None:
             pole = sk.W["hips"] @ Vector((sx * 0.12, -1.0, 0.0))
-        over = sk.limb("thigh." + s, "shin." + s, "foot." + s, ankle, pole, FWD)
+        over = sk.limb("thigh." + s, "shin." + s, "foot." + s, ankle, pole, FWD, soft)
         sk.set_world("foot." + s, foot_q)
         return over
 
@@ -411,11 +419,11 @@ class Body:
         self.sk.turn("upper_arm." + s, -swing, -sx * out, -sx * twist)
         self.sk.turn("forearm." + s, -elbow, 0.0, 0.0)
 
-    def arm_to(self, s, wrist, pole=None):
+    def arm_to(self, s, wrist, pole=None, soft=0.0):
         sx = 1.0 if s == "L" else -1.0
         if pole is None:
             pole = self.sk.W["chest"] @ Vector((sx * 0.6, 1.0, -0.2))
-        return self.sk.limb("upper_arm." + s, "forearm." + s, "hand." + s, Vector(wrist), pole, Vector((sx * 0.3, 1.0, 0.0)))
+        return self.sk.limb("upper_arm." + s, "forearm." + s, "hand." + s, Vector(wrist), pole, Vector((sx * 0.3, 1.0, 0.0)), soft)
 
     def hand_world(self, s, q):
         self.sk.set_world("hand." + s, q)
@@ -423,9 +431,13 @@ class Body:
     def hand_turn(self, s, pitch=0.0, roll=0.0, yaw=0.0):
         self.sk.turn("hand." + s, pitch, roll, yaw)
 
-    def tool(self, s, direction, up=Z):
+    def tool(self, s, direction, up=Z, overhead=False):
         """Turn the hand so a tool held in it (built pointing forward, the game's
-        attach_aligned) points along `direction`."""
+        attach_aligned) points along `direction`. `overhead`: it goes up past the vertical
+        and over, and keeps its sides to the sides. (With its top kept up, a hammer spun half
+        round in the fist at the top of every blow.)"""
+        if overhead:
+            up = Vector((-1.0, 0.0, 0.0)).cross(Vector(direction))
         q = (frame(direction, up) @ frame(FWD, Z).inverted()).to_quaternion()
         self.sk.set_world("hand." + s, q)
 
@@ -676,7 +688,7 @@ def stagger(b, back=True, travel=0.5, seconds=0.8, carry=None, heavy=0.0):
         for s, sx in SIDES:
             y, lift, pitch = foot(s, tt, step_r if s == "R" else step_l)
             a_, q = b.foot_pose(s, "flat", pitch, yaw=sx * 8.0, at=Vector((sx * 0.03, y, lift)))
-            over = max(over, b.leg(s, a_, q))
+            over = max(over, b.leg(s, a_, q, soft=0.035))
         b.trunk(spine=(-12.0 * sgn * p, 4.0 * p, 0.0), chest=(-10.0 * sgn * p, 3.0 * p, 5.0 * p), neck=(14.0 * p * sgn, 0.0, 0.0))
         if carry:
             carry(b, 0.0, 0.0, 0.0)
@@ -779,6 +791,8 @@ def getup_pose(b, keys, T):
     def planted(i, s):
         return keys[i][1]["w" + s]
 
+    kneels = {s: any(d["k" + s] < 0.0 for _, d in keys) for s, _ in SIDES}
+
     def pose(t):
         tt = t * T
         k = keyed(nk_keys, tt)
@@ -796,12 +810,14 @@ def getup_pose(b, keys, T):
             ankle = Vector((b.ankle0[s].x + a.x, a.y, a.z))
             q = body_q(k["f" + s], 0.0, sx * 6.0)
             kp = max(-1.0, min(1.0, k["k" + s]))
-            if kp >= 0.0:
-                pole = hips_fwd * kp + Z * (1.0 - kp)
+            if kneels[s]:
+                # From down (on its knees) to forward, straight from the one to the other. (By
+                # way of 0, which is up, the knee jumped fifty degrees in a frame.)
+                pole = hips_fwd * (0.5 + 0.5 * kp) + (Y * 0.3 - Z) * (0.5 - 0.5 * kp)
             else:
-                pole = hips_fwd * (1.0 + kp) - Z * (-kp) + Y * (-kp * 0.3)
+                pole = hips_fwd * kp + Z * (1.0 - kp)
             pole = pole + Vector((sx * 0.12, 0.0, 0.0))
-            over = max(over, b.leg(s, ankle, q, pole))
+            over = max(over, b.leg(s, ankle, q, pole, soft=0.03))
         base = {n: b.sk.L[n].copy() for n in b.sk.order}
         for s, sx in SIDES:
             pa, pb_ = planted(prev, s), planted(nxt, s)
@@ -817,7 +833,7 @@ def getup_pose(b, keys, T):
                     target = Vector(pa).lerp(Vector(pb_), u)
                 else:
                     target = Vector(pa or pb_)
-                b.arm_to(s, target, pole=b.sk.W["chest"] @ Vector((sx * 0.7, 1.0, 0.0)))
+                b.arm_to(s, target, pole=b.sk.W["chest"] @ Vector((sx * 0.7, 1.0, 0.0)), soft=0.08)
                 b.hand_turn(s, 55.0, 0.0, 0.0)
                 ik = (b.sk.L["upper_arm." + s].copy(), b.sk.L["forearm." + s].copy(), b.sk.L["hand." + s].copy())
                 for n, f, i in zip(("upper_arm.", "forearm.", "hand."), free, ik):
@@ -912,13 +928,15 @@ def creature_strike(b, reach=1.0, T=1.0):
         over = b.stand_feet(0.06, 12.0)
         b.trunk(spine=(k["lean"] * 0.35, 0.0, 0.0), chest=(k["lean"] * 0.3, 1.5 * shake, 0.0), neck=(8.0 + 6.0 * coil, 0.0, 0.0))
         up = k["up"] + 0.03 * shake
+        # Swung up and over from in front of it (0 and under) to over its head, and down the
+        # same way. (They were at its waist one frame and up by its ears the next.)
+        most, least = max(0.0, up), min(0.0, up)
+        a = ease(up / 0.6)
         for s, sx in SIDES:
-            sh = b.shoulder(s)
-            if up >= 0:
-                w = sh + Vector((sx * 0.08, -0.15 * reach - 0.05 * up, b.arm_len * (0.1 + 0.75 * up)))
-            else:
-                w = sh + Vector((sx * 0.05, -0.55 * reach, -b.arm_len * (0.35 - up * 0.6)))
-            over = max(over, b.arm_to(s, w, pole=b.sk.W["chest"] @ Vector((sx * 0.8, 0.6, -0.2))))
+            low = Vector((sx * 0.05, -0.55 * reach, -b.arm_len * (0.35 - least * 0.6)))
+            high = Vector((sx * 0.08, -0.15 * reach - 0.05 * most, b.arm_len * (0.1 + 0.75 * most)))
+            w = low.normalized().slerp(high.normalized(), a) * lerp(low.length, high.length, a)
+            over = max(over, b.arm_to(s, b.shoulder(s) + w, pole=b.sk.W["chest"] @ Vector((sx * 0.8, 0.6, -0.2)), soft=0.05))
         b.look(20.0, 0.0, 0.0, amount=0.6)
         return over
     return pose
@@ -1240,8 +1258,12 @@ def crab_leg(sk, i, s, tip, pole):
     k = two_bone(hp, tip, l1, l2, pole)
     sx = 1.0 if s == "L" else -1.0
     pole0 = Vector((sx * 0.5, 0.0, 1.0))
-    sk.set_world(up, (frame(k - hp, pole) @ frame(b0 - a0, pole0).inverted()).to_quaternion())
-    sk.set_world(lo, (frame(tip - k, pole) @ frame(c0 - b0, pole0).inverted()).to_quaternion())
+    # One hinge for both, as it's posed and as it rests (see Skel.limb). Squared to the pole
+    # each on its own, a joint that stood up steeper than the pole turned right round about
+    # its length: in the run, and as it died, its legs flicked over from frame to frame.
+    hinge, hinge0 = (tip - hp).cross(pole), (c0 - a0).cross(pole0)
+    for n, d, d0 in ((up, k - hp, b0 - a0), (lo, tip - k, c0 - b0)):
+        sk.set_world(n, (frame(d, hinge.cross(d)) @ frame(d0, hinge0.cross(d0)).inverted()).to_quaternion())
     return (tip - hp).length - (l1 + l2)
 
 
@@ -1453,6 +1475,9 @@ def horde_claw(b, T=0.5, hit=0.25, both=False, reach=1.0, heavy=0.0, lean0=8.0, 
     wind = hit * 0.5
     keys = [
         (0.0, {"w": (0.10, -0.06, -0.92), "tw": 0.0, "lean": lean0, "fwd": 0.0, "sink": 0.0, "o": (0.10, -0.04, -0.92)}),
+        # (Up by the front of its shoulder. Straight there, the arm went through the line its
+        # elbow's turned to, and wrung half round in a frame.)
+        (wind * 0.5, {"w": (0.24, -0.40, -0.24), "tw": 11.0, "lean": lean0 - 6.0, "fwd": -0.02, "sink": 0.25, "o": (0.13, -0.12, -0.78)}),
         (wind, {"w": (0.34, 0.16, 0.42), "tw": 26.0, "lean": lean0 - 14.0, "fwd": -0.05, "sink": 0.6, "o": (0.16, -0.22, -0.55)}),
         (hit, {"w": (-0.18, -0.86 * reach, 0.02), "tw": -34.0, "lean": lean0 + 20.0 + 6.0 * heavy, "fwd": 0.16, "sink": 1.0,
                "o": (0.24, 0.30, -0.55)}),
@@ -1696,6 +1721,7 @@ def creature_set(sk, kind):
         add("claw", 0.5, horde_claw(b, 0.5, 0.25, reach=1.0, lean0=10.0), False, grip=(30.0, claw_grip(0.25, 0.5, 38.0)), hit=0.25)
         add("hit", 0.4, horde_hit(b, 10.0), False)
         add("stagger_back", 0.7, stagger(b, True, 0.5, 0.7), False, travel=0.5, slide=STAGGER_SLIDE)
+        add("stagger_fwd", 0.7, stagger(b, False, 0.5, 0.7), False, travel=0.5, slide=STAGGER_SLIDE)
 
         def clawing(t):
             return 40.0 + 45.0 * (0.5 + 0.5 * math.sin(2 * math.pi * t * 2.0))
@@ -1730,6 +1756,7 @@ def creature_set(sk, kind):
         add("claw", 0.5, horde_claw(b, 0.5, 0.25, reach=0.8, heavy=1.0, lean0=10.0, crouch=0.05), False, grip=(35.0, claw_grip(0.25, 0.5, 35.0)), hit=0.25)
         add("hit", 0.4, horde_hit(b, 10.0, lambda t: bloated_arms(0.0), crouch=0.05), False)
         add("stagger_back", 0.9, stagger(b, True, 0.35, 0.9, heavy=1.0), False, travel=0.35, slide=STAGGER_SLIDE)
+        add("stagger_fwd", 0.9, stagger(b, False, 0.35, 0.9, heavy=1.0), False, travel=0.35, slide=STAGGER_SLIDE)
         deaths(heavy=1.0)
         gb, hb, tb = getup_back(b, slow=1.35, heavy=1.0)
         gf, hf, tf = getup_front(b, slow=1.35, heavy=1.0)
@@ -1761,6 +1788,7 @@ def creature_set(sk, kind):
             grip=(claw_grip(0.25, 0.5, 50.0), claw_grip(0.25, 0.5, 50.0)), hit=0.25)
         add("hit", 0.4, horde_hit(b, 16.0, lambda t: smotherer_arms(0.0), crouch=0.1), False)
         add("stagger_back", 0.8, stagger(b, True, 0.45), False, travel=0.45, slide=STAGGER_SLIDE)
+        add("stagger_fwd", 0.8, stagger(b, False, 0.45), False, travel=0.45, slide=STAGGER_SLIDE)
         deaths()
         gb, hb, tb = getup_back(b, slow=1.1)
         gf, hf, tf = getup_front(b, slow=1.1)

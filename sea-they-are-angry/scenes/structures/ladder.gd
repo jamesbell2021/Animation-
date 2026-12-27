@@ -5,8 +5,11 @@ extends Node3D
 
 const RUNG_EVERY := 0.32
 const WOOD := Color(0.42, 0.31, 0.2)
-const DOWN_TIME := 0.8
-const UP_TIME := 1.3
+## How fast a keeper goes up one, and down it (metres a second), and how long it takes to
+## get on and off (s).
+const UP := 2.1
+const DOWN := 2.7
+const ON_AND_OFF := 0.4
 
 var top: Vector3
 var bottom: Vector3
@@ -21,8 +24,12 @@ func _init(p_top: Vector3, p_bottom: Vector3, p_wall_top: Vector3, p_wall_foot: 
 
 func _ready() -> void:
 	_build()
-	_end(top, bottom, "[E] Climb down", DOWN_TIME)
-	_end(bottom, top, "[E] Climb up", UP_TIME)
+	_end(top, bottom, "[E] Climb down", takes(false))
+	_end(bottom, top, "[E] Climb up", takes(true))
+
+## How long it takes to climb, up or down (s).
+func takes(up: bool) -> float:
+	return ON_AND_OFF + absf(top.y - bottom.y) / (UP if up else DOWN)
 
 func _end(at: Vector3, to: Vector3, prompt: String, time: float) -> void:
 	var e := LadderEnd.new()

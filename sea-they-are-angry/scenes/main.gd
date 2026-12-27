@@ -346,6 +346,10 @@ func begin_run(continue_save: bool, n: int) -> void:
 		if chapter == 3:
 			go_escape(n, true)
 			return
+	if not players.is_empty():
+		# (Begun already, as it is by itself with no screen: a second lot of keepers would
+		# stand in the first one's boots.)
+		return
 	if title != null:
 		title.queue_free()
 		title = null
@@ -1394,11 +1398,11 @@ func _build_ladders() -> void:
 	var upper := Ladder.new(Terrain.at_angle(a, inner - blend - 0.5), Terrain.at_angle(a, inner + 0.4),
 		_at(a, inner - blend, Terrain.CRAG_TOP + 0.05), _at(a, inner + 0.1, ledge))
 	add_child(upper)
-	KeeperNav.add_ladder(upper.top, upper.bottom, Ladder.DOWN_TIME, Ladder.UP_TIME)
+	KeeperNav.add_ladder(upper.top, upper.bottom, upper.takes(false), upper.takes(true))
 	var lower := Ladder.new(Terrain.at_angle(a, outer - 0.4), Terrain.at_angle(a, outer + blend + 0.6),
 		_at(a, outer - 0.05, ledge + 0.05), _at(a, outer + blend + 0.1, Terrain.PLATEAU_HEIGHT))
 	add_child(lower)
-	KeeperNav.add_ladder(lower.top, lower.bottom, Ladder.DOWN_TIME, Ladder.UP_TIME)
+	KeeperNav.add_ladder(lower.top, lower.bottom, lower.takes(false), lower.takes(true))
 
 func _at(a_deg: float, r: float, y: float) -> Vector3:
 	return Vector3(sin(deg_to_rad(a_deg)) * r, y, cos(deg_to_rad(a_deg)) * r)

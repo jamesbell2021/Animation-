@@ -54,6 +54,12 @@
    "loop": false,
    "length": 0.9
   },
+  "stagger_fwd": {
+   "travel": 0.35,
+   "slide": 0.45,
+   "loop": false,
+   "length": 0.9
+  },
   "die_back": {
    "hips": [
     -0.0,

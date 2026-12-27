@@ -245,17 +245,26 @@ func _react_shot(push: Vector3) -> void:
 		rig.shot("stagger_back")
 
 ## A blow it keeps its feet through: it reels back a step (if it's light enough to
-## move), stops what it was doing for a moment, then carries on.
+## move), stops what it was doing for a moment, then carries on. It swings round to the blow
+## as it goes, this fast (radians a second).
 const REEL := 1.6
+const REEL_TURN := 13.0
+var _reel_to := INF
 
 func hit_reaction(from_dir: Vector3) -> void:
 	var flat := Vector3(from_dir.x, 0.0, from_dir.z).normalized()
 	var light := mass < SHOVE_MAX_MASS
 	if rig != null and rig.has_clip("stagger_back"):
-		# A light one is turned to the blow; a heavy one (the Crab) only flinches.
+		# A light one comes round to the blow, or is pitched on forward by one from behind; a
+		# heavy one (the Crab) only flinches.
+		var clip := "stagger_back"
+		_reel_to = INF
 		if light and flat != Vector3.ZERO:
-			face(-flat, true)
-		rig.shot("stagger_back")
+			_reel_to = atan2(flat.x, flat.z)
+			if Vector3(-sin(rotation.y), 0.0, -cos(rotation.y)).dot(flat) > 0.2 and rig.has_clip("stagger_fwd"):
+				clip = "stagger_fwd"
+				_reel_to = atan2(-flat.x, -flat.z)
+		rig.shot(clip)
 	if not light:
 		return
 	var travel := float(rig.clips.get("stagger_back", {}).get("travel", 0.3)) if rig != null else 0.3
@@ -296,19 +305,33 @@ func _tick_Ragdoll(delta: float) -> void:
 			if not is_inside_tree() or hp <= 0 or state != &"Ragdoll":
 				return
 	if _rag_left <= 0.0 and settled:
-		var far := Geo.flat_dist(c, global_position) > 1.2
-		var plan := {} if far else rig.getup_plan()
 		change_state(&"GetUp")
-		if not plan.is_empty():
-			# Up off its back or its front with a get-up clip, from where it lies.
-			face(plan["facing"], true)
-			var root: Vector3 = plan["root"]
-			global_position.x = root.x
-			global_position.z = root.z
-			rig.get_up(CharacterRig.GET_UP_TIME, plan["clip"])
-			return
-		face(-rig.ragdoll_facing(), true)
-		rig.get_up(0.05 if far else CharacterRig.GET_UP_TIME)
+		_up_from_there()
+
+func _up_from_there() -> void:
+	var far := Geo.flat_dist(rig.ragdoll_centre(), global_position) > 1.2
+	var plan := {} if far else rig.getup_plan()
+	if not plan.is_empty():
+		# Up off its back or its front with a get-up clip, from where it lies.
+		face(plan["facing"], true)
+		var root: Vector3 = plan["root"]
+		global_position = rig.stood_on(_room_at(root))
+		rig.get_up(CharacterRig.GET_UP_TIME, plan["clip"])
+		return
+	face(-rig.ragdoll_facing(), true)
+	rig.get_up(0.05 if far else CharacterRig.GET_UP_TIME)
+
+# As near to `at` as it can stand, from where it lies: the clip's place for it may be the
+# other side of a wall, or in one.
+func _room_at(at: Vector3) -> Vector3:
+	var way := Vector3(at.x - global_position.x, 0.0, at.z - global_position.z)
+	var hit := KinematicCollision3D.new()
+	var mask := collision_mask
+	collision_mask = 2 | 4
+	if test_move(Transform3D(global_basis, global_position + Vector3(0.0, 0.15, 0.0)), way, hit):
+		way = hit.get_travel()
+	collision_mask = mask
+	return global_position + Vector3(way.x, 0.0, way.z)
 
 func _tick_GetUp(_delta: float) -> void:
 	velocity = Vector3.ZERO
@@ -316,7 +339,7 @@ func _tick_GetUp(_delta: float) -> void:
 func _on_got_up() -> void:
 	if state != &"GetUp":
 		return
-	collision_layer = _rag_layer if _rag_layer != 0 else 8
+	_solid_again = _rag_layer if _rag_layer != 0 else 8
 	_repath_t = 0.0
 	route.clear()
 	_last_wp = Vector3.INF
@@ -324,6 +347,17 @@ func _on_got_up() -> void:
 	change_state(back)
 	if back == &"Approach":
 		replan()
+
+# Up, and to be solid again (as this layer), once there's nobody standing in it. (A keeper
+# who'd come to stand where it got up was put a foot to one side in a frame.)
+var _solid_again := 0
+
+func _on_a_keeper() -> bool:
+	for n in get_tree().get_nodes_in_group("player"):
+		var to: Vector3 = (n as Node3D).global_position - global_position
+		if absf(to.y) <= Elbows.LEVEL and to.length() < 2.5 and _clear_of(Vector3(to.x, 0.0, to.z)).length() < KEEPER_BROAD:
+			return true
+	return false
 
 ## Dead: the body goes limp, sent off at `thrown` (m/s), and lies there a while ("fallen"),
 ## then melts away.
@@ -374,7 +408,8 @@ func net_snap() -> Array:
 	if on_fire > 0.0:
 		flags |= 8
 	return [net_id, get_script().resource_path, global_position, rotation.y, velocity, String(state), hp, flags,
-		rig.shot_seq if rig != null else 0, rig.last_shot if rig != null else "", _net_extra()]
+		rig.shot_seq if rig != null else 0, rig.last_shot if rig != null else "", _net_extra(),
+		rig.current_activity() if rig != null else "", rig.activity_speed() if rig != null else 1.0]
 
 ## Virtual: anything more a puppet needs to look right (the Eel's body).
 func _net_extra() -> Variant:
@@ -391,13 +426,22 @@ func net_apply(a: Array) -> void:
 	if rig != null:
 		var seq := int(a[8])
 		if _net_shot >= 0 and seq != _net_shot and String(a[9]) != "":
-			rig.shot(String(a[9]))
+			if String(a[9]).begins_with("getup"):
+				# Up from where it lies here: no two machines have it fall the same.
+				if rig.is_limp():
+					_up_from_there()
+			else:
+				rig.shot(String(a[9]))
 		_net_shot = seq
 		var rag := flags & 1 != 0
 		if rag and not rig.is_ragdoll():
 			rig.ragdoll(Vector3(0.0, 0.8, 0.0) * rig.body_weight(), "chest")
 		elif not rag and rig.is_ragdoll() and not rig.is_getting_up():
 			rig.get_up(CharacterRig.GET_UP_TIME)
+		# What it's holding to (reared up for a slam, swelling to burst, climbing the tower):
+		# that's all the warning there is of it, and on this machine it was never seen.
+		if rig.has_clips() and String(a[11]) != rig.current_activity():
+			rig.activity(String(a[11]), float(a[12]))
 	_net_apply_extra(a[10])
 
 func _net_apply_extra(_extra: Variant) -> void:
@@ -411,6 +455,10 @@ func _puppet_step(delta: float) -> void:
 		var k := 1.0 - exp(-delta * Net.FOLLOW)
 		global_position = target if global_position.distance_to(target) > 5.0 else global_position.lerp(target, k)
 		rotation.y = lerp_angle(rotation.y, float(_net[3]), k)
+	elif rig.is_limp():
+		var g := rig.ragdoll_ground()
+		if g != Vector3.INF:
+			global_position = g
 	velocity = _net[4]
 	if rig != null and rig.has_clips() and not rig.is_ragdoll():
 		rig.locomote(Vector2(velocity.x, velocity.z).length())
@@ -423,8 +471,21 @@ func _puppet_step(delta: float) -> void:
 	_was_up = up
 	_tip_over(by, 0.25 if crawls() else Vault.HIPS, delta)
 	_char(delta)
+	if state != _seen_at:
+		_seen_at = state
+		_seen_t = 0.0
+	_seen_t += delta
+	_puppet_looks(_seen_t)
 
 var _was_up := 0.0
+# What a puppet was last at, and for how long.
+var _seen_at := &""
+var _seen_t := 0.0
+
+## Virtual: how a puppet looks `t` seconds into what it's at, past what its clips show (a claw
+## going up, a belly swelling).
+func _puppet_looks(_t: float) -> void:
+	pass
 
 # ---- virtuals ----
 
@@ -570,8 +631,14 @@ func _physics_process(delta: float) -> void:
 	velocity += _knock
 	_knock = _knock.move_toward(Vector3.ZERO, KNOCKBACK_DECAY * delta)
 	if takes_room():
-		# They crowd in, but not into each other.
-		velocity += (Elbows.push(self, room(), gives_way(), Elbows.CREATURES) * JOSTLE).limit_length(JOSTLE_MOST)
+		# They crowd in, but not into each other; nor one another off the side of a slipway.
+		var shove := (Elbows.push(self, room(), gives_way(), Elbows.CREATURES) * JOSTLE).limit_length(JOSTLE_MOST)
+		if shove != Vector3.ZERO and not _is_edge(shove):
+			velocity += shove
+		_not_into_them(delta)
+	if _solid_again != 0 and not _on_a_keeper():
+		collision_layer = _solid_again
+		_solid_again = 0
 	move_and_slide()
 	# Ink hides it, except while the beam is on it.
 	if inked > 0.0:
@@ -756,12 +823,16 @@ func face(dir: Vector3, snap: bool = false) -> void:
 func ground_y() -> float:
 	return Terrain.height_at(global_position.x, global_position.z)
 
+## Virtual: how high up it goes about, here (some of them swim).
+func stands_y() -> float:
+	return ground_y()
+
 ## How far down it starts from, to have nothing of it showing.
 var _from_under := EMERGE_DEPTH
 
 func _enter_Emerge() -> void:
 	velocity = Vector3.ZERO
-	var g := ground_y()
+	var g := stands_y()
 	_from_under = EMERGE_DEPTH
 	if g < Terrain.SEA_LEVEL - 0.3:
 		_from_under = minf(EMERGE_DEPTH, Terrain.SEA_LEVEL - STATURE - g)
@@ -771,9 +842,21 @@ func _enter_Emerge() -> void:
 	Audio.sfx("splash", surface, -4.0)
 	_groan_t = randf_range(0.5, 4.0)
 
+# It comes up facing the way it's going to go.
+func _face_ashore() -> void:
+	if target == null:
+		target = pick_target()
+	if route.is_empty():
+		replan()
+	if is_zero_approx(rotation.y):
+		face(_steer_point() - global_position)
+	_faced = true
+
 func _tick_Emerge(_delta: float) -> void:
+	if not _faced:
+		_face_ashore()
 	velocity = Vector3.ZERO
-	var g := ground_y()
+	var g := stands_y()
 	position.y = lerpf(g + _from_under, g, clampf(state_t / EMERGE_TIME, 0.0, 1.0))
 	if state_t >= EMERGE_TIME:
 		position.y = g
@@ -872,7 +955,7 @@ func _tick_Approach(delta: float) -> void:
 			attack_target = col
 			change_state(&"AttackFence")
 			return
-		if col is StaticBody3D and _detour_t <= 0.0:
+		if col is StaticBody3D and _detour_t <= 0.0 and hit.get_normal().dot(-dir) > 0.5:
 			# Buildings and scenery: step sideways along the wall for a moment.
 			var n := hit.get_normal()
 			var side := Vector3(n.z, 0.0, -n.x).normalized()
@@ -883,9 +966,24 @@ func _tick_Approach(delta: float) -> void:
 	if _detour_t > 0.0:
 		_detour_t -= delta
 		dir = _detour_dir
+	else:
+		dir = _round(dir, to.length(), delta)
 	face(dir)
 	velocity = dir * speed * speed_mult
 	_follow_ground(delta)
+
+# Round whatever's in its way before it's up against it (Skirt): but not a fence, or what it has
+# come for. Those it goes at.
+func _round(dir: Vector3, left: float, delta: float) -> Vector3:
+	if _skirt == null:
+		_skirt = Skirt.new(self, _goes_at, clampf(_girth(), 0.29, 0.6))
+	var way := _skirt.round(get_world_3d(), global_position, Vector2(dir.x, dir.z), left - (0.5 if route.is_empty() else 0.0), delta)
+	return Vector3(way.x, 0.0, way.y)
+
+func _goes_at(o: Object) -> bool:
+	return o == target or o is Fence or o is CharacterBody3D or (o is Structure and (o as Structure).is_in_group("barricades"))
+
+var _skirt: Skirt
 
 # Stick to the ground, but drop rather than teleport when knocked off a ledge.
 func _follow_ground(delta: float) -> void:
@@ -962,6 +1060,51 @@ func _lift() -> float:
 func takes_room() -> bool:
 	return hp > 0 and _vault == null and not state in [&"Emerge", &"Ragdoll", &"GetUp", &"Dead"]
 
+## The gap it leaves (m) between itself and a keeper it's come up against.
+const HANDS_OFF := 0.05
+const KEEPER_BROAD := 0.35
+## How fast it steps back off one it's got up in the middle of (m/s).
+const STEPS_OFF := 1.4
+
+# Up to a keeper, and no further. The physics knows where each of them was a frame ago: both
+# stepped into the space between, and both were put back out of it, and the two of them stood
+# there and shook.
+func _not_into_them(delta: float) -> void:
+	for n in get_tree().get_nodes_in_group("player"):
+		var k := n as CharacterBody3D
+		if k == null or k.collision_layer & collision_mask == 0:
+			continue
+		var to := k.global_position - global_position
+		if absf(to.y) > Elbows.LEVEL:
+			continue
+		to.y = 0.0
+		if to.length() > 2.5 or to.length() < 0.01:
+			continue
+		var clear := _clear_of(to)
+		var d := clear.length()
+		clear = clear / d if d > 0.05 else to.normalized()
+		var into := velocity.dot(clear)
+		var most := maxf(d - KEEPER_BROAD - HANDS_OFF, 0.0) / maxf(delta, 0.0001)
+		if d < KEEPER_BROAD - 0.05:
+			most = -STEPS_OFF
+		if into > most:
+			velocity -= clear * (into - most)
+
+# From the nearest part of its body to somewhere this far off (from its middle, on the flat).
+func _clear_of(to: Vector3) -> Vector3:
+	for c in get_children():
+		var cs := c as CollisionShape3D
+		if cs != null and cs.shape is BoxShape3D:
+			var half: Vector3 = (cs.shape as BoxShape3D).size * 0.5
+			var at := global_basis.inverse() * to
+			return global_basis * Vector3(at.x - clampf(at.x, -half.x, half.x), 0.0, at.z - clampf(at.z, -half.z, half.z))
+	return to * maxf(1.0 - _girth() / maxf(to.length(), 0.001), 0.0)
+
+# Whether there's a drop that way.
+func _is_edge(way: Vector3) -> bool:
+	var p := global_position + way.normalized() * 0.4
+	return Terrain.height_at(p.x, p.z) < global_position.y - 0.45
+
 ## How big round it is, among them.
 func room() -> float:
 	return _girth()
@@ -975,8 +1118,14 @@ func _girth() -> float:
 	if _broad <= 0.0:
 		_broad = 0.4
 		for c in get_children():
-			if c is CollisionShape3D and ("radius" in (c as CollisionShape3D).shape):
-				_broad = maxf(_broad, float((c as CollisionShape3D).shape.get("radius")))
+			if not c is CollisionShape3D:
+				continue
+			var shape := (c as CollisionShape3D).shape
+			if "radius" in shape:
+				_broad = maxf(_broad, float(shape.get("radius")))
+			elif shape is BoxShape3D:
+				# (The crab. It was as slim as any of them, and they stood in its shell.)
+				_broad = maxf(_broad, (shape.size.x + shape.size.z) * 0.25)
 	return _broad
 
 # Its model tipped as it goes over (`by`, about a point `about` above its feet).
@@ -1028,6 +1177,7 @@ func _enter_Retreat() -> void:
 # Nothing should wedge a retreating creature: one that's got nowhere for this long goes
 # through whatever it is.
 const WEDGED := 2.0
+var _sunk := 0.0
 var _out_t := 0.0
 var _out_at := Vector3.ZERO
 
@@ -1065,7 +1215,9 @@ func _tick_Retreat(delta: float) -> void:
 	# Walk down the beach and sink once the water closes over them.
 	_follow_ground(delta)
 	if _in_water:
-		position.y = g - _sink_t * SINK_RATE * 2.0 - SINK_RATE
+		# (Down into it; it was over its head from one frame to the next.)
+		_sunk = move_toward(_sunk, SINK_RATE + _sink_t * SINK_RATE * 2.0, delta * SINK_RATE * 2.5)
+		position.y = g - _sunk
 
 ## Reeling for a moment: stops, wobbles, then carries on with what it was doing.
 func stagger(duration: float) -> void:
@@ -1078,12 +1230,24 @@ func stagger(duration: float) -> void:
 func _enter_Stagger() -> void:
 	velocity = Vector3.ZERO
 
-func _tick_Stagger(_delta: float) -> void:
+## Virtual: its feet where the ground is, while it's driven back. (Down a beach it hung in the air
+## at the height it was struck, and dropped the rest as it came to.)
+func _keep_feet(delta: float) -> void:
+	_follow_ground(delta)
+
+func _tick_Stagger(delta: float) -> void:
 	velocity = Vector3.ZERO
+	_keep_feet(delta)
+	if state != &"Stagger" or not is_inside_tree():
+		# (Off a ledge, and the fall did for it.)
+		return
+	if _reel_to != INF:
+		rotation.y = rotate_toward(rotation.y, _reel_to, REEL_TURN * delta)
 	# A model with clips reels in its stagger clip; the primitives wobble.
 	if rig == null or not rig.has_clips():
 		rotation.z = sin(state_t * 22.0) * 0.12 * (1.0 - state_t / maxf(_stagger_len, 0.01))
 	if state_t >= _stagger_len:
+		_reel_to = INF
 		rotation.z = 0.0
 		change_state(_resume_state if _resume_state != &"" else &"Approach")
 

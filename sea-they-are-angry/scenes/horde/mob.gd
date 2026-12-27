@@ -52,6 +52,10 @@ var left := 0
 var rest_at := Vector3.ZERO
 var rest_t := 0.0
 var moving := 0.0
+## The share of its pace it's going at, held up or getting going.
+var goes := 0.0
+## Standing by at the kirk's broken doors.
+var waits := false
 ## Turned away from the kirk (no room at the doors): seconds before it tries again. And, with
 ## one of the seven over its shoulder, how long it has been held up.
 var away_t := 0.0
@@ -77,6 +81,24 @@ var lean := Vector2.ZERO
 var lean_v := Vector2.ZERO
 var reel := 0.0
 var shock := 0.0
+## Staggered: which way it's coming round to face, and whether it's pitched on forward (struck
+## from behind).
+var reel_to := INF
+## Which way what it's striking at is.
+var face := 0.0
+var pitched := false
+## How far its arm has come up round whoever it has over its shoulder (0 to 1).
+var holds := 0.0
+## Knocked back down the wall or the slope it's coming up: how far it has still to go (as
+## `rise`). Killed on the wall, and falling off it.
+var slip := 0.0
+var drops := false
+## From hanging on the wall to hauling itself over the edge, or knocked back from that to
+## hanging: how much of it is still to go (1 to 0), and how its body and its hips were.
+var slid := 0.0
+var slid_pitch := 0.0
+var slid_hips := Vector3.ZERO
+var slid_from := Vector3.ZERO
 var attack_cd := 0.0
 var target: Object
 var target_at := Vector3.ZERO
@@ -88,6 +110,11 @@ var heat := 0.0
 var shown_heat := 0.0
 var shown_swell := 0.0
 var swell := 0.0
+var swelled := 0.0
+var shudder := 0.0
+## The height of the ground it last stood on, and how far off it it's shown, taking a step.
+var trod := 0.0
+var step := 0.0
 var size0 := 0.0
 var cook := 0.0
 ## Boats it has slammed into on its way over the quay.
@@ -131,6 +158,14 @@ var clips := {}
 ## How much faster than they're written its clips are run (CharacterRig.made_at).
 var clip_rate := 1.0
 var clip := ""
+## Going over to it from the one before: how long that has still to go; and, when it came
+## before the last had taken over, the pose it was in, how long it takes from there and how
+## much of that is left (Swarm._play).
+var fades := 0.0
+var from: Array[Quaternion] = []
+var from_hips := Vector3.ZERO
+var from_time := 0.0
+var from_left := 0.0
 ## How closely it's being watched: 1 from near by, 2 from far off, 0 by nobody. And how long
 ## since it was last moved on, and its clip (Swarm: the unwatched take their turns).
 var seen := 1

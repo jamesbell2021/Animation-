@@ -182,8 +182,9 @@ func _physics_process(delta: float) -> void:
 		m.burn_acc = 0.0
 		if not _lit.has(m):
 			# Caught: it stops dead and throws its arms up.
-			if not swarm._play(m, "burn", 1.4, 0.08):
-				swarm._play(m, "hit", 1.0, 0.05)
+			# (Unless it's still on its way up out of the sea: it hangs on.)
+			if m.state != Mob.EMERGE and not swarm._play(m, "burn", 1.4, 0.14):
+				swarm._play(m, "hit", 1.0, 0.1)
 			if real:
 				swarm._let_go(m)
 			if swarm._fx_ok():

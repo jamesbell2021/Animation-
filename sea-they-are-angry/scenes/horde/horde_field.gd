@@ -127,6 +127,31 @@ static func centre(i: int, j: int) -> Vector2:
 static func cell_of(x: float, z: float) -> Vector2i:
 	return Vector2i(clampi(int(floor((x - RECT.position.x) / CELL)), 0, W - 1), clampi(int(floor((z - RECT.position.y) / CELL)), 0, H - 1))
 
+## Which way, and how far, something that needs this much room round its middle has to go to be
+## clear of the walls and the posts. It changes little by little from one square to the next,
+## and halfway between two walls it's nothing. (It was all one way this side of a line and all
+## the other way that side: a crab in a gap it hardly fitted swung to and fro across it, ten
+## times a second, and everything round it was shoved about.)
+func squeeze(at: Vector3, need: float) -> Vector3:
+	var x := (at.x - RECT.position.x) / CELL - 0.5
+	var z := (at.z - RECT.position.y) / CELL - 0.5
+	var i := floori(x)
+	var j := floori(z)
+	var out := Vector2.ZERO
+	var of := 0.0
+	for b in [j, j + 1]:
+		for a in [i, i + 1]:
+			if a < 0 or b < 0 or a >= W or b >= H:
+				continue
+			var k: int = b * W + a
+			if open[k] != 1:
+				continue
+			var share := (1.0 - absf(x - float(a))) * (1.0 - absf(z - float(b)))
+			of += share
+			if room[k] < need:
+				out += off[k] * minf(need - room[k], 0.5) * share
+	return Vector3(out.x, 0.0, out.y) / of if of > 0.05 else Vector3.ZERO
+
 func is_open(x: float, z: float) -> bool:
 	if not RECT.has_point(Vector2(x, z)):
 		return false
@@ -208,6 +233,15 @@ func _survey_shore() -> void:
 		if not wall:
 			was.top = minf(was.top, c.y)
 		col = i
+	# (Where the brae comes down to the end of the quay, it stands higher than the edge they
+	# haul themselves over: they stood up in it to the knees, and were on top of it the next
+	# moment.)
+	for front in fronts:
+		for r: Reach in front:
+			while r.wall and r.to - r.from > 1.0 and height(r.from, r.top) > LIP.y + 0.04:
+				r.from += 0.1
+			while r.wall and r.to - r.from > 1.0 and height(r.to, r.top) > LIP.y + 0.04:
+				r.to -= 0.1
 
 ## Which stretch of the shore this is on, or null.
 func reach_at(x: float, z: float) -> Reach:
@@ -294,6 +328,8 @@ func set_built(cells: Array, who: Object, cost: float) -> void:
 		if (built_by[k] == null) != (who == null):
 			_built_on += 1 if who != null else -1
 		built_by[k] = who
+		if _ways != null:
+			_ways.set_point_weight_scale(c, 1.0 + float(built[k]) / float(STEP))
 
 func built_at(x: float, z: float) -> Object:
 	if _built_on <= 0 or not RECT.has_point(Vector2(x, z)):
@@ -301,6 +337,64 @@ func built_at(x: float, z: float) -> Object:
 	var c := cell_of(x, z)
 	var o: Object = built_by[c.y * W + c.x]
 	return o if o != null and is_instance_valid(o) else null
+
+# ---- one person's way ----
+
+var _ways: AStarGrid2D
+
+## Somebody's way on foot from one place to another, as the corners of it: straight wherever
+## there's nothing between, and round what's been built if there's any way round. (The story's
+## paths go by the story's squares, and what's shut on this grid may be open on that one: a
+## villager sent at such a corner was turned back from it, and sent at it again, for good.)
+func route(from: Vector3, to: Vector3) -> Array:
+	if sees(from, to):
+		return [to]
+	if _ways == null:
+		_ways = AStarGrid2D.new()
+		_ways.region = Rect2i(0, 0, W, H)
+		_ways.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+		_ways.update()
+		for k in open.size():
+			var c := Vector2i(k % W, k / W)
+			if open[k] == 0:
+				_ways.set_point_solid(c)
+			elif built[k] > 0:
+				_ways.set_point_weight_scale(c, 1.0 + float(built[k]) / float(STEP))
+	var cells := _ways.get_id_path(nearest_open(Vector2(from.x, from.z)), nearest_open(Vector2(to.x, to.z)))
+	var way: Array[Vector3] = []
+	for c in cells.slice(1):
+		var mid := centre(c.x, c.y)
+		way.append(Vector3(mid.x, height(mid.x, mid.y), mid.y))
+	if way.is_empty():
+		return [to]
+	way[-1] = to
+	var out: Array = []
+	var at := from
+	var i := 0
+	while i < way.size():
+		while i + 1 < way.size() and sees(at, way[i + 1]):
+			i += 1
+		out.append(way[i])
+		at = way[i]
+		i += 1
+	return out
+
+## Whether somebody could walk straight across, with room for their shoulders.
+func sees(p: Vector3, q: Vector3) -> bool:
+	var way := Vector2(q.x - p.x, q.z - p.z)
+	var far := way.length()
+	if far < 0.01:
+		return true
+	way /= far
+	var wide := way.orthogonal() * 0.3
+	var n := ceili(far / 0.35)
+	var here := cell_of(p.x, p.z)
+	for i in n + 1:
+		var on := Vector2(p.x, p.z) + way * (far * float(i) / float(n))
+		for side: Vector2 in [on, on + wide, on - wide]:
+			if cell_of(side.x, side.y) != here and (not is_open(side.x, side.y) or built_at(side.x, side.y) != null):
+				return false
+	return true
 
 # ---- the flood ----
 
@@ -313,6 +407,7 @@ var _job: Job
 
 ## Work out which cells lead to which. Call it again if `open` is changed.
 func survey() -> void:
+	_ways = null
 	_survey_room()
 	_survey_shore()
 	_first.resize(W * H + 1)

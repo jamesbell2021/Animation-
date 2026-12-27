@@ -96,18 +96,18 @@ func _go() -> void:
 	var wv: Villager = main.villagers[0]
 	var was_at: Vector3 = wv.global_position
 	var was_state: String = wv.state
-	wv.place(Vector3(-6.0, 0.0, 2.6))
+	wv.place(Vector3(-3.0, 0.0, 2.6))
 	wv.walk_to(Vector3(20.0, 0.0, 2.6))
 	for i in 40:
 		await physics_frame
 	var fwd: Vector3 = -wv.rig.global_transform.basis.z if wv.rig != null else Vector3.RIGHT
-	check(wv.global_position.x > -5.9 and Vector2(fwd.x, fwd.z).normalized().dot(Vector2(1.0, 0.0)) > 0.8, "a villager walking east faces east")
+	check(wv.global_position.x > -2.9 and Vector2(fwd.x, fwd.z).normalized().dot(Vector2(1.0, 0.0)) > 0.8, "a villager walking east faces east")
 	# Two of them going the same way don't walk in one another, and make room for a keeper.
 	var wv2: Villager = main.villagers[1]
 	var was_at2: Vector3 = wv2.global_position
 	var was_state2: String = wv2.state
-	wv.place(Vector3(-6.0, 0.0, 2.6))
-	wv2.place(Vector3(-6.05, 0.0, 2.6))
+	wv.place(Vector3(-3.0, 0.0, 2.6))
+	wv2.place(Vector3(-3.05, 0.0, 2.6))
 	wv.walk_to(Vector3(20.0, 0.0, 2.6))
 	wv2.walk_to(Vector3(20.0, 0.0, 2.6))
 	await _wait(80)
@@ -115,7 +115,7 @@ func _go() -> void:
 	for i in 80:
 		closest = minf(closest, Geo.flat_dist(wv.global_position, wv2.global_position))
 		await physics_frame
-	check(closest > 0.42 and wv.global_position.x > -3.0 and wv2.global_position.x > -3.0, "two of them on the same way don't walk in one another (%.2f m)" % closest)
+	check(closest > 0.42 and wv.global_position.x > 0.0 and wv2.global_position.x > 0.0, "two of them on the same way don't walk in one another (%.2f m)" % closest)
 	wv2.place(was_at2, was_state2)
 	var stood: Vector3 = p.global_position
 	wv.place(p.global_position + Vector3(0.08, 0.0, 0.0))

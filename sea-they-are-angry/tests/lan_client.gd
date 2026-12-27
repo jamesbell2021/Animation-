@@ -143,6 +143,17 @@ func _go() -> void:
 	_ack(false)
 	check(await _until(func(): return _found("ink_cloud.gd", false), 600), "the squid's ink shows here")
 	check(await _until(func(): return _found("harpoon.gd", true), 600), "the host's boathook flies here")
+	# (All the warning there is of a crab's slam: the body back, and the big claw up.)
+	var up := {"body": false, "claw": 0.0}
+	var claw := func() -> float:
+		for e in get_nodes_in_group("enemies"):
+			if e.get_script().resource_path.ends_with("crab.gd"):
+				up["body"] = up["body"] or e.rig.current_activity() == "windup"
+				up["claw"] = maxf(up["claw"], -(e.rig._layers.get("claw_arm.R", Vector3.ZERO) as Vector3).x)
+				return -(e.rig._layers.get("claw_arm.R", Vector3.ZERO) as Vector3).x
+		return 0.0
+	check(await _until(func(): return claw.call() > 0.8 and up["body"], 900), "the crab rears up to slam, here too (%s)" % str(up))
+	check(await _until(func(): return claw.call() < 0.0, 300), "and its claw comes down")
 	_ack(true)
 	check(await _until(func(): return not _found("harpoon.gd", true), 900), "and goes when the host's keeper has it back")
 

@@ -82,25 +82,27 @@ static func taken(me: Node3D, spot: Vector3) -> bool:
 				return true
 	return false
 
-## Whoever is in the way of `me`, going `way` (standing, or coming the other way): where they
-## are, the nearest first to matter, or INF.
-static func in_the_way(me: Node3D, way: Vector2, ahead: float, aside: float) -> Vector3:
+## Whoever is in the way of `me`, going `way` (standing, or coming the other way), the nearest
+## of them: [where they are, how big round], or nothing. Not one of the creatures unless
+## `any`: those it goes wider of.
+static func in_the_way(me: Node3D, way: Vector2, ahead: float, aside: float, any: bool = false) -> Array:
 	_look(me.get_tree())
 	var p := me.global_position
 	var id := me.get_instance_id()
-	var best := Vector3.INF
+	var best := []
 	var least := ahead
 	for w: Array in _all:
-		if w[4] != PEOPLE or w[0] == id:
+		if (w[4] != PEOPLE and not any) or w[0] == id:
 			continue
 		var q: Vector3 = w[1]
 		var to := Vector2(q.x - p.x, q.z - p.z)
-		var on := to.dot(way)
-		if on < 0.1 or on > least or absf(way.cross(to)) > aside or absf(q.y - p.y) > LEVEL:
+		var more: float = maxf(0.0, w[2] - MAN)
+		var on := to.dot(way) - more
+		if on < 0.1 - more or on > least or absf(way.cross(to)) > aside + more or absf(q.y - p.y) > LEVEL:
 			continue
 		# (One going the same way isn't.)
 		if (w[5] as Vector2).dot(way) > 0.8:
 			continue
 		least = on
-		best = q
+		best = [q, w[2]]
 	return best

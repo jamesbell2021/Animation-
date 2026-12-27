@@ -159,8 +159,12 @@ func release(k: Player = null) -> void:
 		return
 	if is_instance_valid(k):
 		k.in_menu = false
+		k.led = Vector3.ZERO
 	helmsman = null
 	changed.emit(null)
+
+## How fast whoever takes the wheel steps up to it (m/s).
+const STEPS_UP := 3.0
 
 func _physics_process(delta: float) -> void:
 	var k := helmsman
@@ -169,10 +173,13 @@ func _physics_process(delta: float) -> void:
 		k = null
 	var want := 0.0
 	if k != null:
-		k.velocity = Vector3.ZERO
-		k.global_position = k.global_position.lerp(EscapeMap.HELM_STAND + Vector3(0.0, 0.02, 0.0), 1.0 - exp(-delta * 12.0))
-		k.facing = FACE_BOW
-		k.rotation.y = FACE_BOW
+		# The last step or two up to it, at a walk.
+		var to := EscapeMap.HELM_STAND + Vector3(0.0, 0.02, 0.0) - k.global_position
+		var by := to.limit_length(minf(STEPS_UP * delta, to.length() * minf(1.0, delta * 14.0)))
+		k.global_position += by
+		k.led = by / maxf(delta, 0.0001)
+		k.facing = FACE_BOW if to.length() < 0.35 else atan2(-to.x, -to.z)
+		k.rotation.y = k.facing
 		if k.ai:
 			want = float(autopilot.call(HELPER)) if autopilot.is_valid() else 0.0
 		else:

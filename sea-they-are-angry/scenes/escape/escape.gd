@@ -250,14 +250,21 @@ func _build_boat() -> void:
 	_deck.collision_layer = 1
 	_deck.collision_mask = 0
 	add_child(_deck)
+	# (What stands on it is apart from it: an arm that was over the rail goes through that as
+	# its owner falls, and not through the deck.)
+	var rail := StaticBody3D.new()
+	rail.name = "Rail"
+	rail.collision_layer = 1
+	rail.collision_mask = 0
+	add_child(rail)
 	var length := EscapeMap.BOW_X - EscapeMap.STERN_X
 	var mid := (EscapeMap.BOW_X + EscapeMap.STERN_X) * 0.5
 	Geo.box_shape(_deck, Vector3(length, 0.4, EscapeMap.HALF_BEAM * 2.0), Vector3(mid, EscapeMap.DECK_Y - 0.2, 0.0))
 	for side in [-1.0, 1.0]:
-		Geo.box_shape(_deck, Vector3(length, 1.6, 0.3), Vector3(mid, EscapeMap.DECK_Y + 0.8, side * (EscapeMap.WALK_HALF + 0.5)))
-	Geo.box_shape(_deck, Vector3(0.3, 1.6, EscapeMap.HALF_BEAM * 2.0), Vector3(EscapeMap.WALK_STERN - 0.5, EscapeMap.DECK_Y + 0.8, 0.0))
-	Geo.box_shape(_deck, Vector3(0.3, 1.6, EscapeMap.HALF_BEAM * 2.0), Vector3(EscapeMap.WALK_BOW + 0.5, EscapeMap.DECK_Y + 0.8, 0.0))
-	Geo.box_shape(_deck, Vector3(EscapeMap.HOUSE_FORE - EscapeMap.HOUSE_AFT, 2.3, EscapeMap.HOUSE_HALF * 2.0),
+		Geo.box_shape(rail, Vector3(length, 1.6, 0.3), Vector3(mid, EscapeMap.DECK_Y + 0.8, side * (EscapeMap.WALK_HALF + 0.5)))
+	Geo.box_shape(rail, Vector3(0.3, 1.6, EscapeMap.HALF_BEAM * 2.0), Vector3(EscapeMap.WALK_STERN - 0.5, EscapeMap.DECK_Y + 0.8, 0.0))
+	Geo.box_shape(rail, Vector3(0.3, 1.6, EscapeMap.HALF_BEAM * 2.0), Vector3(EscapeMap.WALK_BOW + 0.5, EscapeMap.DECK_Y + 0.8, 0.0))
+	Geo.box_shape(rail, Vector3(EscapeMap.HOUSE_FORE - EscapeMap.HOUSE_AFT, 2.3, EscapeMap.HOUSE_HALF * 2.0),
 		Vector3((EscapeMap.HOUSE_FORE + EscapeMap.HOUSE_AFT) * 0.5, EscapeMap.DECK_Y + 1.15, 0.0))
 	helm = EscapeHelm.new()
 	helm.process_physics_priority = 10

@@ -112,7 +112,7 @@ func _go() -> void:
 	check(lend != null, "the tower has a ladder")
 	if lend != null:
 		lend.interact(p)
-	for i in 150:
+	for i in 210:
 		await physics_frame
 	check(p.global_position.y > main.camp.TOWER_DECK + Terrain.HOLM_HEIGHT - 0.3, "a keeper climbs up onto the platform (y %.2f)" % p.global_position.y)
 	for i in 30:

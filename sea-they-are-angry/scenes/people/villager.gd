@@ -52,6 +52,11 @@ const NOTICE := 6.5
 const TURN_TO := 2.8
 var _follow_t := 0.0
 var _help_t := 0.0
+# Round the lamp posts and the crates (Skirt), while it gets them anywhere.
+var _skirt: Skirt
+var _nearest := INF
+var _no_nearer := 0.0
+const BOXED_IN := 3.0
 ## A pace or so off the keeper they're with, and how far behind before they hurry.
 const HEEL := 1.9
 const HURRY_FROM := 5.0
@@ -297,10 +302,8 @@ func _physics_process(delta: float) -> void:
 		if _way.is_empty():
 			_arrive()
 		else:
-			var to := _way[0] - global_position
-			to.y = 0.0
-			var step := to.normalized() * _speed * delta
-			var p := global_position + step
+			var to := _round(_way[0], delta)
+			var p := global_position + to * _speed * delta
 			global_position = Vector3(p.x, Terrain.height_at(p.x, p.z), p.z)
 			# The rig faces its own -Z (as the keepers' do): turned the other way, they walked backwards.
 			_yaw = lerp_angle(_yaw, atan2(-to.x, -to.z), 1.0 - exp(-delta * 8.0))
@@ -380,15 +383,40 @@ func _heel(delta: float) -> float:
 		_way.pop_front()
 	if _way.is_empty():
 		return 0.0
-	var to := _way[0] - global_position
-	to.y = 0.0
-	if to.length() < 0.05:
+	if Geo.flat_dist(_way[0], global_position) < 0.05:
 		return 0.0
+	var to := _round(_way[0], delta)
 	var speed := CATCH_UP if gap > HURRY_FROM else minf(RUN, 1.2 + gap * 0.7)
-	var p := global_position + to.normalized() * speed * delta
+	var p := global_position + to * speed * delta
 	global_position = Vector3(p.x, Terrain.height_at(p.x, p.z), p.z)
 	_yaw = lerp_angle(_yaw, atan2(-to.x, -to.z), 1.0 - exp(-delta * 8.0))
 	return speed
+
+# Which way to go for `at`: straight there, or round whatever's between.
+func _round(at: Vector3, delta: float) -> Vector3:
+	var to := at - global_position
+	to.y = 0.0
+	var far := to.length()
+	if far < 0.001:
+		return Vector3.ZERO
+	to /= far
+	if _skirt == null:
+		_skirt = Skirt.new()
+	if absf(far - _nearest) > 3.0 or far < _nearest - 0.05:
+		# (Nearer, or somewhere new.)
+		_nearest = far
+		_no_nearer = 0.0
+	else:
+		_no_nearer += delta
+	if _no_nearer > BOXED_IN:
+		# No way round it: straight on, for a bit.
+		if _no_nearer > BOXED_IN * 1.5:
+			_no_nearer = 0.0
+			_nearest = INF
+			_skirt.forget()
+		return to
+	var way := _skirt.round(get_world_3d(), global_position, Vector2(to.x, to.z), far - (0.4 if _way.size() <= 1 else 0.0), delta)
+	return Vector3(way.x, 0.0, way.y)
 
 func _route(to: Vector3) -> Array[Vector3]:
 	var way: Array[Vector3] = []
@@ -396,7 +424,9 @@ func _route(to: Vector3) -> Array[Vector3]:
 		if Terrain.chapter == 2:
 			way = HarbourMap.path(global_position, to, false)
 		elif Terrain.in_camp(to.x, to.z) and Terrain.in_camp(global_position.x, global_position.z):
-			for s: Dictionary in KeeperNav.route(global_position, to):
+			if _skirt == null:
+				_skirt = Skirt.new()
+			for s: Dictionary in KeeperNav.route(global_position, to, func(a: Vector3, b: Vector3): return _skirt.open(get_world_3d(), a, b)):
 				way.append(s["p"])
 			way.pop_back()
 	way.append(to)

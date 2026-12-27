@@ -63,6 +63,10 @@ const POLE_FORE := 0.44
 const KEEPS := 0.10
 const REACHES := 0.36
 const TURNS := [["spine", 0.4], ["chest", 0.6], ["neck", -0.45], ["head", -0.55]]
+## How far a gun's kick throws each of them back (rad for a metre of it), the eyes kept on what
+## it was fired at; and how fast it comes (m/s).
+const JOLTS := {"spine": -0.5, "chest": -0.9, "neck": 0.4, "head": 0.6}
+const KICKS := 4.8
 ## Clips of the arms that want their right hand back for a moment.
 const TAKES := ["swing", "swing2", "swing3", "throw", "flare"]
 ## How near a creature has them ready (m), and how long they stay so after (s).
@@ -80,6 +84,7 @@ var _stay := 0.0
 var _side := 0.0
 var _sided := false
 var _kick := 0.0
+var _kick_to := 0.0
 var _slid := 0.0
 var _bring := 1.0
 var _was := ""
@@ -96,6 +101,9 @@ var _on_belt: Node3D
 var _fallen: Dropped
 var _limp_t := 0.0
 var _rise_t := 0.0
+## A blow's being struck, or they're coming back from one. (Not just taking hold again, off a
+## ladder: the left hand went after the end of the pole and swept across them.)
+var _blow := false
 var _had := Transform3D.IDENTITY
 
 func _init(p_keeper: Player = null) -> void:
@@ -105,6 +113,7 @@ func _init(p_keeper: Player = null) -> void:
 func _ready() -> void:
 	if keeper != null and keeper.rig != null and keeper.rig.has_clips():
 		keeper.rig.placing = _place
+		keeper.rig.told = ["fire"]
 
 ## The lantern on its bail: in the left fist now, with a place for it at the belt.
 func lantern(bail: Pendulum) -> void:
@@ -150,6 +159,7 @@ func _place(delta: float) -> void:
 		_was = w
 		_bring = 0.0
 		_kick = 0.0
+		_kick_to = 0.0
 		_draw = 0.0
 		_loose = 0.0
 	_bring = move_toward(_bring, 1.0, delta * 4.5)
@@ -168,14 +178,19 @@ func _place(delta: float) -> void:
 			rig.grip("R", 0.0)
 		else:
 			_let_go(delta, thing)
+		_blow = false
 		_lamp(delta, true, away)
 		return
 	_w = move_toward(_w, 0.0 if taken else 1.0, delta * (16.0 if taken else 6.0))
-	var body := k.global_transform.orthonormalized()
+	if taken:
+		_blow = true
+	elif _w >= 1.0:
+		_blow = false
+	var body := k.body_stands()
 	var at := _stance(delta, w, body)
 	_put(thing, at, _w)
 	_hands(delta, w, thing, at, body)
-	if w == "hook" and _w < 1.0 and not (_bail != null and k._lantern_light.visible):
+	if w == "hook" and _blow and _w < 1.0 and not (_bail != null and k._lantern_light.visible):
 		_follow_blow(delta, body.basis.x)
 	_turn(delta, w)
 	_lamp(delta, _left_free(w), false)
@@ -184,9 +199,10 @@ func _place(delta: float) -> void:
 func _watch_shots(delta: float) -> void:
 	var rig := keeper.rig
 	if _seq >= 0 and rig.shot_seq != _seq and rig.last_shot == "fire" and keeper.arsenal.weapon == "shotgun":
-		_kick = 0.13
+		_kick_to = 0.13
 	_seq = rig.shot_seq
-	_kick = move_toward(_kick, 0.0, delta * maxf(0.3, _kick * 7.0))
+	_kick_to = move_toward(_kick_to, 0.0, delta * maxf(0.3, _kick_to * 7.0))
+	_kick = move_toward(_kick, _kick_to, delta * KICKS)
 	var d := keeper.arsenal.draw
 	if d < 0.0 and _drew > Arsenal.MIN_DRAW:
 		_loose = 0.4
@@ -234,8 +250,9 @@ func _stance(delta: float, w: String, body: Transform3D) -> Transform3D:
 	var bring := 1.0 - _smooth(_bring)
 	pos += Vector3(0.0, -0.28 * bring, 0.06 * bring)
 	turn = turn * Quaternion(Vector3.RIGHT, -0.7 * bring)
-	# The kick: straight back into the shoulder, and up.
-	pos += Vector3(0.0, _kick * 0.12, _kick)
+	# The kick: straight back into the shoulder, and up. (The shoulder goes with it, so it's
+	# that far from where it was and not from him: at the whole of it the fist was in his neck.)
+	pos += Vector3(0.0, _kick * 0.12, _kick * 0.5)
 	turn = turn * Quaternion(Vector3.RIGHT, _kick * 1.1)
 	var there := body * Transform3D(Basis(turn), pos)
 	if _own > 0.0:
@@ -407,7 +424,7 @@ func _turn(delta: float, w: String) -> void:
 			want *= 0.3
 		want *= _w
 	_side = lerpf(_side, want, 1.0 - exp(-delta * 12.0))
-	if absf(_side) < 0.01 and want == 0.0:
+	if absf(_side) < 0.01 and want == 0.0 and _kick <= 0.0:
 		if _sided:
 			_sided = false
 			for part: Array in TURNS:
@@ -415,7 +432,8 @@ func _turn(delta: float, w: String) -> void:
 		return
 	_sided = true
 	for part: Array in TURNS:
-		keeper.rig.layer(part[0], Vector3(0.0, _side * float(part[1]), 0.0))
+		var jolt := _kick * float(JOLTS[part[0]])
+		keeper.rig.layer(part[0], Vector3(jolt, _side * float(part[1]) + jolt * 0.6, 0.0))
 
 # Knocked flat, what's in their hand falls out of it and lies where it lands till they're
 # getting up. (A boathook in a limp fist stood straight up out of him and down through the
@@ -515,7 +533,7 @@ func _lamp(_delta: float, free: bool, away: bool) -> void:
 	if w <= 0.01:
 		k.rig.reach_free("L")
 		return
-	var body := k.global_transform.orthonormalized()
+	var body := k.body_stands()
 	var pace := clampf(Vector2(k.velocity.x, k.velocity.z).length() / Player.SPEED, 0.0, 1.2)
 	# (Lower and further out at a run, clear of a face that's leaning into it.)
 	var at := body * ((LAMP_UP + Vector3(-0.05, -0.26, -0.10) * pace) * maxf(_tall, 0.8))
