@@ -117,6 +117,8 @@ func _initialize() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://run.json"))
 	if not _stills.is_empty():
 		RenderingServer.render_loop_enabled = false
+	# Nobody's waiting for the first fight here: no going through the place beforehand.
+	Rehearsal.longest = 0
 
 func _finalize() -> void:
 	Terrain.chapter = 1
@@ -139,7 +141,9 @@ func _process(_delta: float) -> bool:
 		_open()
 		return false
 	if _ready_at < 0:
-		if not _up(current_scene):
+		if not _up(current_scene) or Loading.up():
+			# (It's all held still under the loading line, which goes once a frame's been drawn.)
+			RenderingServer.render_loop_enabled = Loading.up() or _stills.is_empty()
 			return frame > 2000
 		_ready_at = frame + 2
 		return false

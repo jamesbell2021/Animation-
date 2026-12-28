@@ -21,11 +21,15 @@ The scripts:
 - `make_gifs.py` cuts the GIFs from the same takes.
 - `make_stills.py` takes the screenshots: one moment each of the same shots, drawn bigger, or
   (with `--from`) straight out of the takes.
-- `make_art.py` makes the cover and the rest of the key art: shots staged for it (`a_*`),
+- `make_art.py` makes the banner, the icon and the thumbnails: shots staged for them (`a_*`),
   and the name lettered over them.
+- `cover/make_cover.sh` makes the page's cover, which isn't out of the game but is made of it:
+  the kraken, a keeper and the lighthouse, posed at sunset in Blender, like the bill for an
+  old monster picture. (The first cover was a dark shot of the game: at the size itch shows
+  them, in a grid of dark covers, nobody stopped at it.)
 
-Needs Godot 4.3, ffmpeg, Python 3 with Pillow and numpy, and `xvfb-run` on a machine with
-no display. The takes are big (a few gigabytes in all) and are not kept in git: put them in a
+Needs Godot 4.3, ffmpeg, Python 3 with Pillow and numpy (Blender 4.2 as well for the cover),
+and `xvfb-run` on a machine with no display. The takes are big (a few gigabytes in all) and are not kept in git: put them in a
 work folder outside the repository (below, `$WORK`).
 
 ## Record a take
@@ -50,7 +54,7 @@ xvfb-run -a -s "-screen 0 ${size}x24" godot --path . --resolution $size \
   eyes camp blind rear` (the rock).
 - **Tall**, for the vertical film: `t_tide t_climb t_gun t_kick t_drum t_light t_crab t_taken
   t_eel t_arm t_rise t_eyes t_blind t_end`.
-- **The key art**: `a_cover a_banner a_icon`. The films end on `a_cover` and `t_end` in slow
+- **The key art**: `a_cover` (the thumbnail) `a_banner a_icon`. The films end on `a_cover` and `t_end` in slow
   motion: film those with `--fixed-fps 180` and `fps=180 len=1.1` after the shot's name.
 
 Keep the `.log`: its `REC` line says where the usable footage starts, and the other two
@@ -119,7 +123,8 @@ GODOT=godot python3 tools/trailer/make_stills.py                 # all of them, 
 GODOT=godot python3 tools/trailer/make_stills.py 05_the_eel      # one
 python3 tools/trailer/make_stills.py --from $WORK                # out of the takes, at 1280x720: seconds, not minutes
 GODOT=godot python3 tools/trailer/make_art.py                    # into itch/art
-GODOT=godot python3 tools/trailer/make_art.py cover_630x500.png --work $WORK/art --keep   # only the lettering again
+GODOT=godot python3 tools/trailer/make_art.py banner_960x320.png --work $WORK/art --keep   # only the lettering again
+GODOT=godot BLENDER=blender tools/trailer/cover/make_cover.sh    # the cover: about four minutes on four cores
 ```
 
 But for `--from`, these run the game themselves (`STILLS` and `ART`, at the top of each, say which moment of

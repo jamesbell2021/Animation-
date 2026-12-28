@@ -1204,7 +1204,7 @@ Filming the game showed up effects that were laid over the picture instead of ha
 
 - **Everything on the store page is the game, filmed by script** (`tools/trailer/README.md`): a gameplay film through the game's own cameras, a vertical one for TikTok and the like, the short trailer, the GIFs and the stills all come from the same staged shots, so they can be made again whenever the game's looks change.
 - **The takes are staged; what happens in them isn't.** The fights are played by the bot that tests the balance, in waves the game would send, with a crowd brought nearer than a wave might happen to have it at that moment. Nothing is shown that a player can't do or see.
-- **They end on the cover come alive**: the cover's own scene, filmed at 180 frames a second and played at a sixth of the speed, with the name over it in the key art's lettering (`make_art.py` makes both).
+- **They end on the thumbnail come alive** (it was the page's cover too, then): its own scene, filmed at 180 frames a second and played at a sixth of the speed, with the name over it in the key art's lettering (`make_art.py` makes both).
 
 ## 2026-12-25: seen by filming it
 
@@ -1323,3 +1323,8 @@ What a player would have had to put up with, found by looking hard at the footag
 - **The game finds the graphics settings that suit the computer** (`Fit`), the first time the title's up. Everybody used to begin on High at full size, and most laptops can't hold that. The kind of card is only where it begins: the ones that are part of a processor differ from each other tenfold. So it times the card at the title's own view, goes to the best that ought to come in under eleven thousandths of a second (a fight takes up to half as long again as the title, and sixty frames a second leave sixteen for each), times that, and stops when it knows; mostly two goes, half a second each. The screen's pace is let go of meanwhile: a card that's waiting for the screen slows down to save power, and takes as long over a little as over a lot.
 - **What a player has chosen is theirs** (`Settings.graphics_by`). The game looks again when the window's made another size, but only at settings it found itself.
 - **A shoal goes only where there's room for it all the way** (`Shoal._wet`, by the sea's own picture of how far off the shore is). It took the straight way from one bay to the next, and the fish swam through the headland between.
+
+## 2026-12-28: a cover to stop at
+
+- **The page's cover is a poster, not a shot of the game** (`tools/trailer/cover/`). The first one was the game's own night, near-black; on itch.io's grid it's 315 pixels wide among other dark covers, and people went past it. This one is judged at that size: one big thing (the kraken, with its eyes lit), one bright colour behind it (a sunset, against a green sea), the last word of the name as big as it will go, and a keeper in yellow with a shotgun to say how big the thing is.
+- **Everything in it is the game's**: the kraken's own model and paint, the lighthouse by its own measurements, and a keeper frozen in the middle of a fight and written out. Only the arms are posed by hand, the head is raised out of the water, and its paint is brightened for daylight, which the game never has when it's about.

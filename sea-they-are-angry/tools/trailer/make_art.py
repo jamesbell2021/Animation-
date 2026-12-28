@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Makes the page's key art from the game: cover, banner, icon, and a thumbnail for each film.
+"""Makes the page's key art from the game: banner, icon, and a thumbnail for each film.
+(The cover's a scene of its own, built in Blender: tools/trailer/cover/make_cover.sh.)
 
     python3 tools/trailer/make_art.py [name ...] [--out DIR] [--work DIR] [--keep]
 
@@ -30,8 +31,6 @@ PALE = (232, 226, 210)
 # "crop" takes a part of the picture first: left, top, right and bottom, as parts of its
 # width and height.
 ART = {
-    "cover_630x500.png": dict(shot="a_cover", at=0.6, lead=20, draw=(1260, 1000), save=(630, 500),
-        title=["Sea They", "Are Angry"], line=0.146, top=0.012, x=0.5),
     "banner_960x320.png": dict(shot="a_banner", at=0.6, lead=20, draw=(1920, 640), save=(960, 320),
         title=["Sea They", "Are Angry"], line=0.245, top=0.025, x=0.27, crop=(0.105, 0.105, 1.0, 1.0)),
     "icon_512.png": dict(shot="a_icon", at=1.5, lead=8, draw=(1024, 1024), save=(512, 512), title=[],

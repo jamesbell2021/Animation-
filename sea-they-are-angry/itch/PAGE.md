@@ -87,8 +87,9 @@ Start as **Draft** to check the page, then **Public**.
 
 ## The images
 
-- **Cover image:** `art/cover_630x500.png` (itch's size: 630x500; shown on the browse grid
-  and in the itch app)
+- **Cover image:** `art/cover_630x500.png` (itch's size: 630x500). It's what people see on
+  the browse grid, at half that size, so it's the brightest thing here: the kraken at sunset
+  with the lighthouse in its arms. Edit game, near the top on the right: "Upload cover image"
 - **Banner** (Edit theme, "Banner image"): `art/banner_960x320.png`
 - **Icon** (for social links and embeds, optional): `art/icon_512.png`. The game's own icon
   is the same picture.
