@@ -641,6 +641,8 @@ func _rank_on(front: int, kinds: Array, share: float, wait: float, rows: int = 2
 	var hp_mult := 1.0 + 0.07 * float(wave - 1) + 0.12 * float(crew() - 1)
 	var left: Array = []
 	var spans := {}
+	# How far off each slope they are, from where one starts to where another's out (z).
+	var off := {}
 	for i in kinds.size():
 		if i >= places.size() or int(places[i][2]) >= rows:
 			left.append(kinds[i])
@@ -655,15 +657,22 @@ func _rank_on(front: int, kinds: Array, share: float, wait: float, rows: int = 2
 		var here: HordeField.Reach = field.fronts[front][0] if where.wall else where
 		var span: Vector3 = spans.get(here, Vector3(x - g, x + g, 0.0))
 		spans[here] = Vector3(minf(span.x, x - g), maxf(span.y, x + g), maxf(span.z, float(places[i][2])))
+		if not where.wall:
+			var starts := swarm.goes_under(kind, x, where.top)
+			var breaks := swarm.surfaces(where, x)
+			var was: Vector2 = off.get(here, Vector2(INF, -INF))
+			off[here] = Vector2(minf(was.x, minf(starts, breaks)), maxf(was.y, maxf(starts, breaks)))
 	for where: HordeField.Reach in spans:
 		var span: Vector3 = spans[where]
-		_boil_at(where, span.x, span.y, wait + BOIL_FIRST[pace] + span.z * ROW_EVERY[pace] + (2.4 if pace == 0 else 1.2))
+		_boil_at(where, span.x, span.y, off.get(where, Vector2.ZERO), wait + BOIL_FIRST[pace] + span.z * ROW_EVERY[pace] + (2.4 if pace == 0 else 1.2))
 	return left
 
-# The sea off this stretch of the shore, coming to the boil.
-func _boil_at(where: HordeField.Reach, from: float, to: float, seconds: float) -> void:
-	var z := HordeField.LIP.x + 1.25 if where.wall else swarm.surfaces(where, (from + to) * 0.5)
-	boil(Vector3((from + to) * 0.5, Terrain.SEA_LEVEL, z), Vector2((to - from) * 0.5 + (0.2 if where.wall else 0.9), WALL_BOIL if where.wall else 2.2), seconds)
+# The sea off this stretch of the shore, coming to the boil. (`off`: how far out they are, off
+# a slope. The shore turns out to sea at the end of one, and the tall ones start the deepest.)
+func _boil_at(where: HordeField.Reach, from: float, to: float, off: Vector2, seconds: float) -> void:
+	var z := HordeField.LIP.x + 1.25 if where.wall else (off.x + off.y) * 0.5
+	var deep := WALL_BOIL if where.wall else maxf(2.2, (off.y - off.x) * 0.5 + 0.8)
+	boil(Vector3((from + to) * 0.5, Terrain.SEA_LEVEL, z), Vector2((to - from) * 0.5 + (0.2 if where.wall else 0.9), deep), seconds)
 
 ## It boils here for so long, on every machine.
 func boil(at: Vector3, half: Vector2, seconds: float) -> void:

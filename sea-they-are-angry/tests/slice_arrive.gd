@@ -102,6 +102,32 @@ func _stand(_g: Node, f: Node) -> Dictionary:
 	c["aim"] = f.aim
 	return c
 
+# Every kind of them, all along every slope: where each starts from and where it breaks the
+# surface are both in the froth.
+func _slopes(g: Node) -> void:
+	var missed := ""
+	var asked := 0
+	for front in g.field.fronts.size():
+		if g.field.fronts[front].all(func(r) -> bool: return r.wall):
+			continue
+		for kind: String in g.swarm.KINDS:
+			for turn in 6:
+				var had := get_nodes_in_group("churn")
+				g._coming.clear()
+				g._rank_on(front, [kind, kind, kind, kind, kind, kind], 0.0, 0.0, 3)
+				var froth := get_nodes_in_group("churn").filter(func(c: Node) -> bool: return not had.has(c))
+				for one: Dictionary in g._coming:
+					if one["where"].wall:
+						continue
+					for z: float in [g.swarm.goes_under(kind, one["x"], one["where"].top), g.swarm.surfaces(one["where"], one["x"])]:
+						asked += 1
+						if not froth.any(func(c: Node) -> bool: return absf(float(one["x"]) - c.global_position.x) <= c.half.x and absf(z - c.global_position.z) <= c.half.y):
+							missed += " %s at (%.1f, %.1f)" % [kind, one["x"], z]
+				for c in froth:
+					c.free()
+	g._coming.clear()
+	check(asked > 200 and missed == "", "off the slopes, all of them start and break the surface in the froth (%d places)%s" % [asked, missed.left(400)])
+
 func _hold() -> void:
 	var script = load("res://scenes/horde/horde.gd")
 	script.local_players = 1
@@ -114,6 +140,7 @@ func _hold() -> void:
 		for f in g.fighters:
 			f.max_hp = 1000000
 			f.hp = 1000000
+		_slopes(g)
 		_seen.clear()
 		_boils.clear()
 		# The fourth wave: some of every sort of them.

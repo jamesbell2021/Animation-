@@ -524,7 +524,7 @@ func _time_rise(m: Mob) -> void:
 	if m.wall:
 		m.rise_t = _climb_time(m, cfg) + _haul_time(cfg)
 	else:
-		m.rise_from = _wade_from(m, cfg)
+		m.rise_from = goes_under(m.kind, m.land.x, m.land.z)
 		m.rise_t = (m.rise_from - m.land.z) / maxf(0.3, m.speed * WADE)
 
 func _haul_time(cfg: Dictionary) -> float:
@@ -551,11 +551,12 @@ func surfaces(where: HordeField.Reach, x: float) -> float:
 		z += 0.25
 	return z
 
-# How far out its head goes under (z).
-func _wade_from(m: Mob, cfg: Dictionary) -> float:
-	var deep := Terrain.SEA_LEVEL - float(cfg["tall"]) - 0.2
-	var z := m.land.z
-	while z < 33.0 and field.height(m.land.x, z) > deep:
+## How far out off a slope the head of one of this kind goes under (z), at `x`, for one that
+## stands at `top` when it's up: where it starts from.
+func goes_under(kind: String, x: float, top: float) -> float:
+	var deep := Terrain.SEA_LEVEL - float(KINDS[kind]["tall"]) - 0.2
+	var z := top
+	while z < 33.0 and field.height(x, z) > deep:
 		z += 0.25
 	return z
 

@@ -49,12 +49,28 @@ func _go() -> void:
 	# (The seven are indoors: nobody to be carried off on the way.)
 	for v in g.folk.all:
 		v.state = g.folk.INSIDE
+	_made_again(g)
 	await _from_the_end(g)
 	await _face_to_face(g)
 	await _lost(g)
 	paused = false
 	print("ALL PASS" if fails == 0 else "FAILED: %d" % fails)
 	quit(1 if fails > 0 else 0)
+
+# The map of the ways made again while a flood's being worked out by it, on another thread.
+func _made_again(g: Node) -> void:
+	var field = g.field
+	field.finish()
+	var right: PackedInt32Array = field.solve(field._first, field._to, field._step, field.built, field.kirk_cells())
+	var wrong := 0
+	for i in 40:
+		field.ask(&"to_kirk", field.kirk_cells())
+		OS.delay_usec(300 * (i % 8))
+		field.survey()
+		field.finish()
+		if field.to_kirk != right:
+			wrong += 1
+	check(wrong == 0 and right.size() == field.open.size(), "the ways can be worked out again in the middle of a flood (%d of 40 came out wrong)" % wrong)
 
 func _clear(g: Node, keeper: Vector3) -> void:
 	g.swarm.clear()

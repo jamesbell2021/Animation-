@@ -407,6 +407,10 @@ var _job: Job
 
 ## Work out which cells lead to which. Call it again if `open` is changed.
 func survey() -> void:
+	# (A flood may be at it on another thread, by these same lists: they mustn't be pulled out
+	# from under it. The furniture on the quay is closed off three ticks after the first of them's
+	# asked for, and now and then that was too soon.)
+	finish()
 	_ways = null
 	_survey_room()
 	_survey_shore()
@@ -486,9 +490,7 @@ class Job:
 	var task := -1
 
 	func run() -> void:
-		# (A copy: these arrays are the town's own.)
 		if not tight.is_empty():
-			extra = extra.duplicate()
 			for k in tight.size():
 				extra[k] += tight[k]
 		found = HordeField.solve(first, to, step, extra, from)
@@ -503,7 +505,7 @@ func ask(which: StringName, from: PackedInt32Array, wide: bool = false) -> void:
 	job.first = _first
 	job.to = _to
 	job.step = _step
-	job.extra = built
+	job.extra = built.duplicate()
 	if wide:
 		job.tight = tight
 	job.from = from
