@@ -67,6 +67,8 @@ Two kinds of console noise are expected and harmless:
 
 `slice_night.gd` overwrites `user://run.json`, so do not run it on a machine with a save you care about.
 
+**A finished program's log** says less than the project's: Godot's release build doesn't report a script's errors at all, so it's the tests that prove there are none. What it does have is a line now and then, "Attempt to disconnect a nonexistent connection from 'Skeleton3D'… 'skeleton_updated'", each time something held on a bone (glowing eyes, a gun) is taken away. That's the engine's own release build tripping over itself. Everything held on a bone was measured there and is joined up and in place. To look inside one, put an `override.cfg` beside the program with a script of your own under `[autoload]`.
+
 ## Notes from reconciling the plans (kept for reference)
 
 These were written to guide plan 2's Phase A and are mostly done; `docs/DESIGN.md` and `docs/ARCHITECTURE.md` are the current word. Where one still bites (the fences' gap, the lamp's cone, enemy order of `speed_mult`), it is worth reading.
