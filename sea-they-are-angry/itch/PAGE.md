@@ -131,8 +131,26 @@ All three are the game itself, with the game's own music and sounds.
   TikTok's cover.
 - **Titles for the uploads:** `Sea They Are Angry: trailer`, and `Sea They Are Angry:
   gameplay (Hold the Town, the story, and an evening's fishing)`.
-- **Words for the TikTok:** `Seven people on the quay. Something coming out of the North Sea.
-  One light it cannot abide. #indiegame #horrorgame #gamedev #lighthouse #scotland`
+- **Words for the TikTok** (the caption, to paste whole):
+
+  ```
+  They're walking out of the North Sea, and you've got a shotgun, a boathook and a lighthouse. 🐙
+
+  Sea They Are Angry is a horror game set in a Scottish fishing town in 1987. Keep seven people alive. Keep the light burning. Then the kraken turns up.
+
+  One for anybody who grew up on The Fog and Clash of the Titans. 1 to 4 players, split screen or LAN, on Windows and Linux.
+
+  Search "Sea They Are Angry" on itch.io.
+
+  #indiegame #horrorgames #splitscreen #kraken #scotland
+  ```
+
+  The first comment, pinned: `Which one are you running from first: the crab, the eel or the kraken?`
+
+  If somebody reads over it, low and slow, these fit the film's cuts (seconds in):
+  0 `The Board put our lighthouse on a timer.` 5 `The first night, it never lit.`
+  9 `And something came in with the fog.` 13 `Seven people live here. We mean to keep them.`
+  19 `But the drowned were only the first of it.` 26 `Keep the light burning.`
 
 ## The animated GIFs
 
