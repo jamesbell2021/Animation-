@@ -320,6 +320,11 @@ func loop(key: String, on: bool, volume_db: float = -10.0, fade: float = 2.0) ->
 		tw.tween_property(p, "volume_db", -60.0, fade)
 		tw.tween_callback(p.stop)
 
+## Every loop that's going, let die away.
+func quiet(fade: float = 2.0) -> void:
+	for key: String in _loops:
+		loop(key, false, -60.0, fade)
+
 ## The sea and the wind in fair weather: a bed under the score, not over it.
 const WAVES := -14.0
 const WIND_CALM := -19.0

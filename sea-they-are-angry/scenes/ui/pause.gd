@@ -3,6 +3,7 @@ extends CanvasLayer
 
 var _panel: Control
 var _resume: Button
+var _demo: Label
 
 func _ready() -> void:
 	layer = 25
@@ -38,6 +39,11 @@ func _ready() -> void:
 	note.add_theme_font_size_override("font_size", 16)
 	note.add_theme_color_override("font_color", Color(0.75, 0.8, 0.85))
 	box.add_child(note)
+	if Demo.on:
+		_demo = note.duplicate()
+		_demo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_demo.add_theme_color_override("font_color", Demo.GOLD)
+		box.add_child(_demo)
 
 func _button(parent: Node, text: String, cb: Callable) -> Button:
 	var b := Button.new()
@@ -84,6 +90,8 @@ func toggle() -> void:
 	if paused:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_panel.visible = paused
+	if _demo != null:
+		_demo.text = Demo.line()
 	if paused:
 		_resume.grab_focus()
 

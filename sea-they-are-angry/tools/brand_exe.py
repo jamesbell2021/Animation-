@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Gives the exported Windows program its own icon, name and version.
 
-    python3 tools/brand_exe.py build/windows/SeaTheyAreAngry.exe [--icon FILE] [--check]
+    python3 tools/brand_exe.py build/windows/SeaTheyAreAngry.exe [--icon FILE] [--name NAME] [--check]
 
 Godot's exporter can do this only with rcedit (and Wine, off Windows); this needs neither.
 It rebuilds the program's resource section in place: the icon at every size Windows asks
 for, the name and version shown in a file's Properties and in Task Manager (both read from
-project.godot), and the manifest as Godot wrote it, byte for byte. Nothing else in the
+project.godot, unless it's given another --name), and the manifest as Godot wrote it, byte for byte. Nothing else in the
 file moves, and no section changes size. Run it after every export, before zipping.
 
 It won't write a program that Windows would refuse to start (faults(), below). --check
@@ -281,11 +281,13 @@ def refused(pe: Pe) -> None:
 
 
 def main() -> None:
-    args, icon, check, exe = sys.argv[1:], ROOT / "art/ui/icon.png", False, None
+    args, icon, name, check, exe = sys.argv[1:], ROOT / "art/ui/icon.png", None, False, None
     while args:
         a = args.pop(0)
         if a == "--icon":
             icon = Path(args.pop(0))
+        elif a == "--name":
+            name = args.pop(0)
         elif a == "--check":
             check = True
         elif exe is None and not a.startswith("-"):
@@ -302,7 +304,7 @@ def main() -> None:
         print("  sound: Windows will start it")
         return
     settings = (ROOT / "project.godot").read_text()
-    name = re.search(r'^config/name="(.*)"', settings, re.M)[1]
+    name = name or re.search(r'^config/name="(.*)"', settings, re.M)[1]
     version = re.search(r'^config/version="(.*)"', settings, re.M)[1]
     made = icons(Image.open(icon).convert("RGBA"))
     res = {k: v for k, v in was.items() if k[0] not in (ICON, GROUP, VERSION)}

@@ -34,6 +34,9 @@ and a suggested price), and change it later.
 ## Uploads
 - `SeaTheyAreAngry-2.2.4-windows.zip`: tick **Windows** ("This file will be played on")
 - `SeaTheyAreAngry-2.2.4-linux.zip`: tick **Linux**
+- `SeaTheyAreAngry-2.2.4-demo-windows.zip`: tick **Windows**, and **This file is a demo and
+  can be downloaded for free** (the box is there if the game has a minimum price). Eight
+  minutes of play in all, then it locks
 
 (Or push them with butler: see `UPLOAD.md`. butler is better: players get small patches
 for updates and the itch app installs it cleanly.)

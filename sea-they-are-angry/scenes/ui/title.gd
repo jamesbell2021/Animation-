@@ -63,6 +63,8 @@ func _ready() -> void:
 	title.add_theme_constant_override("line_spacing", -22)
 	var sub := _label(box, Strings.t("title.tagline"), 26, PALE)
 	Fonts.use_serif(sub)
+	if Demo.on:
+		_label(box, Demo.line(), 17, GOLD)
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 14)
 	box.add_child(gap)
@@ -75,9 +77,13 @@ func _ready() -> void:
 	_fast_btn.gui_input.connect(_on_fast_input)
 	_pace_btn = _button(box, "", _cycle_pace, 23)
 	_pace_btn.gui_input.connect(_on_pace_input)
-	_button(box, "Play on a network", _on_fast_lan).tooltip_text = "Up to four, each on a machine of their own."
+	var net := _button(box, "Play on a network", _on_fast_lan)
+	net.tooltip_text = "Up to four, each on a machine of their own."
+	_shut(net, "network")
 	_button(box, "The Story", func() -> void: _page(true))
-	_button(box, "An Evening's Fishing", _on_fishing).tooltip_text = "The end of the pier at Kirkhaven, the summer before. No guns. Mostly."
+	var pier := _button(box, "An Evening's Fishing", _on_fishing)
+	pier.tooltip_text = "The end of the pier at Kirkhaven, the summer before. No guns. Mostly."
+	_shut(pier, "fishing")
 	_logbook_btn = _button(box, "", _on_logbook)
 	_logbook_btn.tooltip_text = "What you've found and done, kept across every game."
 	_update_logbook()
@@ -125,12 +131,13 @@ func _ready() -> void:
 		_story_first = new_btn
 	var rock_btn := _button(box, Strings.t("title.rock"), func() -> void: rock_requested.emit(_keepers))
 	rock_btn.tooltip_text = Strings.t("title.rock_note")
+	_shut(rock_btn, "rock")
 	_keepers_btn = _button(box, "", _cycle_keepers)
 	_keepers_btn.gui_input.connect(_on_keepers_input)
 	_sea_btn = _button(box, "", _cycle_sea)
 	_sea_btn.gui_input.connect(_on_sea_input)
 	_sea_note = _label(box, "", 16, Color(0.75, 0.8, 0.85))
-	_button(box, Strings.t("title.lan"), _on_lan)
+	_shut(_button(box, Strings.t("title.lan"), _on_lan), "network")
 	_button(box, "Back", func() -> void: _page(false))
 	_device_label = _label(box, "", 16, Color(0.75, 0.8, 0.85))
 	_device_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -156,12 +163,12 @@ func _ready() -> void:
 	_hint = _label(root, "", 15, Color(0.8, 0.84, 0.9, 0.8))
 	var hint := _hint
 	_update_hint()
-	var ver := _label(root, "v%s" % ProjectSettings.get_setting("application/config/version", ""), 14, Color(0.8, 0.84, 0.9, 0.6))
+	var ver := _label(root, "v%s%s" % [ProjectSettings.get_setting("application/config/version", ""), " demo" if Demo.on else ""], 14, Color(0.8, 0.84, 0.9, 0.6))
 	ver.anchor_left = 1.0
 	ver.anchor_right = 1.0
 	ver.anchor_top = 1.0
 	ver.anchor_bottom = 1.0
-	ver.offset_left = -90.0
+	ver.offset_left = -130.0 if Demo.on else -90.0
 	ver.offset_top = -36.0
 	hint.anchor_top = 1.0
 	hint.anchor_bottom = 1.0
@@ -268,6 +275,16 @@ func _button(parent: Node, text: String, cb: Callable, size: int = 29) -> Button
 		cb.call())
 	parent.add_child(b)
 	return b
+
+# In the demo, what only the full game has is there to be seen, and doesn't open (Demo.SHUT).
+func _shut(b: Button, what: String) -> void:
+	if not Demo.shuts(what):
+		return
+	b.text += "  ·  in the full game"
+	b.disabled = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_color_override("font_disabled_color", Color(PALE, 0.42))
+	b.add_theme_font_size_override("font_size", 23)
 
 func _cycle_keepers() -> void:
 	_keepers = _keepers % Players.MAX + 1

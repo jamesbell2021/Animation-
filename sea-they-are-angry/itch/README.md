@@ -6,7 +6,7 @@ Everything for the game's itch.io page, for version 2.2.4.
   pictures, where each film and GIF goes, and a colour theme.
 - `description.html`: the page's description. Open it in a browser and copy it into itch.
 - `UPLOAD.md`: how to upload the builds (by hand or with butler).
-- `README.txt`: what goes in the download beside the game.
+- `README.txt`, `README-demo.txt`: what goes in the download beside the game, and beside the demo.
 - `art/`: the cover (630x500), the banner (960x320), a square icon (512x512), and a thumbnail
   each for YouTube (1920x1080) and TikTok (1080x1920).
 - `screenshots/`: sixteen, 1280x720, in the order to upload them.

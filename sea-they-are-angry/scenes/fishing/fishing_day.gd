@@ -95,6 +95,9 @@ var _after_t := 0.0
 var _step := 0
 var _time := 0.0
 
+func in_play() -> bool:
+	return phase != "won"
+
 ## Off to the pier.
 static func start(tree: SceneTree) -> void:
 	Run.chapter = 2

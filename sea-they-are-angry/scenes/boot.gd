@@ -12,5 +12,9 @@ const ROCK := "res://scenes/main.tscn"
 func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
+	if Demo.over():
+		# (The demo, and all of it's been played.)
+		get_tree().change_scene_to_file(Demo.END)
+		return
 	Loading.begin(self)
 	get_tree().change_scene_to_file(ROCK)

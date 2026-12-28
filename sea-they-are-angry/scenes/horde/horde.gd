@@ -143,6 +143,7 @@ var _music: AudioStreamPlayer
 ## Something else at the controls (a bot: tools/horde_bot.gd): called with (game, fighter)
 ## for each seat in place of reading the keyboard or pad.
 var pilot: Callable
+var opening: HordeIntro
 
 func _ready() -> void:
 	Run.chapter = 2
@@ -282,7 +283,7 @@ func _ready() -> void:
 	if quick:
 		phase_t = 0.5
 	# CUTSCENE: the opening (scenes/ui/horde_intro.gd). It skips itself for tests, LAN and Again.
-	HordeIntro.play(self)
+	opening = HordeIntro.play(self)
 	# (Where it'll be on the first frame: the town's gone through before there is one.)
 	cam._process(0.0)
 	Loading.done(self)
@@ -892,6 +893,10 @@ func to_crossing() -> void:
 
 func over() -> bool:
 	return phase == "won" or phase == "lost"
+
+## (The fast game has no Run. Its opening isn't play, nor is the card at the end.)
+func in_play() -> bool:
+	return not over() and (not is_instance_valid(opening) or opening.is_queued_for_deletion() or opening._done)
 
 func _finish(won: bool) -> void:
 	if over():

@@ -1329,6 +1329,16 @@ What a player would have had to put up with, found by looking hard at the footag
 - **The page's cover is a poster, not a shot of the game** (`tools/trailer/cover/`). The first one was the game's own night, near-black; on itch.io's grid it's 315 pixels wide among other dark covers, and people went past it. This one is judged at that size: one big thing (the kraken, with its eyes lit), one bright colour behind it (a sunset, against a green sea), the last word of the name as big as it will go, and a keeper in yellow with a shotgun to say how big the thing is.
 - **Everything in it is the game's**: the kraken's own model and paint, the lighthouse by its own measurements, and a keeper frozen in the middle of a fight and written out. Only the arms are posed by hand, the head is raised out of the water, and its paint is brightened for daylight, which the game never has when it's about.
 
+## 2026-12-28: a demo
+
+- **It's a clock, not a slice**: the whole game, for eight minutes of play in all, and then it locks (`autoload/demo.gd`). What people do with their eight minutes is up to them; Hold the Town, first on the title, is in a fight inside one.
+- **Only play counts**, by a real clock, so a slow computer gets as much as a fast one. Not the title, a pause, loading, an opening or the story's pages: somebody who reads everything shouldn't pay for it. Each place answers for itself (`in_play()`).
+- **It says so three times and no more**: how much there is as a place opens, at two minutes and at one; then it counts out the last ten seconds. A line in the corner nothing else uses, not a box.
+- **What was on the screen stays, going dark, under the last page**, there and every time it's started after. The page's button waits a moment, for whoever still has their finger on the trigger.
+- **What only the full game has is on the title, and shut** (`Demo.SHUT`), so that the demo says what there is to buy without a word of selling.
+- **It keeps its place in the player's own folder, the same one the full game uses**: the logbook carries over. Deleting `demo.json` gives the eight minutes back, and that's all right: anybody who'd go looking for it was never stopped by a clock.
+- **One build preset and one feature** ("demo"). The full game's own files have the same script in them, asleep.
+
 ## 2026-12-28: the froth goes where they are
 
 - **Off a slope the sea boils from where the deepest of them starts to where the first breaks the surface** (`HordeGame._boil_at`, `Swarm.goes_under`). It was a patch of one size at the middle of the stretch, and the shore turns out to sea at the end of the third slip: nearly one in three started outside it, by a hand's breadth mostly and by over a metre at the far end. Found by a test that failed one run in many; it asks about every kind on every slope now, instead of waiting for one to happen by.

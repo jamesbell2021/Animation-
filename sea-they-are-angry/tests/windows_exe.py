@@ -68,6 +68,13 @@ def main() -> None:
                 ("headers too short for their list", spoilt(ours, headers, -0x200)), ("a start that isn't code", spoilt(ours, b.opt + 16, 0x5000000)),
                 ("a table outside its section", spoilt(ours, b.dirs + 8 * 5, 0x100000))]:
             check("caught: " + what, faults(d) != [])
+        # The demo's is called something else (scripts/pack_itch.sh).
+        exe.write_bytes(theirs)
+        subprocess.run(run + ["--name", "Something Else"], capture_output=True)
+        demo = exe.read_bytes()
+        info = b"".join(v for k, v in Pe(demo).resources().items() if k[0] == VERSION)
+        check("and by another name", faults(demo) == [] and info.count("Something Else".encode("utf-16-le")) == 2)
+
         exe.write_bytes(spoilt(ours, size, -0x9000))
         check("--check fails for a spoilt one", subprocess.run(run + ["--check"], capture_output=True).returncode != 0)
         exe.write_bytes(ours)

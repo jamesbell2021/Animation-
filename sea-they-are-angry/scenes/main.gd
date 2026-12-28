@@ -233,6 +233,10 @@ func _ready() -> void:
 static var _escape_asked := false
 static var _hold_asked := false
 
+## Is somebody playing here? (Demo counts it: not the title, nor what comes after the end.)
+func in_play() -> bool:
+	return Run.active and title == null
+
 func _show_title() -> void:
 	Run.active = false
 	hud.visible = false

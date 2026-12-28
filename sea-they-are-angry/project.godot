@@ -29,6 +29,7 @@ Settings="*res://autoload/settings.gd"
 Feel="*res://autoload/feel.gd"
 Telemetry="*res://autoload/telemetry.gd"
 Achievements="*res://autoload/achievements.gd"
+Demo="*res://autoload/demo.gd"
 
 [display]
 
