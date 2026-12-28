@@ -1,4 +1,4 @@
-SEA THEY ARE ANGRY  ·  the demo  ·  version 2.2.4
+SEA THEY ARE ANGRY  ·  the demo  ·  version 2.2.5
 
 Eight minutes of play in all, as many sittings as you like, and then it locks. Only play
 counts: not the title, not a pause, not loading, not the story's pages. It says when you're

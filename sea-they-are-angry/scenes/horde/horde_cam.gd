@@ -134,9 +134,12 @@ func forward(seat: int) -> Vector3:
 func reach(seat: int) -> float:
 	return views[seat].reach()
 
+var has_mouse := false
+
 ## The mouse belongs to the view (hidden, turning it) while a keyboard seat is looking
 ## along the ground and nothing on screen needs a pointer.
 func capture(on: bool) -> void:
+	has_mouse = on
 	var want := Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode != want:
 		Input.mouse_mode = want

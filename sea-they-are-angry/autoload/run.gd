@@ -78,6 +78,9 @@ var carry := {}
 var enter_escape := false
 var escape_continue := false
 var escape_carry := {}
+## What came ashore on the rock, kept (and saved) so that a try again begins the rock the
+## same way. {} when the story was begun there.
+var rock_carry := {}
 ## Set by the title for a run that starts on the rock but is still the story.
 var story_next := false
 ## The diary's last pages have been read (the rock, in the story).
@@ -112,6 +115,7 @@ func start_new() -> void:
 	_take_prizes()
 	night = 1
 	story = false
+	rock_carry = {}
 	diary_read = false
 	favours = []
 	asked = []
@@ -164,6 +168,7 @@ func start_loaded(d: Dictionary) -> void:
 	bell_mended = bool(d.get("bell_mended", false))
 	bell_rung_night = 0
 	story = bool(d.get("story", false))
+	rock_carry = d["carry"] if d.get("carry") is Dictionary else {}
 	diary_read = bool(d.get("diary_read", false))
 	favours = []
 	for v in d.get("favours", []):

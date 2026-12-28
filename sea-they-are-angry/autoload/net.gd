@@ -13,7 +13,8 @@ extends Node
 ##
 ## Found on the LAN by a broadcast the host sends each second; or joined by address.
 ## A game is started from the lobby; nobody can join once it's under way. A client
-## that drops out leaves its keeper to the computer; if the host goes, everyone's out.
+## that drops out leaves its keeper to the computer (in Hold the Town, where there's no
+## computer to run it, the keeper goes too); if the host goes, everyone's back at the title.
 
 enum Mode { OFFLINE, HOST, CLIENT }
 
@@ -47,6 +48,9 @@ var lobby: Array = []
 ## Hosts heard on the LAN: address -> {"name", "players", "t"}.
 var found_hosts := {}
 var started := false
+## The pause menu's up on this machine. On a network the game goes on behind it, so whoever
+## reads the mouse or the keys has to leave them to the menu (pause.gd sets it).
+var menu_up := false
 ## Why the last LAN game ended (shown on the title).
 var last_error := ""
 ## Set while replaying something the host sent (a sound, an effect), so it plays here.
@@ -193,7 +197,8 @@ func browse(on: bool) -> void:
 const PATIENCE := [64, 45000, 90000]
 
 func _on_peer_connected(id: int) -> void:
-	if _peer != null:
+	# (A client hears of the others too, but its only line is to the host.)
+	if _peer != null and (is_host() or id == 1):
 		var p := _peer.get_peer(id)
 		if p != null:
 			p.set_timeout(PATIENCE[0], PATIENCE[1], PATIENCE[2])
@@ -209,11 +214,13 @@ func _on_peer_disconnected(id: int) -> void:
 		return
 	lobby.erase(gone)
 	if started:
-		# Their keeper carries on, run by the computer.
+		# Their keeper carries on, run by the computer. (In Hold the Town there's no computer to
+		# run it, and it goes: HordeGame._who_is_here.)
 		if _main != null and is_instance_valid(_main):
 			_main.keeper_left(int(gone["slot"]))
 		_inputs.erase(int(gone["slot"]))
-		Events.message.emit("%s has left: the computer keeps their keeper." % gone["name"])
+		if not fast:
+			Events.message.emit("%s has left: the computer keeps their keeper." % gone["name"])
 	else:
 		_renumber()
 	_send_lobby()
@@ -231,16 +238,32 @@ func _on_server_gone() -> void:
 	var why := "The host has left the game." if was else "The host closed the lobby."
 	left.emit(why)
 	if was:
-		# Back to the title, saying why.
+		# Back to the title, saying why. (It's in the rock's scene. To begin the same one again
+		# left whoever was in the town there by themselves, in a new game.)
 		last_error = why
+		HordeNet.leave()
 		Run.active = false
+		Run.chapter = 1
+		Terrain.chapter = 1
 		Cycle.stop()
 		get_tree().paused = false
-		get_tree().reload_current_scene()
+		get_tree().change_scene_to_file("res://scenes/main.tscn")
 
 func _renumber() -> void:
 	for i in lobby.size():
 		lobby[i]["slot"] = i
+
+## Another game with whoever's left: the places of those who've gone are closed up, or
+## somebody would be waiting for a keeper that isn't made. Every machine has the same list,
+## so each does it for itself.
+func close_up() -> void:
+	_renumber()
+	_find_me()
+
+func _find_me() -> void:
+	for e in lobby:
+		if int(e["id"]) == multiplayer.get_unique_id():
+			my_slot = int(e["slot"])
 
 func _send_lobby() -> void:
 	lobby_changed.emit()
@@ -268,9 +291,7 @@ func _hello(player_name: String) -> void:
 @rpc("authority", "reliable")
 func _lobby(list: Array) -> void:
 	lobby = list
-	for e in lobby:
-		if int(e["id"]) == multiplayer.get_unique_id():
-			my_slot = int(e["slot"])
+	_find_me()
 	lobby_changed.emit()
 
 # ---- starting ----
@@ -422,7 +443,7 @@ func _send_input() -> void:
 	var me: Player = _main.player if _main != null else null
 	if me == null or not is_instance_valid(me):
 		return
-	var quiet: bool = ChoiceMenu.current != null or get_tree().paused
+	var quiet: bool = ChoiceMenu.current != null or get_tree().paused or menu_up
 	var held := {}
 	for a in ACTIONS:
 		if InputMap.has_action(a) and Input.is_action_just_pressed(a) and not quiet:
@@ -968,6 +989,7 @@ func _restart_here(cont: bool = false) -> void:
 	_main = null
 	_reloading = true
 	_unhook()
+	close_up()
 	if is_host():
 		_pending_begin = {"humans": lobby.size(), "difficulty": Run.difficulty, "cont": cont, "names": _names(), "prizes": Run.prizes}
 		get_tree().reload_current_scene()

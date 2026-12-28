@@ -299,7 +299,7 @@ func _spawn_fighters() -> void:
 	var total := n
 	if HordeNet.online():
 		n = 1
-		total = HordeNet.lobby.size()
+		total = HordeNet.places()
 	HordeInput.configure(n)
 	swarm.puppet = HordeNet.is_client()
 	for i in total:
@@ -326,6 +326,8 @@ func _spawn_fighters() -> void:
 			seats.append(f)
 	swarm.fighters = fighters
 	loot.fighters = fighters
+	Net.lobby_changed.connect(_who_is_here)
+	_who_is_here()
 	for i in seats.size():
 		picks.append([])
 		picks_owed.append(0)
@@ -341,7 +343,23 @@ func authority() -> bool:
 	return not HordeNet.is_client()
 
 func crew() -> int:
-	return maxi(1, fighters.size())
+	return maxi(1, fighters.filter(func(f: Fighter) -> bool: return not f.gone).size())
+
+# Somebody's machine has left the game, and their keeper goes from the town with it. (Left
+# standing there, it fired at nothing for the rest of the game, and on the last night the boat
+# waited for it.) Every machine sees it in the lobby's list for itself.
+func _who_is_here() -> void:
+	if not HordeNet.online():
+		return
+	for f in fighters:
+		if f.gone or HordeNet.here(f.slot):
+			continue
+		f.leave_town()
+		if hordehud != null and not over():
+			hordehud.alert("%s has left the game" % HordeNet.name_of(f.slot), true)
+	if authority() and not over() and alive_fighters() == 0:
+		lost_to = "keepers"
+		_finish(false)
 
 func alive_fighters() -> int:
 	var n := 0
@@ -394,7 +412,7 @@ func _physics_process(delta: float) -> void:
 	for i in seats.size():
 		if cam.looking(i) and not HordeInput.on_pad(i):
 			hold = true
-	cam.capture(hold and phase != "won" and phase != "lost" and not picking())
+	cam.capture(hold and phase != "won" and phase != "lost" and not picking() and not Net.menu_up)
 	if over():
 		return
 	time += delta
@@ -448,7 +466,7 @@ func _read_controls() -> void:
 	for i in seats.size():
 		var f := seats[i]
 		var mouse := cam.mouse_ground(i, f.global_position.y + 1.0) if not HordeInput.on_pad(i) else Vector3.INF
-		var c := HordeInput.read(i, f.global_position, mouse)
+		var c := HordeInput.read(i, f.global_position, mouse) if not Net.menu_up else HordeInput.blank()
 		if c["view"]:
 			say(f, cam.toggle(i))
 		if cam.looking(i):
@@ -465,7 +483,7 @@ func _read_controls() -> void:
 				c["fire"] = trigger
 		if pilot.is_valid():
 			c = pilot.call(self, f)
-		if over() or (hordehud != null and hordehud.blocking(i)):
+		if over() or Net.menu_up or (hordehud != null and hordehud.blocking(i)):
 			var pick: int = c["pick"]
 			c = HordeInput.blank()
 			c["pick"] = pick
@@ -709,7 +727,7 @@ func _end_wave() -> void:
 	_fog_to(0.25, 4.0)
 	wildlife.hold = 1
 	for f in fighters:
-		if f.down:
+		if f.down and not f.gone:
 			f.get_up(0.5)
 		else:
 			f.heal(15)
@@ -747,7 +765,7 @@ func _drop(kind: String, at: Vector3, value: int = 1, gun: String = "") -> void:
 
 func _revive(delta: float) -> void:
 	for f in fighters:
-		if not f.down:
+		if not f.down or f.gone:
 			continue
 		var helped := false
 		for o in fighters:
@@ -758,7 +776,8 @@ func _revive(delta: float) -> void:
 			f.get_up(0.4)
 
 func _on_fighter_down(f: Fighter) -> void:
-	announce("%s is down" % Players.NAMES[f.slot % 4], "Stand over them to get them up" if crew() > 1 else "")
+	# (On a network by the name they go by, as over their head: nobody there knows them by the keeper's.)
+	announce("%s is down" % (HordeNet.name_of(f.slot) if HordeNet.online() else Players.NAMES[f.slot % 4]), "Stand over them to get them up" if crew() > 1 else "")
 	if authority() and alive_fighters() == 0:
 		lost_to = "keepers"
 		_finish(false)

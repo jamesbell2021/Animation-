@@ -107,4 +107,4 @@ func toll(times: int) -> void:
 			return
 		ring()
 		Audio.ambient_sfx("kirk_bell", global_position + Vector3(0.0, 8.0, 0.0), 4.0, 0.0)
-		await get_tree().create_timer(2.2).timeout
+		await create_tween().tween_interval(2.2).finished

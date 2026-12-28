@@ -1287,7 +1287,7 @@ func _lost(m: Mob, delta: float) -> bool:
 	if m.rest_t < LOST_AFTER or m.seen > 0 or Geo.flat_dist(m.pos, kirk_point) < 14.0 and m.for_kirk:
 		return false
 	for f in fighters:
-		if is_instance_valid(f) and Geo.flat_dist(f.global_position, m.pos) < LOST_FROM:
+		if is_instance_valid(f) and not f.gone and Geo.flat_dist(f.global_position, m.pos) < LOST_FROM:
 			return false
 	strays.append(m.kind)
 	alive -= 1

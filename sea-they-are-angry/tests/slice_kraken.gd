@@ -470,9 +470,14 @@ func _go() -> void:
 	if not me.operating:
 		me._toggle_operate()
 	await _wait(5)
-	# (In the thick of it every arm can be busy, or shy of the fire, for the moment; and the
-	# helpers may have hurt it enough to have it rear.)
+	# (In the thick of it every arm can be busy, or shy of the fire, for the moment; the
+	# helpers may have hurt it enough to have it rear; and the lamp may be on its face, and
+	# just about to blind it.)
 	var idle := func() -> void:
+		kr._dazzle = 0.0
+		if kr.blinded > 0.0:
+			kr._unblind()
+			kr._rest = 0.0
 		kr.hp = maxi(kr.hp, roundi(float(kr.max_hp) * 0.7))
 		kr._all_rest()
 		for i in 8:

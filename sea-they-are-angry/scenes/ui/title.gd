@@ -65,6 +65,10 @@ func _ready() -> void:
 	Fonts.use_serif(sub)
 	if Demo.on:
 		_label(box, Demo.line(), 17, GOLD)
+	# (Why they're back here, if it wasn't their own doing: the host has left the game.)
+	if Net.last_error != "":
+		_label(box, Net.last_error, 20, Color(1.0, 0.55, 0.45))
+		Net.last_error = ""
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 14)
 	box.add_child(gap)
@@ -141,9 +145,6 @@ func _ready() -> void:
 	_button(box, "Back", func() -> void: _page(false))
 	_device_label = _label(box, "", 16, Color(0.75, 0.8, 0.85))
 	_device_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	if Net.last_error != "":
-		_label(box, Net.last_error, 18, Color(1.0, 0.55, 0.45))
-		Net.last_error = ""
 	# The record on one line, to leave the menu room on a small screen.
 	var record: Array[String] = []
 	var best := SaveSys.load_best()

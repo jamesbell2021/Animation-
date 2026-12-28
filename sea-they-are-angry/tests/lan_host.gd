@@ -34,9 +34,18 @@ func _ack() -> bool:
 func _unack() -> bool:
 	return await _until(func(): return not root.get_node("Net").held(1, "sprint"), 3600)
 
+# The run saved on this machine that's its player's own.
+func _own(run: Dictionary) -> void:
+	var f := FileAccess.open("user://run.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(run))
+
+func _own_is(run: Dictionary) -> bool:
+	return FileAccess.get_file_as_string("user://run.json") == JSON.stringify(run)
+
 func _go() -> void:
-	if FileAccess.file_exists("user://run.json"):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://run.json"))
+	var Sv = root.get_node("SaveSys")
+	if FileAccess.file_exists(Sv.LAN_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(Sv.LAN_PATH))
 	var Net = root.get_node("Net")
 	var Run = root.get_node("Run")
 	var Stk = root.get_node("Stock")
@@ -45,6 +54,12 @@ func _go() -> void:
 	Done.forget()
 	load("res://scenes/finds/finds.gd").forget()
 	check(Net.host("Morag") == "", "hosting on port %d" % Net.PORT)
+	# The host's own story, half played, is nothing to do with what's played on the network.
+	_own({"night": 5, "chapter": 1, "story": false})
+	check(int(Sv.load_run().get("night", 0)) == 5, "a network's run saved by an older version can be gone on with")
+	var story := {"night": 7, "chapter": 2, "story": true}
+	_own(story)
+	check(Sv.load_run().is_empty(), "the host's own story isn't offered")
 	change_scene_to_file("res://scenes/main.tscn")
 	await _wait(10)
 	check(await _until(func(): return Net.lobby.size() == 2, 3600), "the client joins the lobby (%s)" % str(Net.lobby))
@@ -168,7 +183,10 @@ func _go() -> void:
 	# 7: the end, for everyone.
 	_stage(7)
 	await _wait(60)
+	Sv.save_run()
+	check(int(Sv.load_run().get("night", 0)) == Run.night and FileAccess.file_exists(Sv.LAN_PATH) and _own_is(story), "the network's run is saved apart from the host's own story")
 	Run.end_run("Test over")
+	check(Sv.load_run().is_empty() and _own_is(story), "and it's lost without it")
 	await _wait(240)
 
 	# 6: a new run for everyone, from the game-over screen.

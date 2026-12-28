@@ -3,6 +3,7 @@ extends CanvasLayer
 
 var _panel: Control
 var _resume: Button
+var _note: Label
 var _demo: Label
 
 func _ready() -> void:
@@ -34,13 +35,13 @@ func _ready() -> void:
 	_button(box, Strings.t("title.how"), _open_how)
 	_button(box, Strings.t("title.settings"), _open_settings)
 	_button(box, Strings.t("pause.quit"), _quit_to_title)
-	var note := Label.new()
-	note.text = Strings.t("pause.note")
-	note.add_theme_font_size_override("font_size", 16)
-	note.add_theme_color_override("font_color", Color(0.75, 0.8, 0.85))
-	box.add_child(note)
+	_note = Label.new()
+	_note.text = Strings.t("pause.note")
+	_note.add_theme_font_size_override("font_size", 16)
+	_note.add_theme_color_override("font_color", Color(0.75, 0.8, 0.85))
+	box.add_child(_note)
 	if Demo.on:
-		_demo = note.duplicate()
+		_demo = _note.duplicate()
 		_demo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_demo.add_theme_color_override("font_color", Demo.GOLD)
 		box.add_child(_demo)
@@ -78,7 +79,30 @@ func _unhandled_input(ev: InputEvent) -> void:
 			if _panel.visible:
 				toggle()
 
+func _process(_delta: float) -> void:
+	# (Settings and the rest open over it, with its own panel put away.)
+	Net.menu_up = Net.started and (_panel.visible or get_child_count() > 1)
+	if Net.menu_up and _over():
+		_put_away()
+
+func _over() -> bool:
+	return fast_game.phase in ["won", "lost"] if fast_game != null else not Run.active
+
+## On a network it can all end while somebody's in here, and the card that says so is
+## underneath.
+func _put_away() -> void:
+	for page in get_children():
+		if page != _panel:
+			page._close()
+	_panel.visible = false
+	Net.menu_up = false
+
+func _exit_tree() -> void:
+	Net.menu_up = false
+
 func toggle() -> void:
+	# Only the story has days, and it's the host's machine that keeps it.
+	_note.visible = fast_game == null and not Net.is_client()
 	# On the LAN the night goes on for everyone else: the menu shows, nothing stops.
 	if Net.started:
 		_panel.visible = not _panel.visible

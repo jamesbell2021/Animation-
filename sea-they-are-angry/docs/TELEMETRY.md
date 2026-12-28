@@ -10,7 +10,7 @@ The game's user folder (Godot's `user://`):
 - Windows: `%APPDATA%\Godot\app_userdata\Sea They Are Angry\`
 - macOS: `~/Library/Application Support/Godot/app_userdata/Sea They Are Angry/`
 
-Files: `telemetry.jsonl` (the log), `feedback.txt` (F12 snapshots), `settings.cfg`, `run.json` (the save).
+Files: `telemetry.jsonl` (the log), `feedback.txt` (F12 snapshots), `settings.cfg`, `run.json` (the save), `run_lan.json` (the save of a run hosted on a network).
 
 ## The format
 

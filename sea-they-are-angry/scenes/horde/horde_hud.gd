@@ -51,7 +51,7 @@ func _ready() -> void:
 	_xp = _bar(Color(0.35, 0.95, 0.85), Color(0.0, 0.0, 0.0, 0.35))
 	_xp.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	_xp.custom_minimum_size.y = 5.0
-	_xp.size.y = 5.0
+	_xp.offset_bottom = 5.0
 	_root.add_child(_xp)
 	_top = _label(24, PALE)
 	_top.set_anchors_preset(Control.PRESET_CENTER_TOP)

@@ -51,17 +51,15 @@ func _ready() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 40)
 	box.add_child(row)
-	var first: Button
 	if host_decides:
 		_label(box, "The host decides what's next.", 18, DIM)
 	else:
-		first = _button(row, "Back to the title", func() -> void: back_to_title.emit())
-		_button(row, "Stay on the rock (endless nights)", func() -> void: stay_on.emit())
+		var first := _button(row, "Back to the title", func() -> void: back_to_title.emit())
+		var stay := _button(row, "Stay on the rock (endless nights)", func() -> void: stay_on.emit())
+		LateButtons.hold(self, [first, stay], first, 3.0)
 	var tw := create_tween()
 	tw.tween_property(shade, "color:a", 0.72, 2.5)
 	tw.parallel().tween_property(box, "modulate:a", 1.0, 3.0).set_delay(1.0)
-	if first != null:
-		tw.tween_callback(first.grab_focus)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _label(parent: Node, text: String, size: int, color: Color) -> Label:

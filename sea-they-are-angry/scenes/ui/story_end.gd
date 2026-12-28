@@ -78,8 +78,10 @@ func _ready() -> void:
 	_button.pressed.connect(func() -> void:
 		Audio.sfx("ui_accept", Vector3.INF, -2.0, 0.0)
 		back_to_title.emit())
+	_button.add_theme_color_override("font_disabled_color", DIM)
 	add_child(_button)
-	_button.grab_focus.call_deferred()
+	# (Not before it can be seen: a key too many on the last page would be the end of the end.)
+	LateButtons.hold(self, [_button], _button, 4.5)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	# The credits' air: the Skye Boat Song (traditional).
 	Audio.music("credits", 2.5)

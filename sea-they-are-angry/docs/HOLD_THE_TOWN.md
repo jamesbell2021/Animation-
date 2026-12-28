@@ -160,7 +160,8 @@ The point of it is the seven villagers (`HordeFolk`), not the ground.
   filming and soak tests.
 - Tests: `tests/slice_horde.gd`; `tests/slice_tide.gd` for the two paces and the crowd;
   `tests/slice_ways.gd` for getting through the town; `tests/slice_arrive.gd` for where they
-  come from; `tests/run_horde_lan.sh` for two machines.
+  come from; `tests/run_horde_lan.sh` for two machines; `tests/run_leave.sh` for three,
+  who leave one after another.
 
 What the numbers come to, played by the computer (`horde_bot.gd`, one keeper, December
 2026): at the slow tide it reached the last night three times out of three, with three to five

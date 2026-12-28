@@ -250,6 +250,7 @@ func _go() -> void:
 	pm.toggle()
 	await process_frame
 	check(not paused and not hud.mouse_free(), "resumed: the mouse is the keeper's again")
+	check(pm._note.visible, "(it said that quitting goes back to the start of the day: the story's kept)")
 	main.player.in_menu = true
 	await process_frame
 	await process_frame

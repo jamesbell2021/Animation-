@@ -537,14 +537,14 @@ func _just(a: String) -> bool:
 		return Net.just(idx, a)
 	if ai:
 		return bool(ai_just.get(a, false))
-	if a == "attack" and _hud_took_click():
+	if Net.menu_up or a == "attack" and _hud_took_click():
 		return false
 	return Input.is_action_just_pressed(_act(a))
 
 func _held(a: String) -> bool:
 	if remote:
 		return Net.held(idx, a)
-	if not ai and a == "attack" and _hud_took_click():
+	if not ai and (Net.menu_up or a == "attack" and _hud_took_click()):
 		return false
 	return bool(ai_held.get(a, false)) if ai else Input.is_action_pressed(_act(a))
 
@@ -1224,7 +1224,7 @@ func _move(delta: float) -> void:
 		input = Vector2(Net.input_for(idx).get("move", Vector2.ZERO)).limit_length(1.0)
 	elif ai:
 		input = ai_move.limit_length(1.0)
-	else:
+	elif not Net.menu_up:
 		input = Input.get_vector(_act("move_left"), _act("move_right"), _act("move_up"), _act("move_down"))
 	# Up the screen is away from the camera, however it's turned (the computer's keepers
 	# and LAN keepers come in already on the ground).

@@ -1,15 +1,28 @@
 extends Node
 
 const RUN_PATH := "user://run.json"
+## A run on a network is kept apart from the player's own story: to host a game for friends
+## must not write over it, nor losing that game delete it.
+const LAN_PATH := "user://run_lan.json"
 const PROFILE_PATH := "user://profile.json"
 
-func save_run() -> void:
-	# A LAN client's run is the host's: only the host saves it.
+## Where the run being played is kept. "" on a LAN client, whose run is the host's to keep:
+## it writes nothing, and has nothing to clear.
+func run_path() -> String:
 	if Net.is_client():
+		return ""
+	return LAN_PATH if Net.is_host() else RUN_PATH
+
+func save_run() -> void:
+	write_run(snapshot())
+
+func write_run(d: Dictionary) -> void:
+	var path := run_path()
+	if path == "":
 		return
-	var f := FileAccess.open(RUN_PATH, FileAccess.WRITE)
+	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify(snapshot()))
+		f.store_string(JSON.stringify(d))
 
 ## The run as the save keeps it (and as the LAN host sends it to the clients).
 func snapshot() -> Dictionary:
@@ -51,19 +64,29 @@ func snapshot() -> Dictionary:
 		"flamer_fuel": Run.flamer_fuel,
 		"barrels": Run.barrels,
 		"weather_seed": Run.weather_seed,
+		"carry": Run.rock_carry,
 	}
 
 func load_run() -> Dictionary:
-	if not FileAccess.file_exists(RUN_PATH):
+	var d := _read(run_path())
+	if d.is_empty() and Net.is_host():
+		# (Before 2.2.5 a network's run was kept where the player's own is. One can still be
+		# gone on with, if it isn't the story.)
+		d = _read(RUN_PATH)
+		if bool(d.get("story", false)) or int(d.get("chapter", 1)) != 1:
+			return {}
+	return d
+
+func _read(path: String) -> Dictionary:
+	if path == "" or not FileAccess.file_exists(path):
 		return {}
-	var parsed = JSON.parse_string(FileAccess.get_file_as_string(RUN_PATH))
-	if parsed is Dictionary:
-		return parsed
-	return {}
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return parsed if parsed is Dictionary else {}
 
 func clear_run() -> void:
-	if FileAccess.file_exists(RUN_PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(RUN_PATH))
+	var path := run_path()
+	if path != "" and FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 ## The player's record across runs: best night, and the chapters finished.
 func load_profile() -> Dictionary:

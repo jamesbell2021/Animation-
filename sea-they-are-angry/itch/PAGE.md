@@ -1,7 +1,7 @@
 # Sea They Are Angry: the itch.io page
 
 Everything to fill in on itch.io's "Create new project" form, in the form's order, for
-version 2.2.4. The description itself is in `description.html` (open it in a browser,
+version 2.2.5. The description itself is in `description.html` (open it in a browser,
 select all, copy, and paste into itch's description box: the formatting comes with it).
 How to upload the builds is in `UPLOAD.md`. The art is in `art/`, the screenshots in
 `screenshots/`, the videos in `trailer/` and the animated GIFs in `gifs/`.
@@ -32,9 +32,9 @@ Your call. itch lets you set a price, take what people choose to pay, or both (a
 and a suggested price), and change it later.
 
 ## Uploads
-- `SeaTheyAreAngry-2.2.4-windows.zip`: tick **Windows** ("This file will be played on")
-- `SeaTheyAreAngry-2.2.4-linux.zip`: tick **Linux**
-- `SeaTheyAreAngry-2.2.4-demo-windows.zip`: tick **Windows**, and **This file is a demo and
+- `SeaTheyAreAngry-2.2.5-windows.zip`: tick **Windows** ("This file will be played on")
+- `SeaTheyAreAngry-2.2.5-linux.zip`: tick **Linux**
+- `SeaTheyAreAngry-2.2.5-demo-windows.zip`: tick **Windows**, and **This file is a demo and
   can be downloaded for free** (the box is there if the game has a minimum price). Eight
   minutes of play in all, then it locks
 

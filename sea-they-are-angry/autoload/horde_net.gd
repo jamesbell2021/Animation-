@@ -40,6 +40,9 @@ var _built_t := 0.0
 var _round := 0
 var _in := {}
 var _there := 0.0
+## Everybody who was in it as it began, by their place: what they're called. (Some may have
+## left since.)
+var _called := {}
 
 func online() -> bool:
 	return Net.fast and Net.online() and Net.started
@@ -54,7 +57,16 @@ func name_of(slot: int) -> String:
 	for e in Net.lobby:
 		if int(e["slot"]) == slot:
 			return String(e["name"])
-	return Players.NAMES[slot % Players.NAMES.size()]
+	return String(_called.get(slot, Players.NAMES[slot % Players.NAMES.size()]))
+
+## Whether whoever plays this keeper is still in the game.
+func here(slot: int) -> bool:
+	return Net.lobby.any(func(e: Dictionary) -> bool: return int(e["slot"]) == slot)
+
+## How many keepers it began with. (The same on every machine, whoever's left while they
+## were getting the town ready: the host sends the keepers in order.)
+func places() -> int:
+	return maxi(1, _called.size())
 
 func leave() -> void:
 	if Net.fast:
@@ -78,6 +90,10 @@ func start() -> void:
 func _go(frenzy: bool, which: int) -> void:
 	HordeGame.frenzy = frenzy
 	_round = which
+	Net.close_up()
+	_called.clear()
+	for e in Net.lobby:
+		_called[int(e["slot"])] = String(e["name"])
 	_in.clear()
 	_there = 0.0
 	Net.started = true

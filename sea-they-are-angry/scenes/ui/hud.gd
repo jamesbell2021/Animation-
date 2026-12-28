@@ -94,6 +94,7 @@ var _report_t := 0.0
 var _over: Control
 var _over_reason: Label
 var _over_btn: Button
+var _over_leave: Button
 var _over_stats: Label
 var _msg_t := 0.0
 var _warn_t := 0.0
@@ -692,7 +693,7 @@ func _build_game_over(root: Control) -> void:
 	box.add_child(row)
 	var btn := _over_button(row, Strings.t("over.again"), _on_new_run)
 	_over_btn = btn
-	_over_button(row, Strings.t("over.title_screen"), _on_title)
+	_over_leave = _over_button(row, Strings.t("over.title_screen"), _on_title)
 
 func _process(delta: float) -> void:
 	# This runs while the game is paused, so the key and the clicks work; no time passes then.
@@ -1125,9 +1126,12 @@ func _on_run_ended(reason: String, night: int) -> void:
 	_report_t = 0.0
 	_warn_label.visible = false
 	_warn_t = 0.0
-	if not _over_btn.disabled:
-		_over_btn.grab_focus.call_deferred()
 	_over.visible = true
+	# (On a client only the way out: the next run's the host's to start.)
+	if _over_btn.disabled:
+		LateButtons.hold(_over, [_over_leave], null, 1.0)
+	else:
+		LateButtons.hold(_over, [_over_btn, _over_leave], _over_btn, 1.0)
 	_prompt_label.text = ""
 
 func _over_button(parent: Node, text: String, cb: Callable) -> Button:
@@ -1177,7 +1181,14 @@ func _on_new_run() -> void:
 	if Net.is_host() and Net.started:
 		Net.restart()
 		return
+	# On the same sea; and on the rock, in the story, with whoever and whatever came ashore.
+	var on_rock := Run.story and Run.chapter == 1
+	var ashore := Run.rock_carry
+	Run.next_difficulty = Run.difficulty
 	Run.quick_start = true
 	Run.start_new()
 	SaveSys.clear_run()
+	if on_rock:
+		Run.carry = ashore
+		Run.story_next = ashore.is_empty()
 	get_tree().reload_current_scene()

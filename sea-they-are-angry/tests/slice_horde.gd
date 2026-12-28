@@ -386,6 +386,11 @@ func _go() -> void:
 	ok = await _until(func() -> bool: return v0.state == 4, 2600)
 	check(ok and folk.living() == 6 and g.phase != "lost", "left alone, it takes them into the sea (%d left)" % folk.living())
 	g.phase = "wave"
+	# (With the rest of that wave held back: now and then it killed the keeper before the six
+	# were in, and then it was over.)
+	var surge: int = g._surge
+	g._surge = 0
+	g._spawn_t = 999.0
 	folk.call_in()
 	await _until(func() -> bool: return folk.count(2) == 6, 2600)
 	g.take_hit(99999.0)
@@ -397,6 +402,7 @@ func _go() -> void:
 	thief.state = 1
 	ok = await _until(func() -> bool: return folk.count(3) == 1, 900)
 	check(ok, "but with them down the seven are dragged out")
+	g._surge = surge
 	g.swarm.clear()
 	for i in 7:
 		folk.drown(i)

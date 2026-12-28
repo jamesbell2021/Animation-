@@ -242,9 +242,10 @@ func _night_closes(kirk) -> void:
 		tw.tween_property(env, "volumetric_fog_density", maxf(env.volumetric_fog_density * 4.0, 0.04), 7.0)
 		tw.tween_property(env, "ambient_light_energy", env.ambient_light_energy * 0.45, 7.0)
 	if kirk != null and kirk.has_method("set_glow"):
-		get_tree().create_timer(5.6).timeout.connect(func() -> void:
+		# (By this page's own clock: it may be left before then.)
+		create_tween().tween_callback(func() -> void:
 			if is_instance_valid(kirk):
-				kirk.set_glow(0.0, 1.6))
+				kirk.set_glow(0.0, 1.6)).set_delay(5.6)
 
 # ---- the frame ----
 

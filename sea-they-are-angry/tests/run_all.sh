@@ -71,8 +71,8 @@ if [ $# -eq 0 ]; then
 fi
 printf 'slice_%s\n' "$@" | xargs -P "$AT_ONCE" -I{} bash -c 'one {}' | tee "$OUT/results.txt"
 if [ $all -eq 1 ]; then
-	# (By themselves: the two LAN tests would find each other's games.)
-	for t in run_lan run_horde_lan; do
+	# (By themselves: the LAN tests would find each other's games.)
+	for t in run_lan run_horde_lan run_leave; do
 		mkdir -p "$OUT/saves_$t"
 		lan $t | tee -a "$OUT/results.txt"
 	done

@@ -271,7 +271,7 @@ func _allowed() -> int:
 func _run_view(delta: float) -> void:
 	if not free_on:
 		_view = EyeView.OVER
-	elif not get_tree().paused and ChoiceMenu.current == null and InputMap.has_action("cam_view") and Input.is_action_just_pressed("cam_view"):
+	elif not _busy() and InputMap.has_action("cam_view") and Input.is_action_just_pressed("cam_view"):
 		set_view((_view + 1) % 3)
 	var want := _allowed()
 	if want != eye.mode:
@@ -286,7 +286,7 @@ func _run_view(delta: float) -> void:
 			yaw_target = _over_yaw
 	looking = eye.looking()
 	through = eye.inside() and looking
-	var busy := ChoiceMenu.current != null or get_tree().paused
+	var busy := _busy()
 	if looking:
 		if InputSetup.pad_active and not busy:
 			eye.stick(InputSetup.pad_stick(), delta)
@@ -303,8 +303,12 @@ func _run_view(delta: float) -> void:
 
 var _held := false
 
+## A menu has the mouse and the keys (on a network, the pause menu stops nothing).
+func _busy() -> bool:
+	return ChoiceMenu.current != null or get_tree().paused or Net.menu_up
+
 func _input(ev: InputEvent) -> void:
-	if not free_on or away:
+	if not free_on or away or Net.menu_up:
 		_dragging = false
 		return
 	if looking and ev is InputEventMouseMotion:
@@ -349,9 +353,9 @@ func _free_camera(delta: float, people: Array) -> void:
 		_dragging = false
 	elif looking:
 		for a: String in ["cam_zoom_in", "cam_zoom_out"]:
-			if InputMap.has_action(a) and Input.is_action_just_pressed(a):
+			if not _busy() and InputMap.has_action(a) and Input.is_action_just_pressed(a):
 				_zoom_through(a == "cam_zoom_in")
-	elif not get_tree().paused and ChoiceMenu.current == null:
+	elif not _busy():
 		if Input.is_action_just_pressed("cam_zoom_in"):
 			_zoom_through(true)
 		var turn := Input.get_axis("cam_left", "cam_right") if InputMap.has_action("cam_left") else 0.0

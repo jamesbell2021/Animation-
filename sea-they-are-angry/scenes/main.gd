@@ -205,7 +205,8 @@ func _ready() -> void:
 			_show_title()
 	# Tests and CI run headless and start straight away; so does New Run from game over.
 	elif not Run.carry.is_empty():
-		# Off the Mary Ann from Kirkhaven: Act Two begins.
+		# Off the Mary Ann from Kirkhaven: Act Two begins (or begins again).
+		Run.quick_start = false
 		begin_run(false, Players.wanted)
 	elif OS.get_cmdline_user_args().has("--escape") and not _escape_asked:
 		# For testing: straight to the Escape (godot --path . -- --escape [calm|angry|raging]).
@@ -287,7 +288,7 @@ func keeper_left(slot: int) -> void:
 ## Start (or continue) a run with n keepers.
 ## Playing alone, a word on the camera a moment after the run starts (on a pad, the pad's).
 func _camera_hint() -> void:
-	await get_tree().create_timer(1.0, false).timeout
+	await create_tween().tween_interval(1.0).finished
 	if not CameraDirector.free_on or not Run.active:
 		return
 	var k := func(a: String) -> String: return Settings.key_name(a)
@@ -425,8 +426,12 @@ func begin_run(continue_save: bool, n: int) -> void:
 	if not d.is_empty():
 		Run.start_loaded(d)
 	else:
+		if from_town:
+			# As hard a sea as the story was begun on, whatever the title says by now.
+			Run.next_difficulty = clampi(int(Run.carry.get("difficulty", Run.next_difficulty)), 0, 2)
 		Run.start_new()
 		if from_town:
+			Run.rock_carry = Run.carry.duplicate(true)
 			_unpack_carry()
 		elif Run.story_next:
 			Run.story = true
@@ -595,9 +600,7 @@ func _after_chapter(stay: bool) -> void:
 		# The same run, kept on: no boat will come again.
 		var d := SaveSys.load_run()
 		d["endless"] = true
-		var f := FileAccess.open(SaveSys.RUN_PATH, FileAccess.WRITE)
-		if f:
-			f.store_string(JSON.stringify(d))
+		SaveSys.write_run(d)
 		if Net.is_host() and Net.started:
 			Net.restart(true)
 			return

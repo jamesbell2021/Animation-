@@ -245,6 +245,23 @@ func drop() -> float:
 func set_tag(text: String) -> void:
 	_tag.text = text
 
+## Whoever played them has left the game (a network's), and so have they. They count as down
+## to whatever asks, but there's nobody to be got up, waited for or walked round.
+var gone := false
+
+func leave_town() -> void:
+	gone = true
+	down = true
+	hp = 0
+	firing = false
+	_stop_flame()
+	if is_instance_valid(_fallen):
+		_fallen.done()
+	_fallen = null
+	visible = false
+	remove_from_group("fighters")
+	process_mode = Node.PROCESS_MODE_DISABLED
+
 ## A perk's multiplier (or, for "pierce", the extra count).
 func mod(key: String) -> float:
 	return HordePerks.value(perks, key)
@@ -823,11 +840,13 @@ func _first_person(delta: float, gm: Node3D, long: bool, speed: float) -> void:
 ## What the other machines need to show this keeper.
 func snap() -> Array:
 	return [global_position, atan2(aim.x, aim.z), hp, max_hp, HordeArms.GUNS.keys().find(gun), ammo,
-		(1 if firing else 0) | (2 if down else 0) | (4 if rolling > 0.0 else 0) | (8 if building else 0), _sweep_seq, bombs, kills, revive, _kick_seq]
+		(1 if firing else 0) | (2 if down else 0) | (4 if rolling > 0.0 else 0) | (8 if building else 0) | (16 if gone else 0), _sweep_seq, bombs, kills, revive, _kick_seq]
 
 ## `own`: this machine plays this keeper, so where it stands and what it does are its
 ## own; only what the host decides (health, down, ammunition) is taken.
 func apply(a: Array, own: bool) -> void:
+	if gone or int(a[6]) & 16 != 0:
+		return
 	var was_down := down
 	hp = int(a[2])
 	max_hp = int(a[3])

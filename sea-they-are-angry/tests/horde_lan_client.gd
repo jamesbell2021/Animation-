@@ -63,6 +63,28 @@ func _go() -> void:
 	check(await _until(func(): return g.swarm.kills >= 1, 3600), "and dies here when it dies there")
 	check(await _until(func(): return g.scrap == 50, 3600), "the crew's scrap comes from the host (%d)" % g.scrap)
 	var f = g.seats[0]
+	# The pause menu. The town goes on behind it, but the mouse and the keys are the menu's.
+	var menu = g.get_children().filter(func(c): return c.get_script() != null and c.get_script().resource_path.ends_with("/ui/pause.gd"))[0]
+	g.pilot = func(_g, _f):
+		var c: Dictionary = load("res://scenes/horde/horde_input.gd").blank()
+		c["fire"] = true
+		return c
+	g.cam.toggle(0)
+	for i in 5:
+		await physics_frame
+	check(g.cam.looking(0) and g.cam.has_mouse and f.ctl["fire"], "in the third person the mouse is the view's, and it fires")
+	menu.toggle()
+	for i in 8:
+		await physics_frame
+	check(menu._panel.visible and not paused and not g.cam.has_mouse and not f.ctl["fire"], "the pause menu up: the mouse is let go, and a click on the menu fires nothing")
+	check(not menu._note.visible, "and it says nothing of days, which this game hasn't got")
+	menu.toggle()
+	for i in 8:
+		await physics_frame
+	check(not menu._panel.visible and g.cam.has_mouse and f.ctl["fire"], "put away: the mouse is the view's again")
+	for i in 2:
+		g.cam.toggle(0)
+	g.pilot = _pilot
 	# (By them, wherever there's nothing standing on the quay already.)
 	var cells: Array = []
 	for by: Vector3 in [Vector3(0, 0, 3), Vector3(0, 0, -3), Vector3(3, 0, 2), Vector3(-3, 0, 2), Vector3(3, 0, -2), Vector3(-3, 0, -2), Vector3(5, 0, 0), Vector3(-5, 0, 0)]:
@@ -82,7 +104,11 @@ func _go() -> void:
 	check(await _until(func(): return Finds_.has("bottle_hold"), 300) and get_nodes_in_group("finds").all(func(f): return f.id != "bottle_hold"), "and what was behind them is in this logbook")
 	check(await _until(func(): return Done.has("WAVE_4") and Done.so_far("pops") == 5, 300), "what the crew's done is done here too")
 	check(Done.has("THE_BOOT") and not Done.has("NOT_A_MARK"), "each keeper's own is theirs")
+	menu.toggle()
 	check(await _until(func(): return g.phase == "lost", 3600), "the end comes from the host")
+	for i in 8:
+		await physics_frame
+	check(not menu._panel.visible, "and puts the pause menu away")
 	check(await _until(func(): return g.folk.living() == 0, 600) and g.lost_to == "folk", "and the seven are gone here too")
 	print("ALL PASS" if fails == 0 else "FAILED %d" % fails)
 	quit(1 if fails > 0 else 0)

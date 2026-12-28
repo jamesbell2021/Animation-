@@ -1081,7 +1081,7 @@ func _begin_evacuation() -> void:
 	Cycle.running = false
 	kirk.besieged = false
 	Audio.sfx("boat_horn", boat.global_position, 6.0, 0.0)
-	get_tree().create_timer(1.9).timeout.connect(func() -> void: Audio.sfx("boat_horn", boat.global_position, 6.0, 0.0))
+	create_tween().tween_callback(func() -> void: Audio.sfx("boat_horn", boat.global_position, 6.0, 0.0)).set_delay(1.9)
 	var inside := _inside()
 	if inside.is_empty() and Villagers.count() == 0:
 		return
@@ -1096,10 +1096,11 @@ func _begin_evacuation() -> void:
 	var to := _ground(BOARD_AT.x, BOARD_AT.y)
 	for i in inside.size():
 		var v: Villager = inside[i]
-		get_tree().create_timer(0.6 + float(i) * EVAC_GAP).timeout.connect(func() -> void:
+		# (By the town's own clock: it waits while the game's stopped, and goes with the town.)
+		create_tween().tween_callback(func() -> void:
 			if is_instance_valid(v) and v.state == "inside":
 				v.place(door + Vector3(randf_range(-0.5, 0.5), 0.0, randf_range(0.0, 0.6)), "about")
-				v.walk_to(to, "aboard", true))
+				v.walk_to(to, "aboard", true)).set_delay(0.6 + float(i) * EVAC_GAP)
 
 func _sail() -> void:
 	_evac = 3

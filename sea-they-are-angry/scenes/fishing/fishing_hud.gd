@@ -419,7 +419,7 @@ func end_card(title: String, lines: Array, buttons: Array) -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 8.0
 	col.add_child(gap)
-	var first_b: Button = null
+	var made: Array[Button] = []
 	for b: Array in buttons:
 		var btn := Button.new()
 		btn.text = String(b[0])
@@ -430,12 +430,11 @@ func end_card(title: String, lines: Array, buttons: Array) -> void:
 			(b[1] as Callable).call())
 		btn.focus_entered.connect(func() -> void: Audio.sfx("ui_move", Vector3.INF, -8.0, 0.0))
 		col.add_child(btn)
-		if first_b == null:
-			first_b = btn
+		made.append(btn)
 	_end.reset_size()
 	var w := Vector2(get_viewport().get_visible_rect().size)
 	_end.position = Vector2(w.x - 430.0 - 56.0, w.y * 0.5 - _end.get_combined_minimum_size().y * 0.5)
 	_end.modulate.a = 0.0
 	_end.create_tween().tween_property(_end, "modulate:a", 1.0, 0.8)
-	if first_b != null:
-		first_b.grab_focus.call_deferred()
+	if not made.is_empty():
+		LateButtons.hold(_end, made, made[0], 0.8)
