@@ -46,10 +46,10 @@ jobs:
           for m in 0 1 2 3 4 5; do grep -q "^PASS" sim$m.log; done
           if grep -q "SCRIPT ERROR" sim?.log; then exit 1; fi
 
-      - name: Weapons, weather, saved settings and the single-player screens
+      - name: Weapons, weather, crews, bosses, saved settings and the single-player screens
         working-directory: nasty-floaters
         run: |
-          for t in weapon_test save_test flow_test book_check; do
+          for t in weapon_test crew_test save_test flow_test book_check; do
             timeout 120 ../godot --headless --path . -s tools/$t.gd 2>&1 | tee $t.log
             grep -q "^PASS" $t.log
             if grep -q "SCRIPT ERROR\|Invalid polygon" $t.log; then exit 1; fi
@@ -61,6 +61,20 @@ jobs:
           timeout 120 ../godot --headless --path . -s tools/touch_test.gd -- --touch 2>&1 | tee touch.log
           grep -q "^PASS" touch.log
           if grep -q "SCRIPT ERROR" touch.log; then exit 1; fi
+
+      - name: Tips for beginners, on a PC and on a phone
+        working-directory: nasty-floaters
+        run: |
+          timeout 120 ../godot --headless --path . -s tools/guide_test.gd > guide1.log 2>&1 &
+          timeout 120 ../godot --headless --path . -s tools/guide_test.gd -- --touch > guide2.log 2>&1 &
+          wait
+          cat guide1.log guide2.log
+          for i in 1 2; do grep -q "^PASS" guide$i.log; done
+          if grep -q "SCRIPT ERROR" guide?.log; then exit 1; fi
+
+      - name: Locked phones and closed apps (three copies on a network)
+        working-directory: nasty-floaters
+        run: GODOT=../godot tools/dropout_test.sh
 
       - name: Play all eight campaign missions
         working-directory: nasty-floaters

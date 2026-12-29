@@ -18,7 +18,12 @@ PHONES
   There's a free Android version on the website. Phones and PCs can play in the same battle, and
   a phone can host. Everyone needs to be on the same Wi-Fi or hotspot.
 
-CONTROLS  (change the keys in Options, along with text size and colour-blind colours)
+IF SOMEONE DROPS OUT (a locked phone, a closed game, bad Wi-Fi)
+  Your first mate looks after your ship until you're back. A locked phone gets back in by itself.
+  If you closed the game, join again with the same name and you'll have the same ship and gold.
+  If the host drops out, everyone waits up to a minute for them, and then the battle carries on.
+
+CONTROLS  (change the keys in Options, along with text size, colour-blind colours and beginner tips)
   W / S ............ raise / lower sail (3 levels)
   A / D ............ steer
   Q or left click .. fire the PORT (left side) guns
@@ -34,7 +39,8 @@ HOW TO GET RICH
   * TRADE: slow down inside a port's ring to dock. You load cargo automatically.
     Sail it to the OTHER port for 120 gold (more for each delivery in a row without sinking).
     A full hold makes you slower, and everyone can see the crates on your deck...
-  * PLUNDER: sink ships for 60 gold plus their bounty. Sunk ships spill gold, cargo and crates.
+  * PLUNDER: every hit pays, and sinking a ship is worth 60 gold plus their bounty. Sunk ships
+    spill gold, cargo and crates.
   * SCAVENGE: coloured crates float around the middle of the map:
       green = repair   orange = double shot   red = fire shot   white = fair wind (speed)
       blue = chain shot (slows them down)   pink = grapeshot (deadly up close, short range)
@@ -56,7 +62,7 @@ GAME MODES (the host picks on the menu, or presses G in warm-up)
   TEAM BATTLE ..... Red Raiders vs Blue Barnacles. No friendly fire. Most sinks wins.
   BOSS BATTLES ..... everyone against one giant boss, played by the computer or by a random
                     player (host presses K to choose). Sink it before the fleet runs out of
-                    ships! Four bosses to choose from:
+                    ships! Bosses go easier on a small fleet. Four to choose from:
     THE KRAKEN ...... watch for the red target: a tentacle is about to land there.
     THE MARY CELESTE  a death galleon. Stay off its sides (it fires both at once) and outrun
                       the skeleton boats - or reach a harbour.

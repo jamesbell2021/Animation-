@@ -23,6 +23,7 @@ const RESERVED := [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_F10, KEY_F11, KEY_1,
 static var colorblind := false
 static var text_size := 0
 static var _custom := {}       # action -> key, only the ones that were changed
+static var _id := ""           # see device_id
 
 
 static func load_all() -> void:
@@ -43,6 +44,19 @@ static func save_value(section: String, key: String, value: Variant) -> void:
 	cfg.load(file)     # load first, so the other settings in the file survive
 	cfg.set_value(section, key, value)
 	cfg.save(file)
+
+
+## A random number that stands for this copy of the game, so a host can tell when the same player
+## comes back. It says nothing about the person or the machine.
+static func device_id() -> String:
+	if _id == "":
+		var cfg := ConfigFile.new()
+		cfg.load(file)
+		_id = cfg.get_value("player", "id", "")
+		if _id.length() != 8 or not _id.is_valid_hex_number():
+			_id = "%08x" % (randi() & 0xFFFFFFFF)
+			save_value("player", "id", _id)
+	return _id
 
 
 static func text_scale() -> float:

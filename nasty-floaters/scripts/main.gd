@@ -9,7 +9,7 @@ extends Node
 ##   --weather=clear|fog|storm|random  --skill=0..2
 ##   --touch  the phone version, on a PC (the mouse is a finger)
 ##   --name=NAME  --quit-after=SECONDS  --log  --shot=FILE.png --shot-at=S[,S...]
-##   --fullscreen / --windowed  --festive / --nofestive  --nohud (clean screenshots)  --overview (projector host starts on the whole map)  --zoom=Z
+##   --fullscreen / --windowed  --festive / --nofestive  --notips  --nohud (clean screenshots)  --overview (projector host starts on the whole map)  --zoom=Z
 
 var menu: Menu
 var game: Game
@@ -29,6 +29,9 @@ func _ready() -> void:
 	_setup_input()
 	Settings.load_all()
 	Profile.load_all()
+	Guide.load_saved()
+	if _args.has("notips"):
+		Guide.on = false
 	Screen.apply_saved(_args)
 	if _args.has("text"):
 		Settings.text_size = clampi(int(_args.text), 0, 2)
@@ -42,6 +45,7 @@ func _ready() -> void:
 	_quit_after = float(_args.get("quit-after", "-1"))
 	Net.welcomed.connect(_on_welcomed)
 	Net.rejected.connect(_on_rejected)
+	Net.host_lost.connect(_on_rejected)
 	if _args.has("mission"):
 		var m: String = _args.mission
 		if m.is_valid_int():
@@ -137,11 +141,13 @@ func _log_state(tag: String) -> void:
 		var gold := 0
 		var kills := 0
 		var dels := 0
+		var captains := 0      # people at the helm of their own ship right now
 		for s in game.sim.ships.values():
 			gold += s.worth()
 			kills += s.kills
 			dels += s.deliveries
-		line += " peers=%d worth=%d sinks=%d deliveries=%d t=%.1f" % [multiplayer.get_peers().size(), gold, kills, dels, game.sim.time]
+			captains += 1 if s.peer > 0 and s.bot == null else 0
+		line += " peers=%d captains=%d worth=%d sinks=%d deliveries=%d t=%.1f" % [multiplayer.get_peers().size(), captains, gold, kills, dels, game.sim.time]
 	else:
 		var me := v.me()
 		line += " me=%d has_data=%s" % [v.my_id, me != null and me.has_data]
@@ -338,7 +344,13 @@ func _on_join_requested(ip: String, player_name: String, team: int) -> void:
 
 func _on_welcomed(you_id: int, state: Dictionary) -> void:
 	if game:
-		return
+		if game.is_host:
+			return
+		if game.view.map.map_seed == state.seed:
+			game.back_in(you_id, state)     # we dropped out and got back in: it's the same sea
+			return
+		game.queue_free()                   # the host has started a different game since
+		game = null
 	if menu:
 		menu.queue_free()
 		menu = null

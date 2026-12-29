@@ -2,6 +2,7 @@
 # Runs the real Android app on an emulated phone (used by the GitHub workflow, needs KVM):
 #   1. taps from the title screen into a battle with bots
 #   2. joins a battle hosted by the PC version on this machine, over the emulator's network
+#   3. gets locked in the middle of that battle, and carries on with the same ship when it's unlocked
 # Screenshots and logs go in build/smoke. Run from nasty-floaters/ with ../godot in place.
 set -u
 OUT=$PWD/build/smoke; mkdir -p "$OUT"
@@ -59,12 +60,27 @@ $ADB shell cmd uimode night yes; sleep 5; check dark_mode
 $ADB shell input keyevent KEYCODE_HOME; sleep 4
 $ADB shell am start -n $APP/com.godot.game.GodotApp; sleep 6; shot 5b_back_again; check back_again
 
-../godot --headless --path . -- --host --spectate --bots=6 --weather=storm --autostart=30 --log --quit-after=110 > "$OUT/host.log" 2>&1 &
+../godot --headless --path . -- --host --spectate --bots=6 --weather=storm --autostart=30 --log --quit-after=240 > "$OUT/host.log" 2>&1 &
 sleep 4
 run join; sleep 60
 shot 6_joined; check join
 grep "CLIENT" "$OUT/join.log" | tail -2 | grep "has_data=true" || fail "never joined the PC's game"
 grep -q "peers=1" "$OUT/host.log" || fail "the PC never saw the phone"
 grep "peers=1" "$OUT/host.log" | tail -1
+
+ship() { $ADB logcat -d | grep "CLIENT.*has_data=true" | tail -1 | grep -o " me=[0-9]*"; }
+S1=$(ship)
+$ADB shell input keyevent KEYCODE_SLEEP; sleep 30
+tail -1 "$OUT/host.log"
+tail -1 "$OUT/host.log" | grep -q "captains=0" || fail "nobody looked after the ship while the phone was locked"
+$ADB logcat -c
+$ADB shell input keyevent KEYCODE_WAKEUP; sleep 1; $ADB shell wm dismiss-keyguard; sleep 1
+$ADB shell am start -n $APP/com.godot.game.GodotApp; sleep 15
+shot 7_unlocked; check unlocked
+tail -1 "$OUT/host.log"
+tail -1 "$OUT/host.log" | grep -q "captains=1" || fail "the phone was unlocked, but never got its ship back"
+S2=$(ship)
+[ -n "$S1" ] && [ "$S1" = "$S2" ] || fail "the phone was sailing ship $S1, and then ship $S2"
+echo "ok: locked for 30 seconds, and still ship$S2"
 kill %% 2>/dev/null
 echo PASS

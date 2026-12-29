@@ -11,8 +11,8 @@ pop-up book. Students can **make their own missions** in a text file.
 ![The pop-up book](docs/popup_book.png)
 
 **The loop:** dock at a port, load cargo, and sail it across the map to the other port for gold.
-You can also hunt the traders, sink rivals and scoop up what they spill. Spend your gold on
-upgrades at either port. When the timer runs out, the pirate **worth** the most (gold plus
+You can also hunt the traders, sink rivals and scoop up what they spill: every hit pays. Spend
+your gold on upgrades at either port. When the timer runs out, the pirate **worth** the most (gold plus
 upgrades bought) wins.
 
 ![Combat](docs/combat.png)
@@ -61,8 +61,9 @@ the same battle, and **a phone can host**, so a class can play with no PC at all
 - **Left thumb:** push the way you want to sail, and the ship turns that way.
 - **Right thumb:** hold a gun button to keep firing. The little ship on each button is turned the
   way yours is, with the shots leaving the side that button fires. SLOWER and FASTER set the sails.
-- *Options* has **auto-fire**, vibration, text size, colour-blind colours and an fps counter.
-- The host should keep the game open on screen: if their phone is locked, everyone's game stops.
+- *Options* has **auto-fire**, vibration, text size, colour-blind colours, beginner tips and an fps
+  counter.
+- **Locked phones don't end the game.** See *If someone drops out*, below.
 - Many school networks stop phones from seeing each other. If the game isn't in the list, use
   one phone's hotspot (most allow up to 10 phones) or a spare router. No internet is needed.
 - Custom missions are for PCs only.
@@ -90,6 +91,9 @@ The host picks it on the menu (or presses **V** in warm-up).
 - change any key
 - large or extra large text in the game
 - colour-blind team colours (red becomes orange)
+- beginner tips: the first mate talks new players through their first trip, one tip at a time.
+  Each tip goes away for good once you've done what it says. To start them again for the next
+  person, switch them off and on.
 
 They're remembered on each PC and don't affect anyone else.
 
@@ -108,8 +112,12 @@ The host picks the mode on the menu (or presses **G** in warm-up).
 
 ![Battle the Kraken](docs/kraken.png)
 
-**The Kraken** has a big health bar that scales with the number of pirates (400 + 90 each) and
-slowly heals if nobody hits it for 4 seconds. It can't enter harbours. The fleet shares
+**Bosses match the size of the fleet.** Every boss has more health the more pirates there are, and
+with fewer than 14 it also hits more softly and heals more slowly, so three friends get a fair
+fight too. From 14 ships up you face all of it.
+
+**The Kraken** has a big health bar (380, plus 75 for each pirate) and slowly heals if nobody hits
+it for 4 seconds. It can't enter harbours. The fleet shares
 2 lives per pirate + 3, and each ship the Kraken drags under costs one. A Kraken player uses
 the normal keys:
 
@@ -159,8 +167,8 @@ it's about to land there.
 
 Pirates earn gold for every point of damage they do to the boss, and 250 for the killing blow.
 There's an award for the most damage (*Kraken Wrangler*, *Ghostbuster*, *Monster Tamer* or
-*Shark Hunter*). Every boss's health scales with the number of pirates, and all four were balanced so the bot
-fleet only just wins (or only just loses): a class of real players should have the edge.
+*Shark Hunter*). They were balanced by letting bots fight them: a few ships win about half the time,
+and a full fleet usually wins.
 
 ## Festive mode
 
@@ -194,11 +202,23 @@ mixed settings in one game are fine.
    **battle report**: everyone's shots, accuracy, damage dealt and taken. It's worth a screenshot
    for coursework. The host presses **ENTER** to go back to warm-up.
 
+**If someone drops out** (a locked phone, a closed game, bad Wi-Fi):
+
+- Their **first mate**, a bot, takes the helm within a few seconds. In Plunder it waits safely in
+  port and doesn't spend their gold; in the other modes their side still needs the ship, so it
+  fights on. The scoreboard shows them as *away*.
+- When they come back they get **the same ship, gold and upgrades**. A locked phone gets back in by
+  itself. If they closed the game, they join again with the same name on the same device. The ship
+  is kept until the round is over.
+- If it's the **host** who has gone quiet, everybody waits for them, for up to a minute, and then
+  the battle carries on where it stopped.
+
 **Bots** fill empty places (choose how many on the menu; **+ / -** in warm-up). A real player
 joining a full game always bumps a bot. Bots are useful for testing alone or for small groups.
 
 **Network:** UDP port **47480** (game) and **47481** (LAN discovery). On Windows, allow the game
-through the firewall for *Private networks* the first time it runs. All PCs need the same build.
+through the firewall for *Private networks* the first time it runs. Version 2.2 can play with 2.0
+and 2.1, but update everyone if you can: the older ones soon give up on a host whose phone is locked.
 Bandwidth is roughly 16 KB/s per student, which is fine on any LAN.
 
 ## Controls
@@ -227,10 +247,14 @@ broadside, a thump when you're hit, a big rumble for nearby explosions and boss 
 - **Trade:** cargo loads automatically when you dock (slow down inside the ring). Delivering it
   to the *other* port pays 120 gold, plus 20 for each clean run (deliveries without being sunk,
   up to +100). A full hold makes you 12% slower, and the crates are visible on deck.
-- **Plunder:** sinking a ship pays 60 gold plus its **bounty**. You get +40 bounty for each sink
+- **Plunder:** every hit on another pirate pays 1 gold for every 2 points of damage. Sinking a ship
+  pays 60 more, plus its **bounty**. You get +40 bounty for each sink
   in a row, and the richest pirate carries +100. A bounty of 100 or more shows a skull flag on
   everyone's minimap. Sunk ships drop 25% of their gold as coins, their cargo as a salvage crate
   (deliverable to either port), and sometimes a powerup.
+- **Guns** hit 50% harder in battles of up to 8 ships, where fights are rare, and ease off to normal
+  for a full 20. One broadside never takes more than 90% of a full hull. (Not in the campaign or
+  against bosses.)
 - **Harbours are safe:** no damage and no firing inside the ring. Docked ships repair.
 - **Crates** in mid-sea: repair, double shot, fire shot (burns), chain shot (halves
   the target's speed for 4 seconds), grapeshot (short range, three small balls per gun), fair wind (+50% speed), ghost
@@ -254,6 +278,7 @@ scripts/
   stack_art.gd   the voxel models -> sprite-stack atlases, baked islands and port towns
   view.gd        draws the world, interpolates snapshots, turns events into effects
   hud.gd         HUD, shop, minimap, scoreboard, podium
+  guide.gd       the first mate's tips for beginners
   game.gd        wires sim + view + HUD + camera + input together
   mission.gd     a campaign mission: reads the JSON, sends in ships, decides who won
   popup_book.gd  the pop-up book cutscenes, drawn entirely with polygons
@@ -284,6 +309,8 @@ tools/sim_test.gd        headless balance test: a full round of 20 bots in about
   roll, which gets kicked by broadsides and hits. Islands and ports never rotate, so they're
   baked once into a single texture from a heightmap.
 - **Only the seed crosses the network** for the map. Every PC generates the same islands.
+- **Coming back.** Each copy of the game makes up a random id and sends it with the player's name, so
+  the host knows who has returned. The id tells it nothing about the person or their device.
 
 ### Testing
 
@@ -291,7 +318,10 @@ tools/sim_test.gd        headless balance test: a full round of 20 bots in about
 godot --headless --path . -s tools/sim_test.gd                     # balance test, prints PASS/FAIL
 godot --headless --path . -s tools/sim_test.gd -- --mode=2         # ...for a mode (0 Plunder, 1 Teams, 2 Kraken, 3 Mary Celeste, 4 Scorchasaur, 5 Megalodon)
 godot --headless --path . -s tools/mission_test.gd                 # plays every campaign mission; add -- --only=3 for one
-godot --headless --path . -s tools/weapon_test.gd                  # each kind of shot, and the storm
+godot --headless --path . -s tools/weapon_test.gd                  # each kind of shot, what it earns, and the storm
+godot --headless --path . -s tools/crew_test.gd                    # captains who drop out, and bosses for small fleets
+godot --headless --path . -s tools/guide_test.gd                   # a beginner's first trip; add -- --touch for a phone
+GODOT=godot tools/dropout_test.sh                                  # locks phones and closes apps in a real network game
 godot --headless --path . -s tools/save_test.gd                    # settings, keys, gold and stars
 godot --headless --path . -s tools/flow_test.gd                    # presses the keys through the campaign screens
 godot --headless --path . -s tools/touch_test.gd -- --touch        # the phone version, with several fingers

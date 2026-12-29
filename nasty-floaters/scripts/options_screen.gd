@@ -44,11 +44,16 @@ func _refresh() -> void:
 		_refresh())
 	size_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(size_btn)
-	var cb := _ui.button("Colour-blind team colours: " + ("on" if Settings.colorblind else "off"), func():
+	var cb := _ui.button("Colour-blind colours: " + ("on" if Settings.colorblind else "off"), func():
 		Settings.toggle_colorblind()
 		_refresh())
 	cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(cb)
+	var tips := _ui.button("Beginner tips: " + ("on" if Guide.on else "off"), func():
+		Guide.toggle()
+		_refresh())
+	tips.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(tips)
 	_body.add_child(_ui.para("Colour-blind colours change the red team to orange. The choices here only affect this PC.", 15, Color(1, 1, 1, 0.7)))
 	_body.add_child(_ui.label("KEYS   (press one to change it)", 22, Color("e8d8b0")))
 	var grid := GridContainer.new()
@@ -100,6 +105,7 @@ func _phone_options() -> void:
 			StackArt.festive = Festive.is_on()
 			StackArt._ship_cache.clear()
 			Music.refresh_festive()],
+		["Beginner tips: " + on_off.call(Guide.on), Guide.toggle],
 		["Show speed (fps): " + on_off.call(Touch.show_fps), Touch.toggle_fps],
 	]
 	for r in rows:

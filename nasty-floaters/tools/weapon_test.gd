@@ -1,6 +1,6 @@
 extends SceneTree
-## Headless test: fires each kind of shot at a target on purpose and checks what it does, then
-## checks that the storm pushes ships and that harbours shelter them.
+## Headless test: fires each kind of shot at a target on purpose and checks what it does and what it
+## earns, then checks that the storm pushes ships and that harbours shelter them.
 ##   godot --headless --path . -s tools/weapon_test.gd
 
 var _ok := true
@@ -25,6 +25,21 @@ func _init() -> void:
 	check("fire shot burns", fire.damage > plain.damage)
 	check("shots and hits are counted", plain.shots == C.BASE_CANNONS and plain.hits > 0 and plain.hits <= plain.shots)
 
+	# Pirate against pirate: bigger guns, and gold for every hit
+	check("hits pay gold", plain.gold > 0 and plain.gold == int(plain.damage * C.HIT_GOLD))
+	check("the guns are bigger when a few pirates fight", is_equal_approx(plain.ball, C.BALL_DAMAGE * C.BATTLE_GUNS))
+	check("but not against a boss", is_equal_approx(_duel(-1, 80.0, 0, C.Mode.KRAKEN).ball, C.BALL_DAMAGE))
+	var crowd := _arena(C.Weather.CLEAR)
+	while crowd.ships.size() < C.MAX_SHIPS:
+		crowd.add_bot()
+	check("nor in a full class", is_equal_approx(crowd.battle_guns(), 1.0))
+	var worst := 0.0
+	for ammo in [-1, C.Pick.CHAIN, C.Pick.GRAPE]:
+		var hit := _duel(ammo, 45.0, C.UPGRADE_MAX)
+		worst = maxf(worst, hit.damage)
+		check("one broadside can't sink a healthy ship", hit.alive and hit.damage <= 100.0 * C.BROADSIDE_MOST + 0.01)
+	print("the worst a single broadside did: %.1f of 100" % worst)
+
 	# Weather
 	check("a storm pushes ships", _drift(C.Weather.STORM, false) > 20.0)
 	check("clear skies don't", _drift(C.Weather.CLEAR, false) < 1.0)
@@ -37,9 +52,10 @@ func _init() -> void:
 	quit(0 if _ok else 1)
 
 
-func _arena(weather: int) -> Sim:
+func _arena(weather: int, mode := C.Mode.PLUNDER) -> Sim:
 	var sim := Sim.new()
 	sim.setup(1)
+	sim.mode = mode
 	sim.map.islands.clear()
 	sim.weather_pick = weather
 	sim.add_ship("A", 0, 1, false)
@@ -58,20 +74,26 @@ func _arena(weather: int) -> Sim:
 
 
 ## A fires one broadside at B, which is sitting still off its side.
-func _duel(ammo: int, dist: float) -> Dictionary:
-	var sim := _arena(C.Weather.CLEAR)
+func _duel(ammo: int, dist: float, cannon_level := 0, mode := C.Mode.PLUNDER) -> Dictionary:
+	var sim := _arena(C.Weather.CLEAR, mode)
 	var a: SimShip = sim.ships.values()[0]
 	var b: SimShip = sim.ships.values()[1]
 	a.pos = Vector2(1600, 700)
 	b.pos = a.pos + C.side_dir(0.0, 1) * dist
 	a.ammo = ammo
+	a.up[C.Up.CANNONS] = cannon_level
+	var gold := a.gold
 	sim.set_input(a.id, a.life, 0, 0.0, 0, a.in_fire[1] + 1, a.in_mine)
 	var out := {"slow": 0.0, "top_speed": b.top_speed()}
 	for i in 60 * 6:
 		sim.tick(1.0 / 60.0)
+		if i == 0:
+			out.ball = sim.balls[0].dmg
 		out.slow = maxf(out.slow, b.slow_t)
 		out.top_speed = minf(out.top_speed, b.top_speed())
 	out.damage = b.dmg_in
+	out.alive = b.alive and b.deaths == 0
+	out.gold = a.gold - gold
 	out.shots = a.shots
 	out.hits = a.hits
 	return out

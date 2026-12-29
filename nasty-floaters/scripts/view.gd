@@ -59,6 +59,10 @@ class VShip:
 	func alive() -> bool:
 		return flag(Sim.FLAG_ALIVE)
 
+	## A player's ship whose captain has dropped out: a bot is minding it.
+	func away() -> bool:
+		return not bot and flag(Sim.FLAG_BOT)
+
 	func worth() -> int:
 		return (stats[1] + stats[2]) if stats.size() > 2 else 0
 
@@ -114,6 +118,8 @@ var _boats := {}               # Mary Celeste skeleton boats: id -> {pos, target
 var _breaches: Array = []      # Megalodon leaps: {id, from, to, start, land, landed}
 var weather := C.Weather.CLEAR
 var campaign := false          # a mission: enemies are ringed in red, friends in blue
+var hit_gold := 0.0            # what the host pays per point of damage (nothing before 2.2)
+var my_hits := 0               # how many times this player has hurt someone
 var _gloom := 0.0              # fades the fog or storm in and out
 var _bolt := -10.0             # when lightning last struck
 var _next_bolt := 0.0
@@ -215,6 +221,7 @@ func apply_welcome(w: Dictionary) -> void:
 	results = w.get("results", {})
 	mode = w.get("mode", C.Mode.PLUNDER)
 	weather = w.get("weather", C.Weather.CLEAR)
+	hit_gold = w.get("hit_gold", 0.0)
 
 
 func _add_ship(id: int, ship_name: String, team: int, is_bot: bool) -> void:
@@ -244,6 +251,23 @@ func look_team(v: VShip) -> int:
 
 func boss_kind() -> int:
 	return C.boss_kind(mode)
+
+
+## Is hurting other ships worth gold in this battle?
+func hits_pay() -> bool:
+	return hit_gold > 0.0 and not campaign and not C.is_boss_mode(mode)
+
+
+## Which port a ship's cargo is for. Salvage (from == -2) sells at either, so the nearer one.
+func cargo_port(v: VShip) -> int:
+	var from: int = v.f[S_CARGO_FROM]
+	return 1 - from if from >= 0 else (0 if v.pos.distance_to(map.docks[0]) < v.pos.distance_to(map.docks[1]) else 1)
+
+
+## ...and what it'll fetch. Every run without being sunk pays a little more.
+func cargo_pay(v: VShip) -> int:
+	var clean: int = v.stats[11] if v.stats.size() > 11 and int(v.f[S_CARGO_FROM]) >= 0 else 0
+	return C.DELIVERY_PAY + C.CLEAN_RUN_BONUS * mini(clean, 5)
 
 
 ## The Kraken hides underwater; the other bosses stay visible during their specials.
@@ -289,8 +313,9 @@ func push_snapshot(snap: Dictionary) -> void:
 		return
 	var now := Time.get_ticks_usec() / 1000000.0
 	var sample: float = snap.t - now
-	# Track the lowest-latency packet: a late packet means the network was slow, not the clock.
-	if not _have_offset or sample > _offset:
+	# Track the lowest-latency packet: a late packet means the network was slow, not the clock. But if
+	# it's far out, the host's game stopped for a while (a phone was locked), so go by the new time.
+	if not _have_offset or sample > _offset or sample < _offset - 0.5:
 		_offset = sample
 		_have_offset = true
 	else:
@@ -302,6 +327,17 @@ func push_snapshot(snap: Dictionary) -> void:
 
 func push_events(events: Array) -> void:
 	_pending.append_array(events)
+
+
+## Back after dropping out: forget everything but the map, and go by what the host says now.
+func catch_up(me_id: int, w: Dictionary) -> void:
+	my_id = me_id
+	for d: Dictionary in [ships, balls, pickups, mines, _boats, _wade]:
+		d.clear()
+	for a: Array in [_snaps, _slams, _breaches, _pending, _texts, _fx]:
+		a.clear()
+	_have_offset = false
+	apply_welcome(w)
 
 
 func push_stats(stats: Array) -> void:
@@ -481,6 +517,10 @@ func _apply_event(ev: Array) -> void:
 				v.flash_t = 0.12
 				v.roll_v += _rng.randf_range(-3.0, 3.0)
 				_text(v.pos + Vector2(_rng.randf_range(-8, 8), -30), "-%d" % ev[3], Color("ff6a5a") if v.id == my_id else Color.WHITE, 0.9, 14)
+				if ev[4] == my_id and v.id != my_id:
+					my_hits += 1
+					if hits_pay():
+						coins.emit(v.pos, int(ev[3] * hit_gold))
 				if v.id == my_id:
 					shake.emit(2.0 + ev[3] * 0.15)
 		Sim.Ev.FEED:
@@ -1684,6 +1724,8 @@ func _draw_overlay() -> void:
 		if campaign and v.side() == 0:
 			col = Color.WHITE if v.id == my_id else Color("9ccbff")     # friends in blue, whatever their sails
 		var label: String = v.name if not v.is_boss() or v.name in C.BOSS_NAMES else "%s (%s)" % [v.name, C.BOSS_NAMES[boss_kind()].trim_prefix("The ").to_upper()]
+		if v.away() and v.id != my_id:
+			label += " (away)"
 		var wanted: bool = v.flag(Sim.FLAG_WANTED)
 		var fs := int(15 * Settings.text_scale())
 		var w := FONT.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x

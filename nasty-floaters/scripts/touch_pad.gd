@@ -345,11 +345,12 @@ func _draw_stick(sz: Vector2) -> void:
 		draw_arc(_stick_at, STICK_R, 0.0, TAU, 48, Color(1, 1, 1, 0.45), 2.5)
 		draw_circle(_stick_at + _stick * STICK_R, 26.0, Color(1, 1, 1, 0.65))
 		return
-	# Resting: a faint stick to show where the thumb goes, with a hint until it's been used.
+	# Resting: a faint stick to show where the thumb goes. The first mate explains it (see Guide), so
+	# there's only a hint here if he's been told to keep quiet.
 	var at := Vector2(104, sz.y - 104)
 	draw_arc(at, STICK_R, 0.0, TAU, 48, Color(1, 1, 1, 0.22), 2.5)
 	draw_circle(at, 24.0, Color(1, 1, 1, 0.16))
-	if game.view.state == C.Round.WARMUP or _hint_t < 14.0:
+	if not Guide.on and (game.view.state == C.Round.WARMUP or _hint_t < 14.0):
 		_text(at + Vector2(0, -STICK_R - 12), "Push the way you want to sail", 14, Color(1, 1, 1, 0.85), 12.0)
 
 

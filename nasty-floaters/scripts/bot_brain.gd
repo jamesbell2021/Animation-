@@ -11,12 +11,14 @@ var rng := RandomNumberGenerator.new()
 var target_id := -1
 var think_t := 0.0
 var stuck_t := 0.0
+var _was := Vector2.INF          # where the ship was last tick
 var reverse_t := 0.0
 var reverse_dir := 1.0
 var aggression := 0.5
 var aim_error := 0.0
 var skill := C.Skill.NORMAL
 var orders := ""                 # campaign ships only: see _think_orders
+var minding := false             # a first mate, looking after the ship of a player who dropped out
 var _dither := [0.0, 0.0]        # easy bots hesitate this long over each loaded side
 var _leg := 1.0                  # which way a raider is sailing along the port
 
@@ -53,7 +55,7 @@ func think(sim: Sim, s: SimShip, dt: float) -> void:
 	var hurt := s.hp < s.max_hp() * 0.35
 	if target != null and target.boss:
 		hurt = s.hp < s.max_hp() * 0.25   # braver against the monster: everyone's in it together
-	if hurt:
+	if hurt or _waits(sim):
 		goal = sim.map.docks[_nearest_port(sim, s.pos)]
 		target = null
 	elif target != null:
@@ -72,6 +74,12 @@ func think(sim: Sim, s: SimShip, dt: float) -> void:
 		_shoot(sim, s, target, dt)
 
 
+## A first mate in a free-for-all takes the ship into port, where nobody can hurt it, and waits there.
+## In the other modes the player's side still needs the ship, so it fights on.
+func _waits(sim: Sim) -> bool:
+	return minding and sim.mode == C.Mode.PLUNDER
+
+
 func _steer(sim: Sim, s: SimShip, goal: Vector2, want_sail: int, dt: float) -> void:
 	# Slow down to dock.
 	for i in sim.map.docks.size():
@@ -84,8 +92,9 @@ func _steer(sim: Sim, s: SimShip, goal: Vector2, want_sail: int, dt: float) -> v
 
 	# When docked: shop, then leave once the cargo is aboard and the hull is repaired.
 	if s.docked >= 0 and orders == "":
-		_shop(sim, s)
-		if s.cargo and s.hp >= s.max_hp() * 0.95:
+		if not minding:      # it's not the first mate's gold to spend
+			_shop(sim, s)
+		if s.cargo and s.hp >= s.max_hp() * 0.95 and not _waits(sim):
 			goal = sim.map.docks[1 - s.docked]
 			want_sail = 3
 
@@ -95,8 +104,11 @@ func _steer(sim: Sim, s: SimShip, goal: Vector2, want_sail: int, dt: float) -> v
 	if absf(angle_difference(s.rot, desired)) > 1.2 and want_sail == 3:
 		want_sail = 2   # take in some sail to turn tighter
 
-	# Unstick: if pinned against something, back off by turning hard.
-	if s.speed < 6.0 and want_sail > 0 and s.docked < 0:
+	# Unstick: if pinned against something, back off by turning hard. Go by how far the ship has really
+	# moved: one pushing against the edge of the map still has its full speed.
+	var moved := s.pos.distance_to(_was)
+	_was = s.pos
+	if (s.speed < 6.0 or moved < 8.0 * dt) and want_sail > 0 and s.docked < 0:
 		stuck_t += dt
 	else:
 		stuck_t = 0.0
@@ -354,7 +366,9 @@ func _avoid_land(sim: Sim, s: SimShip) -> float:
 	var probe := s.pos + fwd * 120.0
 	if probe.x < 40.0 or probe.x > C.MAP_W - 40.0 or probe.y < 40.0 or probe.y > C.MAP_H - 40.0:
 		var to_mid := (Vector2(C.MAP_W, C.MAP_H) * 0.5 - s.pos).angle()
-		steer += clampf(angle_difference(s.rot, to_mid) * 2.0, -1.0, 1.0)
+		# Twice as strong as the pull of wherever it's going. If the two were equal they'd cancel out,
+		# and it would sail straight on into the corner.
+		steer += clampf(angle_difference(s.rot, to_mid) * 2.0, -1.0, 1.0) * 2.0
 	return steer
 
 

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Headless balance and sanity test: runs a full round of 20 bots as fast as possible.
 ##   godot --headless --path . -s tools/sim_test.gd [-- --mode=0..5 --weather=1 --skill=0..2]
-## Fails (exit code 1) if nothing happens: no sinks, no deliveries, ships stuck or off the map.
+## Fails (exit code 1) if nothing happens: no sinks, no deliveries, a ship stuck or off the map.
 ## Team Battle also checks nobody hurt a team-mate; Battle the Kraken checks the round ended
 ## with a winner and the Kraken really fought.
 
@@ -31,6 +31,9 @@ func _init() -> void:
 	var steps := int((C.COUNTDOWN_TIME + 5 * 60 + 1) / dt)
 	var stuck := {}
 	var last_pos := {}
+	var still := {}          # ship -> [where, for how long it's been trying to leave]
+	var worst_still := 0.0
+	var worst_name := ""
 	var events := 0
 	var snap_bytes := 0
 	var t0 := Time.get_ticks_msec()
@@ -53,6 +56,17 @@ func _init() -> void:
 				kraken_hits += 1   # the Mary Celeste's broadsides
 		if sim.round_state == C.Round.ENDED:
 			break
+		for s in sim.ships.values():
+			var from: Array = still.get(s.id, [Vector2.INF, 0.0])
+			if not s.alive or s.boss or s.docked >= 0 or s.in_sail == 0:
+				still.erase(s.id)
+			elif s.pos.distance_to(from[0]) > 40.0:
+				still[s.id] = [s.pos, 0.0]
+			else:
+				from[1] += dt
+				if from[1] > worst_still:
+					worst_still = from[1]
+					worst_name = "%s at (%d, %d)" % [s.name, s.pos.x, s.pos.y]
 		if i % 600 == 0:
 			for s in sim.ships.values():
 				if s.alive and last_pos.has(s.id) and s.pos.distance_to(last_pos[s.id]) < 20.0 and s.docked < 0:
@@ -84,6 +98,7 @@ func _init() -> void:
 		if stuck[id] >= 3:
 			stuck_list.append("%s(x%d)" % [sim.ships[id].name, stuck[id]])
 	print("often stationary: ", stuck_list)
+	print("longest a ship under sail went nowhere: %.0f s (%s)" % [worst_still, worst_name])
 	if sim.results.has("podium"):
 		print("podium: ", sim.results.podium)
 		print("awards: ", sim.results.awards)
@@ -107,6 +122,9 @@ func _init() -> void:
 			if str(sim.results.get("winner", "")) == "":
 				print("no winner text at the end of a boss round")
 				ok = false
+	if worst_still > 20.0:
+		print("a ship was stuck")
+		ok = false
 	# Which special shots get used is luck (weapon_test.gd checks what each one does).
 	print("shots by kind (round, fire, ghost, chain, grape): ", shot_kinds, "   times slowed: ", slowed)
 	if sim.round_state == C.Round.ENDED:

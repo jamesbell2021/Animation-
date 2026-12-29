@@ -6,16 +6,20 @@ extends Node
 ##                                                    --events (reliable, batched per tick)-->
 ## Input carries absolute press counters, so a dropped packet can delay a shot but never lose it.
 ## Hosts shout a UDP broadcast "beacon" every second so classroom PCs find the game by themselves.
+##
+## Version 2.2 can play with 2.0 and 2.1. To keep it that way, don't add, remove or change any @rpc
+## function (Godot compares the lists when two copies connect): bump C.MAGIC if you have to.
 
 signal hosts_changed
 signal welcomed(you_id: int, state: Dictionary)
 signal rejected(reason: String)
-signal host_lost
+signal host_lost(reason: String)
+signal woke                  # this phone or PC was asleep, or frozen, for a few seconds
 signal got_snapshot(snap: Dictionary)
 signal got_events(events: Array)
 signal got_stats(stats: Array)
-# Host side
-signal player_hello(peer: int, player_name: String, team: int)
+# Host side. `who` stands for the person: the same every time they join from the same machine.
+signal player_hello(peer: int, player_name: String, team: int, who: String)
 signal player_left(peer: int)
 signal player_input(peer: int, life: int, sail: int, rudder: float, fire_l: int, fire_r: int, mine: int)
 signal player_buy(peer: int, kind: int)
@@ -31,8 +35,26 @@ var hosts := {}
 var _beacon: PacketPeerUDP
 var _listener: PacketPeerUDP
 var _beacon_t := 0.0
-var _hello: Array = []
-var _hello_t := 0.0
+var _ip := ""                # where the host is, and how we introduced ourselves
+var _me: Array = []
+
+# --- Keeping in touch (players) ---
+# Phones get locked, calls come in, Wi-Fi hiccups. None of that should end anyone's game.
+# If the host goes quiet, we wait: their phone is probably asleep, and the game carries on when it
+# wakes. If the host has dropped us (it was this phone that slept), we say hello again, and the
+# host knows who we are and hands our ship back.
+const WAIT_FOR_HOST := 45.0  # how long to wait for a quiet host before connecting again
+const KEEP_TRYING := 30.0    # ...and how long to keep trying that before giving up
+const ASLEEP := 4.0          # two frames this far apart mean this machine was asleep
+
+var silence := 0.0           # seconds since we last heard from the host (time asleep doesn't count)
+var rejoining := false
+var _in_game := false        # a host has let us in, so there's something to get back to
+var _ticked := 0.0           # the time of day at the last frame
+var _doubt := 0.0            # above 0: there's reason to think the host has dropped us
+var _advert_t := 0.0         # how long the quiet host has been advertising its game
+var _trying_t := 0.0         # how long we've been trying to get back
+var _attempt_t := 0.0        # ...and how long this attempt has been going
 
 
 func is_host() -> bool:
@@ -50,7 +72,9 @@ func is_client() -> bool:
 func host(display_name: String) -> String:
 	leave()
 	var peer := ENetMultiplayerPeer.new()
-	var err := peer.create_server(C.PORT, C.MAX_SHIPS)
+	# More places than ships: after a hiccup the old connections take a while to go away, and nobody
+	# should be locked out by their own ghost. Game decides who gets a ship.
+	var err := peer.create_server(C.PORT, C.MAX_SHIPS * 4)
 	if err != OK:
 		return "Could not open port %d (is another game already hosting on this PC?)" % C.PORT
 	multiplayer.multiplayer_peer = peer
@@ -64,15 +88,27 @@ func host(display_name: String) -> String:
 
 
 ## A cheap phone freezes for a few seconds while it draws the map, and phones on busy Wi-Fi go
-## quiet now and then. Don't drop anyone who's been silent for less than 15 seconds.
+## quiet now and then. Don't drop anyone who's been silent for less than 15 seconds. (The second
+## number is for when the host itself was asleep: it mustn't wake up and drop everybody.)
 func _be_patient(id: int) -> void:
+	_set_patience(id, 15000, 120000)
+
+
+func _set_patience(id: int, least_ms: int, most_ms: int) -> void:
 	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
 	if enet and enet.get_peer(id):
-		enet.get_peer(id).set_timeout(0, 15000, 40000)
+		enet.get_peer(id).set_timeout(0, least_ms, most_ms)
 
 
 func _on_peer_disconnected(id: int) -> void:
 	player_left.emit(id)
+
+
+## That player is back on a new connection. Nobody's at the other end of the old one, so stop being
+## patient with it, and it'll time out within a second or two.
+func drop(peer: int) -> void:
+	if mode == Mode.HOST and peer in multiplayer.get_peers():
+		_set_patience(peer, 500, 1000)
 
 
 ## Local IPv4 addresses other PCs can reach (shown on the host's screen for typing in by hand).
@@ -122,13 +158,18 @@ func stop_discovery() -> void:
 
 func join(ip: String, player_name: String, team: int) -> String:
 	leave()
+	_ip = ip.strip_edges()
+	_me = [player_name, team]
+	return _connect()
+
+
+func _connect() -> String:
+	_disconnect()
 	var peer := ENetMultiplayerPeer.new()
-	if peer.create_client(ip.strip_edges(), C.PORT) != OK:
-		return "Could not reach %s" % ip
+	if peer.create_client(_ip, C.PORT) != OK:
+		return "Could not reach %s" % _ip
 	multiplayer.multiplayer_peer = peer
 	mode = Mode.CLIENT
-	_hello = [C.MAGIC, player_name, team]
-	_hello_t = 0.0
 	multiplayer.connected_to_server.connect(_on_connected, CONNECT_ONE_SHOT)
 	multiplayer.connection_failed.connect(_on_connect_failed, CONNECT_ONE_SHOT)
 	multiplayer.server_disconnected.connect(_on_server_disconnected, CONNECT_ONE_SHOT)
@@ -136,20 +177,113 @@ func join(ip: String, player_name: String, team: int) -> String:
 
 
 func _on_connected() -> void:
-	_c_hello.rpc_id(1, _hello[0], _hello[1], _hello[2])
+	_set_patience(1, 60000, 120000)     # _keep_in_touch decides when to stop waiting, not ENet
+	_c_hello.rpc_id(1, C.MAGIC, sign_name(_me[0], Settings.device_id()), _me[1])
 
 
 func _on_connect_failed() -> void:
+	if rejoining:
+		_attempt_t = maxf(_attempt_t, 4.0)     # try again in a second
+		return
 	leave()
 	rejected.emit("Couldn't connect. Check the IP, and that the host allowed the game through its firewall.")
 
 
 func _on_server_disconnected() -> void:
-	leave()
-	host_lost.emit()
+	# Did the host close the game, or did we lose each other? If it was still talking to us until
+	# now, it closed the game.
+	if rejoining:
+		_on_connect_failed()
+	elif _in_game and (silence > 3.0 or _doubt > 0.0 or _time_of_day() - _ticked > ASLEEP):
+		_rejoin()
+	else:
+		leave()
+		host_lost.emit("The host closed the game.")
+
+
+## Called every frame while we're in someone's game.
+func _keep_in_touch(delta: float) -> void:
+	var now := _time_of_day()
+	if now - _ticked > ASLEEP:
+		_doubt = 5.0
+		woke.emit()
+	_ticked = now
+	delta = minf(delta, 0.25)
+	silence += delta
+	_doubt -= delta
+	if rejoining:
+		_trying_t += delta
+		_attempt_t += delta
+		if _trying_t > KEEP_TRYING:
+			leave()
+			host_lost.emit("Lost touch with the host. If the game's still going, join again and you'll have your ship back.")
+		elif _attempt_t > (10.0 if _connected() else 5.0):
+			_attempt_t = 0.0
+			_connect()
+		return
+	# A host that's advertising its game, but not sending us any of it, has dropped us.
+	if silence > 3.0 and silence - delta <= 3.0:
+		start_discovery()
+	_advert_t = _advert_t + delta if silence > 3.0 and hosts.has(_ip) else 0.0
+	if _advert_t > 2.0:
+		_doubt = 1.0
+	if silence > (1.5 if _doubt > 0.0 else WAIT_FOR_HOST):
+		_rejoin()
+
+
+func _rejoin() -> void:
+	rejoining = true
+	_trying_t = 0.0
+	_attempt_t = INF     # _keep_in_touch starts the first attempt next frame
+
+
+func _connected() -> bool:
+	return multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+
+
+func _heard_from_host() -> void:
+	silence = 0.0
+	if _doubt < 4.0:      # a second after waking up, this can't be old news: they haven't dropped us
+		_doubt = 0.0
+	if _in_game and _listener:
+		stop_discovery()
+
+
+## By the clock on the wall: the game's own clock stops while a phone is asleep.
+static func _time_of_day() -> float:
+	return Time.get_unix_time_from_system()
+
+
+## The id goes on the end of the name as invisible characters. Older versions trim those off, so
+## they can still play with this one.
+static func sign_name(player_name: String, id: String) -> String:
+	var out := player_name.strip_edges()
+	for ch in id:
+		out += String.chr(16 + ch.hex_to_int())
+	return out
+
+
+## Undoes sign_name: [name, id]. The id is "" for a player on an older version.
+static func read_name(signed: String) -> Array:
+	var id := ""
+	var n := signed.length()
+	while n > 0 and signed.unicode_at(n - 1) >= 16 and signed.unicode_at(n - 1) < 32:
+		n -= 1
+		id = "%x%s" % [signed.unicode_at(n) - 16, id]
+	return [signed.left(n).strip_edges(), id]
 
 
 func leave() -> void:
+	_disconnect()
+	if _in_game:
+		stop_discovery()
+	_in_game = false
+	rejoining = false
+	silence = 0.0
+	_doubt = 0.0
+
+
+func _disconnect() -> void:
 	if multiplayer.multiplayer_peer and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
@@ -158,10 +292,11 @@ func leave() -> void:
 			sig.disconnect(c["callable"])
 	mode = Mode.OFFLINE
 	_beacon = null
-	_hello = []
 
 
 func _process(delta: float) -> void:
+	if _in_game:
+		_keep_in_touch(delta)
 	if mode == Mode.HOST and _beacon:
 		_beacon_t -= delta
 		if _beacon_t <= 0.0:
@@ -196,7 +331,8 @@ func _c_hello(magic: String, player_name: String, team: int) -> void:
 	if magic != C.MAGIC:
 		reject(peer, "Your game is a different version from the host's. Everyone needs the same build.")
 		return
-	player_hello.emit(peer, player_name, team)
+	var said := read_name(player_name)
+	player_hello.emit(peer, said[0], team, "%s/%s" % [said[1], said[0]])
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
@@ -212,12 +348,12 @@ func _c_buy(kind: int) -> void:
 
 
 func send_input(life: int, sail: int, rudder: float, fire_l: int, fire_r: int, mine: int) -> void:
-	if mode == Mode.CLIENT and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+	if mode == Mode.CLIENT and _connected():
 		_c_input.rpc_id(1, life, sail, rudder, fire_l, fire_r, mine)
 
 
 func send_buy(kind: int) -> void:
-	if mode == Mode.CLIENT:
+	if mode == Mode.CLIENT and _connected():
 		_c_buy.rpc_id(1, kind)
 
 
@@ -254,6 +390,11 @@ func broadcast_stats(stats: Array) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _h_welcome(you_id: int, state: Dictionary) -> void:
+	_in_game = true
+	rejoining = false
+	_doubt = 0.0
+	_ticked = _time_of_day()
+	_heard_from_host()
 	welcomed.emit(you_id, state)
 
 
@@ -265,16 +406,19 @@ func _h_reject(reason: String) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _h_events(events: Array) -> void:
+	_heard_from_host()
 	got_events.emit(events)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered", 2)
 func _h_snap(bytes: PackedByteArray) -> void:
+	_heard_from_host()
 	got_snapshot.emit(decode_snapshot(bytes))
 
 
 @rpc("authority", "call_remote", "reliable")
 func _h_stats(stats: Array) -> void:
+	_heard_from_host()
 	got_stats.emit(stats)
 
 

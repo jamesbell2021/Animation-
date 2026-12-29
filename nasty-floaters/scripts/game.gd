@@ -13,6 +13,7 @@ var view: View
 var hud: Hud
 var camera: Camera2D
 var pad: TouchPad           # on-screen controls, on phones only
+var guide: Guide            # tips for beginners
 var my_id := -1
 var solo := false            # no network: the game can be paused
 var mission: Mission = null
@@ -39,8 +40,15 @@ var _zoom := 2.0
 var _minutes_idx := 1
 var _esc_t := 0.0
 var _rng := RandomNumberGenerator.new()
+var _napped := false         # this phone has just been asleep
 ## Headless testing: drive this player with random inputs.
 var random_input := false
+
+# Host: keeping an eye on the players (see Sim.first_mate)
+const QUIET := 3.0           # seconds without a word before a bot takes the helm...
+const MISSED := 6.0          # ...and before everyone's told
+var _quiet := {}             # peer -> seconds since we last heard from them
+var _knocking: Array = []    # people whose ship still seems to have a captain: {peer, name, team, who, t}
 
 
 func _build(seed_value: int, local: bool) -> void:
@@ -63,6 +71,8 @@ func _build(seed_value: int, local: bool) -> void:
 		pad.hud = hud
 		pad.game = self
 		layer.add_child(pad)
+	if not spectator:
+		guide = Guide.new(self)
 	view.feed.connect(hud.add_feed)
 	view.banner.connect(hud.show_banner)
 	view.coins.connect(func(at, n): hud.fly_coins(view.get_global_transform_with_canvas() * at, n))
@@ -143,12 +153,23 @@ func start_client(you_id: int, state: Dictionary) -> void:
 	Net.got_snapshot.connect(view.push_snapshot)
 	Net.got_events.connect(view.push_events)
 	Net.got_stats.connect(view.push_stats)
-	Net.host_lost.connect(func(): quit_to_menu.emit("The host closed the game."))
+	Net.woke.connect(func(): _napped = true)
+
+
+## We dropped out, and the host has let us back in.
+func back_in(you_id: int, state: Dictionary) -> void:
+	my_id = you_id
+	_life = -1
+	_fire = [0, 0]
+	_mine = 0
+	sail = 0
+	view.catch_up(you_id, state)
+	hud.show_banner("You're back at the helm!", Color("9fffb0"), false)
 
 
 func _exit_tree() -> void:
 	Haptics.stop()
-	for sig in [Net.player_hello, Net.player_left, Net.player_input, Net.player_buy, Net.got_snapshot, Net.got_events, Net.got_stats, Net.host_lost]:
+	for sig in [Net.player_hello, Net.player_left, Net.player_input, Net.player_buy, Net.got_snapshot, Net.got_events, Net.got_stats, Net.woke]:
 		for c in sig.get_connections():
 			if c.callable.get_object() == self or c.callable.get_object() == view:
 				sig.disconnect(c.callable)
@@ -158,30 +179,86 @@ func _exit_tree() -> void:
 # Host: network callbacks
 # =============================================================================================
 
-func _on_hello(peer: int, player_name: String, team: int) -> void:
-	if sim.ship_for_peer(peer) != null:
-		return
+func _on_hello(peer: int, player_name: String, team: int, who: String) -> void:
+	if sim.ship_for_peer(peer) == null:
+		_knocking.append({"peer": peer, "name": player_name, "team": team, "who": who, "t": 0.0})
+		_answer_door(0.0)
+
+
+## Lets people in. Someone who dropped out gets their old ship back. If that ship still seems to have
+## a captain, wait a moment: either the old connection goes quiet, or it's two different people.
+func _answer_door(delta: float) -> void:
+	for k in _knocking.duplicate():
+		k.t += delta
+		var old := sim.ship_of(k.who)
+		var quiet: float = INF if old == null or old.peer == 0 else _quiet.get(old.peer, 0.0)
+		# Versions before 2.2 only give a name, and two people can share one. So be surer it's them.
+		var has_id: bool = not k.who.begins_with("/")
+		if old and quiet > (2.0 if has_id else 8.0):
+			_knocking.erase(k)
+			_hand_back(old, k.peer)
+		elif old == null or (k.t > 3.0 if has_id else quiet < 2.0):
+			_knocking.erase(k)
+			_let_in(k)
+
+
+func _let_in(k: Dictionary) -> void:
 	if sim.human_count() >= C.MAX_SHIPS:
-		Net.reject(peer, "This game is full (%d ships)." % C.MAX_SHIPS)
+		Net.reject(k.peer, "This game is full (%d ships)." % C.MAX_SHIPS)
 		return
-	var s := sim.add_ship(player_name, team, peer, false)
+	var s := sim.add_ship(k.name, k.team, k.peer, false)
 	if s == null:
-		Net.reject(peer, "This game is full.")
+		Net.reject(k.peer, "This game is full.")
 		return
+	s.who = k.who
+	_quiet[k.peer] = 0.0
 	_flush_events()   # everyone else hears about the new ship first...
-	Net.welcome(peer, s.id, sim.welcome_state())   # ...then the newcomer gets the whole world
+	Net.welcome(k.peer, s.id, sim.welcome_state())   # ...then the newcomer gets the whole world
+
+
+func _hand_back(s: SimShip, peer: int) -> void:
+	var old_peer := s.peer
+	s.missed = true      # so everyone hears they're back
+	sim.captain_back(s, peer)
+	_quiet[peer] = 0.0
+	if old_peer > 1:
+		_quiet.erase(old_peer)
+		Net.drop(old_peer)
+	_flush_events()
+	Net.welcome(peer, s.id, sim.welcome_state())
 
 
 func _on_left(peer: int) -> void:
+	_quiet.erase(peer)
+	_knocking = _knocking.filter(func(k): return k.peer != peer)
 	var s := sim.ship_for_peer(peer)
-	if s:
-		sim.remove_ship(s.id)
+	if s == null:
+		return
+	if sim.round_state == C.Round.WARMUP:
+		sim.remove_ship(s.id)      # nothing to come back to yet
+	else:
+		sim.captain_gone(s)
 
 
 func _on_remote_input(peer: int, life: int, sail_lv: int, rudder: float, fl: int, fr: int, mine: int) -> void:
+	_quiet[peer] = 0.0
 	var s := sim.ship_for_peer(peer)
 	if s:
+		if s.bot:
+			sim.captain_back(s, peer, [fl, fr], mine)
 		sim.set_input(s.id, life, sail_lv, rudder, fl, fr, mine)
+
+
+## Has anyone gone quiet? Their phone is probably locked. A bot looks after the ship until they're back.
+func _check_captains(delta: float) -> void:
+	for s in sim.ships.values():
+		if s.peer > 1:
+			_quiet[s.peer] = _quiet.get(s.peer, 0.0) + delta
+			if _quiet[s.peer] > QUIET:
+				sim.first_mate(s)
+			if _quiet[s.peer] > MISSED:
+				sim.announce_gone(s)
+	_answer_door(delta)
 
 
 func _on_remote_buy(peer: int, kind: int) -> void:
@@ -221,6 +298,8 @@ func _physics_process(delta: float) -> void:
 			return
 		if my_id >= 0 and not autopilot:
 			sim.set_input(my_id, _life, sail, _rudder(), _fire[0], _fire[1], _mine)
+		if not solo:
+			_check_captains(delta)
 		sim.tick(delta)
 		_flush_events()
 		if mission:
@@ -243,7 +322,8 @@ func _physics_process(delta: float) -> void:
 		_read_local_input(delta)
 		_input_t -= delta
 		if _input_t <= 0.0:
-			_input_t += 1.0 / C.INPUT_RATE
+			# If the host has gone quiet, don't fill its letterbox.
+			_input_t += 1.0 / C.INPUT_RATE if Net.silence < 1.5 else 0.5
 			Net.send_input(_life, sail, _rudder(), _fire[0], _fire[1], _mine)
 
 
@@ -255,6 +335,12 @@ func _process(delta: float) -> void:
 		if life != _life:
 			_life = life
 			sail = 0
+		if _napped and Net.silence < 0.5:
+			_napped = false
+			if int(me.f[View.S_DOCKED]) >= 0:
+				sail = 0      # the first mate brought her into port: don't shoot straight out again
+	if guide and not paused and not autopilot and not random_input:
+		guide.update(delta)
 	_update_camera(delta)
 	_esc_t = maxf(0.0, _esc_t - delta)
 	Music.set_intense(view.state == C.Round.PLAYING and view.round_t < 30.0)

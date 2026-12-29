@@ -3,7 +3,7 @@ class_name C
 ## (Good place for students to start modding: change a value, host, play, discuss.)
 
 const GAME_NAME := "Nasty Floaters"
-const VERSION := "2.1"
+const VERSION := "2.2"
 
 # --- Network -----------------------------------------------------------------------------------
 const PORT := 47480
@@ -30,6 +30,7 @@ const DECEL := 70.0
 const TURN_RATE := 1.75          # radians per second at full steerage
 const SHIP_HALF_LEN := 13.0      # hit capsule: a segment from stern to bow...
 const SHIP_RADIUS := 7.0         # ...with this radius
+const BUMP_SPEED := 25.0         # ships that bump slow to this, and can still slide past each other
 const BASE_HP := 100.0
 const HP_PER_LV := 35.0
 const BASE_CANNONS := 3
@@ -39,6 +40,11 @@ const BALL_SPEED := 330.0
 const BALL_FLIGHT := 0.85        # seconds in the air; range ~ BALL_SPEED * BALL_FLIGHT
 const BALL_DAMAGE := 9.0
 const BALL_SPREAD := 0.06
+const BATTLE_GUNS := 1.5         # cannonballs hit this much harder when a few pirates fight each other...
+const BATTLE_FEW := 8            # ...up to this many ships. It eases off to 1 for a full class, where
+                                 # there's plenty of sinking already. (See Sim.battle_guns)
+const BROADSIDE_MOST := 0.9      # the most of a ship's full health one broadside can take, so nobody's
+                                 # sunk by a single press of a button
 const FIRE_BURN_TIME := 4.0
 const BURN_DPS := 4.0
 const RAM_DAMAGE := 6.0
@@ -51,6 +57,7 @@ const CARGO_SPEED_MULT := 0.88   # a full hold is slower: the trader's risk
 const DELIVERY_PAY := 120
 const CLEAN_RUN_BONUS := 20      # extra per delivery in a row without being sunk (max 5 stacks)
 const KILL_PAY := 60
+const HIT_GOLD := 0.5            # gold for each point of damage you do to another pirate
 const STREAK_BOUNTY := 40        # each sink in a row puts this much extra on your head
 const LEADER_BOUNTY := 100       # the richest pirate is always worth more
 const WANTED_AT := 100           # bounty that earns the skull flag
@@ -171,6 +178,13 @@ const BOSS_BASE_HP := [380.0, 380.0, 380.0, 380.0]
 const BOSS_HP_PER_PIRATE := [75.0, 40.0, 62.0, 61.0]
 const BOSS_TOUCH_DAMAGE := 8.0
 const BOSS_REGEN := 5.0              # HP per second when it hasn't been hit for a while
+# Those numbers suit a class of twenty. Three ships would never win: the boss heals faster than they
+# can hurt it. So a small fleet meets a weaker boss. These are its shares of base health, damage and
+# healing against a ship or two; they rise steadily to 1 against BOSS_FULL_FLEET ships or more.
+const BOSS_FULL_FLEET := 14
+const BOSS_SMALL_HP := 0.3
+const BOSS_SMALL_DAMAGE := 0.4
+const BOSS_SMALL_REGEN := 0.1
 const BOSS_GOLD_PER_DAMAGE := 0.5
 const BOSS_SLAYER_PAY := 250
 const FLEET_LIVES_PER_PIRATE := 2

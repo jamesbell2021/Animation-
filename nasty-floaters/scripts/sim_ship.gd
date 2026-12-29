@@ -3,10 +3,15 @@ extends RefCounted
 ## One ship as the host simulates it. Plain data; Sim owns all the rules.
 
 var id := 0
-var peer := 0             # network peer id; 0 for bots
+var peer := 0             # network peer id; 0 for bots, and for captains who have dropped out
 var name := ""
 var team := 0
-var bot: BotBrain = null
+var bot: BotBrain = null  # who's steering, if it isn't a person
+
+var human := false        # a person's ship, even while a bot is minding it
+var who := ""             # which person (see Net.player_hello), so we know them when they come back
+var gone_t := 0.0         # when they dropped out
+var missed := false       # everyone has been told they're away
 
 var pos := Vector2.ZERO
 var rot := 0.0
@@ -25,6 +30,8 @@ var burn_by := -1
 var burn_tick := 0.0
 var reload: Array[float] = [0.0, 0.0]
 var ram_cd := 0.0
+var volley := -1          # the last broadside to hit us, and how much it has done so far
+var volley_dmg := 0.0
 var cargo := false
 var cargo_from := -1      # port index it was loaded at; -2 = salvage (deliver to either port)
 var docked := -1

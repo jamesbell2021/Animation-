@@ -116,12 +116,19 @@ func are_enemies(a: SimShip, b: SimShip) -> bool:
 	return true
 
 
+## Players here right now (not the ones who have dropped out).
 func human_count() -> int:
 	var n := 0
 	for s in ships.values():
-		if s.bot == null:
+		if s.peer > 0:
 			n += 1
 	return n
+
+
+## "Easy" is there to help the players. In a boss battle the bots are on their side, so it only goes
+## easy on the boss.
+func bot_skill_for(s: SimShip) -> int:
+	return maxi(bot_skill, C.Skill.NORMAL) if C.is_boss_mode(mode) and not s.boss else bot_skill
 
 
 func add_ship(ship_name: String, team: int, peer: int, is_bot: bool) -> SimShip:
@@ -140,8 +147,9 @@ func add_ship(ship_name: String, team: int, peer: int, is_bot: bool) -> SimShip:
 		s.name = "Pirate %d" % s.id
 	s.team = free_team(team)
 	s.peer = peer
+	s.human = not is_bot
 	if is_bot:
-		s.bot = BotBrain.new(_rng.randi(), bot_skill)
+		s.bot = BotBrain.new(_rng.randi(), bot_skill_for(s))
 	ships[s.id] = s
 	if round_state == C.Round.PLAYING:
 		s.gold = C.LATE_JOIN_GOLD   # a little catch-up money for late arrivals
@@ -202,12 +210,76 @@ func remove_ship(id: int) -> void:
 		_end_round(0, "%s fled! The fleet wins!" % C.BOSS_NAMES[boss_kind])
 
 
+## Makes room for someone. A bot goes first, then whichever captain dropped out longest ago.
 func remove_one_bot() -> bool:
+	var pick: SimShip = null
 	for s in ships.values():
-		if s.bot != null and not s.boss:
+		if s.boss or s.peer > 0:
+			continue
+		if not s.human:
+			pick = s
+			break
+		if pick == null or s.gone_t < pick.gone_t:
+			pick = s
+	if pick:
+		remove_ship(pick.id)
+	return pick != null
+
+
+# --- Captains who drop out ---------------------------------------------------------------------
+# A phone gets locked, the Wi-Fi hiccups, someone closes the game by mistake. Their first mate (a
+# bot) minds the ship, so they come back to the same ship, gold and upgrades. It's kept for them
+# until the round is over.
+
+func first_mate(s: SimShip) -> void:
+	if s.bot == null:
+		s.bot = BotBrain.new(_rng.randi(), bot_skill_for(s))
+		s.bot.minding = true
+
+
+func captain_gone(s: SimShip) -> void:
+	s.peer = 0
+	s.gone_t = time
+	first_mate(s)
+	announce_gone(s)
+
+
+func announce_gone(s: SimShip) -> void:
+	if not s.missed:
+		s.missed = true
+		_emit(Ev.FEED, ["%s's first mate takes the helm" % s.name, s.team])
+
+
+## They're back. Their game counts its shots from `fire` and `mine`, so nothing goes off by itself.
+func captain_back(s: SimShip, peer: int, fire := [0, 0], mine := 0) -> void:
+	s.peer = peer
+	s.bot = null
+	s.in_sail = 0
+	s.in_rudder = 0.0
+	for side in 2:
+		s.in_fire[side] = fire[side]
+		s.done_fire[side] = fire[side]
+	s.in_mine = mine
+	s.done_mine = mine
+	if s.missed:
+		s.missed = false
+		_emit(Ev.FEED, ["%s is back at the helm" % s.name, s.team])
+
+
+## The ship this person was sailing before, if it's still here.
+func ship_of(who: String) -> SimShip:
+	var found: SimShip = null
+	for s in ships.values():
+		if who != "" and s.human and s.who == who and s.peer != 1 and (found == null or s.peer == 0):
+			found = s
+	return found
+
+
+## The round is over: nobody's coming back for these.
+func _drop_absent() -> void:
+	for s in ships.values():
+		if s.human and s.peer == 0:
 			remove_ship(s.id)
-			return true
-	return false
 
 
 func add_bot() -> void:
@@ -225,7 +297,7 @@ func add_bot() -> void:
 
 func ship_for_peer(peer: int) -> SimShip:
 	for s in ships.values():
-		if s.peer == peer and s.bot == null:
+		if s.peer == peer and peer > 0:
 			return s
 	return null
 
@@ -265,6 +337,7 @@ func buy(id: int, kind: int) -> void:
 func start_countdown() -> void:
 	if round_state != C.Round.WARMUP and round_state != C.Round.ENDED:
 		return
+	_drop_absent()
 	round_state = C.Round.COUNTDOWN
 	round_t = C.COUNTDOWN_TIME
 	balls.clear()
@@ -295,6 +368,10 @@ func start_countdown() -> void:
 		n += 1
 	if C.is_boss_mode(mode):
 		_make_boss()
+	if mission == null:
+		for s in ships.values():
+			if s.bot:
+				s.bot.skill = bot_skill_for(s)
 	if mission:
 		mission.begin(self)
 		_emit(Ev.ROUND, [round_state, round_t])
@@ -321,6 +398,7 @@ func back_to_warmup() -> void:
 	_slams.clear()
 	_clear_boats()
 	_clear_boss()
+	_drop_absent()
 	for s in ships.values():
 		s.side = -1
 	team_score = [0, 0]
@@ -364,7 +442,7 @@ func _make_boss() -> void:
 	k.speed = 0.0
 	k.alive = true
 	k.life += 1
-	k.hp = C.BOSS_BASE_HP[boss_kind] + C.BOSS_HP_PER_PIRATE[boss_kind] * maxi(1, pirates)
+	k.hp = C.BOSS_BASE_HP[boss_kind] * boss_share(C.BOSS_SMALL_HP) + C.BOSS_HP_PER_PIRATE[boss_kind] * maxi(1, pirates)
 	k.set_meta("max_hp", k.hp)
 	k.shield_t = 0.0
 	k.cd_q = 0.0
@@ -449,7 +527,7 @@ func _end_round(winner_side := -2, winner_text := "") -> void:
 func battle_report() -> Array:
 	var out := []
 	for s in ships.values():
-		if not s.boss or s.peer > 0:
+		if not s.boss or s.human:
 			out.append([s.id, s.name, s.team, s.shots, s.hits, int(s.dmg_out), int(s.dmg_in), s.kills, s.deaths, s.deliveries, s.worth()])
 	out.sort_custom(func(a, b): return a[5] > b[5])
 	return out
@@ -647,12 +725,14 @@ func _try_fire(s: SimShip, side: int) -> void:
 			spread = C.GRAPE_SPREAD
 			range_k = C.GRAPE_FLIGHT / C.BALL_FLIGHT
 			pellets = C.GRAPE_PELLETS
+	dmg *= battle_guns()
 	if s.bot:
 		spread *= C.SKILL_SPREAD[s.bot.skill]
 	var rows := 2 if s.power == C.Pick.TRIPLE else 1
 	var out := C.side_dir(s.rot, side)
 	var along := Vector2.from_angle(s.rot)
 	var ship_vel := along * s.speed
+	var volley := _next_ball     # every ball of this broadside carries the number of the first
 	var shot := []
 	for row in rows:
 		for i in n * pellets:
@@ -664,7 +744,7 @@ func _try_fire(s: SimShip, side: int) -> void:
 			var vel := dir * spd + ship_vel * 0.6
 			var flight := C.BALL_FLIGHT * range_k * _rng.randf_range(0.92, 1.0)
 			var b := {"id": _next_ball, "o": origin, "v": vel, "t0": time, "flight": flight,
-				"owner": s.id, "kind": kind, "delay": row * 0.12 + gun * 0.03, "dmg": dmg}
+				"owner": s.id, "kind": kind, "delay": row * 0.12 + gun * 0.03, "dmg": dmg, "volley": volley}
 			_next_ball += 1
 			balls.append(b)
 			shot.append([b.id, origin.x, origin.y, vel.x, vel.y, flight, kind, b.delay])
@@ -703,8 +783,8 @@ func _ship_collisions() -> void:
 				damage(b, C.RAM_DAMAGE * closing / 60.0, a.id, false)
 				damage(a, C.RAM_DAMAGE * 0.4, b.id, false)
 			if closing > 0.0:     # only while pushing together, or touching hulls would be glued in place
-				a.speed *= 0.7
-				b.speed *= 0.7
+				a.speed = maxf(a.speed * 0.7, minf(a.speed, C.BUMP_SPEED))
+				b.speed = maxf(b.speed * 0.7, minf(b.speed, C.BUMP_SPEED))
 
 
 func _update_balls(dt: float) -> void:
@@ -733,7 +813,7 @@ func _update_balls(dt: float) -> void:
 				target_id = s.id
 				if shooter and is_live():
 					shooter.hits += 1
-				damage(s, b.dmg, b.owner, true)
+				_ball_hits(s, b)
 				if s.alive and is_live() and (s.harbor < 0 or s.boss) and s.shield_t <= 0.0:
 					if b.kind == C.Shot.FIRE:
 						s.burn_t = C.FIRE_BURN_TIME
@@ -756,6 +836,18 @@ func _update_balls(dt: float) -> void:
 			balls.remove_at(i)
 		else:
 			i += 1
+
+
+func _ball_hits(s: SimShip, b: Dictionary) -> void:
+	var hurt: float = b.dmg
+	if mission == null and not s.boss and b.has("volley"):
+		if s.volley != b.volley:
+			s.volley = b.volley
+			s.volley_dmg = 0.0
+		hurt = minf(hurt, s.max_hp() * C.BROADSIDE_MOST - s.volley_dmg)
+		s.volley_dmg += hurt
+	if hurt > 0.0:
+		damage(s, hurt, b.owner, true)
 
 
 func _update_mines(dt: float) -> void:
@@ -906,11 +998,13 @@ func damage(s: SimShip, amount: float, by: int, from_ball: bool) -> void:
 	if not is_live() or (s.harbor >= 0 and not s.boss) or s.shield_t > 0.0:
 		_emit(Ev.DEFLECT, [s.id])
 		return
-	if mission and attacker and attacker.boss:
-		amount *= C.DIFF_BOSS_DAMAGE[mission.difficulty]
+	if attacker and attacker.boss:
+		amount *= C.DIFF_BOSS_DAMAGE[mission.difficulty] if mission else boss_share(C.BOSS_SMALL_DAMAGE)
 	var dealt := minf(amount, s.hp)
 	s.dmg_in += dealt
 	if attacker and attacker != s:
+		# Piracy pays: a good fight should earn as much as a trade run. (Bosses pay separately, below.)
+		attacker.gold += int((attacker.dmg_out + dealt) * hit_gold()) - int(attacker.dmg_out * hit_gold())
 		attacker.dmg_out += dealt
 	s.hp -= amount
 	if s.boss and attacker and attacker != s:
@@ -926,6 +1020,20 @@ func damage(s: SimShip, amount: float, by: int, from_ball: bool) -> void:
 		if (killer < 0 or killer == s.id) and time - s.last_hit_time < 6.0:
 			killer = s.last_hit_by   # whoever softened you up gets the credit
 		_sink(s, killer)
+
+
+## In a small group you don't meet many ships, so every fight has to count. In a full class there's
+## always one going on. (The campaign and the bosses are balanced for ordinary guns.)
+func battle_guns() -> float:
+	if mission or C.is_boss_mode(mode):
+		return 1.0
+	var crowd := float(ships.size() - C.BATTLE_FEW) / (C.MAX_SHIPS - C.BATTLE_FEW)
+	return lerpf(C.BATTLE_GUNS, 1.0, clampf(crowd, 0.0, 1.0))
+
+
+## Gold per point of damage, when it's pirate against pirate.
+func hit_gold() -> float:
+	return 0.0 if mission or C.is_boss_mode(mode) else C.HIT_GOLD
 
 
 func bounty(s: SimShip) -> int:
@@ -1117,7 +1225,7 @@ func stats() -> Array:
 func welcome_state() -> Dictionary:
 	var roster := []
 	for s in ships.values():
-		roster.append([s.id, s.name, s.team, s.bot != null])
+		roster.append([s.id, s.name, s.team, not s.human])
 	var pk := []
 	for id in pickups:
 		pk.append([id, pickups[id].type, pickups[id].pos.x, pickups[id].pos.y, pickups[id].amount])
@@ -1125,7 +1233,8 @@ func welcome_state() -> Dictionary:
 	for id in mines:
 		mn.append([id, mines[id].pos.x, mines[id].pos.y, mines[id].owner])
 	return {"seed": map.map_seed, "roster": roster, "pickups": pk, "mines": mn,
-		"state": round_state, "round_t": round_t, "time": time, "results": results, "minutes": round_minutes, "mode": mode, "weather": weather}
+		"state": round_state, "round_t": round_t, "time": time, "results": results, "minutes": round_minutes, "mode": mode, "weather": weather,
+		"hit_gold": C.HIT_GOLD}
 
 
 # =============================================================================================
@@ -1137,6 +1246,15 @@ func welcome_state() -> Dictionary:
 
 func boss_radius() -> float:
 	return C.BOSS_RADIUS[boss_kind]
+
+
+## How much of its strength a boss brings against this many ships: `small` for one or two, rising to
+## 1 for C.BOSS_FULL_FLEET or more. Campaign bosses have their own numbers.
+func boss_share(small: float) -> float:
+	if mission:
+		return 1.0
+	var fleet := ships.size() - 1     # everyone but the boss
+	return lerpf(small, 1.0, clampf((fleet - 2.0) / (C.BOSS_FULL_FLEET - 2.0), 0.0, 1.0))
 
 
 ## Dived Kraken and phantom Mary Celeste can't be hurt or touched. A charging Scorchasaur can.
@@ -1158,7 +1276,7 @@ func _update_boss(s: SimShip, dt: float) -> void:
 	s.burn_t = 0.0   # bosses don't catch fire
 	var mhp: float = s.get_meta("max_hp", s.hp)
 	if time - s.last_hit_time > 4.0:
-		s.hp = minf(mhp, s.hp + C.BOSS_REGEN * dt * (1.0 if mission == null else 0.25))
+		s.hp = minf(mhp, s.hp + C.BOSS_REGEN * dt * (boss_share(C.BOSS_SMALL_REGEN) if mission == null else 0.25))
 	var before := s.pos
 	var sail := 0 if locked else s.in_sail
 	var rudder := 0.0 if locked else s.in_rudder
