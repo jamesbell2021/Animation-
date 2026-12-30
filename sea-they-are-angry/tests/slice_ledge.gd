@@ -178,11 +178,14 @@ func _run() -> void:
 	Input.action_press(key)
 	Input.action_press("move_down")
 	await frames(120)
+	var trying := Vector2(player.velocity.x, player.velocity.z).length()
+	var legs := player._walking().length()
 	Input.action_release(key)
 	Input.action_release("move_down")
 	var gp := player.global_position
 	print("   at the cliff: r %.1f (edge %.1f), ground %.1f" % [Vector2(gp.x, gp.z).length(), Terrain.coast_radius(a), Terrain.height_at(gp.x, gp.z)])
 	check(Terrain.height_at(gp.x, gp.z) > Terrain.PLATEAU_HEIGHT - 0.6, "keepers stop at the cliff edge instead of walking off it")
+	check(trying > 2.0 and legs < 0.3, "and stand there: nobody runs on the spot (trying for %.1f m/s, their legs going at %.1f)" % [trying, legs])
 
 	print("RESULT: ", "PASS" if fails == 0 else "FAIL (%d)" % fails)
 	quit()

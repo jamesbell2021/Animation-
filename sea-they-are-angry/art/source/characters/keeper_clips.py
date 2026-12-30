@@ -74,17 +74,21 @@ def idle(b):
 
 
 def cycle(b, g, arms=1.0, chest_twist=6.0, head_pitch=4.0, run=False):
-    """Walking or running forwards on a gait: the arms swing against the legs, the chest
-    twists against the hips, the head stays level."""
+    """Walking or running forwards on a gait (animate.Gait, or a captured one:
+    captured.Round, which has the hips and the trunk with it): the arms swing against the
+    legs, the chest twists against the hips, the head stays level."""
     def pose(t):
-        pos, lean, roll, yaw = g.pelvis(t)
-        b.hips(pos, pitch=lean, roll=roll, yaw=yaw)
-        over = g.legs(t)
+        if isinstance(g, captured.Round):
+            over = g.pose(t)
+        else:
+            pos, lean, roll, yaw = g.pelvis(t)
+            b.hips(pos, pitch=lean, roll=roll, yaw=yaw)
+            over = g.legs(t)
+            tw = chest_twist * math.cos(2 * math.pi * t)
+            b.trunk(spine=(lean * 0.3, -roll * 0.5, tw * 0.5), chest=(lean * 0.2, -roll * 0.4, tw * 0.6))
         a = A.arm_phase(t)
         # The arms are a touch late on the legs, as a loose arm is.
         late = A.arm_phase(t - 0.04)
-        tw = chest_twist * math.cos(2 * math.pi * t)
-        b.trunk(spine=(lean * 0.3, -roll * 0.5, tw * 0.5), chest=(lean * 0.2, -roll * 0.4, tw * 0.6))
         if run:
             # Arms bent and pumping; the hook carried higher across the body.
             b.arm_swing("R", 18.0 - 32.0 * late * arms, 3.0, 88.0 + 10.0 * a, twist=10.0)
@@ -878,6 +882,13 @@ def keeper_set(sk, hands=None):
                  sway=0.012, list_=2.5, yaw=9.0, lean=12.0, kick=0.3, ankle=14.0)
     sprint = A.Gait(b, 0.54, 0.2, SPRINT_SPEED * 0.54 * 0.2 / L, 0.095, 0.055, 0.44, strike=2.0, toe_off=45.0, heel=0.06, toe=0.4, runner=True,
                     sway=0.01, list_=2.0, yaw=11.0, lean=17.0, kick=0.36, ankle=14.0)
+    # Captured, if they're there. A sprint's the same runner leaning into it, with longer
+    # strides and quicker ones.
+    if captured.has("walk"):
+        walk = captured.Round(b, "walk", drop=0.012)
+    if captured.has("run"):
+        run = captured.Round(b, "run", RUN_SPEED, 0.62)
+        sprint = captured.Round(b, "run", SPRINT_SPEED, 0.5, drop=0.02, lean=5.0)
     add("idle", 4.0, idle(b), True)
     cyc("walk", cycle(b, walk), walk)
     cyc("run", cycle(b, run, run=True, chest_twist=10.0, head_pitch=6.0), run)

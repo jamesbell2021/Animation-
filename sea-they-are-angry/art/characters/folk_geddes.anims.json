@@ -5,8 +5,8 @@
    "length": 4.0
   },
   "walk": {
-   "period": 0.92,
-   "speed": 0.9460575888425696,
+   "period": 1.025,
+   "speed": 1.5384180857511771,
    "loop": true,
    "length": 1.0
   },
@@ -17,7 +17,7 @@
    "length": 1.0
   },
   "sprint": {
-   "period": 0.54,
+   "period": 0.5,
    "speed": 6.5,
    "loop": true,
    "length": 1.0

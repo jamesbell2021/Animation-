@@ -945,9 +945,14 @@ func _live(delta: float) -> void:
 	if not _step_up(before, wish, delta):
 		_prise_loose(before, wish)
 	_clamp_to_island(before)
+	# (How much of that they got: held at the edge of a ledge, it's nothing.)
+	var got := 1.0
+	var tried := Vector3(velocity.x, 0.0, velocity.z)
+	if tried.length() > 0.1:
+		got = clampf((global_position - before).dot(tried) / (tried.length_squared() * delta), 0.0, 1.0)
 	_check_vault(delta, wish)
 	_update_facing(delta)
-	_animate(delta)
+	_animate(delta, got)
 	_air_pose(delta)
 	var mate := _downed_mate()
 	_reviving = mate != null and _held("interact")
@@ -1043,15 +1048,21 @@ func _update_facing(delta: float) -> void:
 	facing = lerp_angle(facing, want, 1.0 - exp(-delta * TURN_SPEED))
 	rotation.y = facing
 
-## The way they're walking: not counting the step a blow takes them, which the blow's own legs
-## see to.
-func _walking() -> Vector3:
-	if rig == null or rig.striking() < 0.0 or _shoved == Vector3.ZERO:
-		return velocity
-	var v := velocity - _shoved
-	return v if v.length() < velocity.length() else velocity
+## How much of the way they're trying to go they're getting, 0 to 1 (eased).
+var _gets_on := 1.0
 
-func _animate(delta: float) -> void:
+## The way they're walking: no faster than they're getting on, so that nobody runs on the spot
+## held at the edge of a ledge, and not counting the step a blow takes them, which the blow's
+## own legs see to.
+func _walking() -> Vector3:
+	var going := velocity * _gets_on
+	if rig == null or rig.striking() < 0.0 or _shoved == Vector3.ZERO:
+		return going
+	var v := going - _shoved
+	return v if v.length() < going.length() else going
+
+func _animate(delta: float, got := 1.0) -> void:
+	_gets_on = lerpf(_gets_on, got, 1.0 - exp(-delta * 14.0))
 	var going := _walking()
 	var speed := Vector2(going.x, going.z).length()
 	_move_amount = move_toward(_move_amount, clampf(speed / SPEED, 0.0, 1.4), delta * 6.0)

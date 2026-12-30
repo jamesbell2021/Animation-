@@ -40,7 +40,8 @@ A line in the table says:
           it on the shaft.
   mirror  True swaps left and right.
   turn    degrees to turn the whole of it (+ left), on top of facing it forward.
-  loop    it goes round and round.
+  loop    it goes round and round: a walk or a run, from one landing of the left heel
+          (`start`) to the next (`end`), or standing about.
   ours    only the trunk and the legs' give are the capture's: the arms, what's in them and
           the steps are ours, by this name (keeper_clips.BLOWS).
   credit  whose it is, where they ask to be named.
@@ -85,6 +86,12 @@ CLIPS = {
         dict(file="Standing Torch Melee Attack Stab.fbx", start=None, hit=None, end=None, at=0.21, long=1.1, hands=1),
         dict(file="Male2_E14_BodyCrossRight.bvh", still=OSU_STAND, front="blow", start=0.80, hit=1.02, end=1.80,
              at=0.21, long=1.1, hands=1, ours="swing3", credit=OSU),
+    ],
+    "walk": [
+        dict(file="Male2_B3_Walk.bvh", still=OSU_STAND, front="travel", start=1.62, end=2.645, long=1.0, loop=True, credit=OSU),
+    ],
+    "run": [
+        dict(file="Male1_C03_Run.bvh", still=("Male1_A1_Stand.bvh", 1.0), front="travel", start=0.62, end=1.28, long=1.0, loop=True, credit=OSU),
     ],
 }
 
@@ -610,19 +617,19 @@ HEAD_OUT = 1.8
 AHEAD = np.array([0.0, -1.0, 0.0])
 
 
-def times(f):
+def times(f, fist="R"):
     """When a blow starts, lands and is over (seconds in the file), from how the head of the
-    tool goes: it lands as that comes past in front at its fastest; it starts a little before
-    the top of the wind-up, the last moment it all but stopped; and it's over when it has
-    stopped again."""
+    tool in that fist goes: it lands as that comes past in front at its fastest; it starts a
+    little before the top of the wind-up, the last moment it all but stopped; and it's over
+    when it has stopped again."""
     n = max(4, int(f.take.seconds() * 60))
     ts = [f.take.seconds() * i / n for i in range(n + 1)]
     head, out = [], []
     for t in ts:
         P, D = f.raw(t)
         j = f.who
-        hand = qmul(D[j["hand.R"]], f.lies["hand.R"])
-        wrist = (P[j["hand.R"]] - P[j["hips"]]) / f.leg
+        hand = qmul(D[j["hand." + fist]], f.lies["hand." + fist])
+        wrist = (P[j["hand." + fist]] - P[j["hips"]]) / f.leg
         head.append(wrist + qrot(hand, AHEAD) * HEAD_OUT)
         flat = head[-1] * [1.0, 1.0, 0.0]
         out.append(max(0.0, float(flat @ AHEAD) / max(np.linalg.norm(flat), 1e-6)))
@@ -780,8 +787,10 @@ def fit(row, folder):
     take = read(path, row.get("take"))
     f = Fitted(take, rests(take, row, folder), row.get("mirror", False))
     start, hit, end = row.get("start"), row.get("hit"), row.get("end")
+    # (The hand that strikes, in the file.)
+    fist = row.get("fist", "L" if f.mirror else "R")
     if start is None or end is None or (hit is None and "at" in row):
-        found = times(f)
+        found = times(f, fist)
         start, hit, end = (a if a is not None else b for a, b in zip((start, hit, end), found))
         print(f"MOVE {row['file']}: start={start}, hit={hit}, end={end}, by the way it goes (it's {take.seconds():.2f} s long)")
     j = f.who
@@ -789,8 +798,7 @@ def fit(row, folder):
     if front == "blow":
         # The way the striking hand goes out to it.
         P, _ = f.raw(hit)
-        s = row.get("fist", "L" if f.mirror else "R")
-        f.face = -heading(P[j["hand." + s]] - P[j["chest"]])
+        f.face = -heading(P[j["hand." + fist]] - P[j["chest"]])
     elif front == "travel":
         f.face = -heading(f.raw(end)[0][j["hips"]] - f.raw(start)[0][j["hips"]])
     elif front == "body":
@@ -803,6 +811,8 @@ def fit(row, folder):
     else:
         when = [start + (end - start) * i / n for i in range(n + 1)]
     poses = [f.pose(t) for t in when]
+    if row.get("loop"):
+        return rounded(poses)
     # Under them, as it starts: the middle of the two feet.
     mid = (poses[0]["foot"]["L"] + poses[0]["foot"]["R"]) * 0.5 * [1.0, 1.0, 0.0]
     for p in poses:
@@ -813,6 +823,38 @@ def fit(row, folder):
     return poses
 
 
+def rounded(poses):
+    """A stretch that ends as it began, made to do so to a hair and to go nowhere: the going's
+    taken out (p["goes"], the leg lengths a round takes them), and what's left between its
+    last pose and its first is spread over all of them."""
+    n = len(poses) - 1
+    a, z = poses[0], poses[n]
+    goes = (z["hips"] - a["hips"]) * [1.0, 1.0, 0.0]
+    odd = {k: (z[k] - goes - a[k] if k == "hips" else {s: z[k][s] - a[k][s] - (goes if k != "knee" else 0.0) for s in "LR"}) for k in ("hips", "foot", "toe", "knee")}
+    back = {b: qmul(a["q"][b], qinv(z["q"][b])) for b in a["q"]}
+    still = np.array([1.0, 0.0, 0.0, 0.0])
+    out = []
+    for i, p in enumerate(poses):
+        u = i / n
+        out.append({"hips": p["hips"] - (goes + odd["hips"]) * u, "q": {b: qmul(slerp(still, back[b], u), q) for b, q in p["q"].items()},
+                    **{k: {s: p[k][s] - ((goes if k != "knee" else 0.0) + odd[k][s]) * u for s in "LR"} for k in ("foot", "toe", "knee")}})
+    # The body over the middle of it.
+    mid = np.mean([p["hips"] for p in out[:-1]], axis=0) * [1.0, 1.0, 0.0]
+    for i, p in enumerate(out):
+        p["hips"] = p["hips"] - mid
+        for k in ("foot", "toe"):
+            p[k] = {s: p[k][s] - mid for s in "LR"}
+        p["goes"] = -goes[1]
+    # When each foot's on the ground: it goes back under them as fast as they go forward.
+    speed = np.linalg.norm(goes) / n
+    slips = {s: [min(np.linalg.norm(((out[(i + 1) % n][k][s] - out[(i - 1) % n][k][s]) / 2.0 + goes / n)[:2]) for k in ("foot", "toe")) for i in range(n)] for s in "LR"}
+    down = {s: [x < 0.18 * speed or speed < 1e-3 for x in slips[s]] for s in "LR"}
+    for i, p in enumerate(out):
+        # (A frame's doubt between two that are down is no step.)
+        p["down"] = {s: down[s][i % n] or (down[s][i - 1 if i < n else i - n - 1] and down[s][(i + 1) % n]) for s in "LR"}
+    return out
+
+
 ORDER = list(TRUNK) + [b + "." + s for s in "LR" for b in ARMS + ("foot",)]
 
 
@@ -821,6 +863,10 @@ def pack(name, row, poses):
     out = {"clip": name, "fps": FPS, "from": row.get("credit", ""), "long": round((len(poses) - 1) / FPS, 4),
            "hit": row.get("at"), "hands": row.get("hands", 1), "loop": bool(row.get("loop")), "ours": row.get("ours", ""),
            "turns": ORDER, "frames": []}
+    if row.get("loop"):
+        out["goes"] = round(float(poses[0]["goes"]), 4)
+        out["round"] = round(row["end"] - row["start"], 4)
+        out["down"] = {s: "".join("x" if p["down"][s] else "." for p in poses[:-1]) for s in "LR"}
     had = {}
     for p in poses:
         line = [*p["hips"]]
@@ -846,6 +892,9 @@ def save(name, row, folder):
         # One pose to a line, so a change to a clip can be read as one.
         head = json.dumps(d)
         f.write(head[:-1] + ', "frames": [\n' + ",\n".join(json.dumps(x, separators=(",", ":")) for x in frames) + "\n]}\n")
+    if d["loop"]:
+        print(f"MOVE {name}: once round in {d['round']:.2f} s, {d['goes']:.2f} leg lengths on, from {row['file']}; on the ground: left {d['down']['L']}, right {d['down']['R']}")
+        return d
     on = -(poses[-1]["hips"][1] - poses[0]["hips"][1])
     print(f"MOVE {name}: {len(frames)} poses from {row['file']}; it takes them {on:.2f} leg lengths on")
     return d
@@ -859,6 +908,7 @@ class Move:
             d = json.load(f)
         self.name, self.long, self.hit, self.hands = name, d["long"], d["hit"], d["hands"]
         self.loop, self.ours, self.credit = d["loop"], d["ours"], d["from"]
+        self.goes, self.round, self.down = d.get("goes", 0.0), d.get("round", d["long"]), d.get("down", {})
         self.turns = d["turns"]
         self.frames = np.array(d["frames"])
 
@@ -904,6 +954,78 @@ def put(b, p, feet=None, aside=(0.0, 0.0)):
             a = Vector((x + aside[0], y + aside[1], max(z + b.ankle0[s].z, lowest(b, s, q))))
             over = max(over, b.leg(s, a, q, Vector(p["knee"][s])))
     return over
+
+
+class Round:
+    """A captured walk or run under a body, in one place, for the game to take along: t 0 to
+    1, the left foot landing at 0. Whatever's on the ground goes back at exactly the clip's
+    own speed, so that no foot slides."""
+
+    def __init__(self, b, name, speed=None, period=None, drop=0.0, lean=0.0):
+        """`speed` (m/s) and `period` (s): the game's, if not the capture's own. The strides
+        are drawn out or in to suit. `drop`: the hips that much lower (leg lengths); `lean`:
+        that much further forward (degrees)."""
+        from mathutils import Quaternion, Vector
+        self.b, self.m = b, Move(name)
+        m, L = self.m, b.leg_len
+        n = self.n = len(m.frames) - 1
+        self.period = period or m.round
+        self.speed = speed or m.goes * L / self.period
+        self.drop, self.lean = drop, lean
+        far = self.speed * self.period / (m.goes * L)
+        step = self.speed * self.period / n
+        poses = [m.at(i / FPS) for i in range(n)]
+        self.feet = {}
+        for s in "LR":
+            q = [Quaternion(p["q"]["foot." + s]) for p in poses]
+            at = [Vector((p["foot"][s][0] * L, p["foot"][s][1] * L * far, 0.0)) for p in poses]
+            low = [lowest(b, s, x) for x in q]
+            up = [max(0.0, p["foot"][s][2] * L + b.ankle0[s].z - z) for p, z in zip(poses, low)]
+            on = [c == "x" for c in m.down[s]]
+            # How far each is from where it'd be if what's on the ground stayed there.
+            off = [None] * n
+            first = next(i for i in range(n) if on[i] and not on[i - 1])
+            i, had = first, Vector()
+            while on[i % n] and i < first + n:
+                j = i % n
+                if i > first:
+                    k = (i - 1) % n
+                    ends = [e - b.ankle0[s] for e in (b.heel0[s], b.ball0[s])]
+                    foot = min(ends, key=lambda e: (q[j] @ e).z + (q[k] @ e).z)
+                    went = at[j] + q[j] @ foot - at[k] - q[k] @ foot
+                    had = had + Vector((-went.x, step - went.y, 0.0))
+                off[j] = had.copy()
+                i += 1
+            last = i - 1
+            mid = sum((o for o in off if o is not None), Vector()) / (last - first + 1)
+            off = [None if o is None else o - mid for o in off]
+            a, z = off[last % n], off[first]
+            gap = first + n - last
+            for i in range(last + 1, first + n):
+                u = (i - last) / gap
+                off[i % n] = a.lerp(z, u * u * (3.0 - 2.0 * u))
+            # Off the ground they clear it, and on it they're on it.
+            self.feet[s] = [(at[i] + off[i] + Vector((0.0, 0.0, low[i] + (0.0 if on[i] else up[i]))), q[i]) for i in range(n)]
+
+    def pose(self, t):
+        """The hips, the trunk and the legs, `t` of the way round. Returns how far a leg falls
+        short of its foot."""
+        from mathutils import Quaternion, Vector
+        b, n = self.b, self.n
+        f = (t % 1.0) * n
+        i = int(f) % n
+        u = f - int(f)
+        p = self.m.at(f / FPS)
+        lean = Quaternion((1.0, 0.0, 0.0), math.radians(self.lean))
+        h = Vector(p["hips"]) * b.leg_len
+        b.sk.place_root(b.hips0 + h + Vector((0.0, 0.0, -self.drop * b.leg_len)), lean @ Quaternion(p["q"]["hips"]))
+        for x in ("spine", "chest", "neck", "head"):
+            b.sk.set_world(x, lean @ Quaternion(p["q"][x]))
+        over = -1.0
+        for s in "LR":
+            (a0, q0), (a1, q1) = self.feet[s][i], self.feet[s][(i + 1) % n]
+            over = max(over, b.leg(s, a0.lerp(a1, u), q0.slerp(q1, u), Vector(p["knee"][s])))
+        return over
 
 
 def standing(b):
