@@ -98,7 +98,7 @@ out.append("%d sound effects (%d of them recordings), %d models, %d textures, %d
     len(keys),
     sum(1 for f in os.listdir(adir) if f.endswith(".ogg") and not f.startswith("music_")),
     len(MODELS),
-    sum(1 for f in os.listdir(tdir) if f.endswith(".png")),
+    sum(1 for d in [tdir, os.path.join(tdir, "cloth"), os.path.join(tdir, "scans")] for f in os.listdir(d) if f.endswith((".png", ".jpg"))),
     sum(1 for f in os.listdir(adir) if f.endswith(".ogg") and f.startswith("music_")),
 ))
 open(os.path.join(ROOT, "docs/ASSET_LIST.md"), "w").write("\n".join(out) + "\n")

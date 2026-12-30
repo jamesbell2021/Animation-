@@ -390,4 +390,4 @@ Synthesised in code (`autoload/audio.gd`, cached in `user://`), unless a recordi
 | `drip` | no |
 | `chant` | yes |
 
-132 sound effects (20 of them recordings), 77 models, 24 textures, 10 pieces of music.
+132 sound effects (20 of them recordings), 77 models, 116 textures, 10 pieces of music.

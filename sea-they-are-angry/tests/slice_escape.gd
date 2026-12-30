@@ -32,6 +32,16 @@ func _until(cond: Callable, frames: int) -> bool:
 		await physics_frame
 	return cond.call()
 
+# A rock she's struck goes along her side and away astern, and never under her.
+func _goes_by(esc: Node, rock: Dictionary, what: String) -> void:
+	var by := {"in": 0.0, "from": esc.lateral, "middle": false}
+	await _until(func() -> bool:
+		var at := Vector3(float(rock["x"]) - esc.travelled, 0.0, float(rock["z"]) - esc.lateral)
+		by["in"] = maxf(by["in"], EscapeMap.into_hull(at, float(rock["r"]) * 0.85))
+		by["middle"] = by["middle"] or EscapeMap.on_hull(at.x, at.z) and absf(at.z) < EscapeMap.hull_half(at.x)
+		return at.x < EscapeMap.STERN_X - 1.5, 900)
+	check(not by["middle"] and by["in"] < 0.9 and absf(esc.lateral - by["from"]) > 1.0, "%s (%.1f m), never over it (%.2f m in at the worst)" % [what, absf(esc.lateral - by["from"]), by["in"]])
+
 # The top of a boarder: its highest bone.
 func _top(body: Node) -> float:
 	var top := -INF
@@ -249,13 +259,19 @@ func _go() -> void:
 	check(await _until(func(): return rock3["hit"], 300), "a rock in her way, nobody steering round it, strikes her")
 	check(esc.hull == h0 - esc.ROCK_DMG[1], "her hull takes the blow (%d to %d)" % [h0, esc.hull])
 	# It's stone: she goes by it, not over it.
-	var by := {"in": 0.0, "from": esc.lateral, "middle": false}
-	await _until(func() -> bool:
-		var at := Vector3(float(rock3["x"]) - esc.travelled, 0.0, float(rock3["z"]) - esc.lateral)
-		by["in"] = maxf(by["in"], EscapeMap.into_hull(at, 1.4 * 0.85))
-		by["middle"] = by["middle"] or EscapeMap.on_hull(at.x, at.z) and absf(at.z) < EscapeMap.hull_half(at.x)
-		return at.x < EscapeMap.STERN_X - 1.5, 900)
-	check(not by["middle"] and by["in"] < 0.9 and absf(esc.lateral - by["from"]) > 1.0, "and she's put off to one side of it (%.1f m), never over it (%.2f m in at the worst)" % [absf(esc.lateral - by["from"]), by["in"]])
+	await _goes_by(esc, rock3, "she's put off to one side of it")
+	# And one dead ahead with her on the middle of her course, a hair to one side of it or the
+	# other: she has to make up her mind which way to go.
+	for start: float in [0.0, 0.05, -0.05]:
+		esc.lateral = start
+		esc.lateral_v = 0.0
+		esc._invuln = 60.0
+		var dead: Dictionary = esc.spawn_rock(esc.travelled + 10.0, start * -0.5, 1.4)
+		if await _until(func(): return dead["hit"], 400):
+			await _goes_by(esc, dead, "with one dead ahead of her on the middle of her course (%+.2f m), she still goes round it" % start)
+		else:
+			check(false, "a rock dead ahead strikes her")
+	esc._invuln = 0.0
 	var h1: int = esc.hull
 	esc._invuln = 0.0
 	var arm: SeaArm = esc._spawn_arm(esc.travelled + 34.0)

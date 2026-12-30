@@ -72,6 +72,11 @@ a tape.
   over everything, menus and all, and you can still read them. With flashing turned down it
   never tears.
 
+## Mended
+
+- On the crossing, with a rock dead ahead and nobody steering, the Mary Ann could be put one way
+  and then the other until she'd gone over the top of it. She picks a side of it now.
+
 ## Known
 
 - Everybody in a network game needs 2.3.0.

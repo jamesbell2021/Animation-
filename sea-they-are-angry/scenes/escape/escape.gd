@@ -881,9 +881,13 @@ func _rocks_step() -> void:
 		if into > 0.0:
 			if not bool(r["hit"]):
 				r["hit"] = true
+				# To whichever side of it she is, or off a rock dead ahead to where there's more
+				# room. Settled once: asked again every frame, on the middle of her course she
+				# was put one way and then the other, and went over the top of it.
+				r["off"] = -signf(at.z) if absf(at.z) > 0.15 else (-1.0 if lateral > 0.0 else 1.0)
 				speed = minf(speed, SPEED * 0.55)
 				hull_hit(ROCK_DMG[lvl], at, "rock")
-			var off := -signf(at.z) if absf(at.z) > 0.15 else (-signf(lateral) if lateral != 0.0 else 1.0)
+			var off: float = r["off"]
 			lateral += off * minf(into, OFF_ROCK * get_physics_process_delta_time())
 			lateral_v = off * maxf(lateral_v * off, 0.0)
 
