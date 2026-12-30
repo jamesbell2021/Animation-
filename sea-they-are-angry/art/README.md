@@ -88,36 +88,44 @@ To change a clip, edit its pose function in `animate.py` and rebuild the charact
 
 ## Surface textures
 
-`source/textures/build_textures.py` (plain Python with numpy and Pillow) generates every tiling surface texture into `textures/`: a colour map and a normal map each, all seamless.
+Stone, slate, roughcast, timber, iron and ground are real ones. `source/textures/build_scans.py` (Python with numpy, Pillow and scipy) makes them from [ambientCG](https://ambientcg.com)'s surfaces, which are CC0: about half of those are scans of the real thing, the rest worked up from photographs or drawn to match them. The sources are 600 MB and not in the repository; `--fetch` gets them.
 
 ```
-python3 art/source/textures/build_textures.py art/textures
+python3 art/source/textures/build_scans.py --fetch SCANS
+python3 art/source/textures/build_scans.py SCANS                    (all of them)
+python3 art/source/textures/build_scans.py SCANS art/textures/scans slate harl   (only these)
+python3 tools/pack_textures.py                                      (after the first import of a new kind)
 ```
 
-| Texture | What it is | Metres per tile |
+Each kind is three pictures in `textures/scans/`:
+
+- `<kind>_albedo.jpg`: its colour. The average is a number in the script (`WAS`), so a wall keeps the colour the game gives it whatever photograph is under it.
+- `<kind>_normal.jpg`: its relief (OpenGL style, as Godot expects).
+- `<kind>_orh.jpg`: red is how much sky gets into it (metals: where they're bare; setts: how firmly each is set), green how rough it is, blue how high it stands.
+
+| Surface | What it is | Metres per tile |
 |---|---|---|
-| grass | meadow turf, clumps and blades | 2 |
-| dirt | worn earth with pebbles | 2 |
-| shingle | rounded beach pebbles in sand | 1.5 |
-| rock | cliff rock: bedding, cracks, lichen | 4 |
-| slate | roof slates in courses, lips down the slope | 1 (5 courses) |
-| harl | whitewashed roughcast render | 1.2 |
-| rubble | rubble stonework in lime mortar | 1.3 to 1.5 |
-| planks | weathered boards | 0.6 to 0.9 |
-| granite | grey and pink granite worked with a pick: the quay's coping, the anchor's plinth, the mooring rings' stones | 1.2 |
+| setts | granite setts, single stones cut out of three photographs of streets and laid eight hundred to a tile | 4.8 |
+| flags, blocks | worn flagstones; the pier's deck and kerbs: faces of real rock cut to courses | 3.6, 3 |
+| ashlar, dressed, granite | the quay's face; sills, steps and copings; the quay's coping | 2, 1.4, 1.2 |
+| rubble, limewash | rubble in lime mortar, bare and whitewashed | about 2 |
+| harl | whitewashed roughcast | 2.4 to 3.2 |
+| slate, pantile, corrugated | roofs: twelve courses of eight; eight courses of ten; eight waves | 2.3, 2.6, 1.7 |
+| brick, concrete, rust, tarfelt, hessian | the camp, 1940s | 0.5 to 1.5 |
+| planks, timber, hullpaint | weathered boards (up the picture), rough-sawn timber (the grain across), a painted hull | 1.1 to 1.6 |
+| grass, dirt, shingle, rock | the islands' ground | 2, 2, 1.5, 4 |
 
-How they're made:
-- Heights come from periodic noise (filtered white noise) and wrapped Voronoi cells.
-- The normal maps are taken from those heights (OpenGL style, as Godot expects).
-- The colour maps are painted from the same cells, so the paint and the relief agree.
-- `textures/terrain.json` records the ground layers' mean colours, which the terrain shader divides by.
+`tools/pack_textures.py` writes how they're to be imported: compressed the way a graphics card keeps them, with their smaller copies made already. Those `.import` files are the only ones in the repository.
+
+`source/textures/build_textures.py` still draws the two finishes of what's held in the hand (wood grain and gunmetal).
 
 How the game uses them:
-- **The ground:** `shaders/terrain.gdshader` blends grass, dirt, shingle and rock by weights stored in the terrain mesh (`Terrain.layers_at`). The colour comes from the painted vertex colours, and the detail and relief from the textures. Rock is projected from three sides so the cliffs don't smear.
+- **The ground:** `shaders/terrain.gdshader` blends grass, dirt, shingle and rock by weights stored in the terrain mesh (`Terrain.layers_at`); where two meet, whatever stands higher shows. The colour comes from the painted vertex colours, and the detail and relief from the pictures. Rock is laid on from three sides so the cliffs don't smear. A layer that isn't there isn't read.
 - **The quay's coping:** `QuayWorks.Stones` builds each stone (rounded edges, a hollow top, a corner gone here and there); the granite is wet when the town is (`shaders/wet_stone.gdshader`).
 - **Slime:** `source/textures/build_slime.py` makes `textures/slime.png`, a sheet of eight shapes (pools, smears, spatter) with their thickness in the alpha, so `shaders/slime.gdshader` can spread a pool, light it and dry it. Hold the Town's stains and its tar trap.
 - **Smoke:** `source/textures/build_smoke.py` makes `textures/smoke.png`, four billowing puffs with the way they face, their folds and their thickness, so `shaders/smoke.gdshader` can light them as lumps and thin them to rags. `FX.thick_puff()`: chimneys, burning buildings, a blast's smoke and dust. `FX.soft_puff()` is still what thin mist and gun smoke are made of.
-- **Buildings and props:** `Look.textured(kind, tint, tile)` projects a texture from three sides in the object's own space, so boxes and cylinders built in code need no UVs. `Look.wood()` and `Look.stone()` wrap it for a painted colour.
+- **Buildings and props:** `Look.textured(kind, tint, tile)` projects a surface from three sides in the object's own space, so boxes and cylinders built in code need no UVs. `Look.wood()` and `Look.stone()` wrap it for a painted colour.
+- **The wet:** `Look.soak(0 to 1)` says how wet everything out of doors is (damp by day, soaked by night). The streets, the ground and the decks have it from the global `wet`; walls, roofs, timber and iron get smoother and shine (`Look.KEEPS` says how much each does).
 
 ## What's held in the hand
 

@@ -7,7 +7,7 @@ from mathutils import Matrix, Vector
 
 GAME = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../.."))
 KR = GAME + "/art/characters/kraken/"
-TEX = GAME + "/art/textures/"
+TEX = GAME + "/art/textures/scans/"
 
 # ---------------------------------------------------------------- small helpers
 

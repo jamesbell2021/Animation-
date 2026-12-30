@@ -1574,8 +1574,8 @@ func _apply_lighting(p: int, duration: float) -> void:
 		# some of it too, through the cloud: without it they were all one navy blue.)
 		if p == Cycle.Phase.NIGHT and w.has("moon"):
 			cfg["sun"] = w["moon"]
-	# The town's stones: damp by day, soaked by night (shaders/wet_stone.gdshader).
-	RenderingServer.global_shader_parameter_set("wet", [0.35, 0.7, 1.0, 0.8][p])
+	# Everything out of doors: damp by day, soaked by night (Look.soak).
+	var wet: float = [0.35, 0.7, 1.0, 0.8][p]
 	RenderingServer.global_shader_parameter_set("smoke_lit", [0.62, 0.48, 0.22, 0.52][p])
 	var overcast := p == Cycle.Phase.NIGHT and Run.active and Weather.tonight() != Weather.Kind.CLEAR
 	_apply_sky(p, duration, overcast)
@@ -1609,8 +1609,10 @@ func _apply_lighting(p: int, duration: float) -> void:
 	if duration <= 0.0:
 		for t in targets:
 			t[0].set(t[1], t[2])
+		Look.soak(wet)
 		return
 	_tween = create_tween().set_parallel(true)
+	_tween.tween_method(Look.soak, Look.soaked(), wet, duration)
 	for t in targets:
 		_tween.tween_property(t[0], t[1], t[2], duration)
 
