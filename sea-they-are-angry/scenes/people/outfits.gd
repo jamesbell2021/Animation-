@@ -285,6 +285,7 @@ static func _change(rig: CharacterRig, to: String) -> bool:
 		var src := from.get_active_material(0) as StandardMaterial3D
 		rig.mesh.mesh = from.mesh
 		rig.mesh.skin = from.skin
+		rig.throw_as(to)
 		if src != null:
 			var mat := src.duplicate() as StandardMaterial3D
 			mat.roughness = rig.material.roughness

@@ -136,7 +136,7 @@ func _go() -> void:
 	check(CameraDirector.through and Vector2(cam.global_position.x - p.global_position.x, cam.global_position.z - p.global_position.z).length() < 0.3 and eye_h > 1.2 and eye_h < 1.9,
 		"V again: first person, eyes %.2f m up" % eye_h)
 	var arms := p.rig.find_children("OwnArms*", "MeshInstance3D", true, false)
-	check(arms.size() > 0 and arms[0].visible and cam.cull_mask & CharacterRig.arms_bit(0) != 0 and cam.cull_mask & CharacterRig.body_bit(0) == 0,
+	check(arms.size() == 1 and arms[0].visible and cam.cull_mask & CharacterRig.arms_bit(0) != 0 and cam.cull_mask & CharacterRig.body_bit(0) == 0,
 		"their own arms are drawn and the rest of them isn't")
 	check((p._hook_holder.find_children("*", "GeometryInstance3D", true, false)[0] as GeometryInstance3D).layers == 1, "and what's in their hands is")
 	CameraDirector.eye.mouse(Vector2(-500, 200))

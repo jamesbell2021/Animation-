@@ -51,13 +51,14 @@ static func overhead(parent: Node3D) -> StaticBody3D:
 	return body
 
 ## Lamp posts and the like: solid to walk into, but one going across behind a keeper doesn't
-## bring the view in, which only keeps itself out of it: [foot, radius, top] for each body.
+## bring the view in, which only keeps itself out of it: [foot, radius, top, the body] for
+## each. One with a radius is told while it's in somebody's way (its stand_aside).
 static var slim := {}
 
 static func thin(body: CollisionObject3D, radius: float = 0.0, top: float = 0.0) -> void:
 	var rid := body.get_rid()
 	var foot := body.global_position if body.is_inside_tree() else Vector3.ZERO
-	slim[rid] = [foot, radius, foot.y + top]
+	slim[rid] = [foot, radius, foot.y + top, body]
 	body.tree_exiting.connect(func() -> void: slim.erase(rid), CONNECT_ONE_SHOT)
 
 ## A pitched roof's shape: `half` its reach each side of the ridge (which runs along x) and

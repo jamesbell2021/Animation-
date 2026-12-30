@@ -48,7 +48,7 @@ for one in "$@"; do
 		demo) python3 tools/brand_exe.py "$made/$exe" --name "Sea They Are Angry (Demo)" >/dev/null;;
 		linux) chmod +x "$made/$exe";;
 	esac
-	for part in ground_rock sounds; do
+	for part in ground_rock sounds shadow_drowned; do
 		grep -aq "art/baked/$part.res" "$made/${exe%.*}.pck" || { echo "the ready-made $part isn't in the $one game" >&2; exit 1; }
 	done
 

@@ -73,6 +73,10 @@ func _ready() -> void:
 			Settings.apply_graphics())
 	_label(_box, Strings.t("settings.render_note"), 16, DIM)
 	_label(_box, Strings.t("settings.card") % RenderingServer.get_video_adapter_name(), 16, DIM)
+	_cycler(Strings.t("settings.bright"), func() -> String: return "%d%%" % roundi(Settings.BRIGHTS[Settings.bright_idx] * 100.0),
+		func(d: int) -> void:
+			Settings.bright_idx = clampi(Settings.bright_idx + d, 0, Settings.BRIGHTS.size() - 1)
+			Settings.apply_bright())
 	_cycler(Strings.t("settings.tape"), func() -> String: return Settings.TAPES[Settings.tape],
 		func(d: int) -> void:
 			Settings.tape = wrapi(Settings.tape + d, 0, Settings.TAPES.size())

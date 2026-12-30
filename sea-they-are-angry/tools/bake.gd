@@ -1,7 +1,8 @@
 extends SceneTree
 ## Makes, for a build, what's the same at every start (scenes/util/baked.gd): the sounds, and
-## then it opens the rock and the town and keeps what each made on the way. Every one is read
-## back to see that it's what was made. Ends in failure if any isn't, or if there's nothing to keep.
+## then it opens the rock and the town and keeps what each made on the way, and what every
+## body throws its shadow with (ShadowBody). Every one is read back to see that it's what was
+## made. Ends in failure if any isn't, or if there's nothing to keep.
 ## scripts/pack_itch.sh runs it before the export and clears up after.
 ##   godot --headless --path . --script res://tools/bake.gd
 
@@ -24,6 +25,7 @@ func _go() -> void:
 		if baked.made.size() == had:
 			_stop("%s made nothing to keep" % place)
 			return
+	load("res://scenes/util/shadow_body.gd").every()
 	DirAccess.make_dir_recursive_absolute(baked.DIR)
 	var bytes := 0
 	for what: String in baked.made:
@@ -37,7 +39,7 @@ func _go() -> void:
 			return
 		var size := FileAccess.get_file_as_bytes(path).size()
 		bytes += size
-		print("%-16s %6d kB" % [what, size / 1000])
+		print("%-28s %6d kB" % [what, size / 1000])
 	print("baked %d, %d kB" % [baked.made.size(), bytes / 1000])
 	quit(0)
 

@@ -237,6 +237,8 @@ func place(cam: Camera3D, body: Node3D, rig: CharacterRig, velocity: Vector3, ov
 			off = (off.normalized() if off.length() > 0.001 else Vector2(right.x, right.z)) * need
 			pos.x = post[0].x + off.x
 			pos.z = post[0].z + off.y
+	if close < 0.5:
+		_part(pos, at, fwd, right)
 	var look := _hang + fwd * 7.0 + right * side * lerpf(0.35, -0.3, tk) + Vector3(0.0, lerpf(1.3, 0.85, tk) - 5.0 * sin(p), 0.0)
 	var speed := Vector2(velocity.x, velocity.z).length()
 	_open = lerpf(_open, clampf(speed / 6.0, 0.0, 1.6), 1.0 - exp(-delta * 4.0))
@@ -262,6 +264,26 @@ func place(cam: Camera3D, body: Node3D, rig: CharacterRig, velocity: Vector3, ov
 	if tilt != 0.0:
 		cam.rotate_object_local(Vector3.BACK, tilt)
 	_keep_body(rig if close > 0.6 else null)
+
+# Whatever slim thing stands between the view and its keeper, or in the middle of where
+# they're aiming, nearer than they are: it's asked to be seen through.
+func _part(pos: Vector3, at: Vector3, fwd: Vector3, right: Vector3) -> void:
+	var to := at - pos
+	var far := to.dot(fwd)
+	if far < 0.5:
+		return
+	var off := to.dot(right)
+	for post: Array in Geo.slim.values():
+		if post[1] <= 0.0 or pos.y > post[2]:
+			continue
+		var d: Vector3 = post[0] - pos
+		var ahead := d.dot(fwd)
+		if ahead < 0.0 or ahead > far - 0.15:
+			continue
+		var aside := d.dot(right)
+		var line := off * ahead / far
+		if aside > minf(line, 0.0) - post[1] - 0.3 and aside < maxf(line, 0.0) + post[1] + 0.2:
+			post[3].stand_aside()
 
 # Their own body out of their own way, while they're looking out of it.
 func _keep_body(rig: Node) -> void:

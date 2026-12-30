@@ -98,6 +98,23 @@ func _build() -> void:
 	Geo.cyl_shape(self, 0.16, 2.2, Vector3(0.0, 1.1, 0.0))
 	Geo.thin(self, 0.11, 5.2)
 
+## It's in the way of somebody's view of their own keeper (EyeView says so for as long as it
+## is), and it's seen through until it isn't.
+func stand_aside() -> void:
+	_asked = 0.1
+
+var _asked := 0.0
+var _veil := 0.0
+
+func _show_through(delta: float) -> void:
+	_asked = maxf(0.0, _asked - delta)
+	var veil := move_toward(_veil, 0.8 if _asked > 0.0 else 0.0, delta * 4.0)
+	if veil == _veil:
+		return
+	_veil = veil
+	for mi: MeshInstance3D in _post.find_children("*", "MeshInstance3D", true, false):
+		mi.transparency = _veil
+
 ## How strongly the lamp lies in the wet street: 0 seen from above, 1 along it.
 func set_sheen(k: float) -> void:
 	_light.light_specular = lerpf(SHEEN_ABOVE, SHEEN_ALONG, k)
@@ -134,6 +151,7 @@ func fog_hole() -> Vector3:
 
 func _physics_process(delta: float) -> void:
 	_t += delta
+	_show_through(delta)
 	var want := _wants_light()
 	if want != _lit:
 		_lit = want

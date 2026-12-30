@@ -152,6 +152,8 @@ var last_open := Vector3.ZERO
 
 var body: Node3D
 var mesh: MeshInstance3D
+## What it throws its shadow with (ShadowBody), if not its own mesh.
+var shade: MeshInstance3D
 var skel: Skeleton3D
 var anim: AnimationPlayer
 var clips := {}

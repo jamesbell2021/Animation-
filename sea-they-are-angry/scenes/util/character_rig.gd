@@ -164,7 +164,21 @@ func _setup(inst: Node3D) -> void:
 		var bn := skeleton.get_bone_name(i)
 		_rest[bn] = skeleton.get_bone_rest(i).basis.get_rotation_quaternion()
 		_rest_global[bn] = skeleton.get_bone_global_rest(i).basis.get_rotation_quaternion()
+	if mesh != null:
+		_shadow = ShadowBody.give(mesh, model)
 	_setup_sway()
+
+# What it throws its shadow with (ShadowBody), if not its own mesh.
+var _shadow: MeshInstance3D
+
+## The body's been changed for another model's (Outfits): it throws that one's shadow now.
+func throw_as(whose: String) -> void:
+	if _shadow == null:
+		return
+	var shape := ShadowBody.of(whose, mesh.mesh)
+	if shape != null:
+		_shadow.mesh = shape
+		_shadow.skin = mesh.skin
 
 # ---- clips ----
 
@@ -1202,7 +1216,7 @@ func own_view(on: bool, seat: int = 0) -> void:
 	if on and _arms.is_empty():
 		for m in find_children("*", "MeshInstance3D", true, false):
 			var mi := m as MeshInstance3D
-			if mi.skin == null or mi.mesh == null:
+			if mi.skin == null or mi.mesh == null or mi == _shadow:
 				continue
 			var cut := _own_parts(mi)
 			if cut == null:

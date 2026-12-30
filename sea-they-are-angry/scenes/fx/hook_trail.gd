@@ -37,6 +37,7 @@ func _init() -> void:
 		_mat.vertex_color_use_as_albedo = true
 		_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	material_override = _mat
 
 ## One for `who`, there from the start, so that it's gone through with the rest of the place
 ## behind the loading line (Rehearsal) and the first blow isn't what the card has to be told of
@@ -86,7 +87,7 @@ func _draw_it() -> void:
 	if n < 2 or not _seen.any(func(s: Array) -> bool: return float(s[3]) > 0.01):
 		return
 	global_transform = Transform3D.IDENTITY
-	_im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP, _mat)
+	_im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	for i in n - 1:
 		var a: Array = _seen[i]
 		var b: Array = _seen[i + 1]

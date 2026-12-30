@@ -280,7 +280,7 @@ func _make_body(m: Mob) -> void:
 		mi.material_override = info["mat"]
 		mi.material_overlay = _hidden_mat()
 		mi.extra_cull_margin = CharacterRig.SPARE
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	m.shade = ShadowBody.give(m.mesh, model)
 	var skels := inst.find_children("*", "Skeleton3D", true, false)
 	if not skels.is_empty():
 		m.skel = skels[0]
@@ -2248,6 +2248,8 @@ func _place(m: Mob, delta: float) -> void:
 		if m.fade != m.shown_fade:
 			m.shown_fade = m.fade
 			m.mesh.set_instance_shader_parameter("fade", m.fade)
+			if m.shade != null:
+				m.shade.visible = m.fade < 0.45
 
 ## How much faster than its own pace a walk is still a walk.
 const WALK_ON := 1.6

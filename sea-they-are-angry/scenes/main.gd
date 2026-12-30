@@ -747,7 +747,7 @@ func _build_environment() -> void:
 	_env.ssr_fade_in = 0.2
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	_env.tonemap_exposure = 0.95
+	Settings.expose(_env, 0.95)
 	_env.glow_enabled = true
 	_env.glow_intensity = 0.8
 	_env.glow_bloom = 0.06

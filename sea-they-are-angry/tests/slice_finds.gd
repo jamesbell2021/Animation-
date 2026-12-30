@@ -250,6 +250,9 @@ func _rock() -> void:
 	check(F.prize("star"), "the sixth thing off the Guiding Star")
 	var Out = load("res://scenes/people/outfits.gd")
 	check(Out.coats().has(2), "and Dougie's gansey's theirs to wear")
+	var shade0: Mesh = p.rig._shadow.mesh
+	Out.wear(p.rig, "gansey", p.rig.model)
+	check(p.rig.worn == "gansey_" + p.rig.model and p.rig._shadow.mesh != shade0 and p.rig._shadow.skin == p.rig.mesh.skin, "it throws a gansey's shadow when it's on")
 	check(not run.has_prize("carved") and int(fence.max_hp) == before, "five of what Giuseppe carved: a fence is a fence")
 	await _take(p, "carved_gull", ok, "Gull Rock")
 	check(run.has_prize("carved") and int(fence.max_hp) == roundi(before * 1.25), "the sixth, and it stands a quarter more (%d, was %d)" % [fence.max_hp, before])

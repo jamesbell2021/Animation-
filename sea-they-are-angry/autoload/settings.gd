@@ -70,6 +70,10 @@ var ui_scale_idx := 0
 ## 2 nothing but prompts, messages and warnings. The hud_mode key steps through them.
 const HUD_MODES := ["Full", "Slim", "Off"]
 var hud_mode := 0
+## How brightly the world's drawn (the menus stay as they are). The nights are dark, and
+## screens differ, and so do the rooms they're in.
+const BRIGHTS := [0.7, 0.85, 1.0, 1.25, 1.55, 1.9]
+var bright_idx := 2
 ## The picture: as it is, or as it would have come off a video tape (Tape), a good one or
 ## one that's been hired out for years.
 const TAPES := ["Clean", "VHS tape", "Worn-out VHS tape"]
@@ -122,6 +126,7 @@ func _load() -> void:
 		graphics_by = By.NOBODY
 	hud_mode = clampi(int(cf.get_value("display", "hud_mode", hud_mode)), 0, HUD_MODES.size() - 1)
 	tape = clampi(int(cf.get_value("display", "tape", tape)), 0, TAPES.size() - 1)
+	bright_idx = clampi(int(cf.get_value("display", "bright", bright_idx)), 0, BRIGHTS.size() - 1)
 	shake_level = clampi(int(cf.get_value("access", "shake_level", 2 if bool(cf.get_value("display", "shake", true)) else 0)), 0, 2)
 	hitstop = bool(cf.get_value("access", "hitstop", hitstop))
 	damage_numbers = bool(cf.get_value("access", "damage_numbers", damage_numbers))
@@ -149,6 +154,7 @@ func save() -> void:
 	cf.set_value("display", "graphics_for", Fit.LOOK)
 	cf.set_value("display", "hud_mode", hud_mode)
 	cf.set_value("display", "tape", tape)
+	cf.set_value("display", "bright", bright_idx)
 	cf.set_value("access", "shake_level", shake_level)
 	cf.set_value("access", "hitstop", hitstop)
 	cf.set_value("access", "damage_numbers", damage_numbers)
@@ -229,6 +235,15 @@ func use_world(e: Environment, s: DirectionalLight3D) -> void:
 	env = e
 	sun = s
 	apply_graphics()
+
+## How a place is exposed at its usual brightness.
+func expose(e: Environment, usual: float) -> void:
+	e.set_meta("exposure", usual)
+	e.tonemap_exposure = usual * float(BRIGHTS[bright_idx])
+
+func apply_bright() -> void:
+	if is_instance_valid(env):
+		expose(env, float(env.get_meta("exposure", 1.0)))
 
 func apply_graphics() -> void:
 	var root := get_tree().root

@@ -121,6 +121,13 @@ func _go() -> void:
 	await _wait(150)
 	var nearer: float = start_d - m.pos.distance_to(f.global_position)
 	check(nearer > 2.4 and nearer < 4.6, "a drowned man comes on at a walk (%.1f m nearer)" % nearer)
+	# Its shadow's thrown by a few hundred triangles on the same bones, and goes as it does.
+	var tris: int = m.shade.mesh.surface_get_array_index_len(0) / 3
+	check(tris > 200 and tris < 1000 and m.shade.get_node(m.shade.skeleton) == m.skel and m.shade.is_visible_in_tree()
+		and m.mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "a light body throws its shadow (%d triangles)" % tris)
+	m.fade = 0.6
+	await _wait(3)
+	check(not m.shade.visible, "and as it goes, so does its shadow")
 	# And in the frenzy, as fast as it can.
 	g.swarm.clear()
 	g.swarm.frenzy = true
@@ -496,12 +503,25 @@ func _go() -> void:
 		var look := PhysicsRayQueryParameters3D.create(eye.global_position, f.global_position + Vector3(0.0, 1.4, 0.0), 4)
 		var hit: Dictionary = eye.get_world_3d().direct_space_state.intersect_ray(look)
 		check(hit.is_empty(), "seen from overhead behind the front row, at %.0f, %.0f%s" % [spot.x, spot.z, "" if hit.is_empty() else ": %s's in the way" % hit.collider.name])
-	check(f._lantern.light_energy > 3.0, "and lit by their own lantern (%.1f)" % f._lantern.light_energy)
+	# (The lantern at the belt, and a little all round them.)
+	var glow: float = f._lantern.light_energy + f._lamp.light_energy
+	check(glow > 4.5, "and lit by their own lantern (%.1f)" % glow)
 	# The views: overhead, third person, first person, and round.
+	var lamps := get_nodes_in_group("street_lamps").filter(func(l: Node3D) -> bool: return l.global_position.z > -2.0)
+	var steel: MeshInstance3D = lamps[0]._post.find_children("*", "MeshInstance3D", true, false)[0]
+	f.global_position = lamps[0].global_position + Vector3(2.2, 0.1, -0.5)
+	f.aim = Vector3(1.0, 0.0, 0.0)
+	f.ctl["aim"] = f.aim
+	await _wait(10)
 	var said: Array = []
 	for i in 3:
 		said.append(g.cam.toggle(0))
 		await _wait(60)
+		if i == 0:
+			var through: float = steel.transparency
+			g.cam.views[0].yaw += PI
+			await _wait(50)
+			check(through > 0.6 and steel.transparency == 0.0, "a lamp post between them and the view is seen through, and is itself again when it isn't (%.1f, %.1f)" % [through, steel.transparency])
 		if i == 1:
 			check(g.cam.views[0].inside() and f.eyes != null, "first person: looking out of their own eyes")
 			check(f._ring.layers & g.cam.cams[0].cull_mask == 0, "with no ring round their feet in it")

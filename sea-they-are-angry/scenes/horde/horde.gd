@@ -191,7 +191,7 @@ func _ready() -> void:
 	_sun.directional_shadow_split_1 = 0.32
 	_sun.set_meta("reach", 48.0)
 	Settings.apply_graphics()
-	_env.tonemap_exposure = 1.0
+	Settings.expose(_env, 1.0)
 	_env.tonemap_white = 6.0
 	_env.glow_intensity = 0.55
 	_env.glow_hdr_threshold = 1.2

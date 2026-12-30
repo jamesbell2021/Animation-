@@ -29,7 +29,8 @@ a tape.
   it with a ring round them.
 - **It's torn by what goes through it.** An explosion blows a hole in it that fills again, and it
   comes away in rags from whatever's coming up out of the water.
-- The nights are darker between the lamps. There's no fog indoors.
+- The nights are darker between the lamps. There's no fog indoors. If they're too dark for your
+  screen, or not dark enough, **Settings has a Brightness** now.
 
 ## The boathook
 
@@ -43,6 +44,11 @@ a tape.
 - **They walk and run like people**, too: the walk, the run, the sprint and the body behind each
   blow come from captured movement. They used to go everywhere in a crouch, with their feet
   skating a little. Nobody runs on the spot at the edge of a drop any more.
+
+## Over the shoulder
+
+- A lamp post that comes between you and your keeper is seen through until it's out of the way.
+  The story began with one across the middle of the picture.
 
 ## Off a tape
 

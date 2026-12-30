@@ -112,14 +112,26 @@ func _go() -> void:
 	St.apply_graphics()
 	check(main._env.ssao_enabled and main._env.ssr_enabled and is_equal_approx(root.scaling_3d_scale, 1.0), "high, full scale: all back on")
 
-	# The picture off a video tape, from the row in the menu that puts it in.
+	# How bright the world is, and the picture off a video tape, from their rows in the menu.
 	var rows = load("res://scenes/ui/settings_menu.gd").new()
 	root.add_child(rows)
 	await _wait(2)
 	var row: Button = null
+	var light: Button = null
 	for b: Button in rows.find_children("*", "Button", true, false):
 		if b.text.begins_with("Picture"):
 			row = b
+		if b.text.begins_with("Brightness"):
+			light = b
+	var as_it_was: float = main._env.tonemap_exposure
+	light.pressed.emit()
+	check(light.text.contains("125%") and is_equal_approx(main._env.tonemap_exposure, as_it_was * 1.25), "a press of Brightness, and the world's lighter (%s, %.2f from %.2f)" % [light.text, main._env.tonemap_exposure, as_it_was])
+	St.save()
+	var kept := ConfigFile.new()
+	check(kept.load("user://settings.cfg") == OK and int(kept.get_value("display", "bright", -1)) == St.bright_idx, "and it's kept")
+	St.bright_idx = 2
+	St.apply_bright()
+	check(is_equal_approx(main._env.tonemap_exposure, as_it_was), "and back")
 	check(row != null and row.text.contains("Clean") and St.get_node_or_null("Tape") == null, "the picture's clean until it's asked for (%s)" % (row.text if row != null else "no such row"))
 	row.pressed.emit()
 	var tape = St.get_node_or_null("Tape")
