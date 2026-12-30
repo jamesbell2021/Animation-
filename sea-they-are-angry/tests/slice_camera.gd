@@ -138,6 +138,8 @@ func _go() -> void:
 	var arms := p.rig.find_children("OwnArms*", "MeshInstance3D", true, false)
 	check(arms.size() == 1 and arms[0].visible and cam.cull_mask & CharacterRig.arms_bit(0) != 0 and cam.cull_mask & CharacterRig.body_bit(0) == 0,
 		"their own arms are drawn and the rest of them isn't")
+	var glass: MeshInstance3D = Held.part(p._lantern_light.get_parent(), "glass")[0]
+	check(p._lantern_light.light_cull_mask & (glass.layers | CharacterRig.arms_bit(0)) == 0 and cam.cull_mask & glass.layers != 0, "a lantern's own light doesn't burn out its glass, or the hand it hangs from")
 	check((p._hook_holder.find_children("*", "GeometryInstance3D", true, false)[0] as GeometryInstance3D).layers == 1, "and what's in their hands is")
 	CameraDirector.eye.mouse(Vector2(-500, 200))
 	await _wait(10)

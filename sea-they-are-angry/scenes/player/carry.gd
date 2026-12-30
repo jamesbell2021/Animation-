@@ -536,7 +536,7 @@ func _lamp(_delta: float, free: bool, away: bool) -> void:
 		if fist:
 			# (Theirs to see in first person, as anything in the hands is.)
 			for g in _bail.find_children("*", "GeometryInstance3D", true, false):
-				(g as GeometryInstance3D).layers = 1
+				(g as GeometryInstance3D).layers = int(g.get_meta("layer", 1))
 	if not lit or not fist or away:
 		_bail.turn = PI * 0.5
 		if away:

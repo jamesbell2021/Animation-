@@ -1247,7 +1247,7 @@ func own_view(on: bool, seat: int = 0) -> void:
 				break
 			up = up.get_parent()
 		if not held:
-			(g as GeometryInstance3D).layers = body_bit(seat) if on else 1
+			(g as GeometryInstance3D).layers = body_bit(seat) if on else int(g.get_meta("layer", 1))
 
 # Seen from a hand's breadth away, the facets of a sleeve and a knuckle are rounded off:
 # each corner's normal is shared with the faces round it that aren't at a sharp angle.

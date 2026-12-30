@@ -45,8 +45,10 @@ a tape.
   blow come from captured movement. They used to go everywhere in a crouch, with their feet
   skating a little. Nobody runs on the spot at the edge of a drop any more.
 
-## Over the shoulder
+## Over the shoulder, and through their eyes
 
+- The lantern in your hand is a lantern: a flame in amber glass. Its own light used to burn it out
+  to a white blob, and your hand with it.
 - A lamp post that comes between you and your keeper is seen through until it's out of the way.
   The story began with one across the middle of the picture.
 

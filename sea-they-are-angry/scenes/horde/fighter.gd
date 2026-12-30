@@ -247,7 +247,7 @@ func _build_lamp() -> void:
 	bail.hang.add_child(lamp)
 	_lamp = OmniLight3D.new()
 	_lamp.light_color = Player.LANTERN_COLOR
-	_lamp.light_cull_mask = 0xFFFFFFFF & ~HarbourProps.ROOF_LAYER
+	_lamp.light_cull_mask = 0xFFFFFFFF & ~(HarbourProps.ROOF_LAYER | Held.LAMP)
 	_lamp.light_specular = 0.25
 	_lamp.omni_attenuation = 1.2
 	_lamp.light_volumetric_fog_energy = 0.8

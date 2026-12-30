@@ -158,6 +158,7 @@ var facing := 0.0
 var _pose: Node3D
 var _lantern_light: OmniLight3D
 var _lantern_power := 1.5
+var _hand_light: OmniLight3D
 var _lantern_glass: StandardMaterial3D
 var _lantern_globe: StandardMaterial3D
 ## How they hold what they carry (null for a stand-in without a rig).
@@ -350,8 +351,7 @@ func _build_lantern() -> void:
 	var lamp := Held.tool("lantern", 1.1)
 	if lamp != null:
 		lantern.add_child(lamp)
-		for m in lamp.find_children("*", "MeshInstance3D", true, false):
-			(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		Held.as_lamp(lamp)
 		var flame := Held.part(lamp, "flame")
 		if not flame.is_empty():
 			(flame[0] as MeshInstance3D).set_surface_override_material(flame[1], _lantern_glass)
@@ -360,7 +360,8 @@ func _build_lantern() -> void:
 			_lantern_globe = ((globe[0] as MeshInstance3D).get_surface_override_material(globe[1]) as StandardMaterial3D).duplicate()
 			(globe[0] as MeshInstance3D).set_surface_override_material(globe[1], _lantern_globe)
 	_lantern_light = OmniLight3D.new()
-	_lantern_light.light_cull_mask = 0xFFFFFFFF & ~HarbourProps.ROOF_LAYER
+	var own_arms := CharacterRig.arms_bit(0) | CharacterRig.arms_bit(1)
+	_lantern_light.light_cull_mask = 0xFFFFFFFF & ~(HarbourProps.ROOF_LAYER | Held.LAMP | own_arms)
 	_lantern_light.light_color = LANTERN_COLOR
 	_lantern_light.omni_range = 6.5
 	_lantern_light.position = LANTERN_AT
@@ -373,6 +374,19 @@ func _build_lantern() -> void:
 	# (Low and close: everything near them throws a long shadow, and it swings.)
 	Shades.may(_lantern_light, 2.5, 0.05, 0.62)
 	lantern.add_child(_lantern_light)
+	# Through their own eyes, the hand it hangs from and the sleeve are a span from the flame,
+	# and would burn out white: they've this, which falls off more as an eye would have it.
+	_hand_light = OmniLight3D.new()
+	_hand_light.light_cull_mask = own_arms
+	_hand_light.light_color = LANTERN_COLOR
+	_hand_light.light_energy = 1.5
+	_hand_light.light_specular = 0.2
+	_hand_light.light_volumetric_fog_energy = 0.0
+	_hand_light.omni_range = 1.5
+	_hand_light.omni_attenuation = 0.5
+	_hand_light.position = LANTERN_AT
+	_hand_light.visible = false
+	lantern.add_child(_hand_light)
 	if bail != null:
 		_carry = Carry.new(self)
 		add_child(_carry)
@@ -382,19 +396,17 @@ const LANTERN_AT := Vector3(0.0, -0.25, 0.0)
 
 func _burn_lantern() -> void:
 	_lantern_light.light_energy = _lantern_power * (1.0 + 0.08 * sin(_flicker * 11.0) * sin(_flicker * 7.3))
+	_hand_light.visible = rig != null and rig._own
 	Shades.off_the_hip(_lantern_light, (_lantern_light.get_parent() as Node3D).to_global(LANTERN_AT), global_position)
 
 func _set_lantern(lit: bool) -> void:
 	_lantern_light.visible = lit
+	_hand_light.visible = false
 	_lantern_glass.albedo_color = LANTERN_COLOR if lit else Color(0.25, 0.2, 0.15)
 	_lantern_glass.emission = LANTERN_COLOR
-	_lantern_glass.emission_energy_multiplier = 6.0 if lit else 0.0
+	_lantern_glass.emission_energy_multiplier = Held.FLAME if lit else 0.0
 	if _lantern_globe != null:
-		# The globe takes the flame's light.
-		_lantern_globe.emission_enabled = lit
-		_lantern_globe.emission = LANTERN_COLOR
-		_lantern_globe.emission_energy_multiplier = 0.9
-		_lantern_globe.albedo_color.a = 0.34 if lit else 0.16
+		Held.light_glass(_lantern_globe, lit)
 
 func _on_phase_changed(p: int) -> void:
 	_set_lantern(p == Cycle.Phase.DUSK or p == Cycle.Phase.NIGHT)

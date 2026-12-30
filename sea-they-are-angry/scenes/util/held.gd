@@ -110,23 +110,42 @@ static func room(thing: Node3D) -> AABB:
 		all = b if all.size == Vector3.ZERO else all.merge(b)
 	return all
 
+## What a lantern's made of is on a render layer of its own, which every camera sees and its
+## own light leaves alone: the glass and the frame are an inch or two from the flame, and
+## would burn out white. What they glow with is in the glass and the flame themselves.
+const LAMP := 1 << 11
+
+## A lantern's meshes as they should be: on that layer, and throwing no shadow.
+static func as_lamp(lamp: Node3D) -> void:
+	for m: MeshInstance3D in lamp.find_children("*", "MeshInstance3D", true, false):
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.layers = LAMP
+		m.set_meta("layer", LAMP)
+
+## How brightly the flame burns, and what colour the globe goes round it.
+const FLAME := 10.0
+const AMBER := Color(1.0, 0.40, 0.07)
+
+## A lantern's globe with the flame in it, or clear and empty by day.
+static func light_glass(glass: StandardMaterial3D, lit: bool) -> void:
+	glass.emission_enabled = lit
+	glass.emission = AMBER
+	glass.emission_energy_multiplier = 1.4
+	glass.albedo_color = Color(0.35, 0.20, 0.08, 0.34) if lit else Color(0.85, 0.95, 0.95, 0.16)
+
 ## The hurricane lantern, burning: the flame, and the glass that takes its light.
 static func lantern(size: float = 1.0) -> Node3D:
 	var lamp := tool("lantern", size)
 	if lamp == null:
 		return Node3D.new()
-	for m: MeshInstance3D in lamp.find_children("*", "MeshInstance3D", true, false):
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	as_lamp(lamp)
 	var flame := part(lamp, "flame")
 	if not flame.is_empty():
-		(flame[0] as MeshInstance3D).set_surface_override_material(flame[1], Look.glow_mat(Player.LANTERN_COLOR, 6.0))
+		(flame[0] as MeshInstance3D).set_surface_override_material(flame[1], Look.glow_mat(Player.LANTERN_COLOR, FLAME))
 	var globe := part(lamp, "glass")
 	if not globe.is_empty():
 		var glass: StandardMaterial3D = ((globe[0] as MeshInstance3D).get_surface_override_material(globe[1]) as StandardMaterial3D).duplicate()
-		glass.emission_enabled = true
-		glass.emission = Player.LANTERN_COLOR
-		glass.emission_energy_multiplier = 0.9
-		glass.albedo_color.a = 0.34
+		light_glass(glass, true)
 		(globe[0] as MeshInstance3D).set_surface_override_material(globe[1], glass)
 	return lamp
 
