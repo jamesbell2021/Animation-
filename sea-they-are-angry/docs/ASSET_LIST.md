@@ -389,5 +389,9 @@ Synthesised in code (`autoload/audio.gd`, cached in `user://`), unless a recordi
 | `door_creak` | no |
 | `drip` | no |
 | `chant` | yes |
+| `tape_hiss` | yes |
+| `tape_buzz` | yes |
+| `tape_in` | no |
+| `tape_key` | no |
 
-132 sound effects (20 of them recordings), 77 models, 116 textures, 10 pieces of music.
+136 sound effects (20 of them recordings), 77 models, 116 textures, 10 pieces of music.

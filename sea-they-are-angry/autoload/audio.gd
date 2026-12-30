@@ -160,6 +160,11 @@ const SOUNDS := {
 	"door_creak": ["_s_door_creak", false],
 	"drip": ["_s_drip", false],
 	"chant": ["_s_chant", true],
+	# The video recorder, when the picture's off a tape (scenes/ui/tape_sound.gd).
+	"tape_hiss": ["_s_tape_hiss", true],
+	"tape_buzz": ["_s_tape_buzz", true],
+	"tape_in": ["_s_tape_in", false],
+	"tape_key": ["_s_tape_key", false],
 }
 
 func _ready() -> void:
@@ -185,12 +190,14 @@ func _ready() -> void:
 	Events.run_ended.connect(_on_run_ended)
 
 func _ensure_buses() -> void:
-	for bus in ["Music", "SFX", "Ambience"]:
+	# (All of it goes out by way of "Tape", which does nothing to it unless there's one in:
+	# scenes/ui/tape_sound.gd. A bus can only send to one that's before it.)
+	for bus in ["Tape", "Music", "SFX", "Ambience"]:
 		if AudioServer.get_bus_index(bus) == -1:
 			AudioServer.add_bus()
 			var i := AudioServer.bus_count - 1
 			AudioServer.set_bus_name(i, bus)
-			AudioServer.set_bus_send(i, "Master")
+			AudioServer.set_bus_send(i, "Master" if bus == "Tape" else "Tape")
 			if bus == "Ambience":
 				_add_underground.call_deferred()
 	# The score and a loud night together must not clip: a limiter on everything.
@@ -205,7 +212,7 @@ func _ensure_buses() -> void:
 # ---- playback ----
 
 ## Made on each machine and not sent, but near at hand: not the weather's.
-const CLOSE_BY := ["drip", "find", "find_near", "find_set", "earned"]
+const CLOSE_BY := ["drip", "find", "find_near", "find_set", "earned", "tape_key"]
 
 ## In a place under the ground (HiddenRoom): the sea and the wind come through the rock,
 ## and what's done in there rings.
@@ -1861,6 +1868,72 @@ func _s_tally() -> PackedFloat32Array:
 		s[i] = y * sin(t * PI) * (0.45 + absf(grain[i]) * 5.0)
 	_highpass(s, 1400.0)
 	return _gain(_mix(s, _env(_tone(_n(0.02), 900.0, 500.0), 0.0005, 150.0), 0.2), 0.6)
+
+# ---- the video recorder ----
+
+# What's on a tape before there's anything on it: hiss, never quite even, and the mains.
+# (Taken round twice, so that the end runs on into the beginning with no join to hear.)
+func _s_tape_hiss() -> PackedFloat32Array:
+	var n := _n(6.0)
+	var once := _noise(n, 3001)
+	var twice := once.duplicate()
+	twice.append_array(once)
+	var b := _highpass(twice, 1400.0).slice(n)
+	for i in n:
+		var t := TAU * float(i) / float(n)
+		b[i] *= 1.0 + 0.10 * sin(t * 2.0 + 0.7) + 0.08 * sin(t * 5.0 + 2.1)
+	_mix(b, _tone(n, 50.0, 50.0), 0.035)
+	_mix(b, _tone(n, 100.0, 100.0), 0.03)
+	_mix(b, _tone(n, 150.0, 150.0), 0.02)
+	return _gain(b, 0.55)
+
+# The tracking gone: what the heads make of the picture comes through with the sound,
+# fifty times a second.
+func _s_tape_buzz() -> PackedFloat32Array:
+	var n := _n(1.2)
+	var b := _noise(n, 3003)
+	var turn := _n(1.0) / 50
+	for i in n:
+		var at := float(i % turn) / float(turn)
+		b[i] = exp(-at * 24.0) * (0.8 + 0.5 * b[i]) - exp(-fposmod(at - 0.5, 1.0) * 40.0) * 0.4
+	return _gain(_seamless(_highpass(_lowpass(b, 3600.0), 220.0), 0.2), 0.8)
+
+# Something dropping home inside a plastic box: a thud, the box's own two notes, the click
+# of the catch, and the lid after it.
+func _clunk(seed_value: int, deep: float) -> PackedFloat32Array:
+	var n := _n(0.3)
+	var b := _env(_tone(n, deep, deep * 0.6), 0.001, 24.0)
+	_mix(b, _env(_tone(n, 465.0, 430.0), 0.0006, 42.0), 0.45)
+	_mix(b, _env(_tone(n, 1180.0, 1120.0), 0.0004, 70.0), 0.32)
+	_mix(b, _env(_lowpass(_noise(n, seed_value), 2200.0), 0.0006, 44.0), 1.3)
+	_mix(b, _env(_highpass(_noise(_n(0.03), seed_value + 1), 2200.0), 0.0003, 160.0), 0.4)
+	_mix(b, _env(_highpass(_noise(_n(0.03), seed_value + 2), 1500.0), 0.0003, 170.0), 0.4, _n(0.055))
+	return b
+
+# A cassette going in: pushed, taken off you, let down with a clunk, and the motor running
+# up till the heads have hold of it.
+func _s_tape_in() -> PackedFloat32Array:
+	var n := _n(1.9)
+	var b := PackedFloat32Array()
+	b.resize(n)
+	_mix(b, _env(_highpass(_lowpass(_noise(_n(0.2), 3010), 2600.0), 450.0), 0.03, 20.0), 0.7)
+	_mix(b, _clunk(3011, 118.0), 0.8, _n(0.28))
+	var run := _n(1.0)
+	var motor := _tone(run, 62.0, 138.0, 1)
+	_mix(motor, _tone(run, 430.0, 1020.0), 0.22)
+	_mix(motor, _tone(run, 645.0, 1530.0), 0.10)
+	_mix(motor, _lowpass(_noise(run, 3012), 1300.0), 1.1)
+	for i in run:
+		var k := float(i) / float(run)
+		# (A beat in it: the reel's a little out of true.)
+		motor[i] *= smoothstep(0.0, 0.2, k) * (1.0 - smoothstep(0.75, 1.0, k)) * (0.85 + 0.15 * sin(TAU * 13.0 * k))
+	_mix(b, motor, 0.26, _n(0.42))
+	_mix(b, _clunk(3014, 165.0), 0.6, _n(1.3))
+	return _gain(b, 0.5)
+
+# One of its keys: pause, or off it again.
+func _s_tape_key() -> PackedFloat32Array:
+	return _gain(_clunk(3020, 150.0), 0.42)
 
 ## The score (audio/music_*.ogg, made by art/source/music/build_music.py): the piece's
 ## level, and whether it loops.

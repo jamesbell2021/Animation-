@@ -135,9 +135,32 @@ func _go() -> void:
 	St.apply_bright()
 	check(is_equal_approx(main._env.tonemap_exposure, as_it_was), "and back")
 	check(row != null and row.text.contains("Clean") and St.get_node_or_null("Tape") == null, "the picture's clean until it's asked for (%s)" % (row.text if row != null else "no such row"))
+	# (Everything that's played goes out by one way, that a tape can be put on.)
+	var way := AudioServer.get_bus_index("Tape")
+	var by_it: Array = ["Music", "SFX", "Ambience"].filter(func(b: String) -> bool:
+		var i := AudioServer.get_bus_index(b)
+		return AudioServer.get_bus_send(i) == &"Tape" and i > way)
+	check(way > 0 and AudioServer.get_bus_send(way) == &"Master" and by_it.size() == 3 and AudioServer.get_bus_effect_count(way) == 0, "and so is the sound: it all goes by the tape's way out, with nothing on it")
 	row.pressed.emit()
 	var tape = St.get_node_or_null("Tape")
 	check(St.tape == 1 and tape != null and not tape.worn and row.text.contains("VHS"), "one press: %s" % row.text)
+	await process_frame
+	await process_frame
+	var heard = tape._sound
+	check(AudioServer.get_bus_effect_count(way) >= 5 and heard._machine.playing and heard._machine.stream == au.stream("tape_in"), "the sound's off it too (%d things done to it), and in it goes with a clunk" % AudioServer.get_bus_effect_count(way))
+	var quiet: float = heard._hiss.volume_db
+	for i in 20:
+		heard.step(0.1, 0.0, 0.0, false)
+	var good := {"top": heard._low.cutoff_hz, "foot": heard._high.cutoff_hz, "wide": heard._wide.pan_pullout, "hiss": heard._hiss.volume_db, "wow": heard._wow.get_voice_depth_ms(0)}
+	check(quiet < -60.0 and heard._hiss.playing and heard._hiss.bus == &"Master" and good.hiss > -40.0 and good.top < 7000.0, "then the hiss (%.0f dB), and nothing much over %d Hz" % [good.hiss, good.top])
+	heard.step(0.1, 0.0, 1.0, false)
+	check(heard._buzz.playing and heard._low.cutoff_hz < float(good.top) * 0.7 and heard._dip.volume_db < 0.5, "the tracking goes: it dips, and buzzes")
+	heard.step(0.1, 0.0, 0.0, false)
+	check(not heard._buzz.playing and is_equal_approx(heard._low.cutoff_hz, good.top), "and comes back")
+	for i in 5:
+		heard.step(0.1, 0.0, 0.0, true)
+	check(heard._hiss.volume_db < -60.0 and heard._machine.stream == au.stream("tape_key"), "paused: a click, and no hiss")
+	heard.step(0.1, 0.0, 0.0, false)
 	var top := -1000
 	for c: CanvasLayer in root.find_children("*", "CanvasLayer", true, false):
 		if c != tape:
@@ -151,6 +174,14 @@ func _go() -> void:
 	await process_frame
 	await process_frame
 	check(tape._word._said == "PAUSE" and tape._mat.get_shader_parameter("still") > 0.5, "PAUSE, when it's paused")
+	# (The kraken's rising stops the game and goes on itself: a film isn't paused for that.)
+	var scene := Node.new()
+	scene.add_to_group("hush")
+	root.add_child(scene)
+	await process_frame
+	await process_frame
+	check(tape._word._said != "PAUSE" and tape._mat.get_shader_parameter("still") < 0.5, "but not when it's the game's own doing (%s)" % tape._word._said)
+	scene.free()
 	paused = false
 	tape._says = 0.0
 	tape._paused = false
@@ -171,6 +202,9 @@ func _go() -> void:
 	St.calm_lights = false
 	row.pressed.emit()
 	check(St.tape == 2 and St.get_node("Tape") == tape and tape.worn, "another: %s, on the same machine" % row.text)
+	for i in 20:
+		heard.step(0.1, 0.0, 0.0, false)
+	check(heard._low.cutoff_hz < float(good.top) * 0.8 and heard._high.cutoff_hz > float(good.foot) and heard._wide.pan_pullout < float(good.wide) and heard._wide.pan_pullout > 0.2 and heard._hiss.volume_db > float(good.hiss) + 2.0 and heard._wow.get_voice_depth_ms(0) > float(good.wow) * 3.0, "duller, narrower, noisier, and it wavers (nothing much over %d Hz, hiss %.0f dB)" % [heard._low.cutoff_hz, heard._hiss.volume_db])
 	St.save()
 	var again = load("res://autoload/settings.gd").new()
 	again._defaults = St._defaults.duplicate()
@@ -179,6 +213,7 @@ func _go() -> void:
 	again.free()
 	row.pressed.emit()
 	check(St.tape == 0 and St.get_node_or_null("Tape") == null and row.text.contains("Clean"), "and a third: clean again, and nothing left over the screen")
+	check(AudioServer.get_bus_effect_count(way) == 0, "nor on the sound")
 	St.save()
 	rows.queue_free()
 

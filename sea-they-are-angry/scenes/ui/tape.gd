@@ -1,9 +1,10 @@
 class_name Tape
 extends CanvasLayer
-## The picture off a video tape: a film hired for the night in 1985 and watched on the telly
+## The game off a video tape: a film hired for the night in 1985 and watched on the telly
 ## with the lights out. Settings lays it over everything there is, menus and all (Settings.tape),
-## and takes it away. It's only the picture: nothing underneath is any different, and what's
-## pointed at is where it looks to be (so the glass isn't curved).
+## and takes it away. This is the picture, and TapeSound's what comes with it. Nothing
+## underneath is any different, and what's pointed at is where it looks to be (so the glass
+## isn't curved).
 ##
 ## Now and then the tracking goes (never with flashing turned down). It pulls itself together
 ## as it starts and wherever one scene's cut to the next, and says PLAY, or PAUSE, in the
@@ -24,6 +25,7 @@ var worn := false
 
 var _mat: ShaderMaterial
 var _word: Word
+var _sound: TapeSound
 var _t := 0.0
 var _last := 0
 var _settle := 1.0
@@ -52,8 +54,9 @@ func _ready() -> void:
 	_mat.shader = load("res://shaders/tape.gdshader")
 	glass.material = _mat
 	add_child(glass)
+	_sound = TapeSound.new()
+	add_child(_sound)
 	_last = Time.get_ticks_msec()
-	begin()
 
 ## The tape's put in, or changed for another.
 func begin() -> void:
@@ -61,6 +64,8 @@ func begin() -> void:
 	_says = SAYS
 	_next = randf_range(SPELLS[int(worn)].x, SPELLS[int(worn)].y) * 0.5
 	_bad = 0.0
+	_sound.worn = worn
+	_sound.begin()
 
 func _process(_delta: float) -> void:
 	# (Its own time: the game's stops when it's paused, and drags when a blow lands.)
@@ -75,22 +80,29 @@ func _process(_delta: float) -> void:
 			_settle = maxf(_settle, 0.7)
 			_says = SAYS
 		_scene = here.get_instance_id()
-	if get_tree().paused != _paused:
-		_paused = get_tree().paused
+	if _held() != _paused:
+		_paused = _held()
 		_settle = maxf(_settle, 0.25)
 		_says = SAYS
 	_settle = move_toward(_settle, 0.0, dt / SETTLES)
 	_says = maxf(_says - dt, 0.0)
 	_word.say("PAUSE" if _paused else ("PLAY" if _says > 0.0 else ""))
-	_track(dt, calm)
+	_sound.step(dt, _settle, _track(dt, calm), _paused)
 	_mat.set_shader_parameter("worn", 1.0 if worn else 0.0)
 	_mat.set_shader_parameter("beat", int(_t * (RATE if not calm else 8.0)))
 	_mat.set_shader_parameter("clock", fmod(_t, 1000.0))
 	_mat.set_shader_parameter("settle", _settle if not calm else 0.0)
 	_mat.set_shader_parameter("still", 1.0 if _paused else 0.0)
 
-# A spell of bad tracking: a band of snow that goes up the picture, or down it.
-func _track(dt: float, calm: bool) -> void:
+# Whether it's been paused by who's watching. (The game's also stopped behind a few things
+# that go on by themselves, and a film isn't paused for those: the kraken coming up, the
+# pages of a diary, a place being gone through before it's opened.)
+func _held() -> bool:
+	return get_tree().paused and not Audio.hush and get_tree().get_first_node_in_group("hush") == null
+
+# A spell of bad tracking: a band of snow that goes up the picture, or down it. How bad it
+# is, for the sound.
+func _track(dt: float, calm: bool) -> float:
 	if _spell <= 0.0:
 		_next -= dt
 		if _next <= 0.0 and not _paused:
@@ -104,7 +116,10 @@ func _track(dt: float, calm: bool) -> void:
 		_spell -= dt
 	var k := clampf(1.0 - _spell / _long, 0.0, 1.0)
 	var how := _bad * smoothstep(0.0, 0.12, k) * (1.0 - smoothstep(0.8, 1.0, k)) if _spell > 0.0 else 0.0
-	_mat.set_shader_parameter("track", Vector2(lerpf(_from, _to, k), 0.0 if calm else how))
+	if calm:
+		how = 0.0
+	_mat.set_shader_parameter("track", Vector2(lerpf(_from, _to, k), how))
+	return how
 
 
 ## The recorder's own letters, seven dots high; down at the right, the one corner where

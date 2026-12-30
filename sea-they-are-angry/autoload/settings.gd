@@ -199,6 +199,7 @@ func apply_tape() -> void:
 		if was != null:
 			remove_child(was)
 			was.queue_free()
+			Audio.ambient_sfx("tape_key", Vector3.INF, TapeSound.KEY, 0.0)
 		return
 	if was == null:
 		was = Tape.new()

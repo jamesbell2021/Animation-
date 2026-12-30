@@ -1396,7 +1396,20 @@ Asked for the same day: "an option to render the screen like old vhs tape the wa
 - **The glass isn't curved.** Curved glass moves what's near the edges, and the game's played with a pointer.
 - **Two of them**: one for playing on, and one that's been hired out every week for years.
 - **With flashing turned down** the tracking never goes, nothing tears as it starts, and the noise is slower.
-- **Only the picture.** The sound's as it was.
+- **Only the picture**, in 2.3.0. The sound's as it was. (Until 2.3.1: the next entry.)
+
+### The sound off the tape
+
+2.3.1. Asked whether they'd like the sound to match, "with some tape hiss and a slightly muffled tone", the owner said yes.
+
+- **It's all done in one place.** Whatever the game plays goes out by one more bus, "Tape", that does nothing to it until there's a tape in (`TapeSound`, `scenes/ui/tape_sound.gd`). Then the top's taken off it, the bottom thinned, the two sides brought in, and it's made to drag and hurry a little. Hiss lies under it, straight to the speakers.
+- **Measured, since nobody here can hear it.** The same fight, sea and night's music were recorded clean and off each tape. The good one has 10 dB less above 5 kHz, and wavers by 3 cents, which is as good as nothing. The worn one has hardly anything over 3.6 kHz and wavers by 17, slowly, which held notes show.
+- **Just as loud.** What goes with the top and the bottom is made up, to within half a decibel in a fight. The shotgun was once too quiet and mustn't be so again. Recorders also turned themselves down after a bang; this one doesn't, for the same reason.
+- **Left and right are still left and right.** A tape had one track for both. But where they're coming from is half of the game, so the good one keeps them 12 dB apart and the worn one 6.
+- **The hiss** is 15 dB under the night's music on the good one and 12 on the worn. It's what's heard when nothing else is.
+- **The recorder's in the room**: a clunk, the motor running up and a second clunk, and only then the hiss; a click for the pause, and silence, because a tape that isn't going round doesn't hiss.
+- **Where the tracking goes the sound goes with it**, so not with flashing turned down.
+- **PAUSE is only for a pause.** The kraken's rising, a diary's pages and the first loading all stop the game behind them, and the recorder said PAUSE over them, and drew them as a paused picture. A film doesn't pause itself.
 
 ## 2026-12-30: the boathook, struck with the whole body
 

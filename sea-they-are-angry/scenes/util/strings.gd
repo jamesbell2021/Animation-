@@ -52,7 +52,7 @@ const EN := {
 	"settings.card": "This computer's graphics: %s. The game finds what suits them, unless you choose for yourself.",
 	"settings.bright": "Brightness",
 	"settings.tape": "Picture",
-	"settings.tape_note": "VHS tape: the whole game as if you'd hired it from the video shop in 1985 and were watching it with the lights off.",
+	"settings.tape_note": "VHS tape: the whole game as if you'd hired it from the video shop in 1985 and were watching it with the lights off, hiss and all.",
 	"settings.shake": "Screen shake",
 	"settings.hitstop": "Pause on a heavy blow",
 	"settings.numbers": "Damage numbers",

@@ -1,4 +1,4 @@
-SEA THEY ARE ANGRY  ·  version 2.3.0
+SEA THEY ARE ANGRY  ·  version 2.3.1
 
 TO PLAY
   Windows: run SeaTheyAreAngry.exe (keep the .pck file beside it).
@@ -50,7 +50,8 @@ AN EVENING'S FISHING is five minutes off the end of the pier, the summer before.
   left button to draw back and let go to cast; strike when the float goes under; hold to
   wind, and let it have line when it runs.
 
-OFF A TAPE: Settings, "Picture", plays the whole game as if you'd hired it on VHS.
+OFF A TAPE: Settings, "Picture", plays the whole game as if you'd hired it on VHS, hiss
+  and all.
 
 THE LOGBOOK, on the title, keeps what you've found (twenty-four things, four in each
   place, and somewhere hidden in all of them), what you've caught and what you've done.

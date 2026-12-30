@@ -5,9 +5,9 @@ machine they are in `build/itch/`:
 
 | File | What | itch upload: "This file will be played on" |
 |---|---|---|
-| `SeaTheyAreAngry-2.3.0-windows.zip` | the game for Windows: the .exe, the .pck, README.txt, licences | Windows |
-| `SeaTheyAreAngry-2.3.0-linux.zip` | the game for Linux: the binary (already executable), the .pck, README.txt, licences | Linux |
-| `SeaTheyAreAngry-2.3.0-demo-windows.zip` | the demo, for Windows: eight minutes of play in all, then it locks | Windows, and the demo box (below) |
+| `SeaTheyAreAngry-2.3.1-windows.zip` | the game for Windows: the .exe, the .pck, README.txt, licences | Windows |
+| `SeaTheyAreAngry-2.3.1-linux.zip` | the game for Linux: the binary (already executable), the .pck, README.txt, licences | Linux |
+| `SeaTheyAreAngry-2.3.1-demo-windows.zip` | the demo, for Windows: eight minutes of play in all, then it locks | Windows, and the demo box (below) |
 | `windows/`, `linux/`, `windows-demo/` | the same, unzipped, for butler | |
 
 ## The easy way: upload the zips
@@ -30,9 +30,9 @@ game cleanly.
 3. Push each platform to its own channel (replace `yourname` with your itch.io user name):
 
    ```
-   butler push build/itch/windows yourname/sea-they-are-angry:windows --userversion 2.3.0
-   butler push build/itch/linux   yourname/sea-they-are-angry:linux   --userversion 2.3.0
-   butler push build/itch/windows-demo yourname/sea-they-are-angry:windows-demo --userversion 2.3.0
+   butler push build/itch/windows yourname/sea-they-are-angry:windows --userversion 2.3.1
+   butler push build/itch/linux   yourname/sea-they-are-angry:linux   --userversion 2.3.1
+   butler push build/itch/windows-demo yourname/sea-they-are-angry:windows-demo --userversion 2.3.1
    ```
 
    The channel names tell itch which platform each is, so there's nothing to tick but the
