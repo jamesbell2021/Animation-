@@ -38,8 +38,8 @@ var size_idx := 1
 var quality := 2
 var scale_idx := 4
 ## Whose choice those two are. While they're nobody's, the game finds what suits this computer
-## as soon as the title's up (Fit); and again if the window's made bigger or smaller, unless
-## the player has chosen for themselves.
+## as soon as the title's up (Fit); and again if the window's made bigger or smaller, or the
+## game's look has changed, unless the player has chosen for themselves.
 enum By { NOBODY, GAME, PLAYER }
 var graphics_by := By.NOBODY
 ## How much the camera shakes with blows and blasts (Feel): 0 off, 1 low, 2 full.
@@ -118,6 +118,8 @@ func _load() -> void:
 	# (A file from before the game did any finding says nothing about it. If it has them as
 	# they came, nobody chose them.)
 	graphics_by = clampi(int(cf.get_value("display", "graphics_by", By.NOBODY if quality == 2 and scale_idx == 4 else By.PLAYER)), 0, By.PLAYER) as By
+	if graphics_by == By.GAME and int(cf.get_value("display", "graphics_for", 1)) != Fit.LOOK:
+		graphics_by = By.NOBODY
 	hud_mode = clampi(int(cf.get_value("display", "hud_mode", hud_mode)), 0, HUD_MODES.size() - 1)
 	tape = clampi(int(cf.get_value("display", "tape", tape)), 0, TAPES.size() - 1)
 	shake_level = clampi(int(cf.get_value("access", "shake_level", 2 if bool(cf.get_value("display", "shake", true)) else 0)), 0, 2)
@@ -144,6 +146,7 @@ func save() -> void:
 	cf.set_value("display", "quality", quality)
 	cf.set_value("display", "scale", scale_idx)
 	cf.set_value("display", "graphics_by", graphics_by)
+	cf.set_value("display", "graphics_for", Fit.LOOK)
 	cf.set_value("display", "hud_mode", hud_mode)
 	cf.set_value("display", "tape", tape)
 	cf.set_value("access", "shake_level", shake_level)

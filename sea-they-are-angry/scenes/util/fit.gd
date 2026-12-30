@@ -8,12 +8,17 @@ extends Node
 ## in the first moments of the title, it times the card at the title's own view of the rock,
 ## goes on to the best settings that ought to come in under ENOUGH, times those, and so on
 ## until it knows (judged()): two or three goes, a second or two. What it finds is kept, and
-## it's not looked for again unless the window's made another size. Whoever changes the
-## graphics in Settings has chosen for themselves, and is left alone.
+## it's not looked for again unless the window's made another size, or a new version of the
+## game has a good deal more to draw (LOOK). Whoever changes the graphics in Settings has
+## chosen for themselves, and is left alone.
 ##
 ## It belongs to the title (main.gd), and does nothing while there's nothing to find out.
 ## Only in the built game. To see it in the project: godot --path . -- --fit
 
+## Which look of the game's it was found out for. (1: up to 2.2.5. 2: scanned surfaces, shadows
+## from the lamps and fog with a body to it.) Put it up by one when there's a good deal more to
+## draw than there was, or less, and everybody's is found again.
+const LOOK := 2
 ## From the least to the most: the quality and the size of the picture, as Settings has them,
 ## and about how much there is to do, High at full size being 1. (No two cards are alike in
 ## that, which is why each one's timed.)

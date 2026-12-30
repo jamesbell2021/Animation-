@@ -30,7 +30,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SIZE = (1920, 1080)
 LIMIT = 2.4e6   # bytes: itch's limit is 3 MB
 
-# name: (shot, seconds after its take starts, frames drawn before it)
+# name: (shot, seconds after its take starts, frames drawn before it, and anything else the director's
+# to be told)
 STILLS = {
     "01_hold_the_town": ("over", 4.9, 60),
     "02_over_the_shoulder": ("rescue", 2.7, 40),
@@ -53,7 +54,7 @@ STILLS = {
 
 def cut(name: str, out: Path, takes: Path) -> None:
     """The picture out of a take that's already recorded."""
-    shot, at, _warm = STILLS[name]
+    shot, at, _warm, *_more = STILLS[name]
     m = re.search(r"^REC ([0-9.]+)", (takes / f"{shot}.log").read_text(errors="replace"), re.M)
     if not m:
         sys.exit(f"{shot}.log has no REC mark: record the take again")
@@ -72,7 +73,7 @@ def save(name: str, img: Image.Image, out: Path) -> None:
 
 
 def take(name: str, out: Path, work: Path, lead: int | None) -> None:
-    shot, at, warm = STILLS[name]
+    shot, at, warm, *more = STILLS[name]
     here = work / name
     here.mkdir(parents=True, exist_ok=True)
     for old in here.glob("*.png"):
@@ -80,7 +81,7 @@ def take(name: str, out: Path, work: Path, lead: int | None) -> None:
     size = "%dx%d" % SIZE
     cmd = [os.environ.get("GODOT", "godot"), "--path", str(ROOT), "--rendering-method", "forward_plus", "--resolution", size,
            "--fixed-fps", "30", "-s", "res://tools/trailer/play_director.gd", "--",
-           f"shot={shot}", f"stills={at}", f"lead={lead or warm}", f"out={here}"]
+           f"shot={shot}", f"stills={at}", f"lead={lead or warm}", f"out={here}", *more]
     if not os.environ.get("DISPLAY") and shutil.which("xvfb-run"):
         cmd = ["xvfb-run", "-a", "-s", f"-screen 0 {size}x24"] + cmd
     # (A data folder of its own: nothing here touches the saves of whoever runs it.)

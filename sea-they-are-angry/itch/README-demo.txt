@@ -1,4 +1,4 @@
-SEA THEY ARE ANGRY  ·  the demo  ·  version 2.2.5
+SEA THEY ARE ANGRY  ·  the demo  ·  version 2.3.0
 
 Eight minutes of play in all, as many sittings as you like, and then it locks. Only play
 counts: not the title, not a pause, not loading, not the story's pages. It says when you're
@@ -27,7 +27,7 @@ HOLD THE TOWN (first on the title: all fighting. If you've only eight minutes, s
   W A S D        run            left stick
   mouse          aim            right stick
   left button    fire (hold)    RT, or the right stick pushed right over
-  right button   boathook       LB
+  right button   boathook       LB      (keep pressing: the third blow's the hard one)
   Q, middle      chest kick     RB
   Space          roll           A
   E              take the light B       (when its bar is full)
