@@ -70,6 +70,10 @@ var ui_scale_idx := 0
 ## 2 nothing but prompts, messages and warnings. The hud_mode key steps through them.
 const HUD_MODES := ["Full", "Slim", "Off"]
 var hud_mode := 0
+## The picture: as it is, or as it would have come off a video tape (Tape), a good one or
+## one that's been hired out for years.
+const TAPES := ["Clean", "VHS tape", "Worn-out VHS tape"]
+var tape := 0
 ## action -> "key:<keycode>" or "mouse:<button>"; only the ones changed from the defaults.
 var binds := {}
 
@@ -95,6 +99,7 @@ func _ready() -> void:
 	apply_audio()
 	apply_window()
 	apply_ui()
+	apply_tape()
 	apply_binds()
 	apply_graphics()
 
@@ -114,6 +119,7 @@ func _load() -> void:
 	# they came, nobody chose them.)
 	graphics_by = clampi(int(cf.get_value("display", "graphics_by", By.NOBODY if quality == 2 and scale_idx == 4 else By.PLAYER)), 0, By.PLAYER) as By
 	hud_mode = clampi(int(cf.get_value("display", "hud_mode", hud_mode)), 0, HUD_MODES.size() - 1)
+	tape = clampi(int(cf.get_value("display", "tape", tape)), 0, TAPES.size() - 1)
 	shake_level = clampi(int(cf.get_value("access", "shake_level", 2 if bool(cf.get_value("display", "shake", true)) else 0)), 0, 2)
 	hitstop = bool(cf.get_value("access", "hitstop", hitstop))
 	damage_numbers = bool(cf.get_value("access", "damage_numbers", damage_numbers))
@@ -139,6 +145,7 @@ func save() -> void:
 	cf.set_value("display", "scale", scale_idx)
 	cf.set_value("display", "graphics_by", graphics_by)
 	cf.set_value("display", "hud_mode", hud_mode)
+	cf.set_value("display", "tape", tape)
 	cf.set_value("access", "shake_level", shake_level)
 	cf.set_value("access", "hitstop", hitstop)
 	cf.set_value("access", "damage_numbers", damage_numbers)
@@ -175,6 +182,21 @@ func apply_ui() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	get_window().content_scale_factor = float(UI_SCALES[ui_scale_idx])
+
+## The tape in, or changed, or out.
+func apply_tape() -> void:
+	var was := get_node_or_null("Tape") as Tape
+	if tape == 0:
+		if was != null:
+			remove_child(was)
+			was.queue_free()
+		return
+	if was == null:
+		was = Tape.new()
+		was.name = "Tape"
+		add_child(was)
+	was.worn = tape == 2
+	was.begin()
 
 ## The window's been given another size: what suited the last may not suit this.
 func resized() -> void:

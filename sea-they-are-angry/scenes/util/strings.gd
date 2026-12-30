@@ -50,6 +50,8 @@ const EN := {
 	"settings.render_scale": "Render scale",
 	"settings.render_note": "Below 100% the world is drawn smaller and sharpened up: faster, a little softer.",
 	"settings.card": "This computer's graphics: %s. The game finds what suits them, unless you choose for yourself.",
+	"settings.tape": "Picture",
+	"settings.tape_note": "VHS tape: the whole game as if you'd hired it from the video shop in 1985 and were watching it with the lights off.",
 	"settings.shake": "Screen shake",
 	"settings.hitstop": "Pause on a heavy blow",
 	"settings.numbers": "Damage numbers",

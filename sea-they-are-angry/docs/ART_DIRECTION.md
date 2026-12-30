@@ -264,3 +264,7 @@ The keeper's log, Hold the Town's opening and ending, the kraken's two set piece
 end credits and the title were reworked on 2026-12-24: see [CUTSCENES.md](CUTSCENES.md).
 The rule they keep: pencil on the log's ruled paper is how the story is told, nothing
 in a cut scene stands still or silent, and nothing is said in a box.
+
+## The tape
+
+Settings, "Picture": the whole game as it would have come off a hired video tape in 1985, on a television in a dark room. It's `shaders/tape.gdshader`, over everything, and nothing underneath is made any different for it: so whatever's drawn has to read clean first. If it's changed, look at a night street with a red thing in it (the telephone box: the colour should run to its right), the Settings notes (they have to be readable) and a pause (PAUSE, and a bar of noise by the foot). It should still look like the game, only remembered.
