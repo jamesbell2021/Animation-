@@ -12,7 +12,7 @@ extends RefCounted
 ## her owner's business.
 
 const TILE := 1.4
-const DECK_TILE := 1.35
+const DECK_TILE := 0.75
 ## How thick the bulwark is, under a capping rail a finger's breadth wider each side.
 const BULWARK := 0.055
 const TIMBER := Color(0.3, 0.26, 0.22)
@@ -64,7 +64,6 @@ static func wet_deck_mat() -> ShaderMaterial:
 		m.shader = load("res://shaders/wet_deck.gdshader")
 		m.set_shader_parameter("planks", dry.albedo_texture)
 		m.set_shader_parameter("planks_n", dry.normal_texture)
-		m.set_shader_parameter("planks_orh", dry.roughness_texture)
 		_mats["wet"] = m
 	return _mats["wet"]
 

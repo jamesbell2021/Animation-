@@ -18,105 +18,36 @@ static func vertex_mat(roughness: float = 0.92) -> StandardMaterial3D:
 	return m
 
 const TEX := "res://art/textures/%s_%s.png"
-## The game's surfaces, real stone, slate, timber, iron and ground
-## (art/source/textures/build_scans.py), three pictures to each: "albedo", "normal" and
-## "orh": red is how much sky gets into it (metals: where they're bare), green how rough
-## it is, blue how high it stands.
-const SCAN := "res://art/textures/scans/%s_%s.jpg"
-## How many times as much of a wall there is in one of those as in a tile of the painted
-## picture it took over from, which is what the game's `tile`s are given in.
-const SPREAD := {"harl": 2.0, "rubble": 1.5, "slate": 2.0, "pantile": 2.0, "brick": 1.3, "planks": 1.8}
-## The green's average: what a surface's roughness is worked out against.
-const ROUGH := 0.85
-const BARE := ["corrugated", "rust"]
-## How much of its roughness each keeps in the wet: slates and iron shine, sacking doesn't.
-const KEEPS := {
-	"slate": 0.42, "pantile": 0.5, "corrugated": 0.5, "tarfelt": 0.45, "rust": 0.7, "ashlar": 0.5, "dressed": 0.55, "granite": 0.5,
-	"rubble": 0.62, "brick": 0.62, "concrete": 0.55, "harl": 0.7, "planks": 0.66, "timber": 0.68, "hullpaint": 0.6, "rock": 0.45, "dirt": 0.7,
-}
 
-## A real surface, projected from three sides in the object's own space, so boxes and
+## A surface texture from art/textures (art/source/textures/build_textures.py), with its
+## normal map, projected from three sides in the object's own space, so boxes and
 ## cylinders built in code need no UVs. `tile` is metres per repeat; `tint` multiplies
-## the colour (white leaves it as it comes). Each call makes its own material, so a
-## building can tint its own (damage, lit and so on). It shines when the night's wet.
+## the colour (white leaves it as painted). Each call makes its own material, so a
+## building can tint its own (damage, lit and so on).
 static func textured(kind: String, tint: Color = Color.WHITE, tile: float = 1.0, roughness: float = 0.9, bump: float = 1.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = tint
-	m.albedo_texture = scan(kind, "albedo")
-	m.normal_enabled = true
-	m.normal_texture = scan(kind, "normal")
-	m.normal_scale = bump
-	m.roughness = minf(roughness / ROUGH, 1.0)
-	m.roughness_texture = scan(kind, "orh")
-	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
-	if BARE.has(kind):
-		m.metallic = 1.0
-		m.metallic_texture = m.roughness_texture
-		m.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	m.roughness = roughness
+	var a := TEX % [kind, "albedo"]
+	var n := TEX % [kind, "normal"]
+	if ResourceLoader.exists(a):
+		m.albedo_texture = mipped(a)
+	if ResourceLoader.exists(n):
+		m.normal_enabled = true
+		m.normal_texture = mipped(n, true)
+		m.normal_scale = bump
 	m.uv1_triplanar = true
 	m.uv1_triplanar_sharpness = 4.0
-	m.uv1_scale = Vector3.ONE / maxf(tile * float(SPREAD.get(kind, 1.0)), 0.01)
+	m.uv1_scale = Vector3.ONE / maxf(tile, 0.01)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	if KEEPS.has(kind):
-		weathers(m, KEEPS[kind])
 	return m
-
-## One of a surface's pictures ("albedo", "normal", "orh"). They're kept the way a graphics
-## card keeps them, smaller copies and all (tools/pack_textures.py): nothing to do but load.
-static func scan(kind: String, what: String) -> Texture2D:
-	return load(SCAN % [kind, what]) as Texture2D
-
-# What the wet gets at: [the material (a WeakRef), how much of its roughness it keeps when
-# it's soaked, how much of it it has now].
-static var _rained: Array = []
-static var _soaked := 0.35
-static var _dry_ones := false
-
-## This is out in the weather: it gets smoother, and shines, the wetter the night is.
-static func weathers(m: StandardMaterial3D, keeps: float) -> void:
-	_rained.append([weakref(m), keeps, 1.0])
-	# (Once whoever's making it has had their own say in how rough it is.)
-	if not _dry_ones:
-		_dry_ones = true
-		(func() -> void: soak(_soaked)).call_deferred()
-
-## How wet everything is, 0 to 1. The stones, the ground and the sand have it from the
-## global "wet"; walls, roofs, timber and iron are told here.
-static func soak(wet: float) -> void:
-	RenderingServer.global_shader_parameter_set("wet", wet)
-	_soaked = wet
-	_dry_ones = false
-	var gone := false
-	for e: Array in _rained:
-		var m := (e[0] as WeakRef).get_ref() as StandardMaterial3D
-		if m == null:
-			gone = true
-			continue
-		var keep := lerpf(1.0, e[1], wet)
-		if absf(keep - float(e[2])) > 0.004:
-			m.roughness = m.roughness / float(e[2]) * keep
-			e[2] = keep
-	if gone:
-		_rained = _rained.filter(func(e: Array) -> bool: return (e[0] as WeakRef).get_ref() != null)
-
-## How wet everything is now.
-static func soaked() -> float:
-	return _soaked
-
-## One of its own like `m`, as wet as it is and out in the same weather.
-static func another(m: StandardMaterial3D) -> StandardMaterial3D:
-	var o := m.duplicate() as StandardMaterial3D
-	for e: Array in _rained:
-		if (e[0] as WeakRef).get_ref() == m:
-			_rained.append([weakref(o), e[1], e[2]])
-			break
-	return o
 
 static var _mipped := {}
 
-## A texture with its mipmaps. Most of the project's pictures are imported without them
-## (their import settings are not kept in the repository), and what's far off is a shimmer
-## of sparks without. Made once for each texture, when it is first asked for.
+## A texture with its mipmaps. The project's textures are imported without them (the
+## import settings are not kept in the repository), and a wall of roughcast or a roof
+## of slates seen from the far end of a street is a shimmer of sparks without. Made
+## once for each texture, when it is first asked for.
 static func mipped(path: String, is_normal: bool = false) -> Texture2D:
 	if _mipped.has(path):
 		return _mipped[path]
@@ -131,14 +62,13 @@ static func mipped(path: String, is_normal: bool = false) -> Texture2D:
 	_mipped[path] = tex
 	return tex
 
-## One of the camp's 1940s surfaces (corrugated, concrete, brick, tarfelt, rust, timber,
-## hessian), in its own colours. `world`: projected in world space, so a pattern runs the
-## same way across every face (the huts' corrugations run round them).
+## One of the camp's 1940s surfaces (art/textures: corrugated, concrete, brick, tarfelt,
+## rust, timber, hessian), in its own colours. `world`: projected in world space, so a
+## pattern runs the same way across every face (the huts' corrugations run round them).
 static func camp(kind: String, tile: float = 1.0, world: bool = false, roughness: float = 0.88, metallic: float = 0.0, tint: Color = Color.WHITE) -> StandardMaterial3D:
 	var m := textured(kind, tint, tile, roughness, 1.0)
 	m.uv1_world_triplanar = world
-	if not BARE.has(kind):
-		m.metallic = metallic
+	m.metallic = metallic
 	return m
 
 ## Weathered timber in a painted colour (the planks texture averages about 0.4).
@@ -163,21 +93,30 @@ static func crag_mat() -> Material:
 		_crag_mat.set_shader_parameter("strata", 1.0)
 	return _crag_mat
 
-## The ground's material: shaders/terrain.gdshader with the four grounds in it.
+## The ground's material: shaders/terrain.gdshader with the four ground textures.
 static func terrain_mat() -> Material:
 	if _terrain_mat != null:
 		return _terrain_mat
 	var sh := load("res://shaders/terrain.gdshader") as Shader
-	if sh == null:
+	if sh == null or not ResourceLoader.exists(TEX % ["grass", "albedo"]):
 		return vertex_mat(0.95)
 	var m := ShaderMaterial.new()
 	m.shader = sh
 	m.set_shader_parameter("sea_y", Terrain.SEA_LEVEL)
 	m.set_shader_parameter("washed", 1.0)
 	m.set_shader_parameter("foam_tex", mipped("res://art/textures/sea_foam.png"))
-	for k: String in ["grass", "dirt", "shingle", "rock"]:
-		for what: String in ["albedo", "normal", "orh"]:
-			m.set_shader_parameter("%s_%s" % [k, what], scan(k, what))
+	var means := {}
+	if FileAccess.file_exists("res://art/textures/terrain.json"):
+		var d = JSON.parse_string(FileAccess.get_file_as_string("res://art/textures/terrain.json"))
+		if d is Dictionary:
+			means = d
+	for k in ["grass", "dirt", "shingle", "rock"]:
+		m.set_shader_parameter(k + "_albedo", load(TEX % [k, "albedo"]))
+		m.set_shader_parameter(k + "_normal", load(TEX % [k, "normal"]))
+		if means.has(k):
+			# The means are of the sRGB pixels; the shader samples in linear.
+			var c: Array = means[k]
+			m.set_shader_parameter(k + "_mean", Vector3(pow(c[0], 2.2), pow(c[1], 2.2), pow(c[2], 2.2)))
 	_terrain_mat = m
 	return m
 
@@ -284,13 +223,12 @@ static func held_mat(stuff: String, roughness: float, metallic: float) -> Materi
 	m.roughness = roughness
 	m.metallic = metallic
 	var kind := "grain" if stuff in GRAIN else "metal" if stuff in METAL else "hessian" if stuff == "hessian" else ""
-	if kind != "":
-		var sacking := kind == "hessian"
-		m.albedo_texture = scan(kind, "albedo") if sacking else mipped(TEX % [kind, "albedo"])
+	if kind != "" and ResourceLoader.exists(TEX % [kind, "albedo"]):
+		m.albedo_texture = mipped(TEX % [kind, "albedo"])
 		# (The detail averages about 0.8: lift it back.)
 		m.albedo_color = Color(1.16, 1.16, 1.16)
 		m.normal_enabled = true
-		m.normal_texture = scan(kind, "normal") if sacking else mipped(TEX % [kind, "normal"], true)
+		m.normal_texture = mipped(TEX % [kind, "normal"], true)
 		m.normal_scale = 0.8
 		if kind == "metal":
 			m.roughness_texture = mipped("res://art/textures/metal_rough.png")

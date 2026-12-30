@@ -96,18 +96,19 @@ const LIFT := 3.4
 static func _mat_for(key: String, m: StandardMaterial3D) -> StandardMaterial3D:
 	if _mats.has(key):
 		return _mats[key]
-	# (As the rest of its kind: how rough it is, where it's bare metal, how it takes the wet.)
-	var o := Look.another(m) if m.albedo_texture != null else StandardMaterial3D.new()
+	var o := StandardMaterial3D.new()
 	o.vertex_color_use_as_albedo = true
 	o.vertex_color_is_srgb = true
+	o.roughness = m.roughness
+	o.metallic = m.metallic
+	o.metallic_specular = m.metallic_specular
 	if m.albedo_texture != null:
+		o.albedo_texture = m.albedo_texture
 		o.albedo_color = Color(LIFT, LIFT, LIFT)
-		o.uv1_triplanar = false
-		o.uv1_scale = Vector3.ONE
-	else:
-		o.roughness = m.roughness
-		o.metallic = m.metallic
-		o.metallic_specular = m.metallic_specular
+		o.normal_enabled = m.normal_enabled
+		o.normal_texture = m.normal_texture
+		o.normal_scale = m.normal_scale
+		o.texture_filter = m.texture_filter
 	_mats[key] = o
 	return o
 

@@ -16,7 +16,7 @@ const SURFACES := {
 	"boards": ["planks", 2.4, 0.9, 0.9, 0.0, 1.1],
 	"beam": ["timber", 2.6, 0.9, 0.92, 0.0, 1.0],
 	"concrete": ["concrete", 0.95, 1.5, 0.92, 0.0, 1.0],
-	"limewash": ["rubble", 1.18, 1.3, 0.96, 0.0, 0.8],
+	"limewash": ["rubble", 1.0, 1.7, 0.96, 0.0, 0.75],
 	"brick": ["brick", 1.75, 0.9, 0.9, 0.0, 1.0],
 	"tin": ["corrugated", 1.6, 1.2, 0.62, 0.3, 1.0],
 	"rust": ["rust", 1.1, 0.8, 0.75, 0.35, 0.8],
@@ -24,7 +24,7 @@ const SURFACES := {
 	"sack": ["hessian", 1.15, 0.6, 1.0, 0.0, 1.0],
 	"stone": ["rubble", 1.75, 1.15, 0.92, 0.0, 1.2],
 	"dressed": ["dressed", 1.8, 1.4, 0.9, 0.0, 1.0],
-	"slate": ["slate", 1.25, 1.15, 0.74, 0.0, 1.0],
+	"slate": ["slate", 1.25, 1.15, 0.5, 0.0, 1.4],
 	"soil": ["dirt", 1.5, 0.9, 0.97, 0.0, 1.0],
 	"paint": ["", 1.0, 1.0, 0.75, 0.0, 0.0],
 	"cloth": ["", 1.0, 1.0, 0.98, 0.0, 0.0],
@@ -62,20 +62,8 @@ func _corner(st: SurfaceTool, p: Vector3, n: Vector3, t: Vector3, uv: Vector2, c
 		col.a = clampf(float(give.call(p)), 0.0, 1.0)
 	super(st, p, n, t, uv, col)
 
-# The timber's grain lies across its picture: turned a quarter, to run the way the rest do.
-static func _on_end(uvs: PackedVector2Array) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	for uv in uvs:
-		out.append(Vector2(uv.y, -uv.x))
-	return out
-
-func smooth_quad(key: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, na: Vector3, nb: Vector3, nc: Vector3, nd: Vector3, col: Color = Color.WHITE, uvs: PackedVector2Array = PackedVector2Array()) -> void:
-	super(key, a, b, c, d, na, nb, nc, nd, col, _on_end(uvs) if key == "beam" else uvs)
-
-func tri(key: String, a: Vector3, b: Vector3, c: Vector3, col: Color = Color.WHITE, uvs: PackedVector2Array = PackedVector2Array()) -> void:
-	super(key, a, b, c, col, _on_end(uvs) if key == "beam" else uvs)
-
 static var _surf := {}
+static var _turned: ImageTexture
 
 static func surface(key: String) -> StandardMaterial3D:
 	if _surf.has(key):
@@ -89,18 +77,44 @@ static func surface(key: String) -> StandardMaterial3D:
 		m.uv1_triplanar = false
 		m.vertex_color_use_as_albedo = true
 		m.vertex_color_is_srgb = true
-	if m.metallic_texture == null:
-		m.metallic = float(d[4])
-	m.metallic_specular = 0.75 if key == "glass" else 0.4
-	if key == "limewash":
-		# The same stones, whitewashed: their relief, and only a shadow of their own colours.
-		m.albedo_texture = Look.scan("limewash", "albedo")
+	m.metallic = float(d[4])
+	m.metallic_specular = 0.75 if key == "glass" else 0.35
+	if key == "beam":
+		# The timber texture's grain lies across it: stood up, to run the way the rest do.
+		if _turned == null and DisplayServer.get_name() != "headless":
+			var img := m.albedo_texture.get_image()
+			if img.is_compressed():
+				img.decompress()
+			img.clear_mipmaps()
+			img.rotate_90(CLOCKWISE)
+			img.generate_mipmaps()
+			_turned = ImageTexture.create_from_image(img)
+		if _turned != null:
+			m.albedo_texture = _turned
+			m.normal_enabled = false
+	if key == "limewash" and DisplayServer.get_name() != "headless":
+		# Whitewashed: the stones' relief, and only a shadow of their own colours.
+		var img := m.albedo_texture.get_image()
+		if img.is_compressed():
+			img.decompress()
+		img.clear_mipmaps()
+		img.convert(Image.FORMAT_RGB8)
+		img.adjust_bcs(1.0, 0.45, 0.35)
+		img.adjust_bcs(1.0 / maxf(_mean(img), 0.1), 1.0, 1.0)
+		img.generate_mipmaps()
+		m.albedo_texture = ImageTexture.create_from_image(img)
 	_surf[key] = m
 	return m
 
+# How light a picture is, all told.
+static func _mean(img: Image) -> float:
+	var one := img.duplicate() as Image
+	one.resize(1, 1, Image.INTERPOLATE_TRILINEAR if one.has_mipmaps() else Image.INTERPOLATE_LANCZOS)
+	return one.get_pixel(0, 0).get_luminance()
+
 ## A material of its own like the shared one, for something that changes as it's hurt.
 static func own(key: String) -> StandardMaterial3D:
-	return Look.another(surface(key))
+	return surface(key).duplicate() as StandardMaterial3D
 
 static func _off(p: Vector3) -> Vector2:
 	return Vector2(fposmod(p.x * 0.73 + p.z * 1.31 + p.y * 0.37, 1.0), fposmod(p.x * 1.17 - p.z * 0.61 + p.y * 0.83, 1.0))

@@ -5,7 +5,6 @@ shader_type spatial;
 
 uniform sampler2D planks : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D planks_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D planks_orh : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float lift = 2.4;
 
 varying vec3 at;
@@ -30,14 +29,13 @@ void fragment() {
 	// Pools stretched fore and aft along the planks, deeper toward the scuppers.
 	float pool = noise(vec2(at.x * 0.9, at.z * 2.6)) * 0.6 + noise(vec2(at.x * 2.3 + 4.0, at.z * 6.5)) * 0.3 + noise(at.xz * 11.0) * 0.1;
 	pool += 0.16 * smoothstep(0.35, 1.1, abs(at.z));
-	// (Its seams and its splits hold it.)
-	vec3 orh = texture(planks_orh, UV).rgb;
-	pool += 0.25 * (1.0 - smoothstep(0.1, 0.5, orh.b));
+	// (Its seams hold it: the texture's own dark lines.)
+	pool += 0.25 * (1.0 - smoothstep(0.05, 0.22, dot(wood, vec3(0.333))));
 	float standing = smoothstep(0.56, 0.7, pool);
 	// A slow run of it as she rolls.
 	float run = noise(vec2(at.x * 3.0, at.z * 5.0 + sin(TIME * 0.8) * 0.8)) * standing;
 	ALBEDO = wood * mix(0.62, 0.4, standing);
-	ROUGHNESS = mix(0.5 * orh.g, 0.07, standing);
+	ROUGHNESS = mix(0.42, 0.07, standing);
 	SPECULAR = mix(0.45, 0.7, standing);
 	NORMAL_MAP = mix(texture(planks_n, UV).rgb, vec3(0.5 + (run - 0.3) * 0.05, 0.5 + (run - 0.3) * 0.05, 1.0), standing * 0.9);
 	NORMAL_MAP_DEPTH = 1.0;

@@ -69,7 +69,7 @@ static func ashlar_mat() -> StandardMaterial3D:
 ## Granite, and wet when the town is (shaders/wet_stone.gdshader).
 static func granite_mat() -> ShaderMaterial:
 	if _granite == null:
-		_granite = Paving._stone_mat("granite", 0.82, 0.9, 0.55)
+		_granite = Paving._stone_mat("granite", [Look.mipped("res://art/textures/granite_albedo.png"), Look.mipped("res://art/textures/granite_normal.png", true)], 0.82, 0.9, 0.55)
 	return _granite
 
 # The slip's ramp carried on in a straight line (HarbourMap levels it out under water).
