@@ -107,12 +107,13 @@ func _track(dt: float, calm: bool) -> void:
 	_mat.set_shader_parameter("track", Vector2(lerpf(_from, _to, k), 0.0 if calm else how))
 
 
-## The recorder's own letters, seven dots high.
+## The recorder's own letters, seven dots high; down at the right, the one corner where
+## nothing of the game's is written.
 class Word:
 	extends Control
 	const DOT := 5.0
 	const FROM_RIGHT := 96.0
-	const FROM_TOP := 74.0
+	const FROM_FOOT := 122.0
 	const DOTS := {
 		"P": ["1111.", "1...1", "1...1", "1111.", "1....", "1....", "1...."],
 		"L": ["1....", "1....", "1....", "1....", "1....", "1....", "11111"],
@@ -139,6 +140,7 @@ class Word:
 			return
 		var letters: String = _said + " " + String(SIGNS[_said])
 		var left := size.x - FROM_RIGHT - float(letters.length()) * 6.0 * DOT
+		var top := size.y - FROM_FOOT - 7.0 * DOT
 		for shade in [true, false]:
 			for i in letters.length():
 				var rows: Array = DOTS.get(letters[i], [])
@@ -146,7 +148,7 @@ class Word:
 					for c in 5:
 						if (rows[r] as String)[c] != "1":
 							continue
-						var at := Vector2(left + float(i * 6 + c) * DOT, FROM_TOP + float(r) * DOT)
+						var at := Vector2(left + float(i * 6 + c) * DOT, top + float(r) * DOT)
 						# (Black round it, so it reads on snow.)
 						if shade:
 							draw_rect(Rect2(at - Vector2(DOT, DOT) * 0.5, Vector2(DOT, DOT) * 2.0), Color(0.0, 0.0, 0.0, 0.75))
