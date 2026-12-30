@@ -363,18 +363,26 @@ func _build_lantern() -> void:
 	_lantern_light.light_cull_mask = 0xFFFFFFFF & ~HarbourProps.ROOF_LAYER
 	_lantern_light.light_color = LANTERN_COLOR
 	_lantern_light.omni_range = 6.5
-	_lantern_light.position = Vector3(0.0, -0.25, 0.0)
+	_lantern_light.position = LANTERN_AT
 	# (All twenty-four finds: a light kept.)
 	if Finds.everything():
 		_lantern_light.omni_range *= Finds.LANTERN_FAR
 		_lantern_power *= Finds.LANTERN_BRIGHT
 	_lantern_light.omni_attenuation = 1.4
 	_lantern_light.light_volumetric_fog_energy = 0.6
+	# (Low and close: everything near them throws a long shadow, and it swings.)
+	Shades.may(_lantern_light, 2.5, 0.05, 0.62)
 	lantern.add_child(_lantern_light)
 	if bail != null:
 		_carry = Carry.new(self)
 		add_child(_carry)
 		_carry.lantern(bail)
+
+const LANTERN_AT := Vector3(0.0, -0.25, 0.0)
+
+func _burn_lantern() -> void:
+	_lantern_light.light_energy = _lantern_power * (1.0 + 0.08 * sin(_flicker * 11.0) * sin(_flicker * 7.3))
+	Shades.off_the_hip(_lantern_light, (_lantern_light.get_parent() as Node3D).to_global(LANTERN_AT), global_position)
 
 func _set_lantern(lit: bool) -> void:
 	_lantern_light.visible = lit
@@ -845,7 +853,7 @@ func _live(delta: float) -> void:
 			_needs(delta)
 	_flicker += delta
 	if _lantern_light.visible:
-		_lantern_light.light_energy = _lantern_power * (1.0 + 0.08 * sin(_flicker * 11.0) * sin(_flicker * 7.3))
+		_burn_lantern()
 	if _boot_t > 0.0:
 		_boot_t -= delta
 		if _boot_t <= 0.0 and riding == null and not downed and _stagger_t <= 0.0:
@@ -2550,7 +2558,7 @@ func _puppet_step(delta: float) -> void:
 	_update_tag()
 	_flicker += delta
 	if _lantern_light.visible:
-		_lantern_light.light_energy = _lantern_power * (1.0 + 0.08 * sin(_flicker * 11.0) * sin(_flicker * 7.3))
+		_burn_lantern()
 	if _net.is_empty():
 		return
 	var ragdolled := rig != null and rig.is_ragdoll()

@@ -36,6 +36,7 @@ func _ready() -> void:
 	_light.light_energy = 4.0
 	_light.omni_range = RADIUS * 3.5
 	_light.position = Vector3(0.0, 0.8, 0.0)
+	Shades.may(_light, 1.2, 0.25)
 	add_child(_light)
 	PixelFire.catching(_flames, 0.0)
 

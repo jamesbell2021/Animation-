@@ -220,24 +220,52 @@ func _build_marks() -> void:
 	if local and seat >= 0:
 		_ring.layers = CharacterRig.marks_bit(seat)
 		_tag.layers = CharacterRig.marks_bit(seat)
-	# A lantern's worth of light, so the keeper and what's at their feet read at night.
+	# Light enough all round that the keeper and what's at their feet read at night.
 	_lantern = OmniLight3D.new()
 	_lantern.light_color = Color(1.0, 0.9, 0.76)
-	_lantern.light_energy = 1.3
-	_lantern.omni_range = 6.5
 	_lantern.light_specular = 0.12
 	_lantern.position = Vector3(0.0, 1.9, 0.0)
 	_lantern.light_cull_mask = 0xFFFFFFFF & ~HarbourProps.ROOF_LAYER
 	add_child(_lantern)
+	_build_lamp()
 
 var _lantern: OmniLight3D
+var _lamp: OmniLight3D
+var _burn := 0.0
+
+# The lantern itself, lit, swinging at the belt. It hangs low, so whatever comes at them
+# throws its shadow a long way behind it, up the walls.
+func _build_lamp() -> void:
+	if rig == null:
+		return
+	var bail := Pendulum.new()
+	bail.name = "Bail"
+	bail.follow = _pose
+	bail.turn = PI * 0.5
+	rig.attach_at("hips", bail, Carry.BELT)
+	var lamp := Held.lantern(1.1)
+	bail.hang.add_child(lamp)
+	_lamp = OmniLight3D.new()
+	_lamp.light_color = Player.LANTERN_COLOR
+	_lamp.light_cull_mask = 0xFFFFFFFF & ~HarbourProps.ROOF_LAYER
+	_lamp.light_specular = 0.25
+	_lamp.omni_attenuation = 1.2
+	_lamp.light_volumetric_fog_energy = 0.8
+	_lamp.position = Player.LANTERN_AT
+	Shades.may(_lamp, 2.5, 0.05, 0.8)
+	lamp.add_child(_lamp)
 
 # It carries further in the closes and the back street, where the moon doesn't come.
-func _light_the_way() -> void:
+func _light_the_way(delta: float) -> void:
 	var k := HordeCam.among(global_position)
-	_lantern.light_energy = lerpf(1.3, 4.0, k)
+	_lantern.light_energy = lerpf(0.8, 2.4, k)
 	_lantern.omni_range = lerpf(6.5, 11.0, k)
 	_lantern.position.y = lerpf(1.9, 2.6, k)
+	if _lamp != null:
+		_burn += delta
+		_lamp.light_energy = lerpf(1.8, 3.2, k) * (1.0 + 0.08 * sin(_burn * 11.0) * sin(_burn * 7.3))
+		_lamp.omni_range = lerpf(8.0, 11.0, k)
+		Shades.off_the_hip(_lamp, (_lamp.get_parent() as Node3D).to_global(Player.LANTERN_AT), global_position)
 
 func _build_flame() -> void:
 	_jet = PixelFire.jet(self)
@@ -719,7 +747,7 @@ func _show(delta: float, speed: float) -> void:
 	var on: bool = game == null or not game.over()
 	_tag.visible = on and (down or game == null or game.fighters.size() > 1)
 	_ring.visible = on and not down
-	_light_the_way()
+	_light_the_way(delta)
 	if down:
 		return
 	if _fallen != null:

@@ -164,10 +164,7 @@ func _build_harbour_ground() -> void:
 	ground.collision_mask = 0
 	add_child(ground)
 	var mesh := Terrain.build_harbour_mesh()
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = Look.terrain_mat()
-	ground.add_child(mi)
+	Terrain.lay(ground, "harbour", mesh, HarbourMap.GRID.size.x, Look.terrain_mat())
 	var cs := CollisionShape3D.new()
 	cs.shape = mesh.create_trimesh_shape()
 	ground.add_child(cs)

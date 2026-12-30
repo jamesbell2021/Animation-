@@ -9,9 +9,9 @@ signal changed
 const PATH := "user://settings.cfg"
 const QUALITY := ["Low", "Medium", "High"]
 const QUALITY_BLURBS := [
-	"No ambient shadows or reflections; lighter fog and shorter sun shadows. For older laptops.",
-	"Ambient shadows on; no water reflections.",
-	"Everything: ambient shadows, water reflections, full fog and long sun shadows.",
+	"One lamp at a time throws shadows; coarser fog, no water reflections. For older laptops.",
+	"Three lamps at a time throw shadows, and corners are darker; no water reflections.",
+	"Everything: soft shadows from six lamps at a time and from gunfire, the finest fog, water reflections.",
 ]
 const SIZES := [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)]
 const SCALES := [0.5, 0.67, 0.77, 0.85, 1.0]
@@ -38,8 +38,8 @@ var size_idx := 1
 var quality := 2
 var scale_idx := 4
 ## Whose choice those two are. While they're nobody's, the game finds what suits this computer
-## as soon as the title's up (Fit); and again if the window's made bigger or smaller, unless
-## the player has chosen for themselves.
+## as soon as the title's up (Fit); and again if the window's made bigger or smaller, or the
+## game's look has changed, unless the player has chosen for themselves.
 enum By { NOBODY, GAME, PLAYER }
 var graphics_by := By.NOBODY
 ## How much the camera shakes with blows and blasts (Feel): 0 off, 1 low, 2 full.
@@ -70,6 +70,10 @@ var ui_scale_idx := 0
 ## 2 nothing but prompts, messages and warnings. The hud_mode key steps through them.
 const HUD_MODES := ["Full", "Slim", "Off"]
 var hud_mode := 0
+## The picture: as it is, or as it would have come off a video tape (Tape), a good one or
+## one that's been hired out for years.
+const TAPES := ["Clean", "VHS tape", "Worn-out VHS tape"]
+var tape := 0
 ## action -> "key:<keycode>" or "mouse:<button>"; only the ones changed from the defaults.
 var binds := {}
 
@@ -95,6 +99,7 @@ func _ready() -> void:
 	apply_audio()
 	apply_window()
 	apply_ui()
+	apply_tape()
 	apply_binds()
 	apply_graphics()
 
@@ -113,7 +118,10 @@ func _load() -> void:
 	# (A file from before the game did any finding says nothing about it. If it has them as
 	# they came, nobody chose them.)
 	graphics_by = clampi(int(cf.get_value("display", "graphics_by", By.NOBODY if quality == 2 and scale_idx == 4 else By.PLAYER)), 0, By.PLAYER) as By
+	if graphics_by == By.GAME and int(cf.get_value("display", "graphics_for", 1)) != Fit.LOOK:
+		graphics_by = By.NOBODY
 	hud_mode = clampi(int(cf.get_value("display", "hud_mode", hud_mode)), 0, HUD_MODES.size() - 1)
+	tape = clampi(int(cf.get_value("display", "tape", tape)), 0, TAPES.size() - 1)
 	shake_level = clampi(int(cf.get_value("access", "shake_level", 2 if bool(cf.get_value("display", "shake", true)) else 0)), 0, 2)
 	hitstop = bool(cf.get_value("access", "hitstop", hitstop))
 	damage_numbers = bool(cf.get_value("access", "damage_numbers", damage_numbers))
@@ -138,7 +146,9 @@ func save() -> void:
 	cf.set_value("display", "quality", quality)
 	cf.set_value("display", "scale", scale_idx)
 	cf.set_value("display", "graphics_by", graphics_by)
+	cf.set_value("display", "graphics_for", Fit.LOOK)
 	cf.set_value("display", "hud_mode", hud_mode)
+	cf.set_value("display", "tape", tape)
 	cf.set_value("access", "shake_level", shake_level)
 	cf.set_value("access", "hitstop", hitstop)
 	cf.set_value("access", "damage_numbers", damage_numbers)
@@ -175,6 +185,21 @@ func apply_ui() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	get_window().content_scale_factor = float(UI_SCALES[ui_scale_idx])
+
+## The tape in, or changed, or out.
+func apply_tape() -> void:
+	var was := get_node_or_null("Tape") as Tape
+	if tape == 0:
+		if was != null:
+			remove_child(was)
+			was.queue_free()
+		return
+	if was == null:
+		was = Tape.new()
+		was.name = "Tape"
+		add_child(was)
+	was.worn = tape == 2
+	was.begin()
 
 ## The window's been given another size: what suited the last may not suit this.
 func resized() -> void:
@@ -223,7 +248,17 @@ func apply_graphics() -> void:
 		vp.scaling_3d_scale = s
 	var low := quality == 0
 	RenderingServer.directional_shadow_atlas_set_size(2048 if low else 4096, true)
-	RenderingServer.environment_set_volumetric_fog_volume_size(48 if low else 64, 32 if low else 64)
+	# Lamps' shadows: how many throw them (Shades), how fine, and how soft their edges.
+	Shades.most = [1, 3, 6][quality]
+	Shades.flashes = quality >= 2
+	Shades.soft = quality >= 2
+	for v in views:
+		(v as Viewport).positional_shadow_atlas_size = 2048 if low else 4096
+	var how: int = [RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][quality]
+	RenderingServer.positional_soft_shadow_filter_set_quality(how)
+	RenderingServer.directional_soft_shadow_filter_set_quality(how)
+	# (Across the picture, and into it: how fine a shaft of light through it can be.)
+	RenderingServer.environment_set_volumetric_fog_volume_size([48, 64, 96][quality], [32, 64, 64][quality])
 	RenderingServer.environment_set_volumetric_fog_filter_active(not low)
 	if is_instance_valid(env):
 		env.ssao_enabled = quality >= 1

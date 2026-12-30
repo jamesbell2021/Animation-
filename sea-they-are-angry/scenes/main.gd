@@ -76,20 +76,21 @@ const OIL_FIRST := 2
 # The fire pit, out front of the cottage between it and the shed.
 const CAMPFIRE_AT := [-22.0, 10.4]
 
-# Per phase: background, ambient colour and energy, sun colour and energy,
-# distance fog density, volumetric fog density, fog glow tint.
 # How each kind of night shifts dusk and night: ambient and moon energy, fog.
 const WEATHER_LIGHT := [
-	{"amb": 1.12, "sun": 1.35, "fog": 0.55, "bg": Color(0.03, 0.06, 0.11), "moon": Color(0.70, 0.82, 1.0)},
-	{"amb": 1.12, "sun": 1.25, "fog": 0.7, "bg": Color(0.028, 0.046, 0.072), "moon": Color(0.66, 0.78, 0.97)},
-	{"amb": 1.1, "sun": 1.1, "fog": 0.6, "bg": Color(0.026, 0.040, 0.060), "moon": Color(0.64, 0.75, 0.94)},
+	{"amb": 1.12, "sun": 1.35, "fog": 0.55, "bg": Color(0.022, 0.044, 0.084), "moon": Color(0.58, 0.72, 1.0)},
+	{"amb": 1.12, "sun": 1.25, "fog": 0.7, "bg": Color(0.022, 0.036, 0.058), "moon": Color(0.56, 0.69, 0.95)},
+	{"amb": 1.1, "sun": 1.1, "fog": 0.6, "bg": Color(0.021, 0.032, 0.049), "moon": Color(0.55, 0.67, 0.92)},
 ]
 
+# Per phase: background, ambient colour and energy, sun colour and energy, distance fog
+# density, and how thick the haze is (FogBank.haze). The night's dark, so that what's lit
+# is lit by something and throws its shadow into it.
 var _lighting := [
-	{"bg": Color(0.60, 0.67, 0.72), "amb": Color(0.62, 0.68, 0.76), "amb_e": 0.55, "sun": Color(1.0, 0.92, 0.78), "sun_e": 1.3, "fog": 0.0013, "vfog": 0.0035, "tint": Color(0.70, 0.75, 0.80)},
-	{"bg": Color(0.34, 0.31, 0.38), "amb": Color(0.44, 0.46, 0.64), "amb_e": 0.66, "sun": Color(1.0, 0.66, 0.44), "sun_e": 1.15, "fog": 0.005, "vfog": 0.019, "tint": Color(0.52, 0.42, 0.44)},
-	{"bg": Color(0.02, 0.04, 0.07), "amb": Color(0.22, 0.34, 0.54), "amb_e": 0.78, "sun": Color(0.54, 0.69, 1.0), "sun_e": 0.95, "fog": 0.006, "vfog": 0.018, "tint": Color(0.08, 0.16, 0.19)},
-	{"bg": Color(0.52, 0.50, 0.55), "amb": Color(0.60, 0.55, 0.60), "amb_e": 0.42, "sun": Color(1.0, 0.74, 0.58), "sun_e": 0.95, "fog": 0.004, "vfog": 0.013, "tint": Color(0.62, 0.56, 0.58)},
+	{"bg": Color(0.60, 0.67, 0.72), "amb": Color(0.62, 0.68, 0.76), "amb_e": 0.55, "sun": Color(1.0, 0.92, 0.78), "sun_e": 1.3, "fog": 0.0013, "vfog": 0.0035},
+	{"bg": Color(0.34, 0.31, 0.38), "amb": Color(0.44, 0.46, 0.64), "amb_e": 0.66, "sun": Color(1.0, 0.66, 0.44), "sun_e": 1.15, "fog": 0.005, "vfog": 0.019},
+	{"bg": Color(0.018, 0.034, 0.060), "amb": Color(0.19, 0.29, 0.43), "amb_e": 0.80, "sun": Color(0.50, 0.66, 1.0), "sun_e": 0.85, "fog": 0.006, "vfog": 0.018},
+	{"bg": Color(0.52, 0.50, 0.55), "amb": Color(0.60, 0.55, 0.60), "amb_e": 0.42, "sun": Color(1.0, 0.74, 0.58), "sun_e": 0.95, "fog": 0.004, "vfog": 0.013},
 ]
 
 var lighthouse: Lighthouse
@@ -758,8 +759,12 @@ func _build_environment() -> void:
 	_env.fog_enabled = true
 	# Fog thins the sky, but never hides the stars the way it hides a far shore.
 	_env.fog_sky_affect = 0.45
-	_env.volumetric_fog_sky_affect = 0.4
+	_env.volumetric_fog_sky_affect = 1.0
 	_env.volumetric_fog_enabled = true
+	# (What there is of it, and where, is FogBank's body. With none at all of its own the sky's
+	# light wouldn't get into that.)
+	_env.volumetric_fog_density = 0.0004
+	_env.volumetric_fog_ambient_inject = 0.6
 	_env.volumetric_fog_albedo = Color(0.9, 0.92, 0.95)
 	_env.volumetric_fog_emission_energy = 1.0
 	_env.volumetric_fog_anisotropy = 0.45
@@ -777,6 +782,7 @@ func _build_environment() -> void:
 	# (Not down in the hidden rooms.)
 	_sun.light_cull_mask = 0xFFFFFFFF & ~HiddenRoom.LAYER
 	add_child(_sun)
+	add_child(Shades.new())
 	Settings.use_world(_env, _sun)
 
 func _load_tex(path: String) -> Texture2D:
@@ -826,30 +832,19 @@ func _build_ground() -> void:
 	ground.collision_mask = 0
 	add_child(ground)
 	var mesh := Terrain.build_mesh()
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = Look.crag_mat()
-	ground.add_child(mi)
+	Terrain.lay(ground, "rock", mesh, Terrain.GRID_HALF * 2.0, Look.crag_mat())
 	var cs := CollisionShape3D.new()
 	cs.shape = mesh.create_trimesh_shape()
 	ground.add_child(cs)
 	# The holm's ground, a second mesh beside the first.
 	var holm_mesh := Terrain.build_holm_mesh()
-	var hmi := MeshInstance3D.new()
-	hmi.name = "HolmGround"
-	hmi.mesh = holm_mesh
-	hmi.material_override = Look.crag_mat()
-	ground.add_child(hmi)
+	Terrain.lay(ground, "holm", holm_mesh, Terrain.HOLM_GRID_X.y - Terrain.HOLM_GRID_X.x, Look.crag_mat())
 	var hcs := CollisionShape3D.new()
 	hcs.shape = holm_mesh.create_trimesh_shape()
 	ground.add_child(hcs)
 	# Gull Rock's, out to the north-east.
 	var islet_mesh := Terrain.build_islet_mesh()
-	var imi := MeshInstance3D.new()
-	imi.name = "IsletGround"
-	imi.mesh = islet_mesh
-	imi.material_override = Look.crag_mat()
-	ground.add_child(imi)
+	Terrain.lay(ground, "islet", islet_mesh, Terrain.ISLET_GRID.size.x, Look.crag_mat())
 	var ics := CollisionShape3D.new()
 	ics.shape = islet_mesh.create_trimesh_shape()
 	ground.add_child(ics)
@@ -1560,6 +1555,10 @@ func _build_spawner() -> void:
 
 # ---- cycle ----
 
+## This place's fog.
+func fog_here() -> FogBank:
+	return atmosphere.fog if atmosphere != null else null
+
 func _apply_lighting(p: int, duration: float) -> void:
 	var cfg: Dictionary = _lighting[p].duplicate()
 	if Run.active and (p == Cycle.Phase.DUSK or p == Cycle.Phase.NIGHT):
@@ -1574,16 +1573,16 @@ func _apply_lighting(p: int, duration: float) -> void:
 		# some of it too, through the cloud: without it they were all one navy blue.)
 		if p == Cycle.Phase.NIGHT and w.has("moon"):
 			cfg["sun"] = w["moon"]
-	# The town's stones: damp by day, soaked by night (shaders/wet_stone.gdshader).
-	RenderingServer.global_shader_parameter_set("wet", [0.35, 0.7, 1.0, 0.8][p])
+	# Everything out of doors: damp by day, soaked by night (Look.soak).
+	var wet: float = [0.35, 0.7, 1.0, 0.8][p]
 	RenderingServer.global_shader_parameter_set("smoke_lit", [0.62, 0.48, 0.22, 0.52][p])
 	var overcast := p == Cycle.Phase.NIGHT and Run.active and Weather.tonight() != Weather.Kind.CLEAR
 	_apply_sky(p, duration, overcast)
 	if _tween and _tween.is_valid():
 		_tween.kill()
-	var tint: Color = cfg["tint"]
 	var bg: Color = cfg["bg"]
-	var under := bg.darkened(0.2)
+	# (By day the cloud's gone before it's down to the horizon, so that's the haze's colour.)
+	var under := bg
 	if p == Cycle.Phase.NIGHT:
 		under = (bg.srgb_to_linear() + (STORM_HAZE if overcast else NIGHT_HAZE)).linear_to_srgb()
 	var targets := [
@@ -1603,14 +1602,16 @@ func _apply_lighting(p: int, duration: float) -> void:
 		[_sun, "light_color", cfg["sun"]],
 		[_sun, "light_energy", cfg["sun_e"]],
 		[_env, "fog_density", cfg["fog"]],
-		[_env, "volumetric_fog_density", cfg["vfog"]],
-		[_env, "volumetric_fog_emission", tint * 0.12],
 	]
+	if fog_here() != null:
+		targets.append([fog_here(), "haze", cfg["vfog"]])
 	if duration <= 0.0:
 		for t in targets:
 			t[0].set(t[1], t[2])
+		Look.soak(wet)
 		return
 	_tween = create_tween().set_parallel(true)
+	_tween.tween_method(Look.soak, Look.soaked(), wet, duration)
 	for t in targets:
 		_tween.tween_property(t[0], t[1], t[2], duration)
 

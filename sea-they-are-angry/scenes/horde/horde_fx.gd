@@ -67,7 +67,6 @@ func _ready() -> void:
 		l.light_color = Color(1.0, 0.78, 0.42)
 		l.omni_range = 6.5
 		Look.shine(l, 0.0)
-		l.shadow_enabled = false
 		add_child(l)
 		_flashes.append(l)
 		var c := MeshInstance3D.new()
@@ -245,6 +244,7 @@ func flash(at: Vector3, dir: Vector3, size: float = 1.0) -> void:
 	# a white hole in a wall they stand close to.
 	_flashes[i].global_position = at - dir * 0.6 + Vector3(0.0, 0.5, 0.0)
 	Look.shine(_flashes[i], 1.5)
+	Shades.flash(_flashes[i])
 	_cards[i].global_position = at + dir * 0.15
 	_cards[i].scale = Vector3.ONE * randf_range(0.55, 0.85) * size
 	_cards[i].visible = true

@@ -99,6 +99,11 @@ func _go() -> void:
 	check(St.graphics_by == St.By.GAME and St.quality == 1, "what the game found is kept")
 	St.resized()
 	check(St.graphics_by == St.By.NOBODY, "and looked for again in a window of another size")
+	_reread(St, "[display]\nquality=2\nscale=4\ngraphics_by=1\n")
+	check(St.graphics_by == St.By.NOBODY, "and when what it found was for the game as it used to look")
+	_reread(St, "[display]\nquality=1\nscale=4\ngraphics_by=2\n")
+	check(St.graphics_by == St.By.PLAYER and St.quality == 1, "but a player's own choice stands")
+	St.graphics_by = St.By.GAME
 	var menu: Control = load("res://scenes/ui/settings_menu.gd").new()
 	root.add_child(menu)
 	await process_frame

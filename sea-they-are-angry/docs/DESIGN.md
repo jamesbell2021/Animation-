@@ -215,4 +215,4 @@ When one of the seven is lost, the dawn's log has a line from one of the living 
 
 **Unlocks** (`SaveSys.UNLOCKS`, kept in `user://profile.json` with the choices): the story finished on an angry sea unlocks the keeper's oilskin (a yellow tint over the keepers people play, chosen in Settings, on the rock); on a raging sea, Hard Light too (Settings: the rock's lamp burns oil x1.25, `Lamp.HARD_LIGHT`, and a night the light never goes out earns a fourth star). The title shows what is unlocked in one small line; the end card says what the finish unlocked. The best total is kept (`best_stars`).
 
-Since v1.0.0 the nights have the glowing fog bank (`FogBank`), the wireless at dusk, the knock at the cottage door, lights dipping as the fog comes ashore and a far foghorn (`NightEvents`), and a synthesiser score at night.
+Since v1.0.0 the nights have the fog bank (`FogBank`; since 2.3.0 real fog, that comes in over the ground, that lamps throw shadows into and that an explosion blows a hole in), the wireless at dusk, the knock at the cottage door, lights dipping as the fog comes ashore and a far foghorn (`NightEvents`), and a synthesiser score at night.

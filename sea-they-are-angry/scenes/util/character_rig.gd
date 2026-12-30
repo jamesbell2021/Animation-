@@ -15,6 +15,11 @@ extends Node3D
 
 signal got_up
 
+## How far outside its bones a body's looked for when it's worked out what there is to draw
+## (m). The engine goes by where the bones are, a ragdoll's too: with the eight metres this
+## was, everybody in the place was drawn six times over for every lamp that throws a shadow.
+const SPARE := 0.3
+
 const DIR := "res://art/characters/%s.glb"
 const GET_UP_TIME := 0.55
 ## How long the limp body takes to blend into the first frames of a get-up clip.
@@ -154,8 +159,7 @@ func _setup(inst: Node3D) -> void:
 		# How wet or dry it is, unless its own texture says so part by part.
 		material.roughness = 1.0 if material.roughness_texture != null else 0.88
 		m.material_override = material
-		# A ragdoll carries the mesh well away from its rest bounds: don't let it be culled.
-		m.extra_cull_margin = 8.0
+		m.extra_cull_margin = SPARE
 	for i in skeleton.get_bone_count():
 		var bn := skeleton.get_bone_name(i)
 		_rest[bn] = skeleton.get_bone_rest(i).basis.get_rotation_quaternion()
@@ -1208,7 +1212,7 @@ func own_view(on: bool, seat: int = 0) -> void:
 			arms.mesh = cut
 			arms.skin = mi.skin
 			arms.material_override = mi.material_override
-			arms.extra_cull_margin = 8.0
+			arms.extra_cull_margin = SPARE
 			arms.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.get_parent().add_child(arms)
 			arms.transform = mi.transform

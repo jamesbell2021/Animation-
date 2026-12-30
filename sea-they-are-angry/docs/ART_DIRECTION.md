@@ -116,7 +116,7 @@ The owner's brief is "a Valheim look". In practice that means simple, faceted lo
 | A lived-in homestead | Whitewashed cottage with slate roof and glowing windows, a stone store shed, a drystone-walled garden, gravel paths |
 | Dense grass swaying in the wind | `shaders/grass.gdshader`: 4,200 vertex-coloured tufts in a MultiMesh, gusting wind, up-facing normals so the field shades softly |
 | Living water | `shaders/sea.gdshader`: layered swells, shallow-to-deep colour, a breathing foam line at the shore, sparse whitecaps |
-| Volumetric fog and god rays | Forward+ volumetric fog per phase; the lamp's spot light scatters in it, plus a soft additive beam mesh (`shaders/beam.gdshader`) |
+| Volumetric fog and god rays | One body of volumetric fog over the whole map (`shaders/sea_fog.gdshader`): a bank on the sea, mist over the ground, a haze that thins with height. Every lamp shines in it and most throw shadows into it (`Shades`); the lighthouse's also has a soft additive beam mesh (`shaders/beam.gdshader`) |
 | Warm light against cold dark | Night is moonlit blue; the lantern glazing, the beam and the bio clusters are the warm and cyan accents |
 | Filmic grade | ACES tonemapping, screen-blend bloom, SSAO, slight contrast lift |
 | Rugged props | Faceted rocks with moss on top (`Look.rock`), sea stacks, bleached driftwood, rusty scrap, weathered leaning fence posts |
@@ -165,7 +165,7 @@ The camera can now come down from overhead to third person, so the world has to 
 
 - **Walls stand out past the ground, and a coping covers the join.** The terrain is a 0.45 m grid: it cannot draw a quay's edge. `QuayWorks` (`scenes/harbour/quay_works.gd`) builds the quay face, the pier's sides and a cheek wall down each side of each slip as one mesh, 0.75 m out from the ground's own edge with a slight batter, in coursed ashlar laid by UVs (level courses), dark and weedy in the tide's reach. The coping is separate chamfered stones, each its own length and tone. Nothing here changes where anyone can walk.
 - **Every opening has a reveal.** A window or door is never a card stuck on a wall: raised margins (painted, or dressed stone) stand 7 cm proud, and the sash or the door sits back between them on a stone sill or step. Corners get quoins, the wallhead a course under the eaves. The kirk's lancets and doorway have dressed surrounds with depth.
-- **Textures** (`art/source/textures/build_textures.py town`): coursed rubble (not crazy paving), wet-dash harl without sparkle, ashlar, one plain dressed-stone face for sills and copings, pantiles, and a painted-plank hull. All 512 px, shared by every building; `Look.mipped` gives them mipmaps at load (the import settings are not in the repository).
+- **Surfaces** (`art/source/textures/build_scans.py`): real stone, slate, roughcast, timber and iron, each with its own roughness and relief, kept to the colours the town was given. Rubble laid by a mason (not crazy paving), harl without sparkle, slates that lie nearly true (tipped any more, a roof in the sun is a patchwork of glare), terracotta that isn't orange. By night they're wet: slates, setts and iron shine under a lamp, harl and timber hardly do.
 - **Night light.** A street lamp is a soft pool that fades into the dark (long range, gentle falloff), never a white burn under the post. In the fast game the houses' windows are lit, and a lit pane shows a room (blind, curtains, a lamp), not a white card.
 - **The sky and the far distance** (`art/source/textures/build_sky.py`, `scenes/world/backdrop.gd`): stars, the Milky Way, a moon where the night's light comes from, and low moonlit cloud by night; broken cloud by day. The sea runs to the horizon; hills stand behind Kirkhaven and headlands hold its bay; from the rock the mainland is a low line to the north. Fog thins the sky but does not blank it.
 - **Boats** (`scenes/util/boat_kit.gd`): a lofted carvel hull with sheer, a raked stem, a cruiser stern (the Mary Ann) or a transom (the inshore boats), keel and rudder, a rubbing strake, bulwarks with stanchions and a capping rail, a deck planked fore and aft; a boarded wheelhouse with framed windows, a funnel or an exhaust stack, mast and derrick, bitts, tyre fenders on lanyards, sidelight boards, name and number on the bow. Black over red lead with a white strake for the Mary Ann; the others in their own colours. A boat is one mesh for each material.
@@ -204,7 +204,7 @@ The camera can now come down from overhead to third person, so the world has to 
 The holm should read as a real North Sea islet beside the lighthouse's crag, and its camp as a Second World War internment camp that's been left to the weather for forty years.
 
 - **The rock:** red-brown sandstone in steps and beds (darker bands), lichen on the tops of the outcrops, black-brown wrack on the wave-cut shelf, heather on the turf knolls. A ragged shore with coves where the two beaches are, skerries off the points and a single sea stack. Nothing smooth or symmetrical.
-- **The camp's materials** (generated tiling textures, `art/source/textures/build_textures.py camp`): corrugated iron in faded army green, rusting through in patches; red brick, sooty in places; concrete in shuttered courses with moss and lichen; black roofing felt; rust; silvered timber; and hessian sandbags. Everything faded and stained, nothing painted fresh.
+- **The camp's materials** (`art/source/textures/build_scans.py`): corrugated iron in faded army green, rusting through in patches; red brick, sooty in places; concrete in shuttered courses with moss and lichen; black roofing felt; rust; silvered timber; and hessian sandbags. Everything faded and stained, nothing painted fresh.
 - **The props tell the story:** the flag still flying, the "No. 7 CAMP / AUTHORISED PERSONS ONLY" sign, a washing line, oil drums, a coal bunker, a water tank, duckboards over the mud. Keep any new props in that register: utilitarian, wartime, weathered.
 - **Light:** the huts' small windows glow warm when the generator runs; the searchlights are the cold white against it.
 
@@ -264,3 +264,7 @@ The keeper's log, Hold the Town's opening and ending, the kraken's two set piece
 end credits and the title were reworked on 2026-12-24: see [CUTSCENES.md](CUTSCENES.md).
 The rule they keep: pencil on the log's ruled paper is how the story is told, nothing
 in a cut scene stands still or silent, and nothing is said in a box.
+
+## The tape
+
+Settings, "Picture": the whole game as it would have come off a hired video tape in 1985, on a television in a dark room. It's `shaders/tape.gdshader`, over everything, and nothing underneath is made any different for it: so whatever's drawn has to read clean first. If it's changed, look at a night street with a red thing in it (the telephone box: the colour should run to its right), the Settings notes (they have to be readable) and a pause (PAUSE, and a bar of noise by the foot). It should still look like the game, only remembered.

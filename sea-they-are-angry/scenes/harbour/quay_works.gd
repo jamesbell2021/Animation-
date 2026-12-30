@@ -69,7 +69,7 @@ static func ashlar_mat() -> StandardMaterial3D:
 ## Granite, and wet when the town is (shaders/wet_stone.gdshader).
 static func granite_mat() -> ShaderMaterial:
 	if _granite == null:
-		_granite = Paving._stone_mat("granite", [Look.mipped("res://art/textures/granite_albedo.png"), Look.mipped("res://art/textures/granite_normal.png", true)], 0.82, 0.9, 0.55)
+		_granite = Paving._stone_mat("granite", 0.82, 0.9, 0.55)
 	return _granite
 
 # The slip's ramp carried on in a straight line (HarbourMap levels it out under water).
@@ -153,6 +153,25 @@ static func _wall(st: SurfaceTool, pts: PackedVector2Array, tops: PackedFloat32A
 				_face(st, p, uv, col, normal, along)
 			hi = lo
 		run += length
+
+## Big worn stones, gathered by where they lie: a mesh for every so many metres of them.
+class Courses:
+	const APART := 14.0
+	var _lots := {}
+
+	func lay(x0: float, x1: float, z0: float, z1: float, top: Callable, deep: float, tone: Color, rng: RandomNumberGenerator) -> void:
+		var k := Vector2i(floori((x0 + x1) * 0.5 / APART), floori((z0 + z1) * 0.5 / APART))
+		if not _lots.has(k):
+			_lots[k] = Stones.new()
+		(_lots[k] as Stones).lay(x0, x1, z0, z1, top, deep, tone, rng)
+
+	func build(parent: Node3D, title: String, mat: Material) -> void:
+		for k: Vector2i in _lots:
+			var mi := MeshInstance3D.new()
+			mi.name = "%s_%d_%d" % [title, k.x, k.y]
+			mi.mesh = (_lots[k] as Stones).mesh()
+			mi.material_override = mat
+			parent.add_child(mi)
 
 ## Big worn stones, gathered into one mesh.
 class Stones:
@@ -267,12 +286,12 @@ static func _granite_tone(rng: RandomNumberGenerator) -> Color:
 			return Color(g * 0.96, g * 0.99, g * 1.04)
 	return Color(g, g * 0.995, g * 0.98)
 
-static func _cope(st: Stones, x0: float, x1: float, z0: float, z1: float, top: Callable, rng: RandomNumberGenerator) -> void:
+static func _cope(st: Courses, x0: float, x1: float, z0: float, z1: float, top: Callable, rng: RandomNumberGenerator) -> void:
 	st.lay(x0, x1, z0, z1, top, COPE_T, _granite_tone(rng), rng)
 
 # A run of coping stones along a straight, level or sloping edge: from `a` to `b` (x, z)
 # along the face, `back` deep behind it (to the left of the way a to b runs).
-static func _cope_run(st: Stones, a: Vector2, b: Vector2, back: float, over: float, top: Callable, rng: RandomNumberGenerator) -> void:
+static func _cope_run(st: Courses, a: Vector2, b: Vector2, back: float, over: float, top: Callable, rng: RandomNumberGenerator) -> void:
 	var total := a.distance_to(b)
 	if total < 0.05:
 		return
@@ -296,7 +315,7 @@ static func _cope_run(st: Stones, a: Vector2, b: Vector2, back: float, over: flo
 
 # The square stone where two coped faces meet at `at`; `n1` and `n2` are the ways out of
 # the two faces.
-static func _cope_corner(st: Stones, at: Vector2, n1: Vector2, n2: Vector2, top: Callable, rng: RandomNumberGenerator) -> void:
+static func _cope_corner(st: Courses, at: Vector2, n1: Vector2, n2: Vector2, top: Callable, rng: RandomNumberGenerator) -> void:
 	var lo := Vector2.ZERO
 	var hi := Vector2.ZERO
 	for n: Vector2 in [n1, n2]:
@@ -311,7 +330,7 @@ static func _cope_corner(st: Stones, at: Vector2, n1: Vector2, n2: Vector2, top:
 	_cope(st, lo.x, hi.x, lo.y, hi.y, top, rng)
 
 # Coping all the way along a path of square corners (as _wall's `pts`).
-static func _cope_path(st: Stones, pts: PackedVector2Array, top: Callable, rng: RandomNumberGenerator, from_trim: float = 0.0, to_trim: float = 0.0) -> void:
+static func _cope_path(st: Courses, pts: PackedVector2Array, top: Callable, rng: RandomNumberGenerator, from_trim: float = 0.0, to_trim: float = 0.0) -> void:
 	var n := pts.size()
 	for i in n - 1:
 		var t := (pts[i + 1] - pts[i]).normalized()
@@ -338,7 +357,7 @@ static func build(parent: Node3D) -> void:
 	parent.add_child(root)
 	var walls := SurfaceTool.new()
 	walls.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var cope := Stones.new()
+	var cope := Courses.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1798
 	var f := face_z()
@@ -391,11 +410,7 @@ static func build(parent: Node3D) -> void:
 	wm.mesh = walls.commit()
 	wm.material_override = ashlar_mat()
 	root.add_child(wm)
-	var cm := MeshInstance3D.new()
-	cm.name = "Coping"
-	cm.mesh = cope.mesh()
-	cm.material_override = granite_mat()
-	root.add_child(cm)
+	cope.build(root, "Coping", granite_mat())
 	_slips(root)
 	_pier_shoulders(root)
 	# Rock armour tipped against the quay's end, where its face gives way to the strand.

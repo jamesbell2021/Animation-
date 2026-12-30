@@ -87,8 +87,8 @@ func _build() -> void:
 		var slab := Geo.box(up, Vector3(WIDTH + 0.4, 0.14, slab_len + 0.05), SLATE, Vector3(0.0, (WALL_H + 0.2 + ridge_y) * 0.5, side * half * 0.5))
 		# Courses of slates along the eaves, each lip facing down the slope: the texture
 		# is turned round on the far side.
-		var slate := Look.textured("slate", Color.WHITE, 1.0, 0.55, 1.4)
-		slate.uv1_scale = Vector3(1.0, 1.0, side)
+		var slate := Look.textured("slate", Color.WHITE, 1.0, 0.74, 1.0)
+		slate.uv1_scale.z *= side
 		slab.material_override = slate
 		slab.rotation.x = side * pitch
 		_slabs.append(slab)
@@ -110,7 +110,7 @@ func _build() -> void:
 	cope.material_override = Look.textured("rubble", Color(0.7, 0.7, 0.7), 0.8)
 	# A ridge of slate along the top, where the two pitches meet.
 	var ridge := Geo.box(up, Vector3(WIDTH + 0.42, 0.12, 0.26), SLATE, Vector3(0.0, ridge_y + 0.03, 0.0))
-	ridge.material_override = Look.textured("slate", Color(0.8, 0.8, 0.85), 0.5, 0.55)
+	ridge.material_override = Look.textured("slate", Color(0.8, 0.8, 0.85), 0.5, 0.74)
 	_chimney_top = Vector3(WIDTH * 0.5 - 0.35, ridge_y + 0.85, 0.0)
 	# The door, standing open into the room: five boards ledged and braced, painted blue.
 	_door = Node3D.new()
@@ -132,6 +132,7 @@ func _build() -> void:
 	d.bevelled("iron", Vector3(0.16, 0.03, 0.016), Vector3(0.36, 0.1, 0.055), Color(0.10, 0.10, 0.10), Basis.IDENTITY, 0.004)
 	d.finish(_door)
 	_window_mat = Look.glow_mat(WINDOW_DARK, 0.0)
+	HarbourProps.furnish(_window_mat)
 	_pane_mat = Look.glow_mat(Color.WHITE, 0.5)
 	for wx in [-1.45, 0.95]:
 		var w := Geo.box(up, Vector3(0.6, 0.55, 0.08), WINDOW_DARK, Vector3(wx, 1.45, -DEPTH * 0.5 - 0.03))
@@ -314,8 +315,8 @@ func _furnish() -> void:
 	_fire_light.omni_range = 3.2
 	_fire_light.light_energy = 0.8
 	_fire_light.position = Vector3(ix - 0.85, 0.5, 0.2)
-	_fire_light.shadow_enabled = false
 	add_child(_fire_light)
+	interior.lit_by(_fire_light, 1)
 	_fire_light.add_to_group("flicker_lights")
 	_room_light = OmniLight3D.new()
 	_room_light.light_color = Color(1.0, 0.78, 0.5)

@@ -66,20 +66,46 @@ func shade(where: Transform3D, size: Vector3) -> void:
 	p.transform = where
 	add_child(p)
 	_air.append(p)
+	# And no fog gets in.
+	if _no_fog == null:
+		_no_fog = FogMaterial.new()
+		_no_fog.density = -8.0
+		_no_fog.edge_fade = 0.02
+	var clear := FogVolume.new()
+	clear.shape = RenderingServer.FOG_VOLUME_SHAPE_BOX
+	clear.size = size
+	clear.transform = where
+	clear.material = _no_fog
+	add_child(clear)
 
-## The room's lamps throw shadows (and stay inside the walls) for anybody near enough to see.
+static var _no_fog: FogMaterial
+
+## The room's lamps throw shadows (and stay inside the walls) for anybody near enough to see:
+## a lamp that's only for the look of it, a fire in the hearth, from a graphics setting up.
 const SHADOWS_FROM := 22.0
+var _shown_at := -1
 var _lamps: Array[Light3D] = []
 
-func lit_by(lamp: Light3D) -> void:
+func lit_by(lamp: Light3D, quality: int = 0) -> void:
 	_lamps.append(lamp)
+	lamp.set_meta(&"from_quality", quality)
 
 func _daylight() -> void:
 	var cam := get_viewport().get_camera_3d()
 	var near := cam != null and cam.global_position.distance_squared_to(global_position) < SHADOWS_FROM * SHADOWS_FROM
 	for l in _lamps:
-		if is_instance_valid(l) and l.shadow_enabled != near:
-			l.shadow_enabled = near
+		if is_instance_valid(l):
+			l.shadow_enabled = near and Settings.quality >= int(l.get_meta(&"from_quality", 0))
+	if _shown_at != Settings.quality:
+		_shown_at = Settings.quality
+		# (A lamp in here draws whatever throws a shadow six times over: only the furniture
+		# does, and the cups and the blankets with it where there's a computer for it.)
+		for g in _things:
+			if is_instance_valid(g):
+				if not g.has_meta(&"casts"):
+					g.set_meta(&"casts", g.cast_shadow)
+				var casts: int = g.get_meta(&"casts")
+				g.cast_shadow = casts if _shown_at >= 2 or g.name == &"Beam" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var env := get_world_3d().environment
 	if env == null:
 		return

@@ -15,7 +15,7 @@ const BOAT_BEAM := 2.4
 const SIGN_PX := 64
 const SIGN_CAPS := 0.72
 ## Metres per repeat of each roof covering.
-const ROOF_TILE := {"slate": 1.15, "pantile": 1.3, "corrugated": 1.7}
+const ROOF_TILE := {"slate": 2.3, "pantile": 2.6, "corrugated": 1.7}
 ## Roofs are lit by the moon, the lamps and the beam, but not by a lantern down in the
 ## street (which throws no shadow, and shone up through the eaves on the edge of every slate).
 const ROOF_LAYER := 1 << 19
@@ -295,14 +295,13 @@ static func dressed() -> StandardMaterial3D:
 static func harl_mat(color: Color) -> StandardMaterial3D:
 	var key := "harl_" + color.to_html(false)
 	if not _shared.has(key):
-		# The harl texture is already near white: tint it to the colour asked for.
+		# Harl is already near white: tint it to the colour asked for.
 		var m := Look.textured("harl", Color(color.r / 0.83, color.g / 0.82, color.b / 0.78), 1.6, 0.95, 0.7)
 		# The vertices darken it where a wall is damp (white leaves it as painted).
 		m.vertex_color_use_as_albedo = true
 		m.vertex_color_is_srgb = true
 		# Roughcast is matt: no glitter off its pebbles under a lamp.
-		m.metallic_specular = 0.12
-		m.roughness = 1.0
+		m.metallic_specular = 0.25
 		_shared[key] = m
 	return _shared[key]
 
@@ -315,14 +314,15 @@ static func roof_mat(kind: String) -> StandardMaterial3D:
 	var m: StandardMaterial3D
 	match kind:
 		"pantile":
-			m = Look.textured("pantile", Color(1.15, 1.1, 1.1), 1.0, 0.82, 1.3)
+			m = Look.textured("pantile", Color(1.15, 1.12, 1.1), 1.0, 0.84, 1.2)
 		"corrugated":
 			m = Look.textured("corrugated", Color(1.5, 1.45, 1.4), 1.0, 0.6, 1.0)
-			m.metallic = 0.3
 		_:
-			m = Look.textured("slate", Color(1.0, 1.0, 1.04), 1.0, 0.5, 1.4)
+			m = Look.textured("slate", Color(1.0, 1.0, 1.04), 1.0, 0.74, 1.0)
 	m.uv1_triplanar = false
 	m.uv1_scale = Vector3.ONE
+	# (A whole roof of wet slates that happens to face the moon was a white sheet from above.)
+	m.metallic_specular = 0.3
 	# Each roof's own weathering comes from its vertices.
 	m.vertex_color_use_as_albedo = true
 	m.vertex_color_is_srgb = true
@@ -375,6 +375,13 @@ static func window_glow() -> ImageTexture:
 	var tex := ImageTexture.create_from_image(img)
 	_shared["window_glow"] = tex
 	return tex
+
+## Give a lit window that's a plain BoxMesh what shows through it.
+static func furnish(glass: StandardMaterial3D) -> void:
+	glass.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+	glass.emission_texture = window_glow()
+	# (Each of its faces has a third by a half of the picture, the other way up.)
+	glass.uv1_scale = Vector3(3.0, -2.0, 1.0)
 
 ## The dark of an open doorway.
 static func void_mat() -> StandardMaterial3D:
@@ -870,7 +877,7 @@ static func phone_box() -> Node3D:
 	light.light_color = Color(1.0, 0.9, 0.68)
 	light.light_energy = 0.0
 	light.omni_range = 3.5
-	light.shadow_enabled = false
+	Shades.may(light, 0.5, 0.05)
 	light.position = Vector3(0.0, 1.9, 0.0)
 	root.add_child(light)
 	_shape(root, [[Vector3(side + 0.04, 2.46, side + 0.04), Vector3(0.0, 1.23, 0.0)]])

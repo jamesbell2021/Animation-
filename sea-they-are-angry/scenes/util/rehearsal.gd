@@ -60,6 +60,7 @@ var _least := INF
 var _many := 1
 var _until := 0
 var _line: Callable
+var _lamp: OmniLight3D
 var _all := 1.0
 var _done := 0.0
 ## What the acts' things were made of, kept to the end of the sitting. (What's made in code
@@ -229,14 +230,18 @@ func effects(at: Vector3, sea: Vector3) -> Array[Callable]:
 func going_on() -> bool:
 	return _on
 
+# (Twice, where lamps have soft shadows: a thing near one that has is drawn another way.)
 func _drawn() -> bool:
-	beat = Engine.get_frames_drawn()
-	await RenderingServer.frame_post_draw
-	if not _on:
-		return false
-	if not is_instance_valid(_place) or not _place.is_inside_tree():
-		stop()
-		return false
+	for wide: float in ([0.0, 0.1] if Shades.soft else [0.0]):
+		if is_instance_valid(_lamp):
+			_lamp.light_size = wide
+		beat = Engine.get_frames_drawn()
+		await RenderingServer.frame_post_draw
+		if not _on:
+			return false
+		if not is_instance_valid(_place) or not _place.is_inside_tree():
+			stop()
+			return false
 	return true
 
 func _late() -> bool:
@@ -283,6 +288,15 @@ func _stand_back() -> void:
 	zs.sort()
 	var m := xs.size()
 	var middle := Vector3(xs[m / 2], 0.0, zs[m / 2])
+	# A lamp over the lot, too faint to see. A thing's drawn into a lamp's shadows in a way of
+	# its own, and lit by a lamp with soft ones in another: that's to be told as well, about
+	# every kind there is. (Which of the place's own lamps have them changes: Shades.)
+	_lamp = OmniLight3D.new()
+	_lamp.light_energy = 0.001
+	_lamp.shadow_enabled = true
+	_lamp.omni_range = 500.0
+	stage.add_child(_lamp)
+	_lamp.global_position = middle + Vector3(0.0, 40.0, 0.0)
 	var wide := maxf(maxf(xs[m * 19 / 20] - middle.x, middle.x - xs[m / 20]), maxf(zs[m * 19 / 20] - middle.z, middle.z - zs[m / 20]))
 	wide = clampf(wide, 20.0, 400.0)
 	for c: Camera3D in _place.find_children("*", "Camera3D", true, false):
