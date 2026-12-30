@@ -15,11 +15,20 @@ const float LAMP_ABOVE = 0.20;
 varying float f0;
 varying float moon;
 
+// (A shader whose stones stand up says how much of a light gets between them.)
+#ifndef SHADE_OF
+#define SHADE_OF(light) 1.0
+#endif
+
 // The engine's own (Lambert, and GGX for the shine), but for how bright the shine gets.
 void light() {
 	float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
 	float nv = max(dot(NORMAL, VIEW), 0.0001);
-	DIFFUSE_LIGHT += LIGHT_COLOR * (nl / PI) * ATTENUATION;
+	float much = ATTENUATION;
+	if (nl * much > 0.0005) {
+		much *= SHADE_OF(LIGHT);
+	}
+	DIFFUSE_LIGHT += LIGHT_COLOR * (nl / PI) * much;
 	vec3 half_way = VIEW + LIGHT;
 	half_way /= max(length(half_way), 0.0001);
 	float nh = clamp(dot(NORMAL, half_way), 0.0, 1.0);
@@ -30,7 +39,7 @@ void light() {
 	float g = 0.5 / max(mix(2.0 * nl * nv, nl + nv, a), 0.0001);
 	float away = 1.0 - lh;
 	float f = f0 + (clamp(16.5 * f0, 0.0, 1.0) - f0) * away * away * away * away * away;
-	vec3 shine = LIGHT_COLOR * (nl * d * g * f) * ATTENUATION * SPECULAR_AMOUNT;
+	vec3 shine = LIGHT_COLOR * (nl * d * g * f) * much * SPECULAR_AMOUNT;
 	if (LIGHT_IS_DIRECTIONAL) {
 		shine *= moon;
 		shine /= 1.0 + max(shine.r, max(shine.g, shine.b)) / moon_most;

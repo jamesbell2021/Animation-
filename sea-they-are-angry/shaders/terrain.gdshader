@@ -46,6 +46,12 @@ uniform float washed = 0.0;
 uniform sampler2D foam_tex : filter_linear_mipmap, repeat_enable;
 // How wet the night is (Look.soak).
 global uniform float wet;
+// How much stands up out of the ground (Settings; see stands.gdshaderinc): 0 none.
+global uniform float relief;
+// How deep it is between the pebbles, and the clods, and how far off it still shows (m).
+uniform float shingle_deep = 0.045;
+uniform float dirt_deep = 0.03;
+const float RELIEF_FAR = 20.0;
 
 #include "res://shaders/waves.gdshaderinc"
 
@@ -74,14 +80,37 @@ float vnoise(vec2 p) {
 
 // One layer laid on from above: its colour over its average, which way it faces, and how
 // open, how rough and how high it is there.
-void from_above(sampler2D albedo, sampler2D relief, sampler2D orh, vec3 mean_colour, vec2 uv, vec2 dx, vec2 dy, vec3 n, out vec3 colour, out vec3 faces, out vec3 stuff) {
+void from_above(sampler2D albedo, sampler2D slopes, sampler2D orh, vec3 mean_colour, vec2 uv, vec2 dx, vec2 dy, vec3 n, out vec3 colour, out vec3 faces, out vec3 stuff) {
 	colour = textureGrad(albedo, uv, dx, dy).rgb / mean_colour;
 	stuff = textureGrad(orh, uv, dx, dy).rgb;
 	// X and Y only: a normal map is kept as two channels. Z is rebuilt.
-	vec2 xy = textureGrad(relief, uv, dx, dy).xy * 2.0 - 1.0;
+	vec2 xy = textureGrad(slopes, uv, dx, dy).xy * 2.0 - 1.0;
 	float z = sqrt(max(0.0, 1.0 - dot(xy, xy)));
 	xy *= bump;
 	faces = normalize(vec3(xy.x + n.x, z * n.y, -xy.y + n.z));
+}
+
+// How far down the eye's line goes before there's something in its way: 0 at the highest
+// crowns, 1 at the bottom of the deepest hollow. `run`: how far across the picture it goes on
+// its way there.
+float down_to(sampler2D orh, vec2 uv, vec2 dx, vec2 dy, vec2 run, float steps) {
+	vec2 size = vec2(textureSize(orh, 0));
+	vec2 sx = dx * size;
+	vec2 sy = dy * size;
+	float copy = max(0.25 * log2(max(dot(sx, sx) * dot(sy, sy), 1e-12)), 0.0);
+	float stride = 1.0 / steps;
+	float down = 0.0;
+	float over = 1.0 - textureLod(orh, uv, copy).b;
+	float was = over;
+	for (int i = 0; i < 14; i++) {
+		if (over <= 0.0 || down >= 1.0) {
+			break;
+		}
+		was = over;
+		down += stride;
+		over = 1.0 - down - textureLod(orh, uv + run * down, copy).b;
+	}
+	return down > 0.0 ? down - stride * (1.0 - clamp(was / max(was - over, 1e-4), 0.0, 1.0)) : 0.0;
 }
 
 // The rock from one of its three sides.
@@ -117,6 +146,25 @@ void fragment() {
 	vec2 top = wpos.xz;
 	vec2 tdx = dFdx(top);
 	vec2 tdy = dFdy(top);
+	// Pebbles and clods, near to, stand up and hide what's behind them.
+	float hollow = 1.0;
+	float off = length(VERTEX);
+	if (relief > 0.5 && off < RELIEF_FAR && max(w.y, w.z) > 0.3) {
+		vec3 eye = (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz;
+		float much = (1.0 - smoothstep(RELIEF_FAR * 0.5, RELIEF_FAR, off)) * smoothstep(0.3, 0.6, max(w.y, w.z));
+		vec2 line = -eye.xz / max(dot(eye, n), 0.24) * much;
+		float steps = ceil(mix(14.0, 5.0, smoothstep(0.2, 0.9, eye.y)));
+		float down;
+		if (w.z >= w.y) {
+			line *= shingle_deep;
+			down = down_to(shingle_orh, top / shingle_tile, tdx / shingle_tile, tdy / shingle_tile, line / shingle_tile, steps);
+		} else {
+			line *= dirt_deep;
+			down = down_to(dirt_orh, top / dirt_tile, tdx / dirt_tile, tdy / dirt_tile, line / dirt_tile, steps);
+		}
+		top += line * down;
+		hollow = mix(1.0, mix(1.0, 0.45, smoothstep(0.4, 0.95, down)), much);
+	}
 	vec3 ga = vec3(1.0);
 	vec3 da = vec3(1.0);
 	vec3 sa = vec3(1.0);
@@ -224,7 +272,7 @@ void fragment() {
 		soak = max(soak, reach * w_rock);
 		soak = max(soak, (1.0 - smoothstep(0.1, 0.4, up)) * w_shingle * 0.8);
 	}
-	vec3 look = clamp(paint * det, vec3(0.0), vec3(1.0));
+	vec3 look = clamp(paint * det * hollow, vec3(0.0), vec3(1.0));
 	float white = 0.0;
 	float film = 0.0;
 	if (washed > 0.5) {

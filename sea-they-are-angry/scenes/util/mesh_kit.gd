@@ -98,6 +98,16 @@ static func surface(key: String) -> StandardMaterial3D:
 	_surf[key] = m
 	return m
 
+## What's laid in courses with joints between: drawn standing out of the wall
+## (Look.standing), for what stays as it's built.
+const STANDS := {"stone": "rubble", "brick": "brick", "slate": "slate"}
+static var _stood := {}
+
+static func standing(key: String) -> ShaderMaterial:
+	if not _stood.has(key):
+		_stood[key] = Look.standing(surface(key), STANDS[key])
+	return _stood[key]
+
 ## A material of its own like the shared one, for something that changes as it's hurt.
 static func own(key: String) -> StandardMaterial3D:
 	return Look.another(surface(key))
@@ -363,7 +373,9 @@ func cushion(key: String, size: Vector3, pos: Vector3, col: Color, basis: Basis 
 func finish(parent: Node3D, mats: Dictionary = {}, shadows: bool = true) -> Dictionary:
 	var all := mats.duplicate()
 	for key: String in _tools:
-		if not all.has(key) and SURFACES.has(key):
+		if not all.has(key) and STANDS.has(key):
+			all[key] = standing(key)
+		elif not all.has(key) and SURFACES.has(key):
 			all[key] = surface(key)
 		elif not all.has(key) and SOFT.has(key):
 			all[key] = soft(key)

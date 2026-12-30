@@ -408,7 +408,7 @@ static func build(parent: Node3D) -> void:
 	var wm := MeshInstance3D.new()
 	wm.name = "Walls"
 	wm.mesh = walls.commit()
-	wm.material_override = ashlar_mat()
+	wm.material_override = Look.standing(ashlar_mat(), "ashlar")
 	root.add_child(wm)
 	cope.build(root, "Coping", granite_mat())
 	_slips(root)

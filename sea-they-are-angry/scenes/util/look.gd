@@ -103,6 +103,40 @@ static func soak(wet: float) -> void:
 static func soaked() -> float:
 	return _soaked
 
+## How much stands up out of streets, walls, roofs and beaches (shaders/stands.gdshaderinc):
+## 0 nothing, it's all flat; 1 the stones; 2 the stones, and the shade they throw on each
+## other. Settings says, by the quality of the picture.
+static var raised := 2
+static func raise(how_much: int) -> void:
+	raised = how_much
+	RenderingServer.global_shader_parameter_set("relief", float(how_much))
+
+## How far each surface's joints are cut back into it (m), where it's drawn standing out.
+const DEEP := {"rubble": 0.034, "ashlar": 0.022, "brick": 0.014, "slate": 0.022, "pantile": 0.055, "blocks": 0.022}
+
+## The surface `m` (one of textured()'s, of this `kind`) with its stones standing out of the
+## wall: shaders/stone_wall.gdshader. For what stays as it's built; the vertices tint it.
+static func standing(m: StandardMaterial3D, kind: String) -> ShaderMaterial:
+	var o := ShaderMaterial.new()
+	o.shader = load("res://shaders/stone_wall.gdshader")
+	for what: String in ["albedo", "normal", "orh"]:
+		o.set_shader_parameter(what + "_tex", scan(kind, what))
+	o.set_shader_parameter("albedo_tex", m.albedo_texture)
+	var c := m.albedo_color.srgb_to_linear()
+	o.set_shader_parameter("tint", Vector3(c.r, c.g, c.b))
+	o.set_shader_parameter("repeats", m.uv1_scale.x)
+	o.set_shader_parameter("by_uv", not m.uv1_triplanar)
+	var dry := m.roughness
+	for e: Array in _rained:
+		if (e[0] as WeakRef).get_ref() == m:
+			dry /= float(e[2])
+	o.set_shader_parameter("rough", dry)
+	o.set_shader_parameter("keeps", float(KEEPS.get(kind, 1.0)))
+	o.set_shader_parameter("bump", m.normal_scale)
+	o.set_shader_parameter("shines", m.metallic_specular)
+	o.set_shader_parameter("deep", float(DEEP.get(kind, 0.0)))
+	return o
+
 ## One of its own like `m`, as wet as it is and out in the same weather.
 static func another(m: StandardMaterial3D) -> StandardMaterial3D:
 	var o := m.duplicate() as StandardMaterial3D

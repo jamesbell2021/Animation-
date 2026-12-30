@@ -68,6 +68,10 @@ wet={
 "type": "float",
 "value": 0.35
 }
+relief={
+"type": "float",
+"value": 2.0
+}
 sea_t={
 "type": "float",
 "value": 0.0

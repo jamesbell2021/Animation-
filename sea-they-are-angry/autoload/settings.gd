@@ -275,6 +275,8 @@ func apply_graphics() -> void:
 	# (Across the picture, and into it: how fine a shaft of light through it can be.)
 	RenderingServer.environment_set_volumetric_fog_volume_size([48, 64, 96][quality], [32, 64, 64][quality])
 	RenderingServer.environment_set_volumetric_fog_filter_active(not low)
+	# Whether stones stand up out of the street, and shade each other.
+	Look.raise(quality)
 	if is_instance_valid(env):
 		env.ssao_enabled = quality >= 1
 		env.ssr_enabled = quality >= 2

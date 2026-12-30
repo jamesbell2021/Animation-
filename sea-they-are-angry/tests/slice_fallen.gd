@@ -152,7 +152,10 @@ func _cut_short(main: Node, p: Player) -> void:
 		var was := Vector3.INF
 		for i in 700:
 			await physics_frame
-			var c := p.rig.ragdoll_centre() if p.rig.is_limp() else Vector3.INF
+			# (As it's about to be drawn. The ground shoves a part of a body out of it, half a metre
+			# in a step now and then, and Limp puts it back before anybody sees: _hold_root.)
+			await process_frame
+			var c := p.rig.bone_position("hips") if p.rig.is_limp() else Vector3.INF
 			if p._under > 0.0:
 				# (And a wave throws them up: that one step's meant.)
 				wet += 1
@@ -164,7 +167,7 @@ func _cut_short(main: Node, p: Player) -> void:
 				break
 		await _wait(30)
 		# (On ground a keeper can walk on, that is: it may be over their ankles.)
-		check(wet > 40 and not p.rig.is_ragdoll() and Terrain.walkable(p.global_position.x, p.global_position.z) and _stands(p) and dry < 0.4,
+		check(wet > 40 and not p.rig.is_ragdoll() and Terrain.walkable(p.global_position.x, p.global_position.z) and _stands(p) and dry < 0.3,
 			"knocked off %s (%.0f, %.0f) into the sea, it has them %.1f s, throws them back, and they get up at (%.0f, %.1f, %.0f) (%.2f m in a frame at most)" % [off[2], stand.x, stand.z, wet / 60.0, p.global_position.x, p.global_position.y, p.global_position.z, dry])
 	# Gone down on a ladder, and got up: at the foot of it, or wherever they fell; not on it.
 	p.global_position = Vector3(45.0, Terrain.height_at(45.0, 3.0), 3.0)

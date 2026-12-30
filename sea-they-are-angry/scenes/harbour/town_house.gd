@@ -337,7 +337,8 @@ func _rooflight(b: HarbourProps.Batch, x: float, hd: float, on: bool) -> void:
 # The margins round an opening `w` wide from `low` to `high`: a jamb each side and a
 # lintel over, painted in the house's trim or left as dressed stone.
 func _margins_round(b: HarbourProps.Batch, x: float, low: float, high: float, w: float) -> void:
-	var key := "paint" if _margins else "dressed"
+	# (Painted, it's still stone under the paint.)
+	var key := "dressed"
 	var col := _trim if _margins else SILL_STONE
 	for sx: float in [-1.0, 1.0]:
 		b.box(key, Vector3(MARGIN_W, high - low, MARGIN_OUT), Vector3(x + sx * (w + MARGIN_W) * 0.5, (low + high) * 0.5, MARGIN_OUT * 0.5), col)
@@ -395,7 +396,7 @@ func _door(b: HarbourProps.Batch, x: float, fanlight: bool = true) -> void:
 # Corner stones up each corner of the walls, long and short by turns, and a course
 # of the same under the eaves, front and back.
 func _quoins(b: HarbourProps.Batch, hw: float, hd: float) -> void:
-	var key := "paint" if _margins else "dressed"
+	var key := "dressed"
 	var col := _trim if _margins else SILL_STONE.darkened(0.06)
 	var n := int((size.y - PLINTH - 0.16) / QUOIN.y)
 	for sx: float in [-1.0, 1.0]:

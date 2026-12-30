@@ -28,9 +28,15 @@ const SLOPE_LIFT := 0.03
 const EDGE := HarbourMap.QUAY_Z - 0.24
 ## Setts dissolve, stone by stone, where their cover falls toward this.
 const SCISSOR := 0.33
+## How deep the joints go under the stones' crowns, against a repeat of each picture
+## (shaders/stands.gdshaderinc): four or five centimetres between setts, less than two
+## between flags.
+const DEEP := {"setts": 0.045 / SETT_TILE, "flags": 0.018 / FLAG_TILE, "blocks": 0.022 / BLOCK_TILE}
 ## Vertex colours are half the tint (so a tint can lighten as well as darken).
 const HALF := 0.5
 const KERB_W := 0.16
+## The line of long stones where the setts' courses turn.
+const BORDER_W := 0.24
 const STEP_RUN := 0.2
 const PARAPET_H := 0.95
 
@@ -88,14 +94,15 @@ class Sheet:
 	var _uv := PackedVector2Array()
 	var _i := PackedInt32Array()
 
-	## Add a point; returns its number. `along` is the way its texture's U runs.
-	func point(p: Vector3, uv: Vector2, col: Color, up: Vector3 = Vector3.UP, along: Vector3 = Vector3.RIGHT) -> int:
+	## Add a point; returns its number. `along` is the way its texture's U runs; `hand` is -1
+	## where its V runs the other way round from the rest.
+	func point(p: Vector3, uv: Vector2, col: Color, up: Vector3 = Vector3.UP, along: Vector3 = Vector3.RIGHT, hand: float = 1.0) -> int:
 		_v.append(p)
 		_n.append(up)
 		_t.append(along.x)
 		_t.append(along.y)
 		_t.append(along.z)
-		_t.append(1.0)
+		_t.append(hand)
 		_c.append(col)
 		_uv.append(uv)
 		return _v.size() - 1
@@ -274,6 +281,7 @@ static func _stone_mat(kind: String, roughness: float, bump: float, hold: float 
 	m.set_shader_parameter("bump", bump)
 	m.set_shader_parameter("dry_rough", roughness / Look.ROUGH)
 	m.set_shader_parameter("hold", hold)
+	m.set_shader_parameter("deep", float(DEEP.get(kind, 0.0)))
 	m.set_shader_parameter("foam_tex", Look.mipped("res://art/textures/sea_foam.png"))
 	_made[kind] = m
 	return m
@@ -283,6 +291,8 @@ static func _stone_mat(kind: String, roughness: float, bump: float, hold: float 
 static func sett_mat() -> ShaderMaterial:
 	var m := _stone_mat("setts", 0.86, 1.0)
 	m.set_shader_parameter("scissor", SCISSOR)
+	# (Worn round, not much of them stands as high as their crowns.)
+	m.set_shader_parameter("usual", 0.44)
 	return m
 
 ## Big worn flagstones for the pavements.
@@ -328,7 +338,7 @@ static func lay(parent: Node3D) -> void:
 	var blocks := Sheet.new()
 	var stains := Sheet.new()
 	var wet := Sheet.new()
-	_lay_setts(setts)
+	_lay_setts(setts, blocks)
 	_lay_pavements(flags, blocks, stains)
 	_lay_pier(blocks)
 	_lay_wear(stains)
@@ -339,9 +349,16 @@ static func lay(parent: Node3D) -> void:
 	root.add_child(stains.commit("Stains", _stain_mat()))
 	root.add_child(wet.commit("Wet", _wet_mat()))
 
+# Whether the setts' courses are turned to run across the wynds (between the front row's
+# houses) and the back lanes, at a z.
+static func _turned(z: float) -> bool:
+	return (z < -1.5 and z > -7.5) or z < -13.6
+
 # Setts over the whole town but under its roofs. Their courses run across the way the
-# carts go: up and down the quay and the street behind it, across the wynds and lanes.
-static func _lay_setts(sheet: Sheet) -> void:
+# carts go: up and down the quay and the street behind it, across the wynds and lanes. Where
+# the one meets the other there's a line of long stones, as a mason lays them, so that no
+# sett is cut through.
+static func _lay_setts(sheet: Sheet, blocks: Sheet) -> void:
 	var x0 := -38.2
 	var z0 := -21.9
 	var nx := ceili((38.6 - x0) / CELL)
@@ -360,9 +377,10 @@ static func _lay_setts(sheet: Sheet) -> void:
 	for j in nz:
 		var zc := z0 + dz * (float(j) + 0.5)
 		var up := _up(zc)
-		# Across the wynds (between the front row's houses) and the back lanes.
-		var turned := (zc < -1.5 and zc > -7.5) or zc < -13.6
+		var turned := _turned(zc)
 		var along := Vector3.RIGHT if turned else Vector3.BACK
+		if j > 0 and turned != _turned(zc - dz):
+			_border(blocks, x0, dx, nx, zc - dz * 0.5, dz)
 		for i in nx:
 			var a := j * (nx + 1) + i
 			var b := a + 1
@@ -378,6 +396,34 @@ static func _lay_setts(sheet: Sheet) -> void:
 				var uv := Vector2(p.x, p.z) / SETT_TILE if turned else Vector2(p.z, -p.x) / SETT_TILE
 				ids.append(sheet.point(p, uv, tint[k], up, along))
 			sheet.quad(ids[0], ids[1], ids[2], ids[3])
+
+# The line of long stones along z, wherever there are whole setts on both sides of it.
+static func _border(blocks: Sheet, x0: float, dx: float, nx: int, z: float, dz: float) -> void:
+	var from := -1
+	for i in nx + 1:
+		var paved := false
+		if i < nx:
+			paved = true
+			var x := x0 + dx * (float(i) + 0.5)
+			for side: float in [-0.5, 0.5]:
+				paved = paved and not _under_roof(x, z + dz * side) and sett_cover(x, z + dz * side) > 0.6
+		if paved and from < 0:
+			from = i
+		elif not paved and from >= 0:
+			# (On under the walls at each end: it's the walls that end it.)
+			var a := x0 + dx * float(from) - 0.3
+			var n := i - from + 1
+			var step := (dx * float(i - from) + 0.6) / float(n)
+			var v0 := (float(from % 7) + 0.3) / 7.0
+			var ids := PackedInt32Array()
+			for k in n + 1:
+				var x := a + step * float(k)
+				var g := 0.95 + _noise.get_noise_2d(x * 3.0, z * 3.0 + 20.0) * 0.2
+				for e: float in [0.0, 1.0]:
+					ids.append(blocks.point(_at(Vector2(x, z + (e - 0.5) * BORDER_W), SETT_LIFT + 0.004), Vector2(x / BLOCK_TILE, v0 + e * BORDER_W / BLOCK_TILE), _pack(Color(g, g, g * 0.97)), _up(z)))
+			for k in n:
+				blocks.quad(ids[k * 2], ids[k * 2 + 2], ids[k * 2 + 3], ids[k * 2 + 1])
+			from = -1
 
 # A rectangle of ground, cut into cells of about `cell` and laid `lift` over the terrain.
 # `tint` gives the colour at (x, z); `slide` shifts the texture.
@@ -406,6 +452,8 @@ static func _kerb(sheet: Sheet, a: Vector2, b: Vector2, side: Vector2, course: i
 	var dir := (b - a) / total
 	var along := Vector3(dir.x, 0.0, dir.y)
 	var out := Vector3(side.x, 0.0, side.y)
+	# (Which way round the picture goes on: its rows run out from the wall, and down the face.)
+	var hand := -signf(Vector3.UP.cross(along).dot(out))
 	var v0 := (float(course % 7) + 0.3) / 7.0
 	var v1 := v0 + KERB_W / BLOCK_TILE
 	var slide := float(course) * 0.37
@@ -417,15 +465,15 @@ static func _kerb(sheet: Sheet, a: Vector2, b: Vector2, side: Vector2, course: i
 		var g := 1.3 + _noise.get_noise_2d(p.x * 3.0, p.y * 3.0 + 50.0) * 0.2
 		var top := _pack(Color(g, g, g * 0.98))
 		var face := _pack(Color(g, g, g) * 0.7)
-		var i0 := sheet.point(_at(p, KERB_LIFT), Vector2(u0, v0), top, Vector3.UP, along)
-		var i1 := sheet.point(_at(q, KERB_LIFT), Vector2(u1, v0), top, Vector3.UP, along)
-		var i2 := sheet.point(_at(q + side * KERB_W, KERB_LIFT), Vector2(u1, v1), top, Vector3.UP, along)
-		var i3 := sheet.point(_at(p + side * KERB_W, KERB_LIFT), Vector2(u0, v1), top, Vector3.UP, along)
+		var i0 := sheet.point(_at(p, KERB_LIFT), Vector2(u0, v0), top, Vector3.UP, along, hand)
+		var i1 := sheet.point(_at(q, KERB_LIFT), Vector2(u1, v0), top, Vector3.UP, along, hand)
+		var i2 := sheet.point(_at(q + side * KERB_W, KERB_LIFT), Vector2(u1, v1), top, Vector3.UP, along, hand)
+		var i3 := sheet.point(_at(p + side * KERB_W, KERB_LIFT), Vector2(u0, v1), top, Vector3.UP, along, hand)
 		sheet.quad(i0, i1, i2, i3)
-		var j0 := sheet.point(_at(p + side * KERB_W, KERB_LIFT), Vector2(u0, v0), face, out, along)
-		var j1 := sheet.point(_at(q + side * KERB_W, KERB_LIFT), Vector2(u1, v0), face, out, along)
-		var j2 := sheet.point(_at(q + side * KERB_W, 0.0), Vector2(u1, v1), face, out, along)
-		var j3 := sheet.point(_at(p + side * KERB_W, 0.0), Vector2(u0, v1), face, out, along)
+		var j0 := sheet.point(_at(p + side * KERB_W, KERB_LIFT), Vector2(u0, v0), face, out, along, hand)
+		var j1 := sheet.point(_at(q + side * KERB_W, KERB_LIFT), Vector2(u1, v0), face, out, along, hand)
+		var j2 := sheet.point(_at(q + side * KERB_W, 0.0), Vector2(u1, v1), face, out, along, hand)
+		var j3 := sheet.point(_at(p + side * KERB_W, 0.0), Vector2(u0, v1), face, out, along, hand)
 		sheet.quad(j0, j1, j2, j3, out)
 
 # The pavements: flags from each row's house fronts out to a kerb, the kerb returned to

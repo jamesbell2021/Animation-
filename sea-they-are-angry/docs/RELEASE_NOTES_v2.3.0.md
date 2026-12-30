@@ -9,6 +9,9 @@ a tape.
 
 - **Every stone, slate, plank, street and cliff** is made from scans of the real thing, with
   its own relief and its own roughness. They used to be painted.
+- **The cobbles stand up.** Every one's worn round, hides the gap behind it and shades the next,
+  and water lies between them. So do the stones in the kirk's walls and the quay's, the slates
+  and tiles, and the pebbles on the beach. (With Graphics on Low they lie flat, for speed.)
 - **The wet's real too.** At night the setts, the slates and the iron shine under a lamp, the
   rock glistens, and water lies in the joints and in the ruts. Roughcast and timber hardly
   change, as they wouldn't.

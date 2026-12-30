@@ -80,6 +80,8 @@ func _go() -> void:
 	var once: Dictionary = baked.made.duplicate()
 	check(once.has("ground_rock") and once.has("ground_harbour") and once.has("grass"), "%d things to keep for a build" % once.size())
 	baked.made.clear()
+	# (These are remembered from one place to the next.)
+	load("res://scenes/util/shadow_body.gd")._shapes.clear()
 	await _open(ROCK, ROCK)
 	await _open(TOWN, TOWN)
 	var other: Array = once.keys().filter(func(k: String) -> bool: return not baked.made.has(k) or not bake._same(once[k], baked.made[k]))

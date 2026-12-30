@@ -411,11 +411,26 @@ def setts():
         hh = proud + np.clip(hh, -0.5, 0.3) * 0.55 - (u * tip[0] - v * tip[1]) * 1.6
         hold = 0.37 + 0.63 * float(np.clip(0.55 * rng.random() + 0.9 * (deep * 0.5 + 0.25), 0.0, 1.0))
         lay.put(int(round(cy - h * 0.5)) - mar, int(round(cx - w * 0.5)) - mar, np.clip(k * 1.25 - 0.12, 0, 1), c, t, r, hh, hold)
-    finish("setts", lay, 14.0, 0.75, 0.09, 6.0)
+    low = crowned(lay.top, 26, 1.0) * lay.top
+    lay.h -= low * 0.44
+    # (Smoothest at the shoulders, where the wheels ran.)
+    lay.t *= (1.0 - 0.6 * low)[..., None]
+    finish("setts", lay, 14.0, 0.75, 0.09, 6.0, soft=2.0)
 
 
-def finish(kind, lay, step, shade, spread, near, wear=None):
-    """The laid tile's shade, slopes and pictures. `step`: how steep its edges stand."""
+def crowned(top, over, much):
+    """Each stone's crown worn round, as a century of boots and cartwheels leaves it: how
+    much lower it lies than its middle, 0 there and `much` at its edge. `over`: how many
+    points in from the edge the fall begins."""
+    from scipy import ndimage as nd
+    into = nd.distance_transform_edt(np.pad(top > 0.5, over * 2, mode="wrap"))[over * 2:-over * 2, over * 2:-over * 2]
+    fall = (1.0 - np.clip(into / over, 0.0, 1.0)) ** 2.4
+    return blur(fall.astype(np.float32), 2.5) * much
+
+
+def finish(kind, lay, step, shade, spread, near, wear=None, soft=0.8):
+    """The laid tile's shade, slopes and pictures. `step`: how steep its edges stand;
+    `soft`: how far (points) its heights are smoothed, for what looks along them."""
     h = blur(lay.h, 0.8)
     sky = hollow(h, near, 1.5) * hollow(h, near * 2.5, 0.8)
     c = lay.c * (1.0 - shade + shade * sky)[..., None]
@@ -428,7 +443,7 @@ def finish(kind, lay, step, shade, spread, near, wear=None):
     far, idx = nd.distance_transform_edt(np.pad(lay.top < 0.1, 40, mode="wrap"), return_indices=True)
     hold = np.pad(lay.hold, 40, mode="wrap")[idx[0], idx[1]][40:-40, 40:-40]
     rough = rough85(lay.r + (1.0 - lay.top) * 0.35, spread)
-    save(kind, c, t, hold if kind == "setts" else sky, rough, h)
+    save(kind, c, t, hold if kind == "setts" else sky, rough, blur(lay.h, soft))
 
 
 def faces(kind, n, rows, per_row, seed, metres, src, palette, joint, vary=0.24, shift=None, chips=0.35, proud=0.5, grain=1.0,

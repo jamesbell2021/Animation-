@@ -23,6 +23,30 @@ func _wait(frames: int) -> void:
 		await physics_frame
 		await process_frame
 
+# The street's stones stand up out of it, and the walls' out of them: each surface says how
+# deep its joints go, and the cobbles' own picture has crowns and joints in it.
+func _stones(main: Node) -> void:
+	var paving: Node = main.find_child("Paving", true, false)
+	var deep := {}
+	for n: Array in [["Setts", Paving.SETT_TILE], ["Flags", Paving.FLAG_TILE], ["Blocks", Paving.BLOCK_TILE]]:
+		var m := (paving.get_node(String(n[0])) as MeshInstance3D).material_override as ShaderMaterial
+		deep[n[0]] = roundi(float(m.get_shader_parameter("deep")) * float(n[1]) * 1000.0)
+	check(int(deep["Setts"]) >= 35 and int(deep["Flags"]) >= 10 and int(deep["Blocks"]) >= 10, "the paving stands up out of its joints (mm): %s" % [deep])
+	var high := Image.load_from_file(ProjectSettings.globalize_path(Look.SCAN % ["setts", "orh"]))
+	var joints := 0
+	var crowns := 0
+	for i in 4096:
+		var h := high.get_pixel((i * 389) % high.get_width(), (i * 757 + i / 61) % high.get_height()).b
+		joints += int(h < 0.25)
+		crowns += int(h > 0.65)
+	check(joints > 600 and crowns > 800, "and every cobble has a crown, with a joint round it (%d%% low, %d%% high)" % [joints * 100 / 4096, crowns * 100 / 4096])
+	var walls := {}
+	for key: String in ["stone", "roof_slate", "roof_pantile"]:
+		var m := HarbourProps.mat_for(key) as ShaderMaterial
+		if m != null and m.get_shader_parameter("albedo_tex") != null and float(m.get_shader_parameter("repeats")) > 0.0:
+			walls[key] = roundi(float(m.get_shader_parameter("deep")) * 1000.0)
+	check(walls.size() == 3 and walls.values().min() >= 15, "so do the walls and the roofs (mm): %s" % [walls])
+
 func _go() -> void:
 	if FileAccess.file_exists("user://run.json"):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://run.json"))
@@ -57,6 +81,7 @@ func _go() -> void:
 	check(Terrain.walkable(-20.0, 2.0) and Terrain.walkable(0.0, 20.0) and not Terrain.walkable(-8.0, 12.0) and not Terrain.walkable(-20.0, 6.2),
 		"the quay and the pier can be walked; the basin and the quay's lip can't")
 	check(Terrain.height_at(-15.0, 17.5) < Terrain.SEA_LEVEL - 1.0 and Terrain.height_at(-15.0, 6.5) > 1.0, "a slip runs from the quay down under the water")
+	_stones(main)
 	var way := Nav.route_to_light(HarbourMap.landing_point(0, 0.0))
 	var keeps := true
 	for q in way:

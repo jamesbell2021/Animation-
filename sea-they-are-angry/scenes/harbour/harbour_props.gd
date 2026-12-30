@@ -236,7 +236,7 @@ static func mat_for(key: String) -> Material:
 		"wood":
 			return timber()
 		"stone":
-			return rubble()
+			return _standing("stone", rubble(), "rubble")
 		"dressed":
 			return dressed()
 		"granite":
@@ -254,8 +254,15 @@ static func mat_for(key: String) -> Material:
 		"deck":
 			return BoatKit.deck_mat()
 	if key.begins_with("roof_"):
-		return roof_mat(key.trim_prefix("roof_"))
+		var kind := key.trim_prefix("roof_")
+		return _standing(key, roof_mat(kind), kind) if Look.DEEP.has(kind) else roof_mat(kind) as Material
 	return paint()
+
+# A shared surface with its stones standing out of it (Look.standing).
+static func _standing(key: String, m: StandardMaterial3D, kind: String) -> ShaderMaterial:
+	if not _shared.has(key + "_standing"):
+		_shared[key + "_standing"] = Look.standing(m, kind)
+	return _shared[key + "_standing"]
 
 ## Flat paint, the colour from the vertices.
 static func paint() -> StandardMaterial3D:
@@ -1069,7 +1076,8 @@ static func winch() -> Node3D:
 	_shape(root, [[Vector3(1.1, 0.95, 1.3), Vector3(0.0, 0.475, 0.0)]])
 	return root
 
-## An old iron anchor laid up on a stone plinth as a monument, 2.2 m in the shank.
+## An old iron anchor laid up on a stone plinth, 2.2 m in the shank, for the Guiding Star
+## (docs/STORY.md).
 static func anchor() -> Node3D:
 	var root := _root("Anchor")
 	var b := Batch.new()
@@ -1087,7 +1095,19 @@ static func anchor() -> Node3D:
 	stones.mesh = st.mesh()
 	stones.material_override = QuayWorks.granite_mat()
 	root.add_child(stones)
-	b.box("iron", Vector3(0.5, 0.2, 0.02), Vector3(0.0, plinth * 0.55, 0.955), Color(0.5, 0.4, 0.18))
+	# Her plate: cast brass, the raised parts kept bright by hands and the ground gone dark.
+	var bright := Color(0.56, 0.42, 0.17)
+	var plate := Vector3(0.0, 0.212, 0.956)
+	b.box("iron", Vector3(0.70, 0.18, 0.016), plate, Color(0.13, 0.10, 0.06))
+	for s: float in [-1.0, 1.0]:
+		b.box("iron", Vector3(0.70, 0.012, 0.024), plate + Vector3(0.0, 0.084 * s, 0.0), bright)
+		b.box("iron", Vector3(0.012, 0.18, 0.024), plate + Vector3(0.344 * s, 0.0, 0.0), bright)
+		for t: float in [-1.0, 1.0]:
+			b.ball("iron", Vector3(0.009, 0.009, 0.006), plate + Vector3(0.322 * s, 0.062 * t, 0.009), bright, 6, 4)
+	for line: Array in [["GUIDING STAR  K 214", 0.56, 0.046, 0.030], ["3 NOVEMBER 1971", 0.40, 0.032, -0.038]]:
+		var says := lettering(line[0], line[1], line[2], bright.lightened(0.25))
+		says.position = plate + Vector3(0.0, line[3], 0.0085)
+		root.add_child(says)
 	# She lies on her stock, one fluke dug in and the other in the air: the shank (the
 	# frame's Y) runs from the crown down to the ring, the arms are along the frame's X.
 	var tilt := deg_to_rad(22.0)

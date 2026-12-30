@@ -104,6 +104,7 @@ func _go() -> void:
 	St.scale_idx = 0
 	St.apply_graphics()
 	check(not main._env.ssao_enabled and not main._env.ssr_enabled and main._sun.directional_shadow_max_distance < 50.0, "low: no ambient shadows or reflections, short sun shadows")
+	check(Look.raised == 0, "and the stones lie flat")
 	check(is_equal_approx(root.scaling_3d_scale, 0.5) and root.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR, "half render scale, sharpened")
 	var views := get_nodes_in_group("game_views")
 	check(views.size() > 0 and is_equal_approx((views[0] as Viewport).scaling_3d_scale, 0.5), "the split-screen views follow")
@@ -111,6 +112,7 @@ func _go() -> void:
 	St.scale_idx = St.SCALES.size() - 1
 	St.apply_graphics()
 	check(main._env.ssao_enabled and main._env.ssr_enabled and is_equal_approx(root.scaling_3d_scale, 1.0), "high, full scale: all back on")
+	check(Look.raised == 2, "and they stand up, and shade each other")
 
 	# How bright the world is, and the picture off a video tape, from their rows in the menu.
 	var rows = load("res://scenes/ui/settings_menu.gd").new()

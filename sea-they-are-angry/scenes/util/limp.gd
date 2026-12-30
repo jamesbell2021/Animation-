@@ -425,15 +425,33 @@ func steer(v: Vector3, hold: float = 1.0) -> void:
 		pb.linear_velocity += by
 
 ## All of it somewhere else, as it lies, and going this way (m/s): what the sea's had, a wave
-## throws back.
+## throws back. Its middle's at `at`, or as far above it as clears the ground.
 func carry_to(at: Vector3, v: Vector3) -> void:
 	var by := at - middle()
+	by.y += _in_the_ground(by, at.y)
 	for pb in parts:
 		pb.global_position += by
 		pb.linear_velocity = v
 		pb.angular_velocity *= 0.3
 	_was = Vector3.INF
 	_still = 0.0
+	_find_through()
+
+# How far down in the ground the deepest of it would be, moved like that, to ground about as
+# high as `level`. (A leg that had been hanging in the water began inside the rock, and the
+# whole of it was three quarters of a metre off in a step, getting out.)
+func _in_the_ground(by: Vector3, level: float) -> float:
+	var deep := 0.0
+	var space := _skeleton.get_world_3d().direct_space_state
+	for pb in parts:
+		var cap := (pb.get_child(0) as CollisionShape3D).shape as CapsuleShape3D
+		var half := pb.global_basis.y.normalized() * (cap.height * 0.5 - cap.radius)
+		for end: Vector3 in [half, -half]:
+			var p := pb.global_position + by + end
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x, level + 1.2, p.z), Vector3(p.x, level - 2.0, p.z), touches))
+			if not hit.is_empty():
+				deep = maxf(deep, (hit["position"] as Vector3).y + cap.radius + 0.03 - p.y)
+	return deep
 
 ## How fast its middle is going.
 func going() -> Vector3:
