@@ -9,9 +9,9 @@ signal changed
 const PATH := "user://settings.cfg"
 const QUALITY := ["Low", "Medium", "High"]
 const QUALITY_BLURBS := [
-	"No ambient shadows or reflections; lighter fog and shorter sun shadows. For older laptops.",
-	"Ambient shadows on; no water reflections.",
-	"Everything: ambient shadows, water reflections, full fog and long sun shadows.",
+	"One lamp at a time throws shadows; coarser fog, no water reflections. For older laptops.",
+	"Three lamps at a time throw shadows, and corners are darker; no water reflections.",
+	"Everything: soft shadows from six lamps at a time and from gunfire, the finest fog, water reflections.",
 ]
 const SIZES := [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)]
 const SCALES := [0.5, 0.67, 0.77, 0.85, 1.0]
@@ -223,7 +223,17 @@ func apply_graphics() -> void:
 		vp.scaling_3d_scale = s
 	var low := quality == 0
 	RenderingServer.directional_shadow_atlas_set_size(2048 if low else 4096, true)
-	RenderingServer.environment_set_volumetric_fog_volume_size(48 if low else 64, 32 if low else 64)
+	# Lamps' shadows: how many throw them (Shades), how fine, and how soft their edges.
+	Shades.most = [1, 3, 6][quality]
+	Shades.flashes = quality >= 2
+	Shades.soft = quality >= 2
+	for v in views:
+		(v as Viewport).positional_shadow_atlas_size = 2048 if low else 4096
+	var how: int = [RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][quality]
+	RenderingServer.positional_soft_shadow_filter_set_quality(how)
+	RenderingServer.directional_soft_shadow_filter_set_quality(how)
+	# (Across the picture, and into it: how fine a shaft of light through it can be.)
+	RenderingServer.environment_set_volumetric_fog_volume_size([48, 64, 96][quality], [32, 64, 64][quality])
 	RenderingServer.environment_set_volumetric_fog_filter_active(not low)
 	if is_instance_valid(env):
 		env.ssao_enabled = quality >= 1

@@ -27,7 +27,6 @@ import math
 from mathutils import Quaternion, Vector
 
 import animate as A
-import captured
 from animate import FWD, SIDES, X, Y, Z, body_q, ease, keyed, lerp
 
 CYCLE_FRAMES = A.CYCLE_FRAMES
@@ -225,239 +224,51 @@ def keyed_upper(b, keys, seconds, legs=None, two_hands=False, overhead=False):
 
 CARRY_KEY = {"lean": 2.0, "twist": 0.0, "wrist": (-0.27, -0.16, 0.95), "dir": (-0.2, -0.85, 0.5), "lf": 0.0, "step": 0.0}
 
-# ---------------------------------------------------------------- the boathook's three blows
-
-# A forehand slash, right to left; the backhand that answers it; and a finisher brought down
-# over the head. The hips, the back and the give of the knees are captured from a person
-# (captured.py), the hips leading and the shoulders after them. While the captures are of a
-# boxer's fist (Move.ours), the arm, the hook and the steps are these:
-#
-#   hook    where it points: degrees round (+ left of forward) and up. It goes the short way
-#           from one to the next.
-#   wrist   the right wrist from its shoulder, in arm's lengths: out to the right, forward
-#           and up, as the chest is turned.
-#   left    the left one the same (out to the left): the lantern arm, held off for balance.
-#   steps   which foot steps, from when to when, and how far forward of the body it ends up;
-#           shove is how fast the game takes them on meanwhile (player.gd, BLOWS: "step").
-#
-# Each starts from where the one before it leaves off, and ends at the carry.
-READY = {"hook": (-8.0, 24.0), "wrist": (0.16, 0.50, -0.62), "left": (0.12, 0.36, -0.80)}
-BLOWS = {
-    "swing": {
-        "shove": 2.2,
-        "keys": [
-            (0.00, dict(READY)),
-            (0.05, {"hook": (-62.0, 58.0), "wrist": (0.62, 0.10, 0.08), "left": (0.42, 0.62, -0.34)}),
-            (0.095, {"hook": (-122.0, 44.0), "wrist": (0.66, -0.12, 0.34), "left": (0.46, 0.70, -0.20)}),
-            (0.13, {"hook": (-88.0, 24.0), "wrist": (0.72, 0.28, 0.20), "left": (0.60, 0.44, -0.20)}),
-            (0.16, {"hook": (-40.0, 8.0), "wrist": (0.52, 0.72, 0.04), "left": (0.72, 0.16, -0.16)}),
-            (0.18, {"hook": (0.0, -2.0), "wrist": (0.30, 0.93, -0.02), "left": (0.78, 0.0, -0.12)}),
-            (0.21, {"hook": (46.0, -9.0), "wrist": (-0.10, 1.0, -0.16), "left": (0.80, -0.16, -0.10)}),
-            (0.25, {"hook": (84.0, -14.0), "wrist": (-0.48, 0.72, -0.34), "left": (0.80, -0.26, -0.12)}),
-            (0.31, {"hook": (106.0, -15.0), "wrist": (-0.60, 0.55, -0.44), "left": (0.78, -0.30, -0.16)}),
-            (0.50, {"hook": (104.0, -11.0), "wrist": (-0.58, 0.52, -0.44), "left": (0.72, -0.20, -0.26)}),
-            (0.66, {"hook": (56.0, 6.0), "wrist": (-0.20, 0.62, -0.50), "left": (0.42, 0.12, -0.60)}),
-            (0.90, dict(READY)),
-        ],
-        "steps": {"L": [(0.02, 0.14, 0.24), (0.68, 0.84, 0.0)], "R": [(0.50, 0.68, 0.0)]},
-        "heel": {"R": [(0.0, 0.0), (0.12, 0.0), (0.24, 34.0), (0.46, 30.0), (0.52, 0.0)]},
-        "turn": {"L": 14.0, "R": -22.0},
-    },
-    "swing2": {
-        "shove": 3.0,
-        "keys": [
-            (0.00, {"hook": (104.0, -10.0), "wrist": (-0.58, 0.58, -0.40), "left": (0.72, -0.10, -0.26)}),
-            (0.055, {"hook": (128.0, 6.0), "wrist": (-0.68, 0.58, -0.08), "left": (0.66, 0.20, -0.22)}),
-            (0.09, {"hook": (112.0, 9.0), "wrist": (-0.62, 0.66, 0.0), "left": (0.62, 0.36, -0.20)}),
-            (0.13, {"hook": (58.0, 5.0), "wrist": (-0.22, 0.88, 0.0), "left": (0.62, 0.44, -0.22)}),
-            (0.17, {"hook": (0.0, 1.0), "wrist": (0.30, 0.92, 0.0), "left": (0.60, 0.48, -0.26)}),
-            (0.20, {"hook": (-42.0, 4.0), "wrist": (0.60, 0.74, 0.03), "left": (0.58, 0.46, -0.30)}),
-            (0.245, {"hook": (-78.0, 12.0), "wrist": (0.82, 0.48, 0.08), "left": (0.56, 0.40, -0.36)}),
-            (0.31, {"hook": (-98.0, 21.0), "wrist": (0.86, 0.30, 0.10), "left": (0.52, 0.34, -0.44)}),
-            (0.50, {"hook": (-97.0, 24.0), "wrist": (0.84, 0.24, 0.04), "left": (0.44, 0.30, -0.56)}),
-            (0.68, {"hook": (-52.0, 26.0), "wrist": (0.48, 0.30, -0.42), "left": (0.24, 0.34, -0.74)}),
-            (0.90, dict(READY)),
-        ],
-        "from": {"L": 0.24, "R": -0.06},
-        "steps": {"R": [(0.01, 0.13, 0.22), (0.70, 0.86, 0.0)], "L": [(0.52, 0.70, 0.0)]},
-        "heel": {"L": [(0.0, 0.0), (0.10, 0.0), (0.22, 32.0), (0.48, 28.0), (0.54, 0.0)]},
-        "turn": {"L": 22.0, "R": -14.0},
-    },
-    "swing3": {
-        "shove": 3.4,
-        "keys": [
-            (0.00, {"hook": (-97.0, 24.0), "wrist": (0.84, 0.24, 0.04), "left": (0.44, 0.30, -0.56)}),
-            (0.05, {"hook": (-138.0, 56.0), "wrist": (0.50, 0.10, 0.62), "left": (0.50, 0.46, -0.20)}),
-            (0.10, {"hook": (-172.0, 52.0), "wrist": (0.10, 0.02, 0.92), "left": (0.52, 0.66, 0.10)}),
-            (0.135, {"hook": (-172.0, 72.0), "wrist": (0.02, 0.26, 0.94), "left": (0.54, 0.62, 0.06)}),
-            (0.17, {"hook": (-2.0, 62.0), "wrist": (0.14, 0.66, 0.70), "left": (0.62, 0.36, -0.06)}),
-            (0.21, {"hook": (0.0, 2.0), "wrist": (0.50, 0.80, 0.02), "left": (0.72, 0.04, -0.12)}),
-            (0.245, {"hook": (2.0, -24.0), "wrist": (0.57, 0.63, -0.42), "left": (0.76, -0.16, -0.10)}),
-            (0.30, {"hook": (3.0, -27.0), "wrist": (0.60, 0.54, -0.50), "left": (0.76, -0.22, -0.12)}),
-            (0.36, {"hook": (3.0, -23.0), "wrist": (0.60, 0.54, -0.47), "left": (0.74, -0.20, -0.16)}),
-            (0.58, {"hook": (3.0, -24.0), "wrist": (0.38, 0.66, -0.50), "left": (0.66, -0.10, -0.30)}),
-            (0.80, {"hook": (-2.0, 2.0), "wrist": (0.16, 0.60, -0.60), "left": (0.34, 0.18, -0.66)}),
-            (1.10, dict(READY)),
-        ],
-        "from": {"L": -0.06, "R": 0.22},
-        "steps": {"L": [(0.02, 0.19, 0.30), (0.84, 1.02, 0.0)], "R": [(0.62, 0.82, 0.0)]},
-        "heel": {"R": [(0.0, 0.0), (0.15, 6.0), (0.25, 36.0), (0.56, 34.0), (0.64, 0.0)]},
-        "turn": {"L": 12.0, "R": -20.0},
-    },
-}
+# How long the blows are, and when each lands.
+SWING_TIME, SWING_HIT = 0.36, 0.12
+SWING3_TIME, SWING3_HIT = 0.5, 0.2
 
 
-def pointing(around, up):
-    """A direction: degrees round from forward (+ left) and up from level."""
-    a, e = math.radians(around), math.radians(up)
-    return Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e)))
+def swing(b):
+    """The boathook, forehand: a short wind-up to the right and it whips across in front,
+    right to left, at chest height. The blow lands at SWING_HIT; the rest is the follow-
+    through and the hook coming back to the carry."""
+    keys = [
+        (0.00, dict(CARRY_KEY)),
+        (0.05, {"lean": 0.0, "twist": -30.0, "wrist": (-0.42, -0.02, 1.22), "dir": (-0.75, 0.2, 0.62), "lf": 0.4, "step": 0.2}),
+        (SWING_HIT, {"lean": 10.0, "twist": 22.0, "wrist": (-0.1, -0.5, 1.1), "dir": (0.3, -0.95, -0.05), "lf": 1.0, "step": 1.0}),
+        (0.2, {"lean": 12.0, "twist": 40.0, "wrist": (0.2, -0.38, 1.0), "dir": (0.9, -0.4, -0.15), "lf": 0.8, "step": 0.8}),
+        (SWING_TIME, dict(CARRY_KEY)),
+    ]
+    return keyed_upper(b, keys, SWING_TIME)
 
 
-def along(keys, what, t):
-    """The hook's direction `t` seconds in, turned the short way between its keys and
-    flowing through them."""
-    full = [(k, pointing(*d[what])) for k, d in keys if what in d]
-    if t <= full[0][0]:
-        return full[0][1]
-    if t >= full[-1][0]:
-        return full[-1][1]
-    i = next(i for i in range(len(full) - 1) if t <= full[i + 1][0])
-    (t0, a), (t1, c) = full[i], full[i + 1]
-    # Each key's own speed: a turn vector from the keys either side of it.
-
-    def spin(k):
-        if k <= 0 or k >= len(full) - 1:
-            return Vector()
-        (ta, va), (tb, vb), (tc, vc) = full[k - 1], full[k], full[k + 1]
-        def turn(p, q, s):
-            ax = p.cross(q)
-            an = p.angle(q)
-            return ax.normalized() * (an / s) if ax.length > 1e-6 else Vector()
-        one, two = turn(va, vb, tb - ta), turn(vb, vc, tc - tb)
-        w = (tb - ta) / (tc - ta)
-        return one * (1.0 - w) + two * w
-    s = t1 - t0
-    u = (t - t0) / s
-
-    def turned(v, w):
-        return Quaternion(w.normalized(), w.length) @ v if w.length > 1e-9 else v.copy()
-    # Out from the one at its speed, in to the other at its, and over from the first to the
-    # second as it goes.
-    p = turned(a, spin(i) * (u * s))
-    q = turned(c, spin(i + 1) * ((u - 1.0) * s))
-    k = ease(u)
-    an = p.angle(q)
-    ax = p.cross(q)
-    return turned(p, ax.normalized() * (an * k)) if ax.length > 1e-6 else p
+def swing2(b):
+    """The backhand that answers it: drawn across to the left hip and whipped back left to
+    right. Same length, the blow at the same moment, so the two chain."""
+    keys = [
+        (0.00, dict(CARRY_KEY)),
+        (0.05, {"lean": 6.0, "twist": 34.0, "wrist": (0.2, -0.3, 1.02), "dir": (0.85, -0.45, 0.25), "lf": 0.5, "step": 0.2}),
+        (SWING_HIT, {"lean": 8.0, "twist": -14.0, "wrist": (-0.22, -0.52, 1.12), "dir": (-0.35, -0.93, 0.05), "lf": 1.0, "step": 1.0}),
+        (0.2, {"lean": 4.0, "twist": -36.0, "wrist": (-0.48, -0.2, 1.16), "dir": (-0.92, -0.3, 0.25), "lf": 0.7, "step": 0.7}),
+        (SWING_TIME, dict(CARRY_KEY)),
+    ]
+    return keyed_upper(b, keys, SWING_TIME)
 
 
-def ramp(points, t):
-    """A line through (when, value) points, eased from each to the next."""
-    if t <= points[0][0]:
-        return points[0][1]
-    for (t0, a), (t1, c) in zip(points, points[1:]):
-        if t <= t1:
-            return lerp(a, c, ease((t - t0) / (t1 - t0)))
-    return points[-1][1]
-
-
-def clear(d, low):
-    """A direction brought up to `low` (its height, of a length of one), the same way round."""
-    flat = Vector((d.x, d.y, 0.0)).normalized()
-    return flat * math.sqrt(max(0.0, 1.0 - low * low)) + Z * low
-
-
-def blow(b, name):
-    """One of the three, as a pose of the time through it."""
-    m = captured.Move(name)
-    mine = BLOWS.get(m.ours)
-    scale = scale_of(b)
-    wide = {s: b.ankle0[s].x for s, _ in SIDES}
-    arm = b.arm_len
-
-    def feet(t):
-        """Where each foot is (m from where it rests), standing where it stands while the
-        game carries the body on past it."""
-        out = {}
-        gone = captured.lunged(t, mine["shove"])
-        end = captured.lunged(9.0, mine["shove"])
-        for s, sx in SIDES:
-            # Ahead of the body as it was when the blow began.
-            at = mine.get("from", {}).get(s, 0.0) * scale
-            up = pitch = 0.0
-            for t0, t1, to in mine["steps"].get(s, []):
-                if t <= t0:
-                    break
-                u = min(1.0, (t - t0) / (t1 - t0))
-                to = to * scale + end
-                far = abs(to - at)
-                up = 4.0 * u * (1.0 - u) * min(0.11, 0.03 + 0.16 * far)
-                pitch = -16.0 * math.sin(math.pi * min(1.0, u * 1.0)) * (1.0 if to > at else 0.4)
-                at = lerp(at, to, ease(u) * 0.6 + u * 0.4)
-            heel = ramp(mine["heel"][s], t) if s in mine.get("heel", {}) else 0.0
-            open_ = mine["turn"][s] * ramp([(0.0, 0.0), (0.12, 1.0), (m.long - 0.4, 1.0), (m.long - 0.1, 0.0)], t)
-            out[s] = (sx * 0.05 * scale, -(at - gone), up, heel if heel > 0.5 else pitch, open_)
-        return out
-
-    def ours(t):
-        t *= m.long
-        p = m.at(t)
-        # The capture ends on guard, side on: from there back to standing square.
-        home = ease((t - (m.long - 0.42)) / 0.36)
-        easy = captured.standing(b)
-        p = captured.toward(p, easy, home)
-        over = captured.put(b, p, feet=feet(t))
-        k = keyed([(x, {n: v for n, v in d.items() if n != "hook"}) for x, d in mine["keys"]], t)
-        chest = b.sk.W["chest"] @ FWD
-        face = Quaternion(Z, math.atan2(chest.x, -chest.y))
-        for s, sx in SIDES:
-            o, f, u = k["wrist" if s == "R" else "left"]
-            w = b.shoulder(s) + face @ (Vector((sx * o, -f, u)) * arm)
-            b.arm_to(s, w, pole=face @ Vector((sx * 0.8, 0.62, -0.55)), soft=0.06)
-        d = along(mine["keys"], "hook", t)
-        # Its head clear of the ground.
-        far = 1.60 * scale
-        low = (0.10 - b.sk.H["hand.R"].z) / far
-        if d.z < low:
-            d = clear(d, low)
-        b.tool("R", d, up=Z if abs(d.z) < 0.8 else -chest)
-        b.hand_world("L", face @ body_q(0.0, 0.0, 0.0))
-        b.look(6.0, 0.0, 0.0, amount=0.75)
-        return over
-
-    # Captured whole: the game takes the body on by its own step, so that much less of it's in
-    # the clip; and by the end they're back over where they stand.
-    shove = BLOWS[name]["shove"] if name in BLOWS else 0.0
-    end = m.at(m.long)["hips"] * b.leg_len
-    over_x, over_y = end[0], end[1] + captured.lunged(9.0, shove)
-
-    def theirs(t):
-        t *= m.long
-        p = m.at(t)
-        home = ease((t - m.hit - 0.12) / max(0.1, m.long - 0.1 - m.hit - 0.12))
-        over = captured.put(b, p, aside=(-over_x * home, captured.lunged(t, shove) - over_y * home))
-        for s, _ in SIDES:
-            captured.arm(b, p, s)
-        d = b.sk.W["hand.R"] @ FWD
-        far = 1.60 * scale
-        low = (0.10 - b.sk.H["hand.R"].z) / far
-        if d.z < low:
-            b.tool("R", clear(d, low))
-            d = b.sk.W["hand.R"] @ FWD
-        if m.hands > 1:
-            # The other hand on the shaft, as far along it as theirs was.
-            r = b.sk.H["hand.R"]
-            want = (b.sk.H["hand.L"] - r).dot(d) / scale
-            pole = b.sk.W["chest"] @ Vector((0.8, 0.4, -0.55))
-
-            def short(on):
-                return max(0.004, b.arm_to("L", r + d * on * scale, pole=pole, soft=0.06))
-            # (The nearest to that the arm reaches, and clear of the first hand.)
-            on = min([k * 0.05 for k in range(-11, 12) if abs(k) > 3], key=lambda on: (round(short(on), 3), abs(on - want)))
-            over = max(over, short(on))
-            b.tool("L", d)
-        return over
-    return ours if mine else theirs
+def swing3(b):
+    """The finisher: the hook heaved up over the right shoulder, the body rearing back,
+    and brought down hard in front, the knees giving under it; a held beat at the bottom
+    and back to the carry. The blow lands at SWING3_HIT."""
+    keys = [
+        (0.00, dict(CARRY_KEY, sink=0.0)),
+        (0.1, {"lean": -12.0, "twist": -18.0, "wrist": (-0.3, 0.08, 1.56), "dir": (-0.2, 0.55, 0.81), "lf": 0.6, "step": -0.3, "sink": -0.2}),
+        (0.15, {"lean": -4.0, "twist": -6.0, "wrist": (-0.24, -0.2, 1.62), "dir": (-0.1, -0.3, 0.95), "lf": 0.9, "step": 0.4, "sink": 0.2}),
+        (SWING3_HIT, {"lean": 24.0, "twist": 12.0, "wrist": (-0.12, -0.56, 0.98), "dir": (0.1, -0.9, -0.42), "lf": 1.0, "step": 1.2, "sink": 2.2}),
+        (0.3, {"lean": 27.0, "twist": 14.0, "wrist": (-0.1, -0.54, 0.9), "dir": (0.1, -0.84, -0.54), "lf": 0.9, "step": 1.1, "sink": 2.4}),
+        (SWING3_TIME, dict(CARRY_KEY, sink=0.0)),
+    ]
+    return keyed_upper(b, keys, SWING3_TIME, overhead=True)
 
 
 def flare(b):
@@ -892,10 +703,9 @@ def keeper_set(sk, hands=None):
     cyc("strafe_r", shuffle_cycle(b, right), right)
     for n, is_left in (("turn_l", True), ("turn_r", False)):
         add(n, 0.8, A.turn_step(b, is_left, lambda t: carry(b, t, 0.0, 3.0 * math.sin(2 * math.pi * t))), True, rate=A.TURN_STEP / 0.8)
-    # (`legs`: the hips and the legs are part of it, when they're standing to strike.)
-    for n in ("swing", "swing2", "swing3"):
-        m = captured.Move(n)
-        add(n, m.long, blow(b, n), False, hit=m.hit, legs=True, hands=m.hands)
+    add("swing", SWING_TIME, swing(b), False, hit=SWING_HIT)
+    add("swing2", SWING_TIME, swing2(b), False, hit=SWING_HIT)
+    add("swing3", SWING3_TIME, swing3(b), False, hit=SWING3_HIT)
     # Both hands closed on the gun: the right on the grip, the left cupped under it.
     add("aim", 2.0, aim(b), True, grip=(55.0, 80.0))
     add("fire", FIRE_TIME, fire(b), False, grip=(55.0, 80.0))

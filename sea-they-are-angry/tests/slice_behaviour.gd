@@ -126,8 +126,6 @@ func _run() -> void:
 	player._attack()
 	# Keeper one is Callum, whose hook hits harder (Players.PERKS: 20 x 1.35).
 	var hook_dmg := roundi(Player.ATTACK_DMG * root.get_node("Players").perk(player.idx, "hook_dmg"))
-	# (When the hook gets there: slice_blows.)
-	await wait_until(func(): return b.hp < 60, 20)
 	check(b.hp == 60 - hook_dmg, "boathook hit takes %d hp, Callum's (hp now %d)" % [hook_dmg, b.hp])
 	b.process_mode = Node.PROCESS_MODE_INHERIT
 	player.global_position = on_ground(Vector3(2.6, 0.1, 2.4))

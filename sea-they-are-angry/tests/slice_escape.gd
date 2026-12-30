@@ -182,7 +182,7 @@ func _go() -> void:
 	var knocked0 := int(esc.run_tally.get("knocked", 0))
 	var ach_knocked: int = root.get_node("Achievements").so_far("knocked")
 	p._attack()
-	await _until(func(): return b.hp <= 0, 20)
+	await _wait(2)
 	check(b.hp <= 0 and not b.is_in_group("enemies") and int(esc.run_tally.get("knocked", 0)) == knocked0 + 1, "a boathook blow knocks it back into the sea")
 	var b2: Boarder = esc.spawn_boarder("bloated", 11)
 	check(await _until(func(): return b2.state == &"Climb", 300), "a bloated one climbs the other side")

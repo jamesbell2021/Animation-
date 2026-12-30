@@ -1015,6 +1015,57 @@ static func build_harbour_mesh() -> ArrayMesh:
 static func build_holm_mesh() -> ArrayMesh:
 	return Baked.take("ground_holm", _grid_mesh.bind(HOLM_GRID_X.x, HOLM_GRID_X.y, -GRID_HALF, GRID_HALF))
 
+## How many squares of the grid there are to a side of one piece of the ground as it's drawn.
+const PIECE := 24
+
+## The ground as it's drawn: `whole` (one of the meshes above, `wide` metres from side to
+## side) in pieces a dozen metres across, under `parent`. In one piece all of it was drawn
+## for every lamp that throws a shadow, six times over, and for what's behind the camera.
+static func lay(parent: Node3D, what: String, whole: ArrayMesh, wide: float, mat: Material) -> void:
+	var pieces: Array = Baked.take("ground_%s_pieces" % what, _cut.bind(whole, int(roundf(wide / GRID_STEP)) + 1))
+	for k in pieces.size():
+		var mi := MeshInstance3D.new()
+		mi.name = "%s%d" % [what.capitalize(), k]
+		mi.mesh = pieces[k]
+		mi.material_override = mat
+		# (Under water nobody sees its shadow.)
+		if mi.mesh.get_aabb().end.y < SEA_LEVEL - 1.5:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(mi)
+
+# A grid mesh, `nx` points to a row, cut into squares PIECE to a side.
+static func _cut(whole: ArrayMesh, nx: int) -> Array:
+	var of := whole.surface_get_arrays(0)
+	var idx: PackedInt32Array = of[Mesh.ARRAY_INDEX]
+	var nz := (of[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / nx
+	var out := []
+	for j0 in range(0, nz - 1, PIECE):
+		for i0 in range(0, nx - 1, PIECE):
+			var w := mini(PIECE, nx - 1 - i0) + 1
+			var h := mini(PIECE, nz - 1 - j0) + 1
+			var a := []
+			a.resize(Mesh.ARRAY_MAX)
+			for what: int in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2]:
+				var row: Variant = of[what].slice(j0 * nx + i0, j0 * nx + i0 + w)
+				for j in range(1, h):
+					row.append_array(of[what].slice((j0 + j) * nx + i0, (j0 + j) * nx + i0 + w))
+				a[what] = row
+			var ix := PackedInt32Array()
+			for j in h - 1:
+				for i in w - 1:
+					var p := j * w + i
+					# (The same way across each square as it was.)
+					var at := ((j0 + j) * (nx - 1) + i0 + i) * 6
+					if idx[at + 2] == idx[at + 4]:
+						ix.append_array([p, p + 1, p + w + 1, p, p + w + 1, p + w])
+					else:
+						ix.append_array([p, p + 1, p + w, p + 1, p + w + 1, p + w])
+			a[Mesh.ARRAY_INDEX] = ix
+			var m := ArrayMesh.new()
+			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+			out.append(m)
+	return out
+
 static func _grid_mesh(x0: float, x1: float, z0: float, z1: float) -> ArrayMesh:
 	var nx := int(roundf((x1 - x0) / GRID_STEP)) + 1
 	var nz := int(roundf((z1 - z0) / GRID_STEP)) + 1

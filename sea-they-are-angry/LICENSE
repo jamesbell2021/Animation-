@@ -27,7 +27,5 @@ sounds the code synthesises), the story and the writing, the title, the characte
 the studio's logo and splash (studio/). You may not reuse them without written permission.
 
 Third-party material keeps its own licence: the fonts (fonts/CREDITS.md: IM FELL English
-under the SIL OFL 1.1, Special Elite under the Apache 2.0), the Godot Engine
-(godotengine.org/license, MIT), and the captured movement some of the animations are
-adapted from (CREDITS.md: the Open Motion Project by ACCAD/The Ohio State University,
-under the Creative Commons Attribution 3.0 Unported License).
+under the SIL OFL 1.1, Special Elite under the Apache 2.0) and the Godot Engine
+(godotengine.org/license, MIT).

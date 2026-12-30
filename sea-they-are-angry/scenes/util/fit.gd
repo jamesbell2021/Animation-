@@ -17,7 +17,7 @@ extends Node
 ## From the least to the most: the quality and the size of the picture, as Settings has them,
 ## and about how much there is to do, High at full size being 1. (No two cards are alike in
 ## that, which is why each one's timed.)
-const RUNGS := [[0, 0, 0.4], [0, 1, 0.49], [0, 2, 0.54], [0, 3, 0.61], [0, 4, 0.68], [1, 4, 0.84], [2, 4, 1.0]]
+const RUNGS := [[0, 0, 0.35], [0, 1, 0.43], [0, 2, 0.5], [0, 3, 0.57], [0, 4, 0.73], [1, 4, 0.82], [2, 4, 1.0]]
 ## Thousandths of a second for the title's view. Sixty frames a second leave 16.7 for each,
 ## and a fight with ninety of them on the quay takes up to half as long again as the title.
 const ENOUGH := 11.0

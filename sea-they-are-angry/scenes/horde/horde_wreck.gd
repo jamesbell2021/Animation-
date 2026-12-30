@@ -39,6 +39,7 @@ func clear() -> void:
 	_flying.clear()
 	for i in BOARDS:
 		_hide(i)
+	_boards.visible_instance_count = 0
 	for s: Array in _shells:
 		(s[0] as Node).queue_free()
 	_shells.clear()
@@ -61,6 +62,7 @@ func boards(at: Vector3, half: Vector3, n: int, struck: Vector3 = Vector3.ZERO) 
 		var side := Vector3(-half.z, 0.0, half.x).normalized() if half.length_squared() > 0.01 else Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
 		var which := _next
 		_next = (_next + 1) % BOARDS
+		_boards.visible_instance_count = maxi(_boards.visible_instance_count, which + 1)
 		for f: Array in _flying.duplicate():
 			if f[0] == which:
 				_flying.erase(f)

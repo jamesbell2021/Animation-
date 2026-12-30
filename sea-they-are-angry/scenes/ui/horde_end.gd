@@ -239,7 +239,9 @@ func _night_closes(kirk) -> void:
 	if env is Environment:
 		var tw := create_tween().set_parallel(true)
 		tw.tween_property(env, "fog_density", maxf(env.fog_density * 5.0, 0.03), 7.0)
-		tw.tween_property(env, "volumetric_fog_density", maxf(env.volumetric_fog_density * 4.0, 0.04), 7.0)
+		if game.has_method("fog_here") and game.fog_here() != null:
+			tw.tween_property(game.fog_here(), "haze", maxf(game.fog_here().haze * 4.0, 0.04), 7.0)
+			tw.tween_property(game.fog_here(), "mist", 2.6, 7.0)
 		tw.tween_property(env, "ambient_light_energy", env.ambient_light_energy * 0.45, 7.0)
 	if kirk != null and kirk.has_method("set_glow"):
 		# (By this page's own clock: it may be left before then.)

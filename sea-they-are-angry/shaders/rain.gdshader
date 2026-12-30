@@ -29,11 +29,13 @@ void vertex() {
 	odd = fract(float(INSTANCE_ID) * 0.61803);
 	float line = off * least * 2.0 / abs(PROJECTION_MATRIX[1][1]);
 	float wide = max(thick, line);
-	vec3 p = at + across * VERTEX.x * 2.0 * wide * 1.6 + along * VERTEX.y * longer * mix(0.6, 1.25, odd);
+	// (A drop by the lens is a short one: at its full length it's a wire down the picture.)
+	float drawn = longer * mix(0.6, 1.25, odd) * mix(0.22, 1.0, smoothstep(1.5, 12.0, off));
+	vec3 p = at + across * VERTEX.x * 2.0 * wide * 1.6 + along * VERTEX.y * drawn;
 	VERTEX = (VIEW_MATRIX * vec4(p, 1.0)).xyz;
 	NORMAL = vec3(0.0, 0.0, 1.0);
 	// Nothing right across the lens, and fainter far off, where it's drawn wider than it is.
-	near = smoothstep(0.7, 5.0, off) * mix(0.35, 1.0, odd * odd) * pow(thick / wide, 0.45);
+	near = smoothstep(1.2, 8.0, off) * mix(0.35, 1.0, odd * odd) * pow(thick / wide, 0.45);
 }
 
 void fragment() {

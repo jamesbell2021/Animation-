@@ -27,6 +27,8 @@ const HURT_SHOWS := 0.28
 const BASE_HP := 100
 const MODEL_SCALE := 0.85
 const GUN_AT := Vector3(0.17, 1.12, -0.34)
+## How far out from their middle the boathook's grip goes round.
+const SWEEP_GRIP := 0.25
 ## How each long gun's held: where its grip is, how far round the body stands to it (rad),
 ## how far back along it from its fore-end the other hand may take hold (m), and how far
 ## that hand's fingers close (rad: more round a thin one). A shotgun and a Sten go to the
@@ -44,9 +46,6 @@ const EYE_LONG := Vector3(0.12, -0.19, -0.24)
 const REVIVE_TIME := 2.5
 const REVIVE_RANGE := 1.9
 const TWIST_MAX := 1.75
-## No faster than this and swinging the boathook, a keeper on another machine is only stepping
-## into the blow (m/s).
-const STEPS := 2.2
 
 ## Which keeper (0 Callum, 1 Hamish, 2 Mairi, 3 Ewan), and the seat on this machine that
 ## plays it (-1: someone on another machine, or no one).
@@ -86,15 +85,7 @@ var _hook: Node3D
 var _pack: Node3D
 var _fire_t := 0.0
 var _sweep_cd := 0.0
-## How long the boathook's still out for; the blow it's being swung in (HordeArms.BLOWS), and
-## until that lands.
 var _sweep_t := 0.0
-var _blow := {}
-var _land := 0.0
-## How long the next still follows on from the last; and a press that came a little early.
-var _follows := 0.0
-var _early := 0.0
-var _trail: HookTrail
 var _roll_cd := 0.0
 var _roll_dir := Vector3.ZERO
 var _mercy := 0.0
@@ -105,8 +96,6 @@ var _stood := Vector3.ZERO
 var _kick := 0.0
 var _kick_to := 0.0
 var _push := Vector3.ZERO
-## The step into a blow (m/s).
-var _step := Vector3.ZERO
 var _ring: MeshInstance3D
 var _tag: Label3D
 var _flame: GPUParticles3D
@@ -171,33 +160,17 @@ func _ready() -> void:
 	_build_flame()
 	_net_pos = global_position
 
-# The boathook, in the right fist: out only while it's swung, and the clips swing it. (As long
-# as it is in the world, whatever size they're shown at.)
 func _build_hook() -> void:
 	_hook = Node3D.new()
 	_hook.visible = false
+	_gun_pivot.add_child(_hook)
 	var h := Held.tool("boathook")
 	if h != null:
+		h.position = Vector3(0.0, 0.0, -SWEEP_GRIP)
 		_hook.add_child(h)
 	else:
-		Geo.box(_hook, Vector3(0.06, 0.06, 2.2), Color(0.3, 0.22, 0.14), Vector3(0.0, 0.0, -0.46))
-	if rig != null and rig.skeleton != null:
-		_hook.scale = Vector3.ONE / MODEL_SCALE
-		rig.attach_aligned("hand.R", _hook, Vector3(0.0, -0.05, -0.02))
-	else:
-		_hook.position = Vector3(0.3, 0.95, -0.3)
-		_gun_pivot.add_child(_hook)
-
-## How long till the blow they're at lands (s).
-func lands_in() -> float:
-	return _land
-
-## Where the boathook's head is, and which way its shaft goes back from there.
-func hook_head() -> Vector3:
-	return _hook.global_position - hook_back() * Carry.HOOK_HEAD
-
-func hook_back() -> Vector3:
-	return _hook.global_basis.z.normalized()
+		Geo.box(_hook, Vector3(0.06, 0.06, 2.2), Color(0.3, 0.22, 0.14), Vector3(0.0, 0.0, -1.0))
+	_hook.position = Vector3(0.0, 0.95, 0.0)
 
 # A ring in the keeper's colour under their feet, with a point on it where they're aiming,
 # and their name over their head.
@@ -219,24 +192,52 @@ func _build_marks() -> void:
 	if local and seat >= 0:
 		_ring.layers = CharacterRig.marks_bit(seat)
 		_tag.layers = CharacterRig.marks_bit(seat)
-	# A lantern's worth of light, so the keeper and what's at their feet read at night.
+	# Light enough all round that the keeper and what's at their feet read at night.
 	_lantern = OmniLight3D.new()
 	_lantern.light_color = Color(1.0, 0.9, 0.76)
-	_lantern.light_energy = 1.3
-	_lantern.omni_range = 6.5
 	_lantern.light_specular = 0.12
 	_lantern.position = Vector3(0.0, 1.9, 0.0)
 	_lantern.light_cull_mask = 0xFFFFFFFF & ~HarbourProps.ROOF_LAYER
 	add_child(_lantern)
+	_build_lamp()
 
 var _lantern: OmniLight3D
+var _lamp: OmniLight3D
+var _burn := 0.0
+
+# The lantern itself, lit, swinging at the belt. It hangs low, so whatever comes at them
+# throws its shadow a long way behind it, up the walls.
+func _build_lamp() -> void:
+	if rig == null:
+		return
+	var bail := Pendulum.new()
+	bail.name = "Bail"
+	bail.follow = _pose
+	bail.turn = PI * 0.5
+	rig.attach_at("hips", bail, Carry.BELT)
+	var lamp := Held.lantern(1.1)
+	bail.hang.add_child(lamp)
+	_lamp = OmniLight3D.new()
+	_lamp.light_color = Player.LANTERN_COLOR
+	_lamp.light_cull_mask = 0xFFFFFFFF & ~HarbourProps.ROOF_LAYER
+	_lamp.light_specular = 0.25
+	_lamp.omni_attenuation = 1.2
+	_lamp.light_volumetric_fog_energy = 0.8
+	_lamp.position = Player.LANTERN_AT
+	Shades.may(_lamp, 2.5, 0.05, 0.8)
+	lamp.add_child(_lamp)
 
 # It carries further in the closes and the back street, where the moon doesn't come.
-func _light_the_way() -> void:
+func _light_the_way(delta: float) -> void:
 	var k := HordeCam.among(global_position)
-	_lantern.light_energy = lerpf(1.3, 4.0, k)
+	_lantern.light_energy = lerpf(0.8, 2.4, k)
 	_lantern.omni_range = lerpf(6.5, 11.0, k)
 	_lantern.position.y = lerpf(1.9, 2.6, k)
+	if _lamp != null:
+		_burn += delta
+		_lamp.light_energy = lerpf(1.8, 3.2, k) * (1.0 + 0.08 * sin(_burn * 11.0) * sin(_burn * 7.3))
+		_lamp.omni_range = lerpf(8.0, 11.0, k)
+		Shades.off_the_hip(_lamp, (_lamp.get_parent() as Node3D).to_global(Player.LANTERN_AT), global_position)
 
 func _build_flame() -> void:
 	_jet = PixelFire.jet(self)
@@ -318,7 +319,6 @@ func _physics_process(delta: float) -> void:
 	_hurt_t = maxf(0.0, _hurt_t - delta)
 	_sweep_cd = maxf(0.0, _sweep_cd - delta)
 	_sweep_t = maxf(0.0, _sweep_t - delta)
-	_follows = maxf(0.0, _follows - delta)
 	_roll_cd = maxf(0.0, _roll_cd - delta)
 	_kick_cd = maxf(0.0, _kick_cd - delta)
 	_kick_t = maxf(0.0, _kick_t - delta)
@@ -344,9 +344,6 @@ func _physics_process(delta: float) -> void:
 	var going := flat.length()
 	if local and going > 0.01:
 		going = clampf((global_position - _stood).dot(flat / going) / maxf(delta, 0.0001), 0.0, going)
-	elif not local and _sweep_t > 0.0 and going < STEPS:
-		# (Stepping into a blow, by the look of it: the blow's own legs see to that.)
-		going = 0.0
 	_stood = global_position
 	_gets_on = lerpf(_gets_on, going, 1.0 - exp(-delta * 14.0)) if local else going
 	_show(delta, _gets_on)
@@ -368,13 +365,11 @@ func _control(delta: float) -> void:
 		if game != null and game.crowded(self):
 			spd *= 0.72
 		velocity = velocity.move_toward(wish * spd, ACCEL * delta)
-	var step := _step
-	velocity += _push + step
+	velocity += _push
 	_push = _push.move_toward(Vector3.ZERO, 30.0 * delta)
-	_step = _step.move_toward(Vector3.ZERO, HordeArms.STEP_DECAY * MODEL_SCALE * delta)
 	var before := global_position
 	move_and_slide()
-	velocity -= _push + step
+	velocity -= _push
 	# They take up room: shoulder through a crowd of them, or roll.
 	if game != null and rolling <= 0.0:
 		global_position += (game.swarm.press_on(global_position, GIRTH) * 0.5).limit_length(PRESSED * delta)
@@ -422,16 +417,13 @@ func _fight(delta: float) -> void:
 	var mine := local
 	_fire_t = maxf(0.0, _fire_t - delta)
 	if mine:
-		# (At the trigger, the boathook's put up the moment its blow has landed.)
-		firing = bool(ctl["fire"]) and can_act() and not building and _land <= 0.0
+		firing = bool(ctl["fire"]) and can_act() and not building and _sweep_t <= 0.0
 		# (Building, the same key turns the piece.)
 		if ctl["swap"] and found != "" and not building:
 			gun = "revolver" if gun != "revolver" else found
 			Audio.sfx("creak", global_position, -10.0, 0.2)
-		_early = Player.EARLY if ctl["sweep"] else maxf(0.0, _early - delta)
-		if _early > 0.0 and _sweep_cd <= 0.0 and can_act() and not building:
-			_early = 0.0
-			_sweep_seq = _next_blow()
+		if ctl["sweep"] and _sweep_cd <= 0.0 and can_act() and not building:
+			_sweep_seq += 1
 		if ctl["kick"] and _kick_cd <= 0.0 and can_act() and not building:
 			_kick_seq += 1
 		if ctl["throw"] and bombs > 0 and _throw_cd <= 0.0 and can_act() and game != null:
@@ -441,18 +433,11 @@ func _fight(delta: float) -> void:
 	# The sweep: counted, so it's seen once on every machine.
 	if _sweep_seq != _seen_sweep:
 		_seen_sweep = _sweep_seq
-		_begin_blow(HordeArms.BLOWS[posmod(_sweep_seq - 1, HordeArms.BLOWS.size())])
-	if _land > 0.0:
-		_land -= delta
-		if rolling > 0.0:
-			_land = 0.0
-		elif _land <= delta * 0.5:
-			_land = 0.0
-			HordeArms.sweep(self, game, real, _blow)
-	if _sweep_t > 0.0 and _land <= 0.0 and (firing or rolling > 0.0 or (rig != null and rig.struck())):
-		_sweep_t = 0.0
-	if _sweep_t <= 0.0 and rig != null:
-		rig.leave_blow()
+		_sweep_cd = HordeArms.SWEEP_CD * mod("sweep_cd")
+		_sweep_t = HordeArms.SWEEP_TIME
+		if rig != null:
+			rig.shot("swing2" if _sweep_seq % 2 == 0 and rig.has_clip("swing2") else "swing")
+		HordeArms.sweep(self, game, real)
 	# The kick, counted like the sweep.
 	if _kick_seq != _seen_kick:
 		_seen_kick = _kick_seq
@@ -483,29 +468,6 @@ func _fight(delta: float) -> void:
 			if ammo <= 0:
 				_spent()
 				break
-
-# The count of the next sweep: on to the next of the three if it's soon enough after the last,
-# or round to the first again. (Which of them it is goes by the count, so that every machine
-# strikes the same one.)
-func _next_blow() -> int:
-	return _sweep_seq + (1 if _follows > 0.0 else HordeArms.BLOWS.size() - posmod(_sweep_seq - 1, HordeArms.BLOWS.size()))
-
-func _begin_blow(blow: Dictionary) -> void:
-	_blow = blow
-	_sweep_cd = float(blow["again"]) * mod("sweep_cd")
-	_follows = _sweep_cd + Player.FOLLOWS_ON
-	# (Out till the next could come, and a moment more: it isn't put up between the two.)
-	_sweep_t = _sweep_cd + 0.05
-	_land = Player.HIT_AFTER
-	if rig != null and rig.has_clip(blow["clip"]):
-		rig.shot(blow["clip"])
-		_land = rig.hit_time(blow["clip"])
-	# A step into it, unless they're backing away.
-	if velocity.dot(aim) > -0.5:
-		_step = aim * float(blow["step"]) * MODEL_SCALE
-	Audio.sfx("swing", global_position, 2.0 if float(blow["hurts"]) > 1.0 else 0.0, 0.12)
-	if game != null and float(blow["arc"]) > 70.0:
-		game.fx.arc(self, HordeArms.SWEEP_REACH * mod("sweep"), float(blow["arc"]), blow["clip"] == "swing")
 
 func _spent() -> void:
 	if local and game != null:
@@ -718,7 +680,7 @@ func _show(delta: float, speed: float) -> void:
 	var on: bool = game == null or not game.over()
 	_tag.visible = on and (down or game == null or game.fighters.size() > 1)
 	_ring.visible = on and not down
-	_light_the_way()
+	_light_the_way(delta)
 	if down:
 		return
 	if _fallen != null:
@@ -756,7 +718,11 @@ func _show(delta: float, speed: float) -> void:
 		rig.locomote(speed / MODEL_SCALE if rolling <= 0.0 else 0.0)
 		# Side-on to a long gun, from the waist up, and the head turned back along it.
 		var side_on: float = LONG_GUNS[gun][1] if LONG_GUNS.has(gun) and rolling <= 0.0 and _sweep_t <= 0.0 else 0.0
-		_side_on = lerpf(_side_on, side_on, 1.0 - exp(-delta * 14.0))
+		if _sweep_t > 0.0:
+			# Round with the boathook, wound up on the left and through to the right.
+			_side_on = lerpf(0.55, -0.95, 1.0 - _sweep_t / HordeArms.SWEEP_TIME)
+		else:
+			_side_on = lerpf(_side_on, side_on, 1.0 - exp(-delta * 14.0))
 		# (And knocked back by it as it goes off, the eyes staying on the mark.)
 		for part: Array in [["spine", 0.4, 0.4], ["chest", 0.4, 0.6], ["neck", 0.2, -0.45], ["head", 0.0, -0.55]]:
 			var turn: float = twist * float(part[1]) + _side_on * float(part[2])
@@ -798,7 +764,9 @@ func _show(delta: float, speed: float) -> void:
 		_pack.visible = gun == "flamer" or found == "flamer"
 	if _outlined and _ghost != null:
 		Held.mask(_ghost, _hook if sweeping else _guns[gun], global_position, rig)
-	_leave_trail(sweeping and rig != null and rig.strikes_now())
+	if sweeping:
+		var k := 1.0 - _sweep_t / HordeArms.SWEEP_TIME
+		_hook.rotation.y = deg_to_rad(lerpf(95.0, -95.0, k))
 	var gm: Node3D = _guns[gun]
 	var long: bool = gm.get_meta("two_handed", false)
 	# The gun goes where the chest goes: down and forward as the body leans into a run,
@@ -819,8 +787,7 @@ func _show(delta: float, speed: float) -> void:
 	_first_person(delta, gm, long, speed)
 	if rig != null and not hide:
 		if sweeping:
-			# (The clip has the arms, and the right fist the boathook.)
-			rig.reach_free()
+			_sweep_hands()
 		else:
 			# The trigger hand closes on the grip: knuckles forward, palm to the gun. The
 			# other hand cradles a long gun's fore-end from below.
@@ -846,16 +813,20 @@ func _show(delta: float, speed: float) -> void:
 			_step_t = 0.3
 			Audio.sfx("step", global_position, -16.0, 0.2)
 
-# The air behind the head of the boathook, where it's brought down (a sweep has its own:
-# HordeFx.arc).
-func _leave_trail(on: bool) -> void:
-	on = on and float(_blow.get("arc", 0.0)) <= 70.0
-	if _trail == null:
-		if not on or DisplayServer.get_name() == "headless":
-			return
-		_trail = HookTrail.new()
-		add_child(_trail)
-	_trail.follow(hook_head(), hook_back(), on)
+# Both hands on the pole as it goes round them: the right by its butt, and the left as
+# far up it as that arm goes.
+func _sweep_hands() -> void:
+	var pole := _hook.global_basis.orthonormalized()
+	var fwd := -pole.z
+	var br := _pose.global_basis.x.normalized()
+	var butt := _hook.global_position + fwd * SWEEP_GRIP
+	rig.hold("R", butt, (-pole.y * 0.94 + fwd * 0.30).normalized(), -pole.x, Vector3.DOWN + br * 0.6 - fwd * 0.3, 1.45)
+	var from := rig.bone_position("upper_arm.L")
+	var far := rig.arm_reach("L")
+	var along := 0.36
+	while along > 0.13 and from.distance_to(butt + fwd * along) > far:
+		along -= 0.01
+	rig.hold("L", butt + fwd * along - pole.y * 0.012, (fwd * 0.4 + pole.x * 0.9).normalized(), pole.y, Vector3.DOWN - br * 0.6, 2.0)
 
 # Where the left hand takes hold of a long gun: its fore-end, or as far along it as the arm
 # goes.
@@ -875,6 +846,7 @@ func _fore(gm: Node3D, delta: float) -> Vector3:
 # little weight to it: it lags a turn, rides the stride, and dips as it's changed.
 func _first_person(delta: float, gm: Node3D, long: bool, speed: float) -> void:
 	_bring = move_toward(_bring, 1.0 if eyes != null and rolling <= 0.0 and _sweep_t <= 0.0 else 0.0, delta * 6.0)
+	_hook.position.y = 0.95 if eyes == null else EyeView.eye_height(rig) - 0.3
 	if eyes == null:
 		_sight = Vector2.ZERO
 		return

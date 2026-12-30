@@ -83,7 +83,7 @@ func _ready() -> void:
 	glass.material_override = _glass
 	_light = SpotLight3D.new()
 	_light.light_color = Color(0.92, 0.95, 1.0)
-	_light.shadow_enabled = false
+	Shades.may(_light, 1.6, 0.12)
 	_light.spot_attenuation = 0.5
 	_light.light_volumetric_fog_energy = 0.6
 	_light.position = Vector3(0.0, 0.0, -0.3)

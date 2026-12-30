@@ -48,6 +48,13 @@ func _stop(why: String) -> void:
 static func _same(a: Variant, b: Variant) -> bool:
 	if typeof(a) != typeof(b):
 		return false
+	if a is Array:
+		if a.is_empty() or a.size() != b.size():
+			return false
+		for i in a.size():
+			if not _same(a[i], b[i]):
+				return false
+		return true
 	if a is ArrayMesh:
 		return a.get_surface_count() == b.get_surface_count() and a.surface_get_array_len(0) > 0 \
 			and a.surface_get_arrays(0) == b.surface_get_arrays(0)

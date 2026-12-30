@@ -86,7 +86,7 @@ game's: `Player`, `KeeperAI`, the HUD, the pause menu, `Feel`, `FogBank`, the we
 lies at the origin with her bow to +X, east, the right of the screen. The world goes past
 her: a node `world` is moved by how far she has come and how far across the channel she
 is, and holds the rocks, the arms, the coast and the rock itself; the sea
-(`shaders/escape_sea.gdshader`) and the fog (`shaders/fog_bank.gdshader`'s new `scroll`)
+(`shaders/escape_sea.gdshader`) and the fog (`scroll` in `shaders/fog_bank.gdshader` and `shaders/sea_fog.gdshader`)
 shift their patterns the same way. So the keepers stand on a deck that is always still: a
 `StaticBody3D` (floor, bulwarks, wheelhouse) that doesn't roll, while her model rolls,
 pitches and yaws a little in the swell and as she is steered. Steering moves her across a
@@ -124,7 +124,7 @@ Small hooks added to shared code:
 | `harbour.gd` | `_after_town` shows pages 1 and 2, then `_to_escape` |
 | `main.gd` | Continue with a chapter-3 save goes to `go_escape`; the `--escape` argument |
 | `title.gd`, `strings.gd` | "Continue (the Escape)" |
-| `fog_bank.gdshader` | `scroll` (zero everywhere else) |
+| `fog_bank.gdshader`, `sea_fog.gdshader` | `scroll` (zero everywhere else) |
 
 The HUD (`scenes/ui/hud.gd`) is not changed: its light card is made invisible by the
 Escape (`_quiet_hud`) and its game-over card's two lines are reworded after it is shown

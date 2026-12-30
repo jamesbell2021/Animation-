@@ -1,26 +1,32 @@
 shader_type spatial;
-// The island's ground: four tiling layers (grass, dirt, shingle, rock) blended by
-// weights painted per vertex (Terrain.build_mesh). The colour comes from the painted
-// vertex colours, the detail from the textures (each divided by its mean colour, so
-// the palette stays as painted), and the relief from their normal maps. Grass, dirt
-// and shingle are projected from above; rock is projected from all three sides
-// (triplanar), so the cliffs aren't smeared.
+// The island's ground: four tiling layers (grass, dirt, shingle, rock), each real ground
+// (art/textures/scans: its colour, its relief, and how open to the sky, how rough and how
+// high it is), blended by weights painted per vertex (Terrain.build_mesh); where two meet,
+// whatever stands higher comes through. The colour comes from the painted vertex colours,
+// the detail from the pictures (each divided by its mean colour, so the palette stays as
+// painted). Grass, dirt and shingle are laid on from above; rock from all three sides, so
+// the cliffs aren't smeared. A layer that isn't there costs nothing.
 // UV.x = rock, UV.y = shingle, UV2.x = dirt, UV2.y = wet (near the sea).
 
 render_mode diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2D grass_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grass_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D grass_orh : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D dirt_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D dirt_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D dirt_orh : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D shingle_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D shingle_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D shingle_orh : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform vec3 grass_mean = vec3(0.04, 0.07, 0.01);
-uniform vec3 dirt_mean = vec3(0.06, 0.035, 0.017);
-uniform vec3 shingle_mean = vec3(0.13, 0.11, 0.075);
-uniform vec3 rock_mean = vec3(0.07, 0.068, 0.06);
+uniform sampler2D rock_orh : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+// Each one's average colour (art/textures/scans/scans.json).
+uniform vec3 grass_mean = vec3(0.0442, 0.0733, 0.0119);
+uniform vec3 dirt_mean = vec3(0.0600, 0.0354, 0.0162);
+uniform vec3 shingle_mean = vec3(0.1363, 0.1125, 0.0772);
+uniform vec3 rock_mean = vec3(0.0750, 0.0710, 0.0622);
 // Metres per tile.
 uniform float grass_tile = 2.0;
 uniform float dirt_tile = 2.0;
@@ -38,6 +44,8 @@ uniform float sea_y = -0.35;
 uniform float washed = 0.0;
 
 uniform sampler2D foam_tex : filter_linear_mipmap, repeat_enable;
+// How wet the night is (Look.soak).
+global uniform float wet;
 
 #include "res://shaders/waves.gdshaderinc"
 
@@ -64,16 +72,24 @@ float vnoise(vec2 p) {
 	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
-vec3 tn(sampler2D s, vec2 uv) {
-	// X and Y only: Godot may keep a normal map as two channels. Z is rebuilt.
-	vec2 xy = texture(s, uv).xy * 2.0 - 1.0;
+// One layer laid on from above: its colour over its average, which way it faces, and how
+// open, how rough and how high it is there.
+void from_above(sampler2D albedo, sampler2D relief, sampler2D orh, vec3 mean_colour, vec2 uv, vec2 dx, vec2 dy, vec3 n, out vec3 colour, out vec3 faces, out vec3 stuff) {
+	colour = textureGrad(albedo, uv, dx, dy).rgb / mean_colour;
+	stuff = textureGrad(orh, uv, dx, dy).rgb;
+	// X and Y only: a normal map is kept as two channels. Z is rebuilt.
+	vec2 xy = textureGrad(relief, uv, dx, dy).xy * 2.0 - 1.0;
 	float z = sqrt(max(0.0, 1.0 - dot(xy, xy)));
-	return vec3(xy * bump, z);
+	xy *= bump;
+	faces = normalize(vec3(xy.x + n.x, z * n.y, -xy.y + n.z));
 }
 
-// A tangent-space normal projected from above, onto the surface (whiteout blend).
-vec3 top_normal(vec3 t, vec3 n) {
-	return normalize(vec3(t.x + n.x, abs(t.z) * n.y, -t.y + n.z));
+// The rock from one of its three sides.
+void from_side(vec2 uv, vec2 dx, vec2 dy, float much, inout vec3 colour, inout vec3 stuff, out vec3 t) {
+	colour += textureGrad(rock_albedo, uv, dx, dy).rgb * much;
+	stuff += textureGrad(rock_orh, uv, dx, dy).rgb * much;
+	vec2 xy = textureGrad(rock_normal, uv, dx, dy).xy * 2.0 - 1.0;
+	t = vec3(xy * bump, sqrt(max(0.0, 1.0 - dot(xy, xy))));
 }
 
 void fragment() {
@@ -97,33 +113,75 @@ void fragment() {
 		w_grass = max(0.0, 1.0 - w_rock - w_shingle - w_dirt);
 	}
 
+	vec4 w = vec4(w_grass, w_dirt, w_shingle, w_rock);
 	vec2 top = wpos.xz;
-	vec3 ga = texture(grass_albedo, top / grass_tile).rgb / grass_mean;
-	vec3 da = texture(dirt_albedo, top / dirt_tile).rgb / dirt_mean;
-	vec3 sa = texture(shingle_albedo, top / shingle_tile).rgb / shingle_mean;
-	vec3 gn = top_normal(tn(grass_normal, top / grass_tile), n);
-	vec3 dn = top_normal(tn(dirt_normal, top / dirt_tile), n);
-	vec3 sn = top_normal(tn(shingle_normal, top / shingle_tile), n);
-
-	// Rock from three sides.
-	vec3 bw = pow(abs(n), vec3(6.0));
-	bw /= (bw.x + bw.y + bw.z);
-	vec2 ux = wpos.zy / rock_tile;
-	vec2 uy = wpos.xz / rock_tile;
-	vec2 uz = wpos.xy / rock_tile;
-	vec3 ra = (texture(rock_albedo, ux).rgb * bw.x + texture(rock_albedo, uy).rgb * bw.y + texture(rock_albedo, uz).rgb * bw.z) / rock_mean;
-	vec3 tx = tn(rock_normal, ux);
-	vec3 ty = tn(rock_normal, uy);
-	vec3 tz = tn(rock_normal, uz);
-	tx = vec3(tx.xy + n.zy, abs(tx.z) * n.x);
-	ty = vec3(ty.xy + n.xz, abs(ty.z) * n.y);
-	tz = vec3(tz.xy + n.xy, abs(tz.z) * n.z);
-	vec3 rn = normalize(tx.zyx * bw.x + ty.xzy * bw.y + tz.xyz * bw.z);
+	vec2 tdx = dFdx(top);
+	vec2 tdy = dFdy(top);
+	vec3 ga = vec3(1.0);
+	vec3 da = vec3(1.0);
+	vec3 sa = vec3(1.0);
+	vec3 ra = vec3(1.0);
+	vec3 gn = n;
+	vec3 dn = n;
+	vec3 sn = n;
+	vec3 rn = n;
+	vec3 gs = vec3(1.0, 0.85, 0.5);
+	vec3 ds = gs;
+	vec3 ss = gs;
+	vec3 rs = gs;
+	if (w.x > 0.01) {
+		from_above(grass_albedo, grass_normal, grass_orh, grass_mean, top / grass_tile, tdx / grass_tile, tdy / grass_tile, n, ga, gn, gs);
+	}
+	if (w.y > 0.01) {
+		from_above(dirt_albedo, dirt_normal, dirt_orh, dirt_mean, top / dirt_tile, tdx / dirt_tile, tdy / dirt_tile, n, da, dn, ds);
+	}
+	if (w.z > 0.01) {
+		from_above(shingle_albedo, shingle_normal, shingle_orh, shingle_mean, top / shingle_tile, tdx / shingle_tile, tdy / shingle_tile, n, sa, sn, ss);
+	}
+	vec3 gdx = dFdx(wpos) / rock_tile;
+	vec3 gdy = dFdy(wpos) / rock_tile;
+	if (w.w > 0.01) {
+		vec3 bw = pow(abs(n), vec3(6.0));
+		bw /= (bw.x + bw.y + bw.z);
+		// (A side it hardly faces isn't worth the reading.)
+		bw *= step(vec3(0.04), bw);
+		bw /= (bw.x + bw.y + bw.z);
+		vec3 at = wpos / rock_tile;
+		vec3 tx = vec3(0.0, 0.0, 1.0);
+		vec3 ty = tx;
+		vec3 tz = tx;
+		ra = vec3(0.0);
+		rs = vec3(0.0);
+		if (bw.x > 0.0) {
+			from_side(at.zy, gdx.zy, gdy.zy, bw.x, ra, rs, tx);
+		}
+		if (bw.y > 0.0) {
+			from_side(at.xz, gdx.xz, gdy.xz, bw.y, ra, rs, ty);
+		}
+		if (bw.z > 0.0) {
+			from_side(at.xy, gdx.xy, gdy.xy, bw.z, ra, rs, tz);
+		}
+		ra /= rock_mean;
+		tx = vec3(tx.xy + n.zy, abs(tx.z) * n.x);
+		ty = vec3(ty.xy + n.xz, abs(ty.z) * n.y);
+		tz = vec3(tz.xy + n.xy, abs(tz.z) * n.z);
+		rn = normalize(tx.zyx * bw.x + ty.xzy * bw.y + tz.xyz * bw.z);
+	}
+	// Where two meet, whatever stands higher is what's seen: pebbles out of the turf, turf in
+	// the rock's cracks.
+	vec4 stands = w + vec4(gs.b, ds.b, ss.b, rs.b) * 0.55 * step(vec4(0.01), w);
+	stands = max(stands - (max(max(stands.x, stands.y), max(stands.z, stands.w)) - 0.22), vec4(0.0)) * step(vec4(0.01), w);
+	w = stands / max(stands.x + stands.y + stands.z + stands.w, 0.0001);
+	w_grass = w.x;
+	w_dirt = w.y;
+	w_shingle = w.z;
+	w_rock = w.w;
+	vec3 stuff = gs * w.x + ds * w.y + ss * w.z + rs * w.w;
 
 	vec3 det = ga * w_grass + da * w_dirt + sa * w_shingle + ra * w_rock;
 	det = mix(vec3(1.0), det, detail);
 	vec3 paint = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));
-	float wet = clamp(UV2.y, 0.0, 1.0);
+	float soak = clamp(UV2.y, 0.0, 1.0);
 	if (strata > 0.5) {
 		float steep = 1.0 - smoothstep(0.55, 0.9, n.y);
 		// Where the paint is still half turf, the rock keeps its own grey.
@@ -163,26 +221,37 @@ void fragment() {
 		paint *= mix(1.0, 0.42, reach * w_rock);
 		paint = mix(paint, weed, grown * w_rock * 0.8);
 		paint *= mix(1.0, 0.55, (1.0 - smoothstep(0.1, 0.4, up)) * w_shingle);
-		wet = max(wet, reach * w_rock);
-		wet = max(wet, (1.0 - smoothstep(0.1, 0.4, up)) * w_shingle * 0.8);
+		soak = max(soak, reach * w_rock);
+		soak = max(soak, (1.0 - smoothstep(0.1, 0.4, up)) * w_shingle * 0.8);
 	}
 	vec3 look = clamp(paint * det, vec3(0.0), vec3(1.0));
 	float white = 0.0;
 	float film = 0.0;
 	if (washed > 0.5) {
 		vec3 wash = sea_wash(wpos, sea_y, foam_tex);
-		look *= mix(1.0, 0.55, wash.x * (1.0 - wet * 0.7));
-		wet = max(wet, wash.x);
+		look *= mix(1.0, 0.55, wash.x * (1.0 - soak * 0.7));
+		soak = max(soak, wash.x);
 		film = wash.z;
 		look = mix(look, look * 0.6 + vec3(0.022, 0.045, 0.042), film * 0.7);
 		white = wash.y;
 		look = mix(look, vec3(0.58, 0.62, 0.62), white);
 	}
+	// The night's own wet: turf only a little, earth and rock dark and shining, water lying in
+	// the low places of the worn ground.
+	float rain = wet * (1.0 - soak) * (w_grass * 0.35 + w_dirt + w_shingle * 0.8 + w_rock * 0.9);
+	look *= mix(1.0, 0.72, rain);
+	float lies = smoothstep(0.60, 0.68, vnoise(wpos.xz * 0.55) * 0.65 + vnoise(wpos.xz * 1.9 + 4.0) * 0.35 + (0.45 - ds.b) * 0.3) * smoothstep(0.985, 0.998, n.y) * w_dirt * smoothstep(0.5, 1.0, wet);
+	look *= mix(1.0, 0.5, lies);
 	ALBEDO = look;
 
 	vec3 nw = normalize(gn * w_grass + dn * w_dirt + sn * w_shingle + rn * w_rock + n * 0.001);
-	nw = normalize(mix(nw, n, film * 0.7));
+	nw = normalize(mix(nw, n, max(film * 0.7, lies * 0.9)));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
-	ROUGHNESS = mix(mix(mix(0.92 - 0.1 * w_shingle, 0.35, wet), 0.10, film), 0.85, white);
-	SPECULAR = mix(0.3, 0.6, wet);
+	float rough = min(stuff.g * (1.1 * w_grass + 1.08 * w_dirt + 0.97 * w_shingle + 1.0 * w_rock), 1.0);
+	rough = mix(rough, 0.2 + 0.32 * rough, rain * 0.85);
+	rough = mix(rough, 0.18, lies);
+	ROUGHNESS = mix(mix(mix(rough, 0.18 + 0.2 * rough, soak), 0.10, film), 0.85, white);
+	SPECULAR = mix(0.3, 0.55, max(soak, rain * 0.6));
+	AO = mix(stuff.r, 1.0, max(film, lies));
+	AO_LIGHT_AFFECT = 0.35;
 }

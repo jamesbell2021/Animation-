@@ -71,7 +71,7 @@ toward the camera.
   once a night, every burning lamp flares white for eight seconds and burns what stands
   in it like the focused beam.
 - **The last night (the third).** The fog comes over the quay and into the streets
-  (`FogBank.flood`). A third of the way through, the skipper sounds his horn: the night
+  (`FogBank.flood`, and `mist` with it). A third of the way through, the skipper sounds his horn: the night
   holds, the kirk doors open, and the seven come out one after another and run down
   through the streets to the boat at the pier head. Three Bloated come up each slip as
   the horn sounds (the way to the pier runs between the slips), and more every nine

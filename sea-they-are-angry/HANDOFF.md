@@ -35,7 +35,7 @@ Both chapters are built and tested by script; neither has been played through by
 - **A quieter HUD**: H cycles Full / Slim / Off; panels shrink themselves; click a header to fold it when the mouse is free.
 - `Run.story` false is the rock alone with the relief boat at the end: LAN games, and what most of the older tests exercise.
 
-**The fog** (v1.0.0): a glowing bank (`scenes/world/fog_bank.gd`, `shaders/fog_bank.gdshader`) on both maps, a synthesiser score (`art/source/music/build_music.py`), and night events (`scenes/world/night_events.gd`).
+**The fog** (rewritten 2026-12-30): one body of volumetric fog over the whole of every map (`scenes/world/fog_bank.gd` with `shaders/sea_fog.gdshader`): the bank on the sea, the mist it pushes in over the ground, and a haze over everything for the lamps to shine through. The glowing sheets of 1.0.0 (`shaders/fog_bank.gdshader`) are its top, for looking down on. **Shadows** come from whichever lamps matter most (`scenes/util/shades.gd`). There's a synthesiser score (`art/source/music/build_music.py`), and night events (`scenes/world/night_events.gd`).
 
 **What is next:** the owner plays it (`docs/PLAYTEST_CHECKLIST.md`, and `docs/PLAYTEST.md` for watching someone else). The things only a person can judge: the new music and sounds (made and measured, never heard), whether the nights are now too dark, the town's and the kraken's balance (set against `tools/playtest_harbour.gd` and `tools/playtest_kraken.gd`, where the computer's keepers play alone), whether the evacuation and the kraken read on screen, whether the pencil pages pass for hand-drawn, the shake and the hit pause, the jump and the fence climb, when the roof lifts, the free camera, and the Windows build, which has never been run on Windows.
 

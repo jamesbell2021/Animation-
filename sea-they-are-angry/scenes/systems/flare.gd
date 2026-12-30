@@ -39,6 +39,7 @@ func _ready() -> void:
 	_light.omni_attenuation = 0.8
 	_light.light_energy = 6.0
 	_light.light_volumetric_fog_energy = 1.5
+	Shades.may(_light, 1.6, 0.06)
 	add_child(_light)
 	_smoke = FX.emitter(self, global_position, FX._puff_mesh_ref(), Color(0.85, 0.55, 0.5, 0.35),
 		24, 1.6, Vector3.UP, 15.0, 0.4, 1.0, -0.1, 0.25, 0.7, false, false)

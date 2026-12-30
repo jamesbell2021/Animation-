@@ -7,28 +7,9 @@ const SPRINT_MAX := Balance.KEEPER_SPRINT_MAX
 const SPRINT_COOLDOWN := Balance.KEEPER_SPRINT_COOLDOWN
 const ATTACK_RANGE := 2.5
 const ATTACK_DMG := 20
+const ATTACK_CD := 0.6
 const ATTACK_ARC_DEG := 60.0
-## The boathook's three blows, one after another if the key's pressed again in time: a slash
-## from the right, the backhand that answers it, and one brought down over their heads. They're
-## struck with the whole body (keeper_clips.py), and each does what it does when the head of the
-## hook gets there ("hit" in the clip's facts), not when the key goes down.
-##   hurts   how hard, in ATTACK_DMGs        shoves  how far it sends them (hit_push)
-##   again   how long till the next (s)      arc     how far round it goes, each side
-##   reach   how far out (m)
-##   step    how fast they step into it (m/s, fading with PUSH_DECAY), further each time, after
-##           what they've driven back. The clips' feet are made to it: change both together.
-const BLOWS := [
-	{"clip": "swing", "hurts": 1.0, "again": 0.55, "shoves": 1.0, "arc": ATTACK_ARC_DEG, "reach": ATTACK_RANGE, "step": 2.2},
-	{"clip": "swing2", "hurts": 1.0, "again": 0.55, "shoves": 1.0, "arc": ATTACK_ARC_DEG, "reach": ATTACK_RANGE, "step": 3.0},
-	{"clip": "swing3", "hurts": 1.4, "again": 0.85, "shoves": 2.0, "arc": 45.0, "reach": ATTACK_RANGE + 0.3, "step": 3.4},
-]
-## How long after the next could have come it still follows on (s); and how long before that
-## the key can be pressed and not be lost.
-const FOLLOWS_ON := 0.45
-const EARLY := 0.25
-## (For a stand-in with no clips.)
-const HIT_AFTER := 0.12
-## The step forward into a kick (m/s, fading with PUSH_DECAY: about a quarter of a metre).
+## The step forward into a swing (m/s, fading with PUSH_DECAY: about a quarter of a metre).
 const LUNGE := 2.2
 const SWING_TIME := 0.2
 ## The chest kick: the nearest few in front go limp and fly (a crab only rocks back).
@@ -363,18 +344,26 @@ func _build_lantern() -> void:
 	_lantern_light.light_cull_mask = 0xFFFFFFFF & ~HarbourProps.ROOF_LAYER
 	_lantern_light.light_color = LANTERN_COLOR
 	_lantern_light.omni_range = 6.5
-	_lantern_light.position = Vector3(0.0, -0.25, 0.0)
+	_lantern_light.position = LANTERN_AT
 	# (All twenty-four finds: a light kept.)
 	if Finds.everything():
 		_lantern_light.omni_range *= Finds.LANTERN_FAR
 		_lantern_power *= Finds.LANTERN_BRIGHT
 	_lantern_light.omni_attenuation = 1.4
 	_lantern_light.light_volumetric_fog_energy = 0.6
+	# (Low and close: everything near them throws a long shadow, and it swings.)
+	Shades.may(_lantern_light, 2.5, 0.05, 0.62)
 	lantern.add_child(_lantern_light)
 	if bail != null:
 		_carry = Carry.new(self)
 		add_child(_carry)
 		_carry.lantern(bail)
+
+const LANTERN_AT := Vector3(0.0, -0.25, 0.0)
+
+func _burn_lantern() -> void:
+	_lantern_light.light_energy = _lantern_power * (1.0 + 0.08 * sin(_flicker * 11.0) * sin(_flicker * 7.3))
+	Shades.off_the_hip(_lantern_light, (_lantern_light.get_parent() as Node3D).to_global(LANTERN_AT), global_position)
 
 func _set_lantern(lit: bool) -> void:
 	_lantern_light.visible = lit
@@ -845,12 +834,11 @@ func _live(delta: float) -> void:
 			_needs(delta)
 	_flicker += delta
 	if _lantern_light.visible:
-		_lantern_light.light_energy = _lantern_power * (1.0 + 0.08 * sin(_flicker * 11.0) * sin(_flicker * 7.3))
+		_burn_lantern()
 	if _boot_t > 0.0:
 		_boot_t -= delta
 		if _boot_t <= 0.0 and riding == null and not downed and _stagger_t <= 0.0:
 			_boot_in()
-	_follow_through(delta)
 	if riding != null:
 		_ride_step(delta)
 		return
@@ -920,7 +908,7 @@ func _live(delta: float) -> void:
 				Events.message.emit("No room to swing in here.")
 		elif arsenal.in_hand():
 			arsenal.tick(delta, _just("attack"), _held("attack"))
-		elif _wants_blow(delta) and _attack_cd <= 0.0:
+		elif _just("attack") and _attack_cd <= 0.0:
 			_attack()
 		_kick_cd = maxf(0.0, _kick_cd - delta)
 		if _just("kick") and _kick_cd <= 0.0 and not indoors:
@@ -937,7 +925,6 @@ func _live(delta: float) -> void:
 	velocity.y = _fall(delta)
 	velocity.x += _push.x
 	velocity.z += _push.z
-	_shoved = Vector3(_push.x, 0.0, _push.z)
 	_push = _push.move_toward(Vector3.ZERO, PUSH_DECAY * delta)
 	var before := global_position
 	var wish := Vector3(velocity.x, 0.0, velocity.z)
@@ -1043,17 +1030,8 @@ func _update_facing(delta: float) -> void:
 	facing = lerp_angle(facing, want, 1.0 - exp(-delta * TURN_SPEED))
 	rotation.y = facing
 
-## The way they're walking: not counting the step a blow takes them, which the blow's own legs
-## see to.
-func _walking() -> Vector3:
-	if rig == null or rig.striking() < 0.0 or _shoved == Vector3.ZERO:
-		return velocity
-	var v := velocity - _shoved
-	return v if v.length() < velocity.length() else velocity
-
 func _animate(delta: float) -> void:
-	var going := _walking()
-	var speed := Vector2(going.x, going.z).length()
+	var speed := Vector2(velocity.x, velocity.z).length()
 	_move_amount = move_toward(_move_amount, clampf(speed / SPEED, 0.0, 1.4), delta * 6.0)
 	_walk_phase += delta * speed * STRIDE
 	_breath += delta
@@ -1391,10 +1369,7 @@ func _attack() -> void:
 	if climber != null:
 		_throw_at(climber)
 		return
-	var blow: Dictionary = BLOWS[_blow]
-	_attack_cd = float(blow["again"]) * (1.25 if warmth < LOW_NEED else 1.0)
-	_blow_t = _attack_cd + FOLLOWS_ON
-	_early = 0.0
+	_attack_cd = ATTACK_CD * (1.25 if warmth < LOW_NEED else 1.0)
 	_swing_t = SWING_TIME
 	# A person's keeper swings the way they face (the way they last walked), not at the
 	# mouse; a helper still swings where its brain aims it.
@@ -1405,52 +1380,14 @@ func _attack() -> void:
 		rotation.y = facing
 	else:
 		swing_dir = facing_dir()
-	_landing = blow
-	_land_t = HIT_AFTER
 	if _clips():
-		var clip: String = blow["clip"] if rig.has_clip(blow["clip"]) else "swing"
-		rig.shot(clip)
-		_land_t = rig.hit_time(clip)
-	_blow = (_blow + 1) % BLOWS.size()
-	Audio.sfx("swing", global_position, 2.0 if float(blow["hurts"]) > 1.0 else 0.0)
-	# A step into the blow.
-	_push += Vector3(swing_dir.x, 0.0, swing_dir.z).normalized() * float(blow["step"])
-
-## Which of the blows is next, and how long it stays so (s); one on its way, and how long till
-## it lands; and a press of the key that came a little before its time.
-var _blow := 0
-var _blow_t := 0.0
-var _landing := {}
-var _land_t := 0.0
-var _early := 0.0
-# How much of the way they're going is a step into a blow, or a shove (m/s).
-var _shoved := Vector3.ZERO
-
-# The key, now or a moment ago.
-func _wants_blow(delta: float) -> bool:
-	_early = EARLY if _just("attack") else maxf(0.0, _early - delta)
-	return _early > 0.0
-
-func _follow_through(delta: float) -> void:
-	_blow_t = maxf(0.0, _blow_t - delta)
-	if _blow_t <= 0.0:
-		_blow = 0
-	if _landing.is_empty():
-		return
-	_land_t -= delta
-	if _land_t > delta * 0.5:
-		return
-	var blow := _landing
-	_landing = {}
-	if riding == null and not downed and _stagger_t <= 0.0 and has_hook and not arsenal.in_hand() and not (rig != null and rig.is_ragdoll()):
-		_hook_in(blow)
-
-## The head of the hook getting there: everything in front of them within its reach.
-func _hook_in(blow: Dictionary) -> void:
-	var swing_dir := _aim if ai else facing_dir()
+		rig.shot("swing")
+	Audio.sfx("swing", global_position)
+	# A short step into the blow.
+	_push += Vector3(swing_dir.x, 0.0, swing_dir.z).normalized() * LUNGE
 	# Callum's is the heavier hook (Players.PERKS).
-	var dmg := roundi(ATTACK_DMG * float(blow["hurts"]) * Players.perk(idx, "hook_dmg"))
-	hit_push = Players.perk(idx, "hook_push") * float(blow["shoves"])
+	var dmg := roundi(ATTACK_DMG * Players.perk(idx, "hook_dmg"))
+	hit_push = Players.perk(idx, "hook_push")
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if not (e is Node3D) or not e.has_method("take_damage"):
 			continue
@@ -1459,10 +1396,10 @@ func _hook_in(blow: Dictionary) -> void:
 			continue
 		to.y = 0.0
 		var d := to.length()
-		if d > float(blow["reach"]):
+		if d > ATTACK_RANGE:
 			continue
 		var dir_to := swing_dir if d < 0.01 else to / d
-		if rad_to_deg(swing_dir.angle_to(dir_to)) > float(blow["arc"]):
+		if rad_to_deg(swing_dir.angle_to(dir_to)) > ATTACK_ARC_DEG:
 			continue
 		e.take_damage(dmg, dir_to, self)
 	hit_push = 1.0
@@ -2476,7 +2413,7 @@ func net_snap() -> Array:
 	var camp := get_tree().get_first_node_in_group("camp_root")
 	if manning != null and camp != null:
 		light = camp.searchlights.find(manning)
-	return [global_position, facing, _walking(), hp, max_hp, hunger, warmth, flags, revive_progress,
+	return [global_position, facing, velocity, hp, max_hp, hunger, warmth, flags, revive_progress,
 		_job_tool, _swing_t, arsenal.weapon, arsenal._flaming, arsenal.draw,
 		interact_prompt() if remote else "", rig.shot_seq if rig != null else 0, rig.last_shot if rig != null else "",
 		light, _aim]
@@ -2539,7 +2476,7 @@ func _puppet_step(delta: float) -> void:
 	_update_tag()
 	_flicker += delta
 	if _lantern_light.visible:
-		_lantern_light.light_energy = _lantern_power * (1.0 + 0.08 * sin(_flicker * 11.0) * sin(_flicker * 7.3))
+		_burn_lantern()
 	if _net.is_empty():
 		return
 	var ragdolled := rig != null and rig.is_ragdoll()

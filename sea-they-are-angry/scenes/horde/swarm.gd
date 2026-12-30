@@ -279,7 +279,7 @@ func _make_body(m: Mob) -> void:
 			info["mat"] = mat
 		mi.material_override = info["mat"]
 		mi.material_overlay = _hidden_mat()
-		mi.extra_cull_margin = 2.0
+		mi.extra_cull_margin = CharacterRig.SPARE
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var skels := inst.find_children("*", "Skeleton3D", true, false)
 	if not skels.is_empty():
@@ -1636,8 +1636,6 @@ func _slacken(m: Mob, going: Vector3) -> bool:
 	m.slip = 0.0
 	m.reel_to = INF
 	_limps += 1
-	# (It goes a long way from where the model stands.)
-	m.mesh.extra_cull_margin = 16.0
 	return true
 
 # Room for another limp one: the one that's been dead the longest lies as it lies.

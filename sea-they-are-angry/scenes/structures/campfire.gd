@@ -6,7 +6,8 @@ extends Node3D
 const HEAL := 30
 const COST := {"driftwood": 1}
 const FIRE := Color(1.0, 0.55, 0.2)
-const FIRE_CORE := Color(1.0, 0.85, 0.45)
+## Its flames: where each stands, how wide and how tall (m).
+const FLAMES := [[Vector2(0.0, 0.0), Vector2(0.78, 1.05)], [Vector2(0.20, 0.10), Vector2(0.55, 0.72)], [Vector2(-0.19, 0.08), Vector2(0.52, 0.66)], [Vector2(0.02, -0.18), Vector2(0.56, 0.78)]]
 
 var _flames: Array[MeshInstance3D] = []
 var _light: OmniLight3D
@@ -33,25 +34,16 @@ func _ready() -> void:
 	var ash := Geo.cyl(self, 0.45, 0.04, Color.WHITE, Vector3(0.0, 0.02, 0.0))
 	ash.material_override = Look.flat_mat(Color(0.3, 0.28, 0.27), 1.0)
 	Bake.fold(self)
-	for i in 3:
-		var f := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.0
-		cm.bottom_radius = 0.2 - 0.04 * float(i)
-		cm.height = 0.7 - 0.15 * float(i)
-		cm.radial_segments = 6
-		cm.rings = 1
-		f.mesh = cm
-		f.material_override = Look.eye_mat(FIRE if i < 2 else FIRE_CORE, 4.0 + 2.0 * float(i))
-		f.position = Vector3(0.05 * float(i - 1), cm.height * 0.5 + 0.1, 0.04 * float(i % 2))
-		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(f)
-		_flames.append(f)
+	for i in FLAMES.size():
+		var at: Vector2 = FLAMES[i][0]
+		var size: Vector2 = FLAMES[i][1]
+		_flames.append(PixelFire.sprite(self, Vector3(at.x, 0.08 + PixelFire.FOOT * size.y, at.y), size, 13.7 * float(i)))
 	_light = OmniLight3D.new()
 	_light.light_color = FIRE
 	_light.omni_range = 5.5
 	_light.position.y = 0.6
 	_light.light_volumetric_fog_energy = 1.2
+	Shades.may(_light, 1.3, 0.2)
 	add_child(_light)
 	FX.chimney_smoke.call_deferred(self, global_position + Vector3(0.0, 0.8, 0.0))
 	Cycle.phase_changed.connect(_on_phase_changed)
@@ -66,11 +58,13 @@ func _set_lit(v: bool) -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	_roar_t = maxf(0.0, _roar_t - delta)
-	var size := (1.0 if _lit else 0.45) + _roar_t * 0.5
+	var size := (1.0 if _lit else 0.4) + _roar_t * 0.45
 	for i in _flames.size():
-		var n := 0.85 + 0.15 * sin(_t * (9.0 + float(i) * 3.0)) * sin(_t * 5.3 + float(i))
-		_flames[i].scale = Vector3(1.0, n, 1.0) * size
-	_light.light_energy = (1.6 if _lit else 0.5) * (0.85 + 0.15 * sin(_t * 17.0) * sin(_t * 7.1)) + _roar_t
+		var n := 0.88 + 0.12 * sin(_t * (6.0 + float(i) * 2.3)) * sin(_t * 4.3 + float(i))
+		PixelFire.stand(_flames[i], n * size)
+	_light.light_energy = (2.0 if _lit else 0.5) * (0.85 + 0.15 * sin(_t * 17.0) * sin(_t * 7.1)) + _roar_t
+	# (The flames lean about, and every shadow round the fire with them.)
+	_light.position = Vector3(0.09 * sin(_t * 5.1) * sin(_t * 2.3), 0.62 + 0.06 * sin(_t * 7.7), 0.09 * sin(_t * 4.3 + 1.0) * sin(_t * 2.9))
 
 func heat_at(p: Vector3) -> float:
 	if Geo.flat_dist(p, global_position) > HEAT_RADIUS or absf(p.y - global_position.y) > 1.5:

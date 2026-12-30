@@ -1,16 +1,20 @@
 shader_type spatial;
-// Kirkhaven's paving: stone that has been rained on. The stones' own texture, tinted by
-// the vertices (Paving.HALF), and over it the wet: stone that holds water goes darker
-// and smooth, so every lamp, window, muzzle flash and fire lies along the street in it,
-// and in the low places the water stands and is flat as glass.
+// Kirkhaven's paving: stone that has been rained on. The stones' own colour, relief and
+// roughness (art/textures/scans), tinted by the vertices (Paving.HALF), and over them the
+// wet: stone that holds water goes darker and smooth, so every lamp, window, muzzle flash
+// and fire lies along the street in it; it fills the joints first, and in the low places
+// it stands over all but the crowns, flat as glass.
 // How wet the town is comes from the game (the global `wet`: a little by day, soaked at
 // night).
 render_mode cull_back;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+// Red: how open to the sky it is (or, where the stones come out one by one, how firmly
+// each is set); green: how rough; blue: how high it stands.
+uniform sampler2D orh_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float bump = 1.0;
-uniform float dry_rough = 0.86;
+uniform float dry_rough = 1.0;
 uniform float scissor = 0.0;
 // How readily water stands on it (setts between their crowns; a sloped pavement less).
 uniform float hold = 1.0;
@@ -44,23 +48,29 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 t = texture(albedo_tex, UV);
-	if (t.a * COLOR.a < scissor) {
-		discard;
+	vec3 orh = texture(orh_tex, UV).rgb;
+	float open = orh.r;
+	if (scissor > 0.0) {
+		if (orh.r * COLOR.a < scissor) {
+			discard;
+		}
+		open = smoothstep(0.0, 0.42, orh.b) * 0.65 + 0.35;
 	}
-	vec3 base = t.rgb * COLOR.rgb * 1.95;
+	vec3 base = texture(albedo_tex, UV).rgb * COLOR.rgb * 1.95;
 	// Broad patches of standing water, their rims broken by the stones themselves: the
-	// pale crowns stand clear, the joints fill first.
-	float lum = dot(t.rgb, vec3(0.33));
+	// crowns stand clear, the joints fill first.
 	float n = noise(wp.xz * 0.42) * 0.6 + noise(wp.xz * 1.15 + 7.0) * 0.28 + noise(wp.xz * 3.7) * 0.12;
-	float level = n + (0.2 - lum) * 0.55;
-	float pool = smoothstep(0.62, 0.70, level + (wet - 1.0) * 0.35) * hold * level_here;
+	float level = n + (0.62 - orh.b) * 0.24;
+	float pool = smoothstep(0.62, 0.67, level + (wet - 1.0) * 0.35) * hold * level_here;
 	float damp = wet * mix(0.75, 1.0, n);
 	ALBEDO = base * mix(1.0, 0.5, damp) * mix(1.0, 0.42, pool);
 	// (Not a mirror: any smoother and a lamp's image in it, or the moon's, is a white hole in
 	// the street.)
-	ROUGHNESS = mix(mix(dry_rough, 0.34, damp), 0.2, pool);
+	float rough = min(dry_rough * orh.g, 1.0);
+	ROUGHNESS = mix(mix(rough, 0.16 + 0.24 * rough, damp), 0.17, pool);
 	SPECULAR = mix(0.4, 0.43, damp);
+	AO = mix(open, 1.0, pool);
+	AO_LIGHT_AFFECT = 0.3;
 	// Down the slips, the sea.
 	if (wp.y < sea_y + 1.3) {
 		vec3 wash = sea_wash(wp, sea_y, foam_tex);
