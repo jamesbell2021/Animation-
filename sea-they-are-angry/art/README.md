@@ -117,6 +117,20 @@ Each kind is three pictures in `textures/scans/`:
 
 `tools/pack_textures.py` writes how they're to be imported: compressed the way a graphics card keeps them, with their smaller copies made already. Those `.import` files are the only ones in the repository.
 
+## Cloth
+
+What people wear is real too: seven scans of cloth and leather from [Poly Haven](https://polyhaven.com) (CC0), and three that are worked out: knitting, looped stitch by stitch, and two sheets of creases, from a sheet of cloth let ruck up (one soft, one stiff).
+
+```
+python3 art/source/textures/build_cloth.py --fetch SCANS
+python3 art/source/textures/build_cloth.py SCANS                                (textures/cloth/fabrics.jpg)
+blender -b -P art/source/characters/cloth_parts.py -- PARTS <model>             (what each part of a model is painted as; a minute, or several for a creature)
+python3 art/source/characters/cloth_masks.py PARTS art/textures/cloth <model>   (its map, and its line in wide.json)
+python3 tools/pack_textures.py                                                  (after the first import of a new one)
+```
+
+`fabrics.jpg` is ten pictures in one, five across and two down: wool, twill, canvas, linen, knitting, tweed, oilskin, leather, soft creases, sharp creases. Red and green are the slope, blue is how light. A model's map says what each part of it is made of, which way its cloth runs, how worn it is and how near a hem (the top of `cloth_masks.py` has it in full, and the list of which paint is which cloth). **Run the last two again whenever a model's built again.** How each cloth looks (how deep its weave is, how it fades, how rough, how fuzzy) is a row of numbers at the top of `shaders/cloth.gdshaderinc`.
+
 `source/textures/build_textures.py` still draws the two finishes of what's held in the hand (wood grain and gunmetal).
 
 How the game uses them:

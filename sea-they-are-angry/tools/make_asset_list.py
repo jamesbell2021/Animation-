@@ -61,9 +61,10 @@ tdir = os.path.join(ROOT, "art/textures")
 for fn in sorted(os.listdir(tdir)):
     if fn.endswith(".png"):
         out.append("| `art/textures/%s` | %s |" % (fn, size(os.path.join(tdir, fn))))
-for fn in sorted(os.listdir(os.path.join(tdir, "scans"))):
-    if fn.endswith(".jpg"):
-        out.append("| `art/textures/scans/%s` | %s |" % (fn, size(os.path.join(tdir, "scans", fn))))
+for sub in ["cloth", "scans"]:
+    for fn in sorted(os.listdir(os.path.join(tdir, sub))):
+        if fn.endswith((".jpg", ".png")):
+            out.append("| `art/textures/%s/%s` | %s |" % (sub, fn, size(os.path.join(tdir, sub, fn))))
 out.append("")
 
 out.append("## Music\n")

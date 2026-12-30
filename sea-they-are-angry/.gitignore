@@ -2,6 +2,7 @@
 *.import
 # (But how the surfaces are to be imported is kept: tools/pack_textures.py.)
 !art/textures/scans/*.import
+!art/textures/cloth/*.import
 export/
 *.tmp
 .DS_Store

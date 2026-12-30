@@ -1575,6 +1575,7 @@ func _apply_lighting(p: int, duration: float) -> void:
 			cfg["sun"] = w["moon"]
 	# Everything out of doors: damp by day, soaked by night (Look.soak).
 	var wet: float = [0.35, 0.7, 1.0, 0.8][p]
+	var day: float = [1.0, 0.45, 0.0, 0.6][p]
 	RenderingServer.global_shader_parameter_set("smoke_lit", [0.62, 0.48, 0.22, 0.52][p])
 	var overcast := p == Cycle.Phase.NIGHT and Run.active and Weather.tonight() != Weather.Kind.CLEAR
 	_apply_sky(p, duration, overcast)
@@ -1609,9 +1610,11 @@ func _apply_lighting(p: int, duration: float) -> void:
 		for t in targets:
 			t[0].set(t[1], t[2])
 		Look.soak(wet)
+		Look.daylight(day)
 		return
 	_tween = create_tween().set_parallel(true)
 	_tween.tween_method(Look.soak, Look.soaked(), wet, duration)
+	_tween.tween_method(Look.daylight, Look.day, day, duration)
 	for t in targets:
 		_tween.tween_property(t[0], t[1], t[2], duration)
 

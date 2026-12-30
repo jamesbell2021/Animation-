@@ -205,8 +205,8 @@ static func dress(rig: CharacterRig, id: String) -> void:
 		var tex: Texture2D = _textures[key]
 		if tex != null and rig.material != null:
 			# A material of this villager's own: the keepers' is left as it was.
-			var mat := rig.material.duplicate() as StandardMaterial3D
-			mat.albedo_texture = tex
+			var mat := rig.material.duplicate() as ShaderMaterial
+			mat.set_shader_parameter("albedo_tex", tex)
 			rig.material = mat
 			rig.mesh.material_override = mat
 		var cut: ArrayMesh = _meshes[key]
@@ -260,8 +260,8 @@ static func wear(rig: CharacterRig, what: String, model: String) -> void:
 		_textures[key] = _repaint(base, look.get("paint", {}), look.get("knit", []))
 		_meshes[key] = _cut(base, look.get("hide", []))
 	var next := rig.material.next_pass
-	var mat := rig.material.duplicate() as StandardMaterial3D
-	mat.albedo_texture = _textures[key]
+	var mat := rig.material.duplicate() as ShaderMaterial
+	mat.set_shader_parameter("albedo_tex", _textures[key])
 	mat.next_pass = next
 	rig.material = mat
 	rig.mesh.material_override = mat
@@ -282,13 +282,12 @@ static func _change(rig: CharacterRig, to: String) -> bool:
 	var ok := not found.is_empty() and not skels.is_empty() and (skels[0] as Skeleton3D).get_bone_count() == rig.skeleton.get_bone_count()
 	if ok:
 		var from := found[0] as MeshInstance3D
-		var src := from.get_active_material(0) as StandardMaterial3D
+		var src := from.get_active_material(0)
 		rig.mesh.mesh = from.mesh
 		rig.mesh.skin = from.skin
 		rig.throw_as(to)
 		if src != null:
-			var mat := src.duplicate() as StandardMaterial3D
-			mat.roughness = rig.material.roughness
+			var mat := Clothes.of(to, src)
 			mat.next_pass = rig.material.next_pass
 			rig.material = mat
 			rig.mesh.material_override = mat
@@ -334,9 +333,9 @@ static func _base(model: String, rig: CharacterRig) -> Dictionary:
 	var out := {}
 	_bases[model] = out
 	var mesh := rig.mesh.mesh as ArrayMesh
-	if mesh == null or mesh.get_surface_count() != 1 or rig.material == null or rig.material.albedo_texture == null:
+	if mesh == null or mesh.get_surface_count() != 1 or Clothes.paint(rig.material) == null:
 		return out
-	var img := rig.material.albedo_texture.get_image()
+	var img := Clothes.paint(rig.material).get_image()
 	if img == null or img.is_empty():
 		return out
 	if img.is_compressed() and img.decompress() != OK:

@@ -17,6 +17,16 @@ a tape.
   change, as they wouldn't.
 - Heather, sea pinks and buttercups on the rock, and dug earth in the garden.
 
+## Clothes
+
+- **They're made of cloth.** Wool, denim, canvas, corduroy, tweed, linen, leather and oilskin come
+  from scans of the real thing, and every stitch of the ganseys can be counted. Each runs the way
+  it was cut, creases where it would, fades along its folds and is stitched down at the hem.
+- **They take the light as cloth does.** Wool's soft and catches a lantern along its edges; an
+  oilskin and a wet boot shine. By day the keepers have lost the blue glow they had round them.
+- **The rain gets into them**, and the damp comes up from the ground.
+- **The drowned still have theirs on**, or what's left of it.
+
 ## Shadows
 
 - **Street lamps, lanterns, fires, searchlights and gunfire throw them.** Something coming up

@@ -8,9 +8,11 @@ render_mode unshaded, blend_add, depth_draw_never, cull_back, shadows_disabled, 
 
 uniform vec3 color : source_color = vec3(0.45, 0.62, 0.95);
 uniform float energy = 0.55;
+// (By day there's no moon: all that's left is a little of the sky.)
+global uniform float daylight;
 
 void fragment() {
 	float f = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 2.8);
 	vec3 n = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
-	ALBEDO = color * energy * f * (0.35 + 0.65 * clamp(n.y * 0.6 + 0.4, 0.0, 1.0));
+	ALBEDO = color * energy * mix(1.0, 0.10, daylight) * f * (0.35 + 0.65 * clamp(n.y * 0.6 + 0.4, 0.0, 1.0));
 }

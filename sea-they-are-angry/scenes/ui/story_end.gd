@@ -108,8 +108,8 @@ func _write_roll() -> void:
 	lines.append(["The music and most of the sounds are made in code.", 22, PALE, 8.0, false])
 	lines.append(["The sea, the gulls, the bells and others are public-domain and CC0 recordings.", 22, PALE, 6.0, false])
 	lines.append(["\"The Skye Boat Song\", a traditional air", 22, PALE, 6.0, false])
-	lines.append(["Stone, slate and iron", 26, GOLD, 60.0, false])
-	lines.append(["Surfaces made from ambientCG's (CC0)", 22, PALE, 8.0, false])
+	lines.append(["Stone, slate and cloth", 26, GOLD, 60.0, false])
+	lines.append(["Surfaces made from ambientCG's (CC0), and cloth from Poly Haven's scans (CC0)", 22, PALE, 8.0, false])
 	lines.append(["Movement", 26, GOLD, 60.0, false])
 	lines.append(["Some of it is adapted, with changes, from the Open Motion Project", 22, PALE, 8.0, false])
 	lines.append(["by ACCAD/The Ohio State University (CC BY 3.0, creativecommons.org/licenses/by/3.0).", 22, PALE, 6.0, false])
@@ -118,7 +118,7 @@ func _write_roll() -> void:
 	var y := 0.0
 	for ln: Array in lines:
 		y += float(ln[3])
-		var l := _label(_roll, String(ln[0]), ln[2], Fonts.title() if int(ln[1]) >= 30 or String(ln[0]) in ["Type", "Sound", "Stone, slate and iron", "Movement"] else Fonts.logbook())
+		var l := _label(_roll, String(ln[0]), ln[2], Fonts.title() if int(ln[1]) >= 30 or String(ln[0]) in ["Type", "Sound", "Stone, slate and cloth", "Movement"] else Fonts.logbook())
 		var strike: ColorRect = null
 		if ln[4]:
 			# Struck through in pencil: lost to the sea.

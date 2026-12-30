@@ -18,6 +18,10 @@ each to make smaller copies of when the game starts. So they are imported compre
 the card to read as they are, with their smaller copies made already, and the roughness of
 those worked out from the relief that's been lost in them (so wet stone far off doesn't
 sparkle). Those .import files *are* kept in git; this writes them for a new kind.
+
+So are the cloths' (art/textures/cloth): the stuffs are one picture of ten, laid five across
+and two down, for the card to keep as a pile it can take any one of; and each person's map
+holds numbers, which mustn't be smoothed, squeezed or recoloured.
 """
 import re
 import sys
@@ -27,6 +31,12 @@ ROOT = Path(__file__).resolve().parents[1]
 FOLDERS = ["art/characters", "art/wildlife"]
 QUALITY = 0.95
 SCANS = "art/textures/scans"
+CLOTHS = "art/textures/cloth"
+# Godot's importers' names for things (4.3).
+PILE = {
+    "compress/mode": "2", "compress/high_quality": "true", "compress/lossy_quality": "0.7", "compress/hdr_compression": "1",
+    "compress/channel_pack": "1", "mipmaps/generate": "true", "mipmaps/limit": "-1", "slices/horizontal": "5", "slices/vertical": "2",
+}
 
 
 def has_alpha(path: Path) -> bool:
@@ -35,6 +45,17 @@ def has_alpha(path: Path) -> bool:
         return False
     head = path.read_bytes()[:26]
     return head[25] in (4, 6)
+
+
+def told(imp: Path, want: dict) -> bool:
+    """Puts what's wanted in an .import file's settings; whether it was anything new."""
+    s = imp.read_text()
+    t = s
+    for key, value in want.items():
+        t = re.sub(rf"^{re.escape(key)}=.*$", f"{key}={value}", t, flags=re.M)
+    if t != s:
+        imp.write_text(t)
+    return t != s
 
 
 def scans() -> int:
@@ -48,13 +69,20 @@ def scans() -> int:
             "roughness/mode": "3" if what == "orh" else "1",
             "roughness/src_normal": f'"res://{SCANS}/{kind}_normal.jpg"' if what == "orh" else '""',
         }
-        s = imp.read_text()
-        t = s
-        for key, value in want.items():
-            t = re.sub(rf"^{re.escape(key)}=.*$", f"{key}={value}", t, flags=re.M)
-        if t != s:
-            imp.write_text(t)
-            n += 1
+        n += told(imp, want)
+    return n
+
+
+def cloths() -> int:
+    """How the cloths and the maps of who wears them are to be imported; how many were new."""
+    pile = ROOT / CLOTHS / "fabrics.jpg.import"
+    n = 0
+    if not pile.exists() or "2d_array_texture" not in pile.read_text():
+        pile.write_text('[remap]\n\nimporter="2d_array_texture"\ntype="CompressedTexture2DArray"\n\n[deps]\n\n'
+                        f'source_file="res://{CLOTHS}/fabrics.jpg"\n\n[params]\n\n' + "".join(f"{k}={v}\n" for k, v in PILE.items()))
+        n += 1
+    for imp in sorted((ROOT / CLOTHS).glob("*.png.import")):
+        n += told(imp, {"compress/mode": "0", "mipmaps/generate": "true", "process/fix_alpha_border": "false", "detect_3d/compress_to": "0"})
     return n
 
 
@@ -74,7 +102,7 @@ def main() -> None:
             if t != s:
                 imp.write_text(t)
                 n += 1
-    print(f"{n} pictures to be stored smaller at the next import, {scans()} surfaces to be compressed")
+    print(f"{n} pictures to be stored smaller at the next import, {scans()} surfaces to be compressed, {cloths()} cloths")
 
 
 if __name__ == "__main__":

@@ -276,6 +276,7 @@ func _make_body(m: Mob) -> void:
 			mat.set_shader_parameter("core", CORES.get(model, Vector4(0.0, 1.0, 0.02, 0.36)))
 			if model == "crab":
 				mat.set_shader_parameter("lift", 1.8)
+			Clothes.lay_on(mat, model)
 			info["mat"] = mat
 		mi.material_override = info["mat"]
 		mi.material_overlay = _hidden_mat()

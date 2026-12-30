@@ -151,6 +151,7 @@ func _ready() -> void:
 		if rig.material != null:
 			var rim := ShaderMaterial.new()
 			rim.shader = load("res://shaders/rim.gdshader")
+			rim.set_shader_parameter("energy", 0.36)
 			rig.material.next_pass = rim
 		_pose.add_child(rig)
 	else:

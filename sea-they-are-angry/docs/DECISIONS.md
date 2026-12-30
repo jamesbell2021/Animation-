@@ -1418,3 +1418,16 @@ Asked for the same day: "an option to render the screen like old vhs tape the wa
 - **They walk up to about 2.2 m/s and run from about 3.6.** The captured walk is quicker than the old one (1.6 m/s, not 0.9), so a villager or a keeper with a drawn bow walks where they used to trot.
 - **Nobody runs on the spot.** A keeper held at the edge of a ledge had their legs going as fast as the key asked; now the legs go as fast as the keeper does (`Player._walking`), here and on every other machine.
 - **Left as they were:** standing about, going backwards and sideways, the kick, being hit, and the drowned men's shamble. The people standing in that library are standing stock still, for measuring by (or rocking like a boat): ours already shift from foot to foot, breathe and look about. The captured run backwards is slower than anybody goes backwards here (it would want strides half as long again) and the side steps are single steps; the captured push kick would have to be played two or three times too fast; and none of the takes there is like the other two.
+
+## 2026-12-30: clothes made of cloth
+
+Asked for: "I think the clothes all need more texture and cloth like." They were one smooth colour each with folds modelled in, all as rough as each other, so wool, rubber and skin took the light alike.
+
+- **Cloth's laid over the models, and nothing about them was rebuilt.** Their own pictures are 3 metres across a body in 2,048 points: a stitch is 3 of them, a thread less than one. So the weave is a picture of its own, repeated every 15 to 30 cm, and a small map for each model says which cloth is where and which way it runs.
+- **The map's made from what the modelling scripts painted each part as**, not from its colour: navy's a wool coat on one and a knitted gansey on the next. `cloth_parts.py` runs the same scripts again and writes down what every triangle was before it was baked.
+- **Every cloth runs down its own limb**, whichever way the texture was laid out: a sleeve's ribs go round the cuff and its creases go across, however it was cut up to fit the picture.
+- **Seen from further off its threads are drawn bigger**, up to eight times for twill. A thread of real denim is a millimetre and a point of the screen is three or four of them from over the shoulder: drawn true, it's a flat colour again from anywhere but nose to nose.
+- **Dark cloth's lighter than it was painted.** Navy was 1.5% white, which is velvet in a cupboard; real navy wool's two or three times that. There's no seeing what black is made of.
+- **Wool has its own way with the light** (`cloth_light.gdshaderinc`): its fibres stand up off it and catch a lamp along the edge, even from behind. The horde's crowd does without, being wet through.
+- **The keepers' moonlit edge goes by day, and close to.** It's there so that they stand off a dark street; by daylight it was a pale blue rind that made everything it went round look like plastic, and it lay round your own sleeve through your own eyes.
+- **It costs nothing that could be measured** with twenty creatures and seven villagers on the quay (drawn in software, seen from overhead). On Low the crowd has only the shine, and people have one size of weave.

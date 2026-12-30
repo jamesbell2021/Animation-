@@ -36,6 +36,10 @@ float noise(vec2 p) {
 
 #include "res://shaders/swollen.gdshaderinc"
 #include "res://shaders/burnt.gdshaderinc"
+#include "res://shaders/cloth.gdshaderinc"
+
+// The weave of what they've on shows on those within so many metres.
+const float WOVEN = 13.0;
 
 varying float from_above;
 varying vec3 at;
@@ -47,6 +51,20 @@ void vertex() {
 
 void fragment() {
 	vec3 c = texture(albedo_tex, UV).rgb * tint;
+	float rough = texture(rough_tex, UV).g * rough_most;
+	vec3 slope = texture(normal_tex, UV).rgb;
+	// Sodden wool, canvas and oilskin (cloth.gdshaderinc), or as much of them as is left.
+	if (cloth_wide > 0.0) {
+		vec2 n = slope.rg * 2.0 - 1.0;
+		vec2 s = n / sqrt(max(1.0 - dot(n, n), 0.04));
+		float woven;
+		float spec;
+		float wool;
+		float metal;
+		dressed(UV, 0.45, relief < 0.5 ? 0.0 : smoothstep(WOVEN, WOVEN * 0.6, -VERTEX.z), c, s, woven, spec, wool, metal);
+		rough = min(rough, mix(rough, woven, 0.5));
+		slope = vec3(s / sqrt(1.0 + dot(s, s)) * 0.5 + 0.5, 1.0);
+	}
 	// Burning, it chars in patches, and the fire shows down the splits in it.
 	vec3 fire = vec3(0.0);
 	if (burn > 0.0) {
@@ -65,8 +83,8 @@ void fragment() {
 	// the slime and the stagger to see: only its very edges catch.
 	float hit = flash * mix(0.02 + 0.22 * edge * edge * edge, 0.10 + 0.50 * edge * edge, from_above);
 	ALBEDO = mix(c * lift + vec3(0.006, 0.01, 0.014), vec3(1.0, 0.86, 0.66), hit * 0.25);
-	ROUGHNESS = texture(rough_tex, UV).g * rough_most;
-	NORMAL_MAP = texture(normal_tex, UV).rgb;
+	ROUGHNESS = rough;
+	NORMAL_MAP = slope;
 	EMISSION = rim_color * rim * rim_energy + (c * 2.6 + vec3(0.30, 0.21, 0.13)) * hit * 1.15 + vec3(1.0, 0.22, 0.03) * burn * rim * 0.8 + fire;
 	if (swell > 0.0) {
 		float vein;

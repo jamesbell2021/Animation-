@@ -103,6 +103,13 @@ static func soak(wet: float) -> void:
 static func soaked() -> float:
 	return _soaked
 
+## How far from night it is, 0 to 1: the moonlight along a keeper's edge (shaders/rim.gdshader)
+## goes as it gets light.
+static var day := 0.0
+static func daylight(k: float) -> void:
+	day = k
+	RenderingServer.global_shader_parameter_set("daylight", k)
+
 ## How much stands up out of streets, walls, roofs and beaches (shaders/stands.gdshaderinc):
 ## 0 nothing, it's all flat; 1 the stones; 2 the stones, and the shade they throw on each
 ## other. Settings says, by the quality of the picture.

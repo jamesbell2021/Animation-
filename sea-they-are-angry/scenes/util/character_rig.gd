@@ -45,7 +45,8 @@ const TURN_SCUTTLE := 0.3
 static var _ease_curve: Curve
 var skeleton: Skeleton3D
 var mesh: MeshInstance3D
-var material: StandardMaterial3D
+## What it's drawn with (Clothes): its own colours and folds, and real cloth over them.
+var material: ShaderMaterial
 ## What it's made of when it goes limp (Limp): its parts, what a unit of weight is, how
 ## thick they are beside a keeper's, and the fastest it may be sent.
 var physics := Limp.HUMANOID
@@ -151,13 +152,7 @@ func _setup(inst: Node3D) -> void:
 	skeleton = skels[0]
 	for m in inst.find_children("*", "MeshInstance3D", true, false):
 		mesh = m
-		var src: Material = m.get_active_material(0)
-		if src is StandardMaterial3D:
-			material = src.duplicate()
-		else:
-			material = StandardMaterial3D.new()
-		# How wet or dry it is, unless its own texture says so part by part.
-		material.roughness = 1.0 if material.roughness_texture != null else 0.88
+		material = Clothes.of(model, m.get_active_material(0))
 		m.material_override = material
 		m.extra_cull_margin = SPARE
 	for i in skeleton.get_bone_count():
@@ -1339,14 +1334,16 @@ func bone_position(bone: String) -> Vector3:
 ## the dark.
 var lift := 1.0
 
+var _tint := Color.WHITE
+
 ## Multiply the texture by a colour (white = as painted); emission for glows and burns.
 func tint(c: Color, glow: Color = Color.BLACK, energy: float = 0.0) -> void:
 	if material == null:
 		return
-	material.albedo_color = Color(c.r * lift, c.g * lift, c.b * lift, c.a)
-	material.emission_enabled = energy > 0.0
-	material.emission = glow
-	material.emission_energy_multiplier = energy
+	_tint = Color(c.r * lift, c.g * lift, c.b * lift, c.a)
+	material.set_shader_parameter("tint", _tint)
+	material.set_shader_parameter("glow", glow)
+	material.set_shader_parameter("glow_much", maxf(energy, 0.0))
 
 ## What burnt skin is drawn with, for each skin (it has that one's bumps).
 static var _charred := {}
@@ -1377,7 +1374,7 @@ func swell(k: float, core: Vector4 = Vector4(0.0, 0.9, 0.0, 0.4)) -> void:
 
 func _show_state() -> void:
 	if _char == null:
-		var bumps: Texture2D = material.normal_texture if material != null else null
+		var bumps := Clothes.folds(material)
 		if not _charred.has(bumps):
 			var m := ShaderMaterial.new()
 			m.shader = load("res://shaders/charred.gdshader")
@@ -1408,23 +1405,22 @@ func melt(k: float) -> void:
 		return
 	if not _melting:
 		_melting = true
-		var skin := material.albedo_texture
+		var skin := Clothes.paint(material)
 		if not _melts.has(skin):
 			var m := ShaderMaterial.new()
 			m.shader = load("res://shaders/mob.gdshader")
-			m.set_shader_parameter("albedo_tex", skin)
-			if material.normal_texture != null:
-				m.set_shader_parameter("normal_tex", material.normal_texture)
-			if material.roughness_texture != null:
-				m.set_shader_parameter("rough_tex", material.roughness_texture)
-			m.set_shader_parameter("rough_most", material.roughness)
+			for same: String in ["albedo_tex", "normal_tex", "rough_tex"]:
+				if material.get_shader_parameter(same) != null:
+					m.set_shader_parameter(same, material.get_shader_parameter(same))
+			m.set_shader_parameter("rough_most", 1.0 if material.get_shader_parameter("rough_tex") != null else 0.88)
 			# (As it has looked all along: none of the horde's outline of cold light.)
 			m.set_shader_parameter("lift", 1.0)
 			m.set_shader_parameter("rim_energy", 0.0)
+			Clothes.lay_on(m, worn if worn != "" else model)
 			_melts[skin] = m
 		mesh.material_override = _melts[skin]
 		mesh.material_overlay = null
-		mesh.set_instance_shader_parameter("tint", material.albedo_color)
+		mesh.set_instance_shader_parameter("tint", _tint)
 	mesh.set_instance_shader_parameter("fade", clampf(k, 0.0, 1.0))
 
 # ---- ragdoll ----

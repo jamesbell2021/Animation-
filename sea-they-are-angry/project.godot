@@ -59,6 +59,10 @@ smoke_lit={
 "type": "float",
 "value": 1.0
 }
+daylight={
+"type": "float",
+"value": 0.0
+}
 
 storm={
 "type": "float",

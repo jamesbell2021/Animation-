@@ -124,16 +124,10 @@ func _build() -> void:
 # Streaming wet out of the sea: their skin shines at its edges, and the glow on it is the
 # skin's own pattern, not a flat wash that would hide how they're modelled.
 func _wet() -> void:
-	var m := rig.material as StandardMaterial3D
-	if m == null:
+	if rig.material == null:
 		return
-	m.emission_texture = m.albedo_texture
-	m.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
-	m.roughness *= 0.5
-	m.metallic_specular = 0.6
-	m.rim_enabled = true
-	m.rim = 0.9
-	m.rim_tint = 0.3
+	rig.material.set_shader_parameter("streaming", 1.0)
+	rig.material.set_shader_parameter("glow_own", 1.0)
 
 # A small pointer over the gunwale where it clings: half of them come up her far side, where
 # the hull hides them from the camera. Pale while it swims, amber once it's on her side,
