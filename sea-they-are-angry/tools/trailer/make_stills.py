@@ -49,6 +49,7 @@ STILLS = {
     "14_an_evenings_fishing": ("f_land", 2.0, 20),
     "15_keep_the_light": ("s_lamp", 3.0, 40),
     "16_it_opens_its_eyes": ("eyes", 1.6, 60),
+    "17_off_an_old_tape": ("first", 3.1, 40, "tape=1"),
 }
 
 

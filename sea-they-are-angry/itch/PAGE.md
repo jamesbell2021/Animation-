@@ -96,7 +96,7 @@ Start as **Draft** to check the page, then **Public**.
 - **Banner** (Edit theme, "Banner image"): `art/banner_960x320.png`
 - **Icon** (for social links and embeds, optional): `art/icon_512.png`. The game's own icon
   is the same picture.
-- **Screenshots** (1280x720; upload in this order, itch shows the first ones beside the
+- **Screenshots** (1920x1080; upload in this order, itch shows the first ones beside the
   description):
   1. `screenshots/01_hold_the_town.jpg`: Hold the Town from overhead, a wave coming at both ends
   2. `screenshots/02_over_the_shoulder.jpg`: over the shoulder, Isla Rennie got back and more
@@ -117,6 +117,7 @@ Start as **Draft** to check the page, then **Public**.
   15. `screenshots/15_keep_the_light.jpg`: the rock on a squally night, the lamp on a landing
   16. `screenshots/16_it_opens_its_eyes.jpg`: the kraken's face, from as near as you'd want to
      be. Worth dragging up near the top
+  17. `screenshots/17_off_an_old_tape.jpg`: the quay in the fog, played off a VHS tape
 
 ## The films
 
