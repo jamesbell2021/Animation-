@@ -67,6 +67,7 @@ func _ready() -> void:
 		l.light_color = Color(1.0, 0.78, 0.42)
 		l.omni_range = 6.5
 		Look.shine(l, 0.0)
+		l.shadow_enabled = false
 		add_child(l)
 		_flashes.append(l)
 		var c := MeshInstance3D.new()
@@ -244,15 +245,14 @@ func flash(at: Vector3, dir: Vector3, size: float = 1.0) -> void:
 	# a white hole in a wall they stand close to.
 	_flashes[i].global_position = at - dir * 0.6 + Vector3(0.0, 0.5, 0.0)
 	Look.shine(_flashes[i], 1.5)
-	Shades.flash(_flashes[i])
 	_cards[i].global_position = at + dir * 0.15
 	_cards[i].scale = Vector3.ONE * randf_range(0.55, 0.85) * size
 	_cards[i].visible = true
 
 ## The blur behind the boathook as `who` brings it round, `reach` metres out and this far each
-## side of where they're aiming (shaders/swing_arc.gdshader). It goes with them, and at the
-## hook's own pace: slowed down for a knack it's still a swing.
-func arc(who: Fighter, reach: float, half_deg: float) -> void:
+## side of where they're aiming (shaders/swing_arc.gdshader). It goes with them, and with the
+## hook's own head: from the left round to the right, or `from_right` the other way about.
+func arc(who: Fighter, reach: float, half_deg: float, from_right: bool = false) -> void:
 	if _swing == null:
 		_swing = ShaderMaterial.new()
 		_swing.shader = load("res://shaders/swing_arc.gdshader")
@@ -264,16 +264,30 @@ func arc(who: Fighter, reach: float, half_deg: float) -> void:
 	mi.material_override = _swing
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
-	mi.scale = Vector3(reach, 1.0, reach)
-	var a := [mi, 0.0, who]
+	var a := [mi, 0.0, who, Vector3(-reach if from_right else reach, 1.0, reach), 0.0]
 	_arcs.append(a)
-	_with_hook(a)
+	_with_hook(a, 0.0)
 
-func _with_hook(a: Array) -> void:
+# It starts when the hook does (they're winding up till then), goes round as its head goes
+# round, and when that's as good as stopped what's left of it thins out (1 to 1.5).
+const SWING_BEFORE := 0.07
+const SWING_AFTER := 0.1
+const HALF_SWING := 95.0
+
+func _with_hook(a: Array, delta: float) -> void:
 	var mi: MeshInstance3D = a[0]
 	var who: Fighter = a[2]
-	mi.global_position = who.global_position + Vector3(0.0, 0.9, 0.0)
-	mi.rotation.y = atan2(who.aim.x, who.aim.z)
+	var size: Vector3 = a[3]
+	mi.global_transform = Transform3D(Basis(Vector3.UP, atan2(who.aim.x, who.aim.z)) * Basis.from_scale(size), who.global_position + Vector3(0.0, 0.9, 0.0))
+	mi.visible = who.lands_in() <= SWING_BEFORE
+	if who.lands_in() <= 0.0:
+		a[4] = float(a[4]) + delta
+	if float(a[4]) > SWING_AFTER:
+		a[1] = maxf(float(a[1]), 1.0) + delta / 0.2
+	elif mi.visible:
+		var to := who.hook_head() - who.global_position
+		var left := rad_to_deg(who.aim.signed_angle_to(Vector3(to.x, 0.0, to.z), Vector3.UP)) * signf(size.x)
+		a[1] = maxf(float(a[1]), clampf((HALF_SWING - left) / (2.0 * HALF_SWING), 0.0, 1.0))
 	mi.set_instance_shader_parameter("swung", float(a[1]))
 
 # A metre out, about +z.
@@ -346,12 +360,11 @@ func _process(delta: float) -> void:
 				Look.shine(_flashes[i], 0.0)
 				_cards[i].visible = false
 	for a: Array in _arcs.duplicate():
-		a[1] = float(a[1]) + delta / HordeArms.SWEEP_TIME
+		if is_instance_valid(a[2]):
+			_with_hook(a, delta)
 		if float(a[1]) >= 1.5 or not is_instance_valid(a[2]):
 			(a[0] as Node).queue_free()
 			_arcs.erase(a)
-		else:
-			_with_hook(a)
 	for r: Array in _rings.duplicate():
 		r[1] = float(r[1]) - delta
 		var mi: MeshInstance3D = r[0]

@@ -73,11 +73,6 @@ func _ready() -> void:
 			Settings.apply_graphics())
 	_label(_box, Strings.t("settings.render_note"), 16, DIM)
 	_label(_box, Strings.t("settings.card") % RenderingServer.get_video_adapter_name(), 16, DIM)
-	_cycler(Strings.t("settings.tape"), func() -> String: return Settings.TAPES[Settings.tape],
-		func(d: int) -> void:
-			Settings.tape = wrapi(Settings.tape + d, 0, Settings.TAPES.size())
-			Settings.apply_tape())
-	_label(_box, Strings.t("settings.tape_note"), 16, DIM)
 	_cycler(Strings.t("settings.ui_scale"), func() -> String: return "%d%%" % roundi(Settings.UI_SCALES[Settings.ui_scale_idx] * 100.0),
 		func(d: int) -> void:
 			Settings.ui_scale_idx = wrapi(Settings.ui_scale_idx + d, 0, Settings.UI_SCALES.size())

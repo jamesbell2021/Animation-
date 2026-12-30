@@ -136,6 +136,7 @@ var _was_fire: Array = []
 var _lamp_t := 0.0
 var _solids_done := false
 var _frames := 0
+var _bank := 0.0
 ## How long before a wave the birds know of it.
 const HUSH := 4.0
 var _music: AudioStreamPlayer
@@ -178,13 +179,13 @@ func _ready() -> void:
 	atmosphere.fog._push_isles()
 	_apply_lighting(Cycle.Phase.NIGHT, 0.0)
 	atmosphere.apply(Cycle.Phase.NIGHT, 0.0)
+	# A fight wants to be seen: a brighter night than the story's, and thinner air.
 	# Cold and blue where the lamps don't reach, warm where they do: the concept sheet's
-	# night. It's dark enough between them for a shadow to be seen, and no darker: a fight
-	# wants to be seen too.
-	_env.ambient_light_color = Color(0.17, 0.27, 0.42)
-	_env.ambient_light_energy = 0.62
-	_sun.light_color = Color(0.50, 0.66, 1.0)
-	_sun.light_energy = 0.85
+	# night.
+	_env.ambient_light_color = Color(0.24, 0.36, 0.60)
+	_env.ambient_light_energy *= 1.8
+	_sun.light_color = Color(0.56, 0.70, 1.0)
+	_sun.light_energy *= 1.9
 	# A hundred creatures and more all throw a shadow, in every band of the moon's shadow
 	# map: two bands, no longer than the street, look the same from here as the story's four.
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
@@ -195,11 +196,11 @@ func _ready() -> void:
 	_env.tonemap_white = 6.0
 	_env.glow_intensity = 0.55
 	_env.glow_hdr_threshold = 1.2
-	atmosphere.fog.haze = 0.009
-	atmosphere.fog.mist = 1.3
-	atmosphere.fog.from_above = 1.4
+	_env.volumetric_fog_density *= 0.3
 	_env.fog_density *= 0.4
 	_env.adjustment_saturation = 0.95
+	atmosphere._bank_mat.density *= 0.6
+	atmosphere._mist_mat.density *= 0.25
 	atmosphere._vignette.set_shader_parameter("strength", 0.22)
 	atmosphere._set_sheets(0.0)
 
@@ -208,6 +209,7 @@ func _ready() -> void:
 	wildlife.hold = 0
 	add_child(wildlife)
 	_build_ambience(true)
+	_bank = atmosphere._bank_mat.density
 
 	FindPlaces.hold(self)
 	HarbourMap.look_about(self)
@@ -748,7 +750,7 @@ func _wave_held() -> void:
 
 # The bank off the quay, thinned to `share` of itself.
 func _fog_to(share: float, seconds: float) -> void:
-	create_tween().tween_property(atmosphere.fog, "share", share, seconds)
+	create_tween().tween_property(atmosphere._bank_mat, "density", _bank * share, seconds)
 
 func _wash_up_crate() -> void:
 	var slip: Array = HarbourMap.LANDINGS[_rng.randi() % 2]

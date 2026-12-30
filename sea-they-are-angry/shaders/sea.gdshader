@@ -254,10 +254,7 @@ void fragment() {
 
 void light() {
 	float nl = max(dot(NORMAL, LIGHT), 0.0);
-	// (A shadow hardly lies on water: what light there is comes up out of all of it. It lies
-	// on the foam.)
-	float falls = LIGHT_IS_DIRECTIONAL ? mix(mix(0.62, 1.0, ATTENUATION), ATTENUATION, smoothstep(0.3, 0.8, ROUGHNESS)) : ATTENUATION;
-	DIFFUSE_LIGHT += nl * falls * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += nl * ATTENUATION * LIGHT_COLOR / PI;
 	// The usual shine, with this difference: a lamp always lies broken in the water, from
 	// overhead too (where the game turns the lamps' shine down, for the wet street's sake).
 	vec3 h = normalize(LIGHT + VIEW);

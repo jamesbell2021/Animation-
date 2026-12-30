@@ -12,6 +12,7 @@ const PLOT_STEP := 0.64
 
 var plots: Array[GardenPlot] = []
 var _wall_mat: StandardMaterial3D
+var _ridges: Array[MeshInstance3D] = []
 
 func _init() -> void:
 	id = "garden"
@@ -44,6 +45,7 @@ func _build() -> void:
 		plot.garden = self
 		plot.position = Vector3((float(k) - float(PLOT_COUNT - 1) * 0.5) * PLOT_STEP, 0.0, 0.1)
 		add_child(plot)
+		_ridges.append_array(plot.ridges)
 		plots.append(plot)
 	# A water butt by the gate.
 	var k := MeshKit.new()
@@ -95,8 +97,12 @@ func _on_damaged() -> void:
 func _refresh() -> void:
 	if _wall_mat:
 		_wall_mat.albedo_color = Color(0.25, 0.24, 0.22).lerp(WALL, health_ratio())
-	for plot in plots:
-		plot.trample(1.0 - health_ratio())
+	# Trampled: the earthed-up rows are flattened and scuffed out of line.
+	var hurt := 1.0 - health_ratio()
+	for i in _ridges.size():
+		var r := _ridges[i]
+		r.scale = Vector3(1.0 + hurt * 0.5, 1.0, 1.0 - hurt * 0.6)
+		r.rotation.y = hurt * (0.5 if i % 2 == 0 else -0.4)
 
 func smoke_point() -> Vector3:
 	return Vector3.INF

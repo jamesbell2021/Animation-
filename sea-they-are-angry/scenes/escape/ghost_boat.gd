@@ -71,7 +71,7 @@ func _ready() -> void:
 	_glow.light_color = COLD
 	_glow.light_energy = 1.5
 	_glow.omni_range = 9.0
-	Shades.may(_glow, 0.8, 0.1)
+	_glow.shadow_enabled = false
 	_glow.position = Vector3(-0.6, 0.5, -0.4)
 	_hull.add_child(_glow)
 	for i in 3:

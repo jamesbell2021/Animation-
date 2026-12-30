@@ -874,7 +874,7 @@ The owner asked for everything fixable in the repo review to be done. What was d
 
 The owner asked for the rest of the game, finished, "really atmospheric like the John Carpenter film The Fog". Read as three things: the nights remade in that film's spirit, Chapter Two built, and the story given an end. Nothing of the film's story, names, lines or music is used.
 
-- (Until 2.3.0; see 2026-12-30.) **The fog bank** is three stacked sheets with one shader (`fog_bank.gdshader`), not volumetric fog: it has to read from 40 m above on every graphics setting, and volumetrics are off on Low. It keeps a set distance off each shore, a tongue comes up a beach when the spawner announces a landing there, and anything in the group "fog_lights" with `fog_hole()` clears a circle of it. The old fog volumes and mist sheets stay underneath.
+- **The fog bank** is three stacked sheets with one shader (`fog_bank.gdshader`), not volumetric fog: it has to read from 40 m above on every graphics setting, and volumetrics are off on Low. It keeps a set distance off each shore, a tongue comes up a beach when the spawner announces a landing there, and anything in the group "fog_lights" with `fog_hole()` clears a circle of it. The old fog volumes and mist sheets stay underneath.
 - **Darker nights:** the night's ambient and moonlight came down so the bank and the lamps are what light the scene. Whether it is now too dark to play by is a question for a person; it is on the checklist.
 - **The score** is new for the title, night, last night and game over (and three pieces for Chapter Two): analogue-style synthesiser pieces from `build_music.py`. The day on the rock and Chapter One's ending keep the fiddle airs: the day should feel like a different world from the night. They were made by a helper that could measure but not hear them.
 - **Night events** (`night_events.gd`) are small and rare by design: one wireless line at dusk, a knock once or twice a night only when a person's keeper is alone indoors, lights dipping with the fog, one far foghorn. Each has a caption.
@@ -1359,35 +1359,15 @@ What a player would have had to put up with, found by looking hard at the footag
 - **An end card's buttons wait a second, and for the keys to go quiet** (`LateButtons`), as the demo's last page always has. The finale's waits till it can be seen.
 - **"New Run" still replaces the story you had, at once.** It's what it says, there's one save, and a question every time would be one more thing in the way.
 
-## 2026-12-30: real surfaces, shadows and fog
+## 2026-12-30: the boathook, struck with the whole body
 
-Asked for: "PBR materials, shadow mapping and volumetric fog effects to make it spookier".
-
-- **Every surface has three pictures now, colour, normal and one of roughness, height and shade** (`Look.scan`, `art/source/textures/build_scans.py`), from scans and photographs that anyone may use (CREDITS.md). The wet's a number the world has (`Look.soak`): stones, slates and iron get smoother and shine, sacking doesn't. A whole roof of wet slates that happened to face the moon was a white sheet from above, so roofs shine less than slates do.
-- **Not every lamp throws a shadow, because one that does has everything round it drawn six times more.** `Shades` gives them to the lamps that matter most to whoever's looking: strongest and nearest what's looked at, one, three or six by the graphics setting. They come up and die away, and a lamp keeps its own until another's a third better, so nobody sees them change hands. A gunshot or a blast has a place kept.
-- **What made that affordable wasn't fewer lamps but smaller things.** The ground was one mesh with a hundred thousand corners, drawn whole for every face of every lamp near any of it: it's laid in pieces of eleven metres (`Terrain.lay`). Characters had eight metres of slack round them so as not to vanish when they fell, and so stood in every lamp's six faces at once: a body's looked for where its bones are (proved, with one moved fourteen metres off its own feet), so thirty centimetres do. The quay's kerbs went the same way (`QuayWorks.Courses`). Hold the Town with six lamps went from 11.7 million triangles a frame to 3.6.
-- **In a room, only the furniture throws a shadow below High** (`Interior`): the cups and the blankets were most of what the cottage's two lamps drew.
-- **A lantern burns a little out from its keeper's hip, and what they stand in the way of isn't black** (`Shades.off_the_hip`, `deep`). Right against them it lit one half of the world, and left the keeper themselves in the other.
-- **The fog is one body, as big as the world, with one shader** (`shaders/sea_fog.gdshader`). Separate boxes of it had edges, and boxes that take fog away only ever took all of it. So the shader knows the ground (a picture of its height, `fog_ground_*`), the islands, the wind and what's burning, and works out how much there is anywhere: a bank on the sea, mist that lies in the hollows and pours over the quay, and a haze over all of it that thins as it goes up.
-- **The haze has to thin with height, or there's no sky.** The same amount everywhere turned the hills into pale paper against it.
-- **A lamp's clearing thins the fog, and doesn't stop it** (by under a half, and the most any one lamp takes, not all of them multiplied). The rule that light holds the fog off is the game's, but a lamp with no fog in front of it is only a bright dot.
-- **The day's cloud stops short of the horizon** (`build_sky.py`). The far sea ends in fog the
-  colour of the sky's foot, and cloud painted bright all the way down met it in a line like a
-  knife's, right across the title.
-- **An explosion blows a hole in it that fills again** (`FogBank.blast`), and so does whatever's coming up out of the sea.
-- **The sheets stay, as its top.** Fog like this is worked out in the space before the camera and gives up some way off; from forty metres above there'd be nothing to see but the ground. From low down they fade out.
-- **There's none in a room or a hidden place.** A box in every room that takes it all away is the one thing those boxes are good for.
-- **The nights are darker, but not between the lamps' own light.** Darker still looked better in a picture, and from overhead nobody could see who was coming.
-- **Shadows hardly lie on water.** What light there is comes up out of it. The boat had a black hole beside her.
-
-### The picture off a tape
-
-Asked for the same day: "an option to render the screen like old vhs tape the way most of us watched the fog in the 1980s early 90s".
-
-- **It's over everything, menus and all** (`Tape`, layer 200), because that's what a tape was. So the smallest print has to come through it: brightness is only as soft as a good recording's was, and the Settings notes at sixteen points can still be read.
-- **Brightness and colour go their own ways** (`shaders/tape.gdshader`). A recorder kept the first rather soft and the second very soft, late and low. That, and not noise, is what makes it look like VHS: reds run to the right of what's red. Then its edges sharpened up again, a ghost, noise in dashes along the line, lines that start a hair early or late, a top that leans, the torn few at the foot where one head hands over to the other, and out of a television: lines, a glow, round corners.
-- **Measured in a television's 576 lines and not in pixels**, so it's the same in any window; but each line drawn is a whole number of pixels high, or they beat.
-- **The glass isn't curved.** Curved glass moves what's near the edges, and the game's played with a pointer.
-- **Two of them**: one for playing on, and one that's been hired out every week for years.
-- **With flashing turned down** the tracking never goes, nothing tears as it starts, and the noise is slower.
-- **Only the picture.** The sound's as it was.
+- **Three blows that follow on** (`Player.BLOWS`, `HordeArms.BLOWS`): a sweep from the right, one back the other way, and one brought down over the head. Press again inside about half a second and it's the next; leave it and it's the first again. Before, it was one arm waved from side to side.
+- **A blow lands when the hook's head gets there**, 0.17 to 0.21 s after the key, and the damage, the sound, the stop, the shove and the camera's nudge all come then. It used to hurt them the moment the key was pressed, with the hook still at the keeper's side. A press that's a little early is kept, so that hammering the key never loses a blow.
+- **As much hurt in a minute as before.** Two like the old one a shade quicker and a third that's four tenths harder come to about the same; what's new is where the third puts them, twice as far off. Each step goes further than the last (0.24, 0.45 and 0.58 m), because each blow drives them further off: with the same step every time, the third fell short of whatever the first two had hit.
+- **Along the way the keeper faces**, never the pointer. A helper's goes at what it's after.
+- **Standing, the legs are the blow's; running, they go on running** and only the trunk and the arms strike (`CharacterRig._legs_strike`). What the hips would have turned is given to the back, so the hook ends up in the same place either way. A keeper who runs off is let go of it early.
+- **The left hand keeps the lantern**, and swings it out for balance, so that the light's still there while they strike. It's a one-handed swing that was asked for (like Mixamo's attack with a torch, which goes in its place when the files are here: `captured.py` says how). A clip that has both hands on the pole says so ("hands").
+- **The arm isn't smoothed while it strikes.** Hands are eased wherever they'd jump from one frame to the next (`_ease_arm`), and a good blow is as quick as a jump: it was taking the top off the wind-up, and holding the hook still for a frame or two just as it should have been landing.
+- **Which blow it is comes from the count, not a message.** A network already tells every machine how many times each keeper has struck (`_sweep_seq`); the first blow's always on a count one past a multiple of three, so they all show the same one with nothing new sent.
+- **The turn of the body is a real person's**, and the arm, the hook and the steps are ours (`art/source/characters/captured.py`, `keeper_clips.BLOWS`). No capture of somebody swinging a pole was found under a licence that lets a game be sold, so it's a boxer's three crosses from the Ohio State University's motion lab: the same hips and shoulders, in the same quarter of a second. Carnegie Mellon's library was the first choice; its site never answered, so its terms couldn't be read and nothing of it is here.
+- **No capture is kept in the repository.** It's public, and what's free to use in a game isn't always free to give away as it is (Mixamo's isn't). Only the poses of our own rig are here (`moves/`), and who they come from is in `CREDITS.md`.

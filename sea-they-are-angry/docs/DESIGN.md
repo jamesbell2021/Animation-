@@ -75,7 +75,7 @@ The cottage menu (E at the door; walk inside): eat (1 food: full health, hunger 
 
 ## Weapons (the shed's workbench, `scenes/structures/shed.gd`, `scenes/player/arsenal.gd`)
 
-Everyone has the **boathook** (20 damage, Callum's 27; 2.5 m, 60 degree arc, 0.6 s). The shed's bench adds four more, picked with Tab, the wheel, or keys 1 to 5 (`Arsenal.ORDER`: hook, bow, shotgun, flamer, bombs):
+Everyone has the **boathook** (`Player.BLOWS`): three blows that follow on if attack is pressed again within 0.45 s of being ready. A sweep from the right and one back the other way (20 damage, Callum's 27; 2.5 m, 60 degrees; the next after 0.55 s), then one brought down over the head (28, Callum's 38; 2.8 m, 45 degrees, twice the shove; the next after 0.85 s). Each lands when the hook's head does, 0.17 to 0.21 s after the key. The shed's bench adds four more, picked with Tab, the wheel, or keys 1 to 5 (`Arsenal.ORDER`: hook, bow, shotgun, flamer, bombs):
 
 - **Longbow:** made for 3 driftwood and 1 kelp, one per keeper (a helper can have one too). Hold to draw (0.8 s, movement at half speed), release to loose: 12 to 40 damage, range 26 m. Arrows cost 1 each.
 - **Double-barrelled shotgun:** one gun on the wall, taken and left at the bench. Two barrels, then a 1.6 s reload; 9 pellets of 7 (11 within 3.5 m) in a 24 degree cone out to 11 m; knocks the keeper back. Cartridges are shared.
@@ -156,7 +156,7 @@ There are always three keepers. Pick 1 to 3 people on the title; the rest are he
 | Camera (alone only) | Q, E turn (all the way round), X reset, wheel or - and = zoom, middle drag | | d-pad up and down zoom, a stick pressed in turns |
 | Pause | Esc | | Start |
 
-A person's boathook swings the way the keeper faces, with a short step into the blow (`Player.LUNGE`). How blows land (hit-stop, the camera's kick, the flash, the thump, the shove) is in `docs/DECISIONS.md`, 2026-11-11.
+A person's boathook swings the way the keeper faces, with a step into the blow (`step` in `Player.BLOWS`). How blows land (hit-stop, the camera's kick, the flash, the thump, the shove) is in `docs/DECISIONS.md`, 2026-11-11.
 
 Keeper one's keys, except 1 to 5 and Esc, can be rebound in Settings (any key or mouse button; clashes swap). Code diverges from the docs here: `README.md` lists Sprint as Space, but `InputSetup` binds Sprint to Shift and Jump to Space; and `Settings.ARROW_NAMES` names the arrow-key player's Use key as Shift while `Players.bind_device` binds M, so in-game hints for that player name the wrong key.
 
@@ -215,4 +215,4 @@ When one of the seven is lost, the dawn's log has a line from one of the living 
 
 **Unlocks** (`SaveSys.UNLOCKS`, kept in `user://profile.json` with the choices): the story finished on an angry sea unlocks the keeper's oilskin (a yellow tint over the keepers people play, chosen in Settings, on the rock); on a raging sea, Hard Light too (Settings: the rock's lamp burns oil x1.25, `Lamp.HARD_LIGHT`, and a night the light never goes out earns a fourth star). The title shows what is unlocked in one small line; the end card says what the finish unlocked. The best total is kept (`best_stars`).
 
-Since v1.0.0 the nights have the fog bank (`FogBank`; since 2.3.0 real fog, that comes in over the ground, that lamps throw shadows into and that an explosion blows a hole in), the wireless at dusk, the knock at the cottage door, lights dipping as the fog comes ashore and a far foghorn (`NightEvents`), and a synthesiser score at night.
+Since v1.0.0 the nights have the glowing fog bank (`FogBank`), the wireless at dusk, the knock at the cottage door, lights dipping as the fog comes ashore and a far foghorn (`NightEvents`), and a synthesiser score at night.

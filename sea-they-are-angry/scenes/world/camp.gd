@@ -656,10 +656,11 @@ func _hut(at: Vector2, label: String) -> void:
 		# A concrete step to the door with a scraper by it, and a little lean-to porch.
 		lo.bevelled("concrete", Vector3(0.5, 0.2, 1.3), Vector3(sx * (HUT_LEN * 0.5 + 0.3), 0.08, 0.0), CAST.darkened(0.08), Basis.IDENTITY, 0.025)
 		var win_mat := Look.glow_mat(Color(0.12, 0.13, 0.14), 0.0)
-		HarbourProps.furnish(win_mat)
 		_hut_windows.append(win_mat)
+		var panes := MeshKit.new()
 		for sz: float in [-1.0, 1.0]:
-			Geo.box(up, Vector3(0.02, 0.6, 0.55), Color.WHITE, Vector3(sx * (HUT_LEN * 0.5 - 0.03), 1.25, sz * 1.15)).material_override = win_mat
+			panes.box("pane", Vector3(0.02, 0.6, 0.55), Vector3(sx * (HUT_LEN * 0.5 - 0.03), 1.25, sz * 1.15))
+		panes.finish(up, {"pane": win_mat})
 		# Electric light inside, thrown out through the end windows.
 		var lamp := OmniLight3D.new()
 		lamp.light_color = Color(1.0, 0.86, 0.6)
@@ -688,7 +689,6 @@ func _hut(at: Vector2, label: String) -> void:
 	inner.position = Vector3(0.0, 2.1, 0.0)
 	inner.visible = false
 	hut.add_child(inner)
-	room.lit_by(inner)
 	_hut_inner.append(inner)
 	if label == "Quarters":
 		_furnish_quarters(hut, lo)
@@ -1074,11 +1074,10 @@ func _greenhouse(at: Vector2) -> void:
 	for sx: float in [-1.0, 1.0]:
 		k.bevelled("concrete", Vector3(0.2, 0.07, D + 0.12), Vector3(sx * W * 0.5, 0.44, 0.0), CAST, Basis.IDENTITY, 0.015)
 	var glass := StandardMaterial3D.new()
-	# (Grimy: clean, its whole roof was one white sheet in the moonlight.)
-	glass.albedo_color = Color(0.42, 0.52, 0.48, 0.2)
+	glass.albedo_color = Color(0.75, 0.85, 0.82, 0.22)
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.roughness = 0.16
-	glass.metallic_specular = 0.55
+	glass.roughness = 0.08
+	glass.metallic_specular = 0.9
 	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var frame := Color(0.76, 0.76, 0.7)
 	var g := MeshKit.new()
@@ -1233,7 +1232,7 @@ func _string_lights_round(corners: Array) -> void:
 		l.light_color = BULB_WARM
 		l.omni_range = 7.5
 		l.light_energy = 0.0
-		Shades.may(l, 0.6, 0.05)
+		l.shadow_enabled = false
 		l.visible = false
 		add_child(l)
 		_string_lights.append(l)

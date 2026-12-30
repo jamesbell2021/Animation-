@@ -724,8 +724,6 @@ static func fireball(parent: Node, at: Vector3, size: float = 2.2) -> void:
 	parent.add_child(l)
 	l.global_position = at + Vector3(0.0, 1.4, 0.0)
 	Look.shine(l, 6.0)
-	Shades.flash(l)
-	FogBank.blast(at, size * 1.6)
 	var tw := l.create_tween()
 	tw.tween_method(func(e: float) -> void: Look.shine(l, e), 6.0, 0.0, 0.6)
 	tw.tween_callback(l.queue_free)

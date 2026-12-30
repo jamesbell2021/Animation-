@@ -15,11 +15,11 @@ const WHITE := Color(1.0, 0.95, 0.85)
 ## Godot's lights fall off with distance as well as range: from 4 m up, a pool on the
 ## ground wants this much. A long range and a soft falloff: the pool fades into the
 ## dark, it does not stop at an edge, and the stone under the lamp is not burnt white.
-const ENERGY := 9.0
+const ENERGY := 6.4
 const SHEEN_ABOVE := 0.01
 const SHEEN_ALONG := 0.45
-const RANGE := 13.0
-const FALLOFF := 1.5
+const RANGE := 14.0
+const FALLOFF := 1.2
 ## While the kirk bell rings, every lit lamp flares: wider, and it burns like the beam.
 const FLARE_RADIUS := 9.0
 const HEIGHT := 4.6
@@ -70,11 +70,12 @@ func _build() -> void:
 	_light.omni_range = RANGE
 	_light.omni_attenuation = FALLOFF
 	Look.shine(_light, 0.0)
-	Shades.may(_light, 1.0, 0.09)
-	_light.light_volumetric_fog_energy = 2.0
+	_light.shadow_enabled = false
+	_light.light_volumetric_fog_energy = 3.2
 	# From overhead its image in the wet stones is a white glare at the post's foot; seen
 	# along the street it's what makes them wet. HordeCam turns it up in third person.
 	_light.light_specular = SHEEN_ABOVE
+	_light.light_size = 0.03
 	_light.position = to_local(bulb.global_position) + Vector3(0.0, -0.25, 0.0) if bulb != null else Vector3(0.0, HEIGHT - 0.4, 0.4)
 	_light.add_to_group("flicker_lights")
 	add_child(_light)

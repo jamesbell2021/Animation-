@@ -320,14 +320,15 @@ func _light_day() -> void:
 	var low: Color = (a[5] as Color).lerp(b[5], k)
 	_sky_mat.sky_horizon_color = low
 	_sky_mat.sky_top_color = (a[6] as Color).lerp(b[6], k)
-	_sky_mat.ground_horizon_color = low
+	_sky_mat.ground_horizon_color = low.darkened(0.2)
 	_sky_mat.ground_bottom_color = low.darkened(0.7)
 	_env.background_color = low
 	_env.fog_light_color = low
 	_env.ambient_light_color = (a[7] as Color).lerp(b[7], k)
 	_env.ambient_light_energy = lerpf(a[8], b[8], k)
 	_env.fog_density = lerpf(a[9], b[9], k)
-	atmosphere.fog.haze = lerpf(a[10], b[10], k)
+	_env.volumetric_fog_density = lerpf(a[10], b[10], k)
+	_env.volumetric_fog_emission = low * 0.14
 
 func _birds_go() -> void:
 	phase = "dusk"

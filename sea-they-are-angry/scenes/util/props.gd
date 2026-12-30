@@ -175,77 +175,40 @@ static func hung(b: MeshKit, top: Vector3, along: Vector3, face: Vector3, w: flo
 		b.box("beam", Vector3(0.016, 0.07, 0.016), top + along * s * w + Vector3(0.0, 0.0, 0.0), Color(0.62, 0.52, 0.38))
 	b.give = Callable()
 
-const FLOWERS := [Color(0.55, 0.32, 0.62), Color(0.88, 0.50, 0.66), Color(0.95, 0.80, 0.16), Color(0.92, 0.92, 0.88)]
-const STEM := Color(0.16, 0.26, 0.08)
-
-static func _leaf(st: SurfaceTool, at: Array, col: Array) -> void:
-	for j in 3:
-		st.set_color(col[j])
-		st.add_vertex(at[j])
-
-# A petal from `at`, `out` long and `wide` across, round at the end: darker down in the heart
-# of the flower than at its lip.
-static func _petal(st: SurfaceTool, at: Vector3, out: Vector3, across: Vector3, wide: float, col: Color, heart: Color) -> void:
-	var l := at + out * 0.62 - across * wide
-	var r := at + out * 0.62 + across * wide
-	var tip := at + out
-	_leaf(st, [at, r, l], [heart, col, col])
-	_leaf(st, [l, r, tip], [col, col, col.lightened(0.18)])
-
-# What's at the top of the stem: heather's bells up a spike, the sea pink's round head, a
-# buttercup's cup, a campion's white star. (They were three flat triangles, the lot of them:
-# all right from up a tower, and not from a keeper's own height.)
-static func _flower_head(st: SurfaceTool, kind: int, top: Vector3, half_way: Vector3, turn: float) -> void:
-	var col: Color = FLOWERS[kind]
-	match kind:
-		0:
-			for j in 8:
-				var a := turn + 2.4 * float(j)
-				var from := half_way.lerp(top, float(j) / 7.0)
-				var out := Vector3(cos(a), -0.35, sin(a))
-				_petal(st, from, out * (0.026 - 0.0016 * float(j)), Vector3(-sin(a), 0.0, cos(a)), 0.009, col.lightened(0.03 * float(j)), col.darkened(0.35))
-		1:
-			for j in 11:
-				var up := 0.95 - 1.05 * float(j) / 10.0
-				var a := turn + 2.4 * float(j)
-				var out := Vector3(cos(a) * sqrt(maxf(1.0 - up * up, 0.0)), up, sin(a) * sqrt(maxf(1.0 - up * up, 0.0)))
-				_petal(st, top + out * 0.006, out * 0.034, out.cross(Vector3(0.31, 0.9, 0.31)).normalized(), 0.014, col.lightened(0.12 * maxf(up, 0.0)), col.darkened(0.3))
-		2:
-			for j in 5:
-				var a := turn + TAU * float(j) / 5.0
-				_petal(st, top, Vector3(cos(a), 0.75, sin(a)) * 0.034, Vector3(-sin(a), 0.0, cos(a)), 0.018, col, Color(0.72, 0.50, 0.06))
-		_:
-			for j in 5:
-				var a := turn + TAU * float(j) / 5.0
-				_petal(st, top, Vector3(cos(a), 0.22, sin(a)) * 0.040, Vector3(-sin(a), 0.0, cos(a)), 0.013, col, Color(0.62, 0.66, 0.40))
-			# (The bladder it opens out of.)
-			for j in 3:
-				var a := turn + TAU * float(j) / 3.0
-				_petal(st, top - Vector3(0.0, 0.03, 0.0), Vector3(cos(a) * 0.012, 0.03, sin(a) * 0.012), Vector3(-sin(a), 0.0, cos(a)), 0.009, Color(0.62, 0.55, 0.50), STEM)
-
-## Clumps of heather, sea thrift, buttercups and campion through the grass.
+## Clumps of heather, sea thrift and buttercups through the grass.
 static func flowers(parent: Node, count: int) -> void:
+	var palette := [Color(0.55, 0.32, 0.62), Color(0.88, 0.50, 0.66), Color(0.95, 0.85, 0.30), Color(0.92, 0.92, 0.88)]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 404
-	for k in FLOWERS.size():
+	for k in palette.size():
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var stem := Color(0.16, 0.26, 0.08)
+		var head: Color = palette[k]
 		for i in 4:
 			var a := TAU * float(i) / 4.0 + 0.4
 			var base := Vector3(cos(a), 0.0, sin(a)) * 0.07
 			var top := base * 1.6 + Vector3(0.0, 0.2 + 0.05 * float(i % 2), 0.0)
-			var side := Vector3(-sin(a), 0.0, cos(a)) * 0.005
-			_leaf(st, [base - side, base + side, top], [STEM, STEM, STEM.lightened(0.1)])
-			# A leaf or two at the foot of it.
-			var low := base.lerp(top, 0.12)
-			var tip := low + (Vector3(cos(a + 0.9), 0.55, sin(a + 0.9)) * 0.075)
-			_leaf(st, [low - side * 1.6, low + side * 1.6, tip], [STEM.darkened(0.2), STEM.darkened(0.2), STEM.lightened(0.18)])
-			_flower_head(st, k, top, base.lerp(top, 0.55), a)
+			st.set_color(stem)
+			st.add_vertex(base - Vector3(0.01, 0, 0))
+			st.set_color(stem)
+			st.add_vertex(base + Vector3(0.01, 0, 0))
+			st.set_color(stem)
+			st.add_vertex(top)
+			# A small flat flower head on each stem.
+			for j in 3:
+				var b := TAU * float(j) / 3.0
+				st.set_color(head)
+				st.add_vertex(top)
+				st.set_color(head)
+				st.add_vertex(top + Vector3(cos(b), 0.3, sin(b)) * 0.05)
+				st.set_color(head)
+				st.add_vertex(top + Vector3(cos(b + 2.1), 0.3, sin(b + 2.1)) * 0.05)
 		st.generate_normals()
 		var mesh := st.commit()
 		var at: PackedFloat32Array = Baked.take("flowers_%d" % k, func() -> PackedFloat32Array:
 			var xforms: Array[Transform3D] = []
-			for c in count / FLOWERS.size():
+			for c in count / palette.size():
 				var ca := rng.randf() * TAU
 				var cr := rng.randf_range(4.0, 14.2)
 				var centre := Vector3(sin(ca) * cr, 0.0, cos(ca) * cr)

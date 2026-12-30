@@ -12,8 +12,8 @@ def painted(name, colour, rough=0.55, metal=0.0, tex="harl", tile=1.2, bump=0.5)
     m = Nodes(name)
     co = m.n("TexCoord").outputs["Object"]
     v = m.n("VectorMath", {0: co, 1: (1 / tile,) * 3}, operation="MULTIPLY").outputs[0]
-    t = m.image(kr.TEX + tex + "_albedo.jpg", vector=v, projection="BOX", projection_blend=0.3)
-    n = m.image(kr.TEX + tex + "_normal.jpg", linear=True, vector=v, projection="BOX", projection_blend=0.3)
+    t = m.image(kr.TEX + tex + "_albedo.png", vector=v, projection="BOX", projection_blend=0.3)
+    n = m.image(kr.TEX + tex + "_normal.png", linear=True, vector=v, projection="BOX", projection_blend=0.3)
     h = m.n("SeparateColor", {"Color": n.outputs[0]}).outputs[1]
     c = m.mix(1.0, t.outputs[0], colour, "MULTIPLY")
     # Weather: streaks of rust and salt down from the gallery.
@@ -143,8 +143,8 @@ def rock_material(name, tint=(0.34, 0.36, 0.40), wet=0.6):
     m = Nodes(name)
     co = m.n("NewGeometry").outputs["Position"]
     v = m.n("VectorMath", {0: co, 1: (0.42,) * 3}, operation="MULTIPLY").outputs[0]
-    t = m.image(kr.TEX + "rock_albedo.jpg", vector=v, projection="BOX", projection_blend=0.35)
-    n = m.image(kr.TEX + "rock_normal.jpg", linear=True, vector=v, projection="BOX", projection_blend=0.35)
+    t = m.image(kr.TEX + "rock_albedo.png", vector=v, projection="BOX", projection_blend=0.35)
+    n = m.image(kr.TEX + "rock_normal.png", linear=True, vector=v, projection="BOX", projection_blend=0.35)
     h = m.n("SeparateColor", {"Color": n.outputs[0]}).outputs[1]
     big = m.n("TexNoise", {"Vector": co, "Scale": 3.0, "Detail": 8.0, "Roughness": 0.65}).outputs[0]
     hh = m.math("ADD", m.math("MULTIPLY", h, 0.5), big)

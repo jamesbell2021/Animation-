@@ -9,12 +9,12 @@ render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabl
 
 uniform float density = 0.0;
 uniform float layer = 0.0;          // 0 the sheet on the water, 1 the highest
-uniform vec3 glow : source_color = vec3(0.42, 0.72, 0.70);
-uniform vec3 deep : source_color = vec3(0.06, 0.13, 0.16);
-uniform float brightness = 0.85;
+uniform vec3 glow : source_color = vec3(0.50, 0.86, 0.80);
+uniform vec3 deep : source_color = vec3(0.10, 0.22, 0.26);
+uniform float brightness = 1.0;
 uniform float gap = 60.0;
 uniform float flood = 0.0;
-uniform vec2 gone = vec2(0.0);      // how far the wind has carried it
+uniform vec2 drift = vec2(0.5, 0.18);
 // The Escape: the world goes past a boat that stays put, so the billows are shifted by
 // this (how far she has come) while the shores and holes stay where they are.
 uniform vec2 scroll = vec2(0.0);
@@ -51,17 +51,14 @@ float fbm(vec2 p) {
 
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	// (None of it for whoever's looking into a hidden room, HiddenRoom.FAR_X out: it hung in
-	// the dark all round it.)
-	VERTEX *= step(CAMERA_POSITION_WORLD.x, 340.0);
 }
 
 void fragment() {
 	vec2 p = world.xz;
 	float t = TIME;
 	// The bank's body: slow billows, and a faster, finer layer that makes it roll.
-	float big = fbm((p + scroll) * 0.045 + gone * 0.02 + vec2(layer * 13.0));
-	float fine = fbm((p + scroll) * 0.16 - gone.yx * 0.05 + vec2(layer * 5.0, 2.0));
+	float big = fbm((p + scroll) * 0.045 + drift * t * 0.02 + vec2(layer * 13.0));
+	float fine = fbm((p + scroll) * 0.16 - drift.yx * t * 0.05 + vec2(layer * 5.0, 2.0));
 	// (Far off they're too small to see, and would only crawl.)
 	float away = length(world - CAMERA_POSITION_WORLD);
 	fine = mix(fine, 0.47, smoothstep(50.0, 140.0, away));
@@ -130,8 +127,5 @@ void fragment() {
 	// (Seen almost edge-on, from down by the water, a sheet's far end is only a line ruled
 	// along the horizon: it's gone before then.)
 	float edge_on = abs(world.y - CAMERA_POSITION_WORLD.y) / max(away, 0.1);
-	// (And its glow is for whoever looks down into it: along it, it's only the dark between
-	// here and there.)
-	ALBEDO *= mix(0.42, 1.0, smoothstep(0.04, 0.45, edge_on));
 	ALPHA = clamp(a * density * behind * smoothstep(0.002, 0.014, edge_on), 0.0, 1.0);
 }

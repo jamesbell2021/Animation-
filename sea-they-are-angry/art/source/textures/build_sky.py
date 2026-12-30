@@ -140,11 +140,6 @@ def day():
     body = fbm3(d, 90, 5.0, 4, (1.0, 3.0, 1.0))
     lit = 0.5 + 0.5 * np.clip(body * 1.6 - 0.3, 0, 1)
     img = (c * lit)[..., None] * np.array([1.0, 0.98, 0.95]) * 0.55
-    # The haze over the sea has the foot of the sky: cloud that ran bright all the way down
-    # to the horizon met the far sea there in a line like a knife's.
-    el = np.degrees(np.arcsin(np.clip(d[..., 1], -1.0, 1.0)))
-    t = np.clip(el / 7.5, 0.0, 1.0)
-    img *= (t * t * (3.0 - 2.0 * t))[..., None]
     save("sky_day", img)
 
 

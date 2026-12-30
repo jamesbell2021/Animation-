@@ -239,19 +239,3 @@ void fragment() {
 	SPECULAR = 0.45;
 	METALLIC = 0.0;
 }
-
-// The harbour's sea is lit the same way (sea.gdshader): a shadow hardly lies on water, only
-// on the foam, and a lamp lies broken in it.
-void light() {
-	float nl = max(dot(NORMAL, LIGHT), 0.0);
-	float falls = LIGHT_IS_DIRECTIONAL ? mix(mix(0.62, 1.0, ATTENUATION), ATTENUATION, smoothstep(0.3, 0.8, ROUGHNESS)) : ATTENUATION;
-	DIFFUSE_LIGHT += nl * falls * LIGHT_COLOR / PI;
-	vec3 h = normalize(LIGHT + VIEW);
-	float nh = max(dot(NORMAL, h), 0.0);
-	float a = ROUGHNESS * ROUGHNESS;
-	float d = nh * nh * (a * a - 1.0) + 1.0;
-	float ggx = a * a / (PI * d * d);
-	float vis = 0.5 / max(mix(2.0 * nl * max(dot(NORMAL, VIEW), 0.0), nl + max(dot(NORMAL, VIEW), 0.0), a), 0.001);
-	float f = 0.04 + 0.96 * pow(clamp(1.0 - dot(LIGHT, h), 0.0, 1.0), 5.0);
-	SPECULAR_LIGHT += min(ggx * vis * f * nl, 14.0) * ATTENUATION * LIGHT_COLOR * SPECULAR_AMOUNT * (1.0 - 0.9 * step(0.6, ROUGHNESS));
-}

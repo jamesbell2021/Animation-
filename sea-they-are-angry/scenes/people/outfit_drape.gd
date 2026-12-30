@@ -13,7 +13,7 @@ func setup(r: CharacterRig, m: ShaderMaterial) -> void:
 	rig = r
 	_mat = m
 	material_override = m
-	extra_cull_margin = 0.5
+	extra_cull_margin = 1.0
 	var sk := r.skeleton
 	_hips = sk.find_bone("hips")
 	_legs = [sk.find_bone("thigh.L"), sk.find_bone("thigh.R")]

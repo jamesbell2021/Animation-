@@ -63,13 +63,8 @@ var _a := {}
 var _held: Array[Node] = []
 var _due: Array = []
 var _stills: Array[int] = []
-## Stills: how many frames before each are drawn too (smoke and fog only move when drawn). All
-## but the last few as coarse as they can be: they're only there to have been drawn.
+## Stills: how many frames before each are drawn too (smoke and fog only move when drawn).
 var _lead := 2
-const SHARP := 3
-const COARSE := 0.25
-## Stills: off a tape (Settings, "Picture": tape=1, or 2 for a worn one).
-var _tape := 0
 ## Seconds of the shot to film, if not all of it (len=...).
 var _len := 0.0
 var _out := ""
@@ -107,8 +102,6 @@ func _initialize() -> void:
 				_stills.append(int(round(float(s) * fps)))
 		elif a.begins_with("lead="):
 			_lead = int(a.substr(5))
-		elif a.begins_with("tape="):
-			_tape = int(a.substr(5))
 		elif a.begins_with("len="):
 			_len = float(a.substr(4))
 		elif a.begins_with("out="):
@@ -198,26 +191,13 @@ func _up(cs: Node) -> bool:
 	player = main.player
 	return true
 
-# Stills: draw only the frames asked for (and those before each, to settle).
+# Stills: draw only the frames asked for (and the one before each, to settle).
 func _still_step(f: int) -> bool:
 	var want := false
-	var sharp := false
 	for s in _stills:
 		if f >= s - _lead and f <= s:
 			want = true
-			sharp = sharp or f >= s - SHARP
 	RenderingServer.render_loop_enabled = want
-	if want:
-		root.scaling_3d_scale = 1.0 if sharp else COARSE
-		# (What the fog remembers of the last frame goes as the size changes.)
-		for w: WorldEnvironment in root.find_children("*", "WorldEnvironment", true, false):
-			if w.environment != null:
-				w.environment.volumetric_fog_temporal_reprojection_enabled = false
-	# (In the machine a moment before, so that it's run up to speed and still says PLAY.)
-	if _tape > 0 and f >= int(_stills.min()) - int(1.7 * fps):
-		root.get_node("Settings").tape = _tape
-		root.get_node("Settings").apply_tape()
-		_tape = 0
 	if _stills.has(f - 1):
 		var img := root.get_texture().get_image()
 		var path := _out.path_join("%s_%05.2f.png" % [shot, float(f - 1) / fps])

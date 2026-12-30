@@ -165,6 +165,9 @@ func _hold() -> void:
 		await physics_frame
 		_ctl = {}
 		swings += 1
+		# (Till the hook gets there.)
+		for i in 14:
+			await physics_frame
 		if swings == 1:
 			check(store.left < store.HP and store._standing() < store.BOARDS, "the boathook has a board or two off it")
 		for i in 50:

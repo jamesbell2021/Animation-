@@ -257,11 +257,11 @@ func _build_boat() -> void:
 	for at in [Vector3(0.4, EscapeMap.DECK_Y + 2.0, 0.0), Vector3(-4.6, EscapeMap.DECK_Y + 1.8, 0.0)]:
 		var l := OmniLight3D.new()
 		l.light_color = Color(1.0, 0.8, 0.52)
-		l.light_energy = 1.25
+		l.light_energy = 1.7
 		l.omni_range = 8.5
 		l.omni_attenuation = 1.2
 		l.position = at
-		Shades.may(l, 1.5, 0.07)
+		l.shadow_enabled = false
 		add_child(l)
 	# Her deck to stand on: still, whatever the boat's model does in the swell.
 	_deck = StaticBody3D.new()
@@ -501,9 +501,6 @@ func _build_rock() -> void:
 	_flash_light.position = Vector3(2.0, 7.0, -2.0)
 	add_child(_flash_light)
 
-func fog_here() -> FogBank:
-	return _fog
-
 func _build_fog() -> void:
 	_fog = FogBank.new()
 	# The bank lies all round her, a little way off: her lamps hold it back.
@@ -663,7 +660,10 @@ func _process(delta: float) -> void:
 		_reefs_to_sea()
 	_spray_step()
 	if _fog != null:
-		_fog.scroll = Vector2(travelled, lateral)
+		for c in _fog.get_children():
+			if c is MeshInstance3D and (c as MeshInstance3D).material_override is ShaderMaterial:
+				var m := (c as MeshInstance3D).material_override as ShaderMaterial
+				m.set_shader_parameter("scroll", Vector2(travelled, lateral))
 	_light_step(delta)
 
 func _physics_process(delta: float) -> void:

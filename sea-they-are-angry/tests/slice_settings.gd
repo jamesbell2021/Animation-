@@ -112,62 +112,6 @@ func _go() -> void:
 	St.apply_graphics()
 	check(main._env.ssao_enabled and main._env.ssr_enabled and is_equal_approx(root.scaling_3d_scale, 1.0), "high, full scale: all back on")
 
-	# The picture off a video tape, from the row in the menu that puts it in.
-	var rows = load("res://scenes/ui/settings_menu.gd").new()
-	root.add_child(rows)
-	await _wait(2)
-	var row: Button = null
-	for b: Button in rows.find_children("*", "Button", true, false):
-		if b.text.begins_with("Picture"):
-			row = b
-	check(row != null and row.text.contains("Clean") and St.get_node_or_null("Tape") == null, "the picture's clean until it's asked for (%s)" % (row.text if row != null else "no such row"))
-	row.pressed.emit()
-	var tape = St.get_node_or_null("Tape")
-	check(St.tape == 1 and tape != null and not tape.worn and row.text.contains("VHS"), "one press: %s" % row.text)
-	var top := -1000
-	for c: CanvasLayer in root.find_children("*", "CanvasLayer", true, false):
-		if c != tape:
-			top = maxi(top, c.layer)
-	var caught: Array = tape.find_children("*", "Control", true, false).filter(func(c: Control) -> bool: return c.mouse_filter != Control.MOUSE_FILTER_IGNORE)
-	check(tape.layer > maxi(top, 128) and caught.is_empty(), "it's over everything on the screen, and takes no clicks")
-	await process_frame
-	await process_frame
-	check(tape._word._said == "PLAY", "PLAY, in the corner")
-	paused = true
-	await process_frame
-	await process_frame
-	check(tape._word._said == "PAUSE" and tape._mat.get_shader_parameter("still") > 0.5, "PAUSE, when it's paused")
-	paused = false
-	tape._says = 0.0
-	tape._paused = false
-	await process_frame
-	await process_frame
-	check(tape._word._said == "", "and the word goes away")
-	tape._spell = 1.0
-	tape._long = 2.0
-	tape._bad = 1.0
-	await process_frame
-	await process_frame
-	var out_by: float = (tape._mat.get_shader_parameter("track") as Vector2).y
-	St.calm_lights = true
-	tape._settle = 1.0
-	await process_frame
-	await process_frame
-	check(out_by > 0.1 and (tape._mat.get_shader_parameter("track") as Vector2).y == 0.0 and tape._mat.get_shader_parameter("settle") == 0.0, "the tracking goes now and then (%.2f), but never with flashing turned down" % out_by)
-	St.calm_lights = false
-	row.pressed.emit()
-	check(St.tape == 2 and St.get_node("Tape") == tape and tape.worn, "another: %s, on the same machine" % row.text)
-	St.save()
-	var again = load("res://autoload/settings.gd").new()
-	again._defaults = St._defaults.duplicate()
-	again._load()
-	check(again.tape == 2, "it's saved and read back")
-	again.free()
-	row.pressed.emit()
-	check(St.tape == 0 and St.get_node_or_null("Tape") == null and row.text.contains("Clean"), "and a third: clean again, and nothing left over the screen")
-	St.save()
-	rows.queue_free()
-
 	check(_has_pad("interact") and _has_pad("move_left") and _has_pad("aim_right"), "playing alone: a pad works for keeper one")
 	var p: Player = main.player
 	var stick := InputEventJoypadMotion.new()

@@ -223,7 +223,7 @@ func _build() -> void:
 	_lamp = OmniLight3D.new()
 	_lamp.light_color = _lit_col
 	_lamp.omni_range = LAMP_RANGE
-	Shades.may(_lamp, 0.5, 0.08)
+	_lamp.shadow_enabled = false
 	_lamp.position = Vector3(_door_x, 2.0, hd + 1.0)
 	add_child(_lamp)
 

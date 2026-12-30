@@ -5,7 +5,8 @@ extends Node3D
 
 enum { BARE, PLANTED, RIPE }
 
-const SOIL := Color(0.62, 0.56, 0.50)
+const SOIL := Color(0.15, 0.11, 0.08)
+const RIDGE := Color(0.20, 0.15, 0.11)
 const LEAF := Color(0.24, 0.42, 0.2)
 const LEAF_DARK := Color(0.16, 0.3, 0.15)
 const FLOWER := Color(0.9, 0.88, 0.95)
@@ -16,8 +17,8 @@ const YIELD := 1
 var index := 0
 var garden: Garden
 var is_open := true
+var ridges: Array[MeshInstance3D] = []
 var _bed: Node3D
-var _earthed: MeshInstance3D
 var _kelp: Node3D
 var _shoots: Node3D
 var _plants: Node3D
@@ -25,12 +26,23 @@ var _plants: Node3D
 func _init() -> void:
 	_bed = Node3D.new()
 	add_child(_bed)
-	var bed := MeshInstance3D.new()
-	bed.name = "Earth"
-	bed.mesh = _earth()
-	bed.material_override = _dug()
-	_bed.add_child(bed)
-	_earthed = bed
+	var bed := Geo.box(_bed, Vector3(0.5, 0.16, 1.6), SOIL, Vector3(0.0, 0.08, 0.0))
+	bed.material_override = Look.flat_mat(SOIL, 1.0)
+	# Earthed-up rows: low rounded ridges.
+	for f in 2:
+		var ridge := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.08
+		cyl.bottom_radius = 0.1
+		cyl.height = 1.45
+		cyl.radial_segments = 12
+		cyl.rings = 1
+		ridge.mesh = cyl
+		ridge.material_override = Look.flat_mat(RIDGE, 1.0)
+		ridge.rotation.x = PI * 0.5
+		ridge.position = Vector3(-0.12 + float(f) * 0.24, 0.15, 0.0)
+		_bed.add_child(ridge)
+		ridges.append(ridge)
 	# Planted: dark kelp dug into the rows and the first green shoots.
 	_kelp = Node3D.new()
 	_bed.add_child(_kelp)
@@ -59,59 +71,9 @@ func _init() -> void:
 		ripe.ball("leaf", Vector3(0.01, 0.014, 0.01), at + Vector3(0.05, 0.378, 0.02), Color(0.85, 0.65, 0.2), 5, 3)
 	ripe.finish(_plants)
 
-static var _mesh: ArrayMesh
-static var _soil: StandardMaterial3D
-
-static func _dug() -> StandardMaterial3D:
-	if _soil == null:
-		_soil = Look.textured("dirt", SOIL, 0.9, 0.97, 1.3)
-		_soil.vertex_color_use_as_albedo = true
-		_soil.vertex_color_is_srgb = true
-	return _soil
-
-# The bed, dug over and earthed up: two long ridges with a trench between, all clods.
-const ACROSS := [-0.31, -0.26, -0.215, -0.18, -0.15, -0.12, -0.09, -0.06, -0.03, 0.0, 0.03, 0.06, 0.09, 0.12, 0.15, 0.18, 0.215, 0.26, 0.31]
-const ALONG := 30
-
-static func _earth() -> ArrayMesh:
-	if _mesh != null:
-		return _mesh
-	var clods := FastNoiseLite.new()
-	clods.seed = 12
-	clods.frequency = 5.5
-	var at := func(i: int, j: int) -> Vector3:
-		var x: float = ACROSS[i]
-		var z := lerpf(-0.86, 0.86, float(j) / float(ALONG))
-		var off := absf(absf(x) - 0.12)
-		var y := 0.13 + sqrt(maxf(0.0115 - off * off, 0.0)) * 1.1
-		# Down to the ground at the edges and the ends.
-		var edge := smoothstep(0.31, 0.22, absf(x)) * smoothstep(0.86, 0.72, absf(z))
-		y = lerpf(-0.04, y, edge)
-		y += (clods.get_noise_2d(x, z) * 0.035 + clods.get_noise_2d(x * 2.7 + 9.0, z * 2.7) * 0.02) * edge
-		return Vector3(x + clods.get_noise_2d(z * 1.4, x + 4.0) * 0.02, y, z)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_smooth_group(0)
-	for j in ALONG:
-		for i in ACROSS.size() - 1:
-			for q: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]:
-				var p: Vector3 = at.call(i + q.x, j + q.y)
-				# Damp and dark down in the trench, drier along the tops.
-				st.set_color(Color.WHITE.darkened(0.45 * smoothstep(0.23, 0.11, p.y)))
-				st.add_vertex(p)
-	st.index()
-	st.generate_normals()
-	_mesh = st.commit()
-	return _mesh
-
 func _ready() -> void:
 	add_to_group("interactable")
 	refresh()
-
-## Trodden down, by so much (0 to 1): the earthed-up rows flattened, spread and out of line.
-func trample(hurt: float) -> void:
-	_earthed.scale = Vector3(1.0 + hurt * 0.22, 1.0 - hurt * 0.55, 1.0 - hurt * 0.08)
-	_earthed.rotation.y = hurt * (0.13 if index % 2 == 0 else -0.1)
 
 func set_open(v: bool) -> void:
 	is_open = v

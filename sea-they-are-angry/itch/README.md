@@ -1,6 +1,6 @@
 # The itch.io pack
 
-Everything for the game's itch.io page, for version 2.3.0.
+Everything for the game's itch.io page, for version 2.2.5.
 
 - `PAGE.md`: what to type into each field of itch's project form, the tags, the order of the
   pictures, where each film and GIF goes, and a colour theme.

@@ -259,39 +259,204 @@ static func _sett_tint(x: float, z: float) -> Color:
 static func _pack(c: Color, a: float = 1.0) -> Color:
 	return Color(clampf(c.r * HALF, 0.0, 1.0), clampf(c.g * HALF, 0.0, 1.0), clampf(c.b * HALF, 0.0, 1.0), a)
 
-# ---- materials (made once) ----
+# ---- textures and materials (made once) ----
 
-# A stone surface (Look.SCAN): its colour tinted by the vertices (see HALF), its relief,
-# its roughness; and how it takes the wet, from the game's global "wet"
-# (shaders/wet_stone.gdshader).
-static func _stone_mat(kind: String, roughness: float, bump: float, hold: float = 1.0) -> ShaderMaterial:
-	if _made.has(kind):
-		return _made[kind]
+static func _headless() -> bool:
+	return DisplayServer.get_name() == "headless"
+
+static func _noise_bytes(px: int, frequency: float, seed_value: int) -> PackedByteArray:
+	var n := FastNoiseLite.new()
+	n.seed = seed_value
+	n.frequency = frequency
+	n.fractal_octaves = 2
+	return n.get_seamless_image(px, px).get_data()
+
+# A tiling texture of coursed stones, painted here: `rows` courses down the image of
+# `cols` stones each (a stone is `stone` metres, along its course and across it), each
+# course broken against the next, every stone its own length, colour and set. Returns
+# [albedo, normal]. With "loose", a stone's alpha is how firmly it is set (see SCISSOR).
+static func _coursed(px: int, cols: int, rows: int, stone: Vector2, o: Dictionary) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(o.get("seed", 1))
+	var joint: float = float(o.get("joint", 0.02)) * 0.5
+	var shoulder: float = o.get("shoulder", 0.02)
+	var jitter: float = o.get("jitter", 0.15)
+	var vary: float = o.get("vary", 0.15)
+	var grain_k: float = o.get("grain", 0.25)
+	var relief: float = o.get("relief", 1.0)
+	var worn: float = o.get("worn", 0.05)
+	var crack_p: float = o.get("cracks", 0.0)
+	var loose: bool = o.get("loose", false)
+	var round_r: float = o.get("round", 0.03)
+	var rough_edge: float = o.get("rough_edge", 0.01)
+	var palette: Array = o["palette"]
+	var dirt: Color = o.get("joint_col", Color(0.15, 0.14, 0.12))
+	var moss: Color = o.get("moss", Color(0.17, 0.2, 0.11))
+	var grain := _noise_bytes(px, 0.3, 11 + rows)
+	var blotch := _noise_bytes(px, 3.0 / float(px), 23 + cols)
+	var count := cols * rows
+	var span := cols + 5
+	# Per course: how far it is shifted, and where each stone in it starts. Per stone:
+	# its colour, how proud it stands, how it tips, how firmly it is set, any crack.
+	var shift := PackedFloat32Array()
+	var bound := PackedFloat32Array()
+	var tone := PackedColorArray()
+	var proud := PackedFloat32Array()
+	var hold := PackedFloat32Array()
+	var tip_u := PackedFloat32Array()
+	var tip_v := PackedFloat32Array()
+	var crack := PackedFloat32Array()
+	shift.resize(rows)
+	bound.resize(rows * span)
+	tone.resize(count)
+	proud.resize(count)
+	hold.resize(count)
+	tip_u.resize(count)
+	tip_v.resize(count)
+	crack.resize(count)
+	for r in rows:
+		shift[r] = (0.5 if r % 2 == 1 else 0.0) + rng.randf_range(-0.12, 0.12)
+		var jit := PackedFloat32Array()
+		for c in cols:
+			jit.append(rng.randf_range(-jitter, jitter))
+		for e in span:
+			bound[r * span + e] = float(e - 2) + shift[r] + jit[posmod(e - 2, cols)]
+		for c in cols:
+			var s := r * cols + c
+			var bx := posmod(int((float(c) + 0.5 + shift[r]) / float(cols) * float(px)), px)
+			var by := mini(int((float(r) + 0.5) / float(rows) * float(px)), px - 1)
+			var big := float(blotch[by * px + bx]) / 255.0
+			var base: Color = palette[rng.randi() % palette.size()]
+			var val := (1.0 + rng.randf_range(-vary, vary)) * (0.88 + 0.24 * big)
+			tone[s] = Color(base.r * val, base.g * val, base.b * val)
+			proud[s] = rng.randf_range(0.7, 1.0)
+			hold[s] = 0.37 + 0.63 * clampf(0.55 * rng.randf() + 0.9 * (big - 0.25), 0.0, 1.0)
+			tip_u[s] = rng.randf_range(-0.5, 0.5)
+			tip_v[s] = rng.randf_range(-0.5, 0.5)
+			crack[s] = rng.randf() * PI if rng.randf() < crack_p else -1.0
+	var rgba := PackedByteArray()
+	rgba.resize(px * px * 4)
+	var high := PackedFloat32Array()
+	high.resize(px * px)
+	for y in px:
+		var v := (float(y) + 0.5) / float(px) * float(rows)
+		var r := mini(int(v), rows - 1)
+		var fv := v - float(r)
+		var dv := minf(fv, 1.0 - fv) * stone.y
+		var base_i := r * span + 2
+		var sh := shift[r]
+		for x in px:
+			var u := (float(x) + 0.5) / float(px) * float(cols)
+			var c := int(floorf(u - sh))
+			if u < bound[base_i + c]:
+				c -= 1
+			elif u >= bound[base_i + c + 1]:
+				c += 1
+			var left := bound[base_i + c]
+			var right := bound[base_i + c + 1]
+			var du := minf(u - left, right - u) * stone.x
+			var d := minf(du, dv)
+			# Rounded at the corners, and no edge quite straight.
+			if du < round_r and dv < round_r:
+				d = round_r - sqrt((round_r - du) * (round_r - du) + (round_r - dv) * (round_r - dv))
+			var s := r * cols + posmod(c, cols)
+			var i := y * px + x
+			var g := float(grain[i]) / 255.0
+			d += (g - 0.5) * rough_edge
+			var top := clampf((d - joint) / shoulder, 0.0, 1.0)
+			top = top * top * (3.0 - 2.0 * top)
+			var mid := (u - (left + right) * 0.5) * stone.x
+			var across := (fv - 0.5) * stone.y
+			if crack[s] >= 0.0:
+				var off := absf(mid * cos(crack[s]) + across * sin(crack[s]) + (g - 0.5) * 0.03)
+				if off < 0.012:
+					top *= 0.35 + 0.65 * off / 0.012
+			var lit := (1.0 - grain_k * 0.5 + grain_k * g) * (1.0 - 0.16 * (1.0 - clampf((d - joint) / worn, 0.0, 1.0)))
+			var t := tone[s]
+			var cr := t.r * lit
+			var cg := t.g * lit
+			var cb := t.b * lit
+			if top < 0.999:
+				var green := clampf((float(blotch[i]) / 255.0 - 0.5) * 4.0, 0.0, 1.0)
+				cr = lerpf(lerpf(dirt.r, moss.r, green), cr, top)
+				cg = lerpf(lerpf(dirt.g, moss.g, green), cg, top)
+				cb = lerpf(lerpf(dirt.b, moss.b, green), cb, top)
+			rgba[i * 4] = clampi(int(cr * 255.0), 0, 255)
+			rgba[i * 4 + 1] = clampi(int(cg * 255.0), 0, 255)
+			rgba[i * 4 + 2] = clampi(int(cb * 255.0), 0, 255)
+			rgba[i * 4 + 3] = int(hold[s] * 255.0) if loose else 255
+			high[i] = top * (proud[s] + mid / stone.x * tip_u[s] + across / stone.y * tip_v[s]) + (g - 0.5) * grain_k * 0.5
+	# The normal map, from the heights.
+	var nrm := PackedByteArray()
+	nrm.resize(px * px * 3)
+	for y in px:
+		var above := posmod(y - 1, px) * px
+		var below := ((y + 1) % px) * px
+		var here := y * px
+		for x in px:
+			var dx := (high[here + (x + 1) % px] - high[here + posmod(x - 1, px)]) * relief
+			var dy := (high[below + x] - high[above + x]) * relief
+			var k := 1.0 / sqrt(dx * dx + dy * dy + 1.0)
+			var i := (here + x) * 3
+			nrm[i] = int((-dx * k * 0.5 + 0.5) * 255.0)
+			nrm[i + 1] = int((dy * k * 0.5 + 0.5) * 255.0)
+			nrm[i + 2] = int((k * 0.5 + 0.5) * 255.0)
+	var albedo := Image.create_from_data(px, px, false, Image.FORMAT_RGBA8, rgba)
+	var normal := Image.create_from_data(px, px, false, Image.FORMAT_RGB8, nrm)
+	albedo.generate_mipmaps()
+	normal.generate_mipmaps(true)
+	return [ImageTexture.create_from_image(albedo), ImageTexture.create_from_image(normal)]
+
+# A stone surface: its texture tinted by the vertices (see HALF), lit like any other.
+static func _stone_mat(key: String, tex: Array, roughness: float, bump: float, hold: float = 1.0) -> ShaderMaterial:
+	if _made.has(key):
+		return _made[key]
+	# Wet stone (shaders/wet_stone.gdshader): how wet comes from the game's global "wet".
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/wet_stone.gdshader")
-	for what: String in ["albedo", "normal", "orh"]:
-		m.set_shader_parameter(what + "_tex", Look.scan(kind, what))
+	m.set_shader_parameter("albedo_tex", tex[0])
+	m.set_shader_parameter("normal_tex", tex[1])
 	m.set_shader_parameter("bump", bump)
-	m.set_shader_parameter("dry_rough", roughness / Look.ROUGH)
+	m.set_shader_parameter("dry_rough", roughness)
 	m.set_shader_parameter("hold", hold)
 	m.set_shader_parameter("foam_tex", Look.mipped("res://art/textures/sea_foam.png"))
-	_made[kind] = m
+	_made[key] = m
 	return m
 
-## Granite setts, about 18 cm by 15: greys, a pink and a blue among them. How firmly each
-## is set is in its picture's red (see SCISSOR).
+## Granite setts, about 30 cm by 16: greys, a pink and a blue among them.
 static func sett_mat() -> ShaderMaterial:
-	var m := _stone_mat("setts", 0.86, 1.0)
-	m.set_shader_parameter("scissor", SCISSOR)
-	return m
+	if not _made.has("setts"):
+		var tex := _coursed(32 if _headless() else 512, 16, 30, Vector2(0.3, 0.16), {
+			"seed": 1987, "joint": 0.026, "shoulder": 0.03, "jitter": 0.22, "vary": 0.12, "grain": 0.3, "relief": 1.4,
+			"worn": 0.06, "loose": true, "round": 0.04, "rough_edge": 0.012, "joint_col": Color(0.19, 0.175, 0.15),
+			"palette": [Color(0.5, 0.5, 0.49), Color(0.47, 0.47, 0.48), Color(0.52, 0.49, 0.47), Color(0.45, 0.47, 0.5),
+				Color(0.5, 0.48, 0.44), Color(0.54, 0.54, 0.53), Color(0.39, 0.39, 0.4)],
+		})
+		var m := _stone_mat("setts", tex, 0.86, 1.0)
+		m.set_shader_parameter("scissor", SCISSOR)
+	return _made["setts"]
 
 ## Big worn flagstones for the pavements.
 static func flag_mat() -> ShaderMaterial:
-	return _stone_mat("flags", 0.8, 0.9, 0.7)
+	if not _made.has("flags"):
+		var tex := _coursed(32 if _headless() else 256, 4, 6, Vector2(0.9, 0.6), {
+			"seed": 31, "joint": 0.022, "shoulder": 0.02, "jitter": 0.24, "vary": 0.13, "grain": 0.2, "relief": 0.8,
+			"worn": 0.22, "cracks": 0.2, "joint_col": Color(0.16, 0.15, 0.13),
+			"palette": [Color(0.56, 0.55, 0.51), Color(0.6, 0.57, 0.5), Color(0.5, 0.52, 0.52), Color(0.62, 0.57, 0.48)],
+		})
+		_stone_mat("flags", tex, 0.8, 0.9, 0.7)
+	return _made["flags"]
 
 ## Large dressed blocks: the pier's deck, the kerbs, the sills at the slip heads.
 static func block_mat() -> ShaderMaterial:
-	return _stone_mat("blocks", 0.9, 1.0, 0.85)
+	if not _made.has("blocks"):
+		var tex := _coursed(32 if _headless() else 256, 4, 7, Vector2(BLOCK_TILE / 4.0, BLOCK_TILE / 7.0), {
+			"seed": 77, "joint": 0.026, "shoulder": 0.035, "jitter": 0.24, "vary": 0.08, "grain": 0.36, "relief": 0.9,
+			"worn": 0.12, "cracks": 0.06, "round": 0.02, "joint_col": Color(0.17, 0.165, 0.15),
+			"palette": [Color(0.5, 0.495, 0.47), Color(0.53, 0.515, 0.485), Color(0.47, 0.47, 0.46), Color(0.52, 0.5, 0.46)],
+		})
+		_stone_mat("blocks", tex, 0.9, 1.0, 0.85)
+	return _made["blocks"]
 
 # Dirt on the stones: colour and strength from the vertices, drawn before the fog.
 static func _stain_mat() -> StandardMaterial3D:

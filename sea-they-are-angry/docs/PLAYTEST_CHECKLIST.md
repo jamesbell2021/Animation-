@@ -4,12 +4,9 @@ Most of what's below has passed the automated tests but hasn't yet been played b
 
 **Short of time? Do "Start here" and stop.** The rest is by version, oldest first, and mostly about the story: start those from the title screen with **The Story**, then **New Run**. One keeper is enough for most of it; the co-op and LAN parts need a second pad or a second machine.
 
-## Start here: v2.3.0, in half an hour
+## Start here: v2.2.5, in half an hour
 
 - [ ] **Does it run?** On Windows: unzip it, keep the `.pck` beside the `.exe`, and if Windows warns choose "More info", "Run anyway". Is it smooth? What does Settings say under Render scale (which graphics, and what the game chose for them)? If it isn't smooth, what makes it so? If it is, how far up can you turn them? (Windows refused to start 2.2.2. That's mended, but nobody has seen it running there yet.)
-- [ ] **Is it as smooth as the last one?** There's far more to draw since 2.3.0: scanned stone, shadows, fog. Which setting did the game choose, and is it the same as before? If it stutters, is it always, or at something (a petrol bomb, a crowd under a lamp, the view over the shoulder)?
-- [ ] **Is it frightening now?** Stand on the quay at night over the shoulder and wait. Can you see who's coming in the fog soon enough to do something about it? Is it ever only murk?
-- [ ] **The boathook, three times running.** Does each blow land when it looks as if it does? Is the third one worth waiting for? Does it go where you meant?
 - [ ] **How long does it take to open?** Count from the double-click to the studio's name, the first time and again the second. Does the line under "Loading" keep moving, or does it stand still anywhere? Does Windows ever say "Not Responding"?
 - [ ] **The first game of Hold the Town on that computer:** how long is the line up before it (it says "The first time takes longer")? Once you're in, does the picture ever stop for a moment, and at what?
 - [ ] **Hold the Town, alone, twenty minutes,** at the slow tide (the line under it on the title). Does it feel like a horde advancing on you? Too slow, too fast, too many, too few? Is it fun by wave three? Which wave did you get to? Where did it drag, and where was it unfair?
@@ -28,7 +25,6 @@ Most of what's below has passed the automated tests but hasn't yet been played b
 
 ## Before you start
 
-- [ ] **The picture off a tape** (Settings, "Picture"): does "VHS tape" look the way you remember it? Can you play a whole night on it and read everything? Is "Worn-out VHS tape" too much, or not enough?
 - [ ] **Settings** (title screen): set the volume, try full screen and a window, and pick the graphics. On a laptop, does Low (or a render scale of 77% or 85%) make it smooth? Does it still look like the game?
 - [ ] **Change a key**, for example Use from F to T. Do the prompts in the game now say [T]? Does putting Use on R swap it with the lamp's key?
 - [ ] **A gamepad**, playing alone: does it work as keeper one straight away? Does the right stick aim, and does moving the mouse take aim back? Can you get through every menu with it (A presses, B goes back)?

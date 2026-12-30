@@ -155,7 +155,8 @@ func _go() -> void:
 	h.phase_t = 18.0
 	check(await _until(func(): return w.birds.about() >= 10, 300), "between waves the gulls come in")
 	check(await _until(func(): return w.birds.birds.any(func(b): return b.is_perched()), 900), "and settle on the town")
-	check(h.atmosphere.fog.share < 0.9, "the bank draws off (%.2f of it left)" % h.atmosphere.fog.share)
+	var bank: float = h.atmosphere._bank_mat.density
+	check(bank < h._bank * 0.9, "the bank draws off")
 	h.phase_t = h.HUSH - 0.1
 	check(await _until(func(): return not w.here, 30), "they know before you do")
 	check(await _until(func(): return h.phase == "wave", 600), "and then it comes")

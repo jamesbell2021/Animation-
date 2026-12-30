@@ -1,4 +1,4 @@
-SEA THEY ARE ANGRY  ·  version 2.3.0
+SEA THEY ARE ANGRY  ·  version 2.2.5
 
 TO PLAY
   Windows: run SeaTheyAreAngry.exe (keep the .pck file beside it).
@@ -25,7 +25,7 @@ HOLD THE TOWN (first on the title: all fighting)
   W A S D        run            left stick
   mouse          aim            right stick
   left button    fire (hold)    RT, or the right stick pushed right over
-  right button   boathook       LB      (keep pressing: the third blow's the hard one)
+  right button   boathook       LB
   Q, middle      chest kick     RB
   Space          roll           A
   E              take the light B       (when its bar is full)
@@ -49,8 +49,6 @@ THE STORY (the slower game) is behind "The Story" on the title: hold the town, b
 AN EVENING'S FISHING is five minutes off the end of the pier, the summer before. Hold the
   left button to draw back and let go to cast; strike when the float goes under; hold to
   wind, and let it have line when it runs.
-
-OFF A TAPE: Settings, "Picture", plays the whole game as if you'd hired it on VHS.
 
 THE LOGBOOK, on the title, keeps what you've found (twenty-four things, four in each
   place, and somewhere hidden in all of them), what you've caught and what you've done.

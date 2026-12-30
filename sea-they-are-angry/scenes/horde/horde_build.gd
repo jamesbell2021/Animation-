@@ -285,7 +285,6 @@ func light_fire(at: Vector3, radius: float, seconds: float, by: int) -> void:
 	l.light_energy = 3.0
 	l.omni_range = radius * 2.6
 	l.position.y = 1.0
-	Shades.may(l, 1.2, 0.25)
 	n.add_child(l)
 	fires.append({"node": n, "at": at, "r": radius, "t": seconds, "by": by, "flames": flames, "light": l, "age": 0.0})
 	_flicker(fires[-1], 0.0)
@@ -421,7 +420,6 @@ func _model(kind: String, turned: bool) -> Node3D:
 			l.spot_angle = 58.0
 			l.position = at
 			l.rotation.x = -PI * 0.5
-			Shades.may(l, 1.0, 0.08)
 			n.add_child(l)
 			Geo.cyl_shape(_solid(n), 0.3, 2.0, Vector3(0.0, 1.0, 0.0))
 	return n

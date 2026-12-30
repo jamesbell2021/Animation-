@@ -165,6 +165,47 @@ func _go() -> void:
 		if c.state >= 8 or c.pos.x > x0 + 0.8:
 			thrown += 1
 	check(thrown >= 4, "the boathook's sweep throws a crowd back (%d of 5)" % thrown)
+	# Its three blows: one after another, each when the hook gets there.
+	g.swarm.clear()
+	var post = g.swarm.spawn("drowned", f.global_position + Vector3(1.6, 0.0, 0.0))
+	var stand := func() -> void:
+		post.state = 1
+		post.speed = 0.0
+		post.hp = 5000
+		post.knock = Vector3.ZERO
+		post.pos = f.global_position + _aim * 1.6
+	await _wait(60)
+	var struck := []
+	var blows := []
+	var late := []
+	for i in 4:
+		stand.call()
+		_press = ["sweep"]
+		await _wait(2)
+		var n := 1
+		var early: bool = post.hp < 5000
+		while post.hp == 5000 and n < 30:
+			await physics_frame
+			n += 1
+		struck.append(5000 - post.hp)
+		blows.append(f.rig.last_shot)
+		late.append(n)
+		check(not early and f._hook.visible and not f._guns["revolver"].visible, "blow %d: not as the key goes down; the boathook's out" % (i + 1))
+		while f._sweep_cd > 0.0:
+			await physics_frame
+	check(blows == ["swing", "swing2", "swing3", "swing"] and late.all(func(n: int) -> bool: return n >= 6 and n <= 16), "one way, back, and down, and round again (%s, in %s frames)" % [str(blows), str(late)])
+	check(struck[0] == arms.SWEEP_DMG and struck[1] == struck[0] and struck[2] > struck[0], "and the one brought down hurts more (%s)" % str(struck))
+	await _wait(50)
+	check(f._guns["revolver"].visible and not f._hook.visible, "then it's the revolver again")
+	_press = ["sweep"]
+	await _wait(3)
+	check(f.rig.last_shot == "swing" and f._sweep_seq == 7, "and after a while it's the first of them again")
+	await _wait(50)
+	# (Whoever's looking on from another machine goes by the count.)
+	f._sweep_seq = 9
+	await _wait(3)
+	check(f.rig.last_shot == "swing3", "the same blow on every machine")
+	await _wait(60)
 	# The chest kick.
 	g.swarm.clear()
 	var kicked = g.swarm.spawn("drowned", f.global_position + Vector3(1.4, 0.0, 0.0))

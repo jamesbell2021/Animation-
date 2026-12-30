@@ -110,26 +110,6 @@ static func room(thing: Node3D) -> AABB:
 		all = b if all.size == Vector3.ZERO else all.merge(b)
 	return all
 
-## The hurricane lantern, burning: the flame, and the glass that takes its light.
-static func lantern(size: float = 1.0) -> Node3D:
-	var lamp := tool("lantern", size)
-	if lamp == null:
-		return Node3D.new()
-	for m: MeshInstance3D in lamp.find_children("*", "MeshInstance3D", true, false):
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var flame := part(lamp, "flame")
-	if not flame.is_empty():
-		(flame[0] as MeshInstance3D).set_surface_override_material(flame[1], Look.glow_mat(Player.LANTERN_COLOR, 6.0))
-	var globe := part(lamp, "glass")
-	if not globe.is_empty():
-		var glass: StandardMaterial3D = ((globe[0] as MeshInstance3D).get_surface_override_material(globe[1]) as StandardMaterial3D).duplicate()
-		glass.emission_enabled = true
-		glass.emission = Player.LANTERN_COLOR
-		glass.emission_energy_multiplier = 0.9
-		glass.albedo_color.a = 0.34
-		(globe[0] as MeshInstance3D).set_surface_override_material(globe[1], glass)
-	return lamp
-
 ## A tool's mesh whose material has this name (a lantern's glass, its flame), or null.
 static func part(node: Node3D, stuff: String) -> Array:
 	for m in node.find_children("*", "MeshInstance3D", true, false):

@@ -363,8 +363,6 @@ func blast(at: Vector3, radius: float) -> void:
 				FX.splash(get_parent(), Vector3(w.x, Terrain.SEA_LEVEL, w.z), 1.8)
 	_lights[i].global_position = at + Vector3(0.0, 1.6, 0.0)
 	Look.shine(_lights[i], 7.0)
-	Shades.flash(_lights[i])
-	FogBank.blast(at, radius * 1.5)
 	_lights[i].omni_range = radius * 4.5
 	_light_t[i] = 0.5
 	_fire(_debris[i], at + Vector3(0.0, 0.4, 0.0), Vector3.UP, Color(0.12, 0.1, 0.09), 13.0, 75.0)

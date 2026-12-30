@@ -491,7 +491,6 @@ func fire_shot(aim: Vector3) -> void:
 	flash.omni_range = 9.0
 	keeper.get_parent().add_child(flash)
 	flash.global_position = seen
-	Shades.flash(flash)
 	var tw := flash.create_tween()
 	tw.tween_property(flash, "light_energy", 0.0, 0.12)
 	tw.tween_callback(flash.queue_free)
@@ -802,7 +801,6 @@ func _build_models() -> void:
 	_flame_light.light_color = Color(1.0, 0.55, 0.2)
 	_flame_light.omni_range = 7.0
 	_flame_light.visible = false
-	Shades.may(_flame_light, 1.5, 0.3)
 	add_child(_flame_light)
 	_flame_sound = AudioStreamPlayer3D.new()
 	_flame_sound.stream = Audio.stream("flamer")
