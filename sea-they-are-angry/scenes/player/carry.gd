@@ -105,6 +105,9 @@ var _rise_t := 0.0
 ## ladder: the left hand went after the end of the pole and swept across them.)
 var _blow := false
 var _had := Transform3D.IDENTITY
+## The air behind the boathook's head as it's swung, and how far out its head is (m).
+var _trail: HookTrail
+const HOOK_HEAD := 1.57
 
 func _init(p_keeper: Player = null) -> void:
 	keeper = p_keeper
@@ -169,7 +172,7 @@ func _place(delta: float) -> void:
 	_stay = maxf(0.0, _stay - delta)
 	up = move_toward(up, 1.0 if _stay > 0.0 else 0.0, delta * (7.0 if _stay > 0.0 else 2.2))
 	var away := _away()
-	var taken: bool = rig.shot_playing("upper") and rig.last_shot in TAKES and not (w in ["shotgun", "flamer", "bow"] and rig.last_shot != "flare")
+	var taken: bool = rig.shot_playing("upper") and rig.last_shot in TAKES and not rig.struck() and not (w in ["shotgun", "flamer", "bow"] and rig.last_shot != "flare")
 	_own = move_toward(_own, 1.0 if k.own_eyes() and not away else 0.0, delta * 5.0)
 	if k.outlined():
 		mask()
@@ -190,8 +193,10 @@ func _place(delta: float) -> void:
 	var at := _stance(delta, w, body)
 	_put(thing, at, _w)
 	_hands(delta, w, thing, at, body)
-	if w == "hook" and _blow and _w < 1.0 and not (_bail != null and k._lantern_light.visible):
+	if w == "hook" and _blow and _w < 1.0 and int(rig.clips.get(rig.last_shot, {}).get("hands", 2)) > 1 and not (_bail != null and k._lantern_light.visible):
 		_follow_blow(delta, body.basis.x)
+	if w == "hook":
+		_leave_trail(rig)
 	_turn(delta, w)
 	_lamp(delta, _left_free(w), false)
 
@@ -294,6 +299,18 @@ func _follow_blow(delta: float, br: Vector3) -> void:
 	var past := clampf((from.distance_to(at) - far) / 0.12, 0.0, 1.0)
 	var over := fwd.cross(-br).normalized()
 	rig.hold("L", at, (fwd * 0.4 + br * 0.9).normalized(), over if over.y > 0.0 else -over, Vector3.DOWN - br * 0.6, 2.0, 1.0 - past)
+
+# (Where the hook's drawn: in the fist, for a blow.)
+func _leave_trail(rig: CharacterRig) -> void:
+	var on := rig.strikes_now() and _w < 0.5
+	if _trail == null:
+		if not on or DisplayServer.get_name() == "headless":
+			return
+		_trail = HookTrail.new()
+		keeper.add_child(_trail)
+	var fist := _fist_now()
+	var back := fist.basis.z.normalized()
+	_trail.follow(fist.origin - back * HOOK_HEAD * fist.basis.get_scale().x, back, on)
 
 # Where the right hand has what's in it as the body stands now (its attachment follows a
 # frame behind).

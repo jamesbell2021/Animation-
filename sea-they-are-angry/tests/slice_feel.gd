@@ -60,6 +60,9 @@ func _hook_damage(main, p: Player, spot: Vector3, slot: int) -> int:
 	p._attack_cd = 0.0
 	var hp0: int = b.hp
 	p._attack()
+	# (It lands when the hook gets there, and their own time's stopped.)
+	for i in 20:
+		p._follow_through(1.0 / 60.0)
 	await _wait(2)
 	var dealt: int = hp0 - (b.hp if is_instance_valid(b) else 0)
 	return dealt

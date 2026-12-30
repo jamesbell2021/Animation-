@@ -23,13 +23,23 @@ const GUNS := {
 }
 const ORDER := ["shotgun", "sten", "harpoon", "flamer"]
 
-## The boathook's sweep: everything within reach in this arc, thrown back.
+## The boathook: everything within reach and in front of them, thrown back.
 const SWEEP_REACH := 3.0
-const SWEEP_ARC := 85.0
 const SWEEP_DMG := 28
 const SWEEP_PUSH := 6.5
-const SWEEP_CD := 0.55
-const SWEEP_TIME := 0.2
+## Three blows, one after another if the key's pressed again in time (Player.FOLLOWS_ON): swept
+## round from the right, back again from the left, and brought down over their heads. Each does
+## what it does when the head of the hook gets there ("hit" in the clip's facts).
+##   hurts   how hard, in SWEEP_DMGs         shoves  how far it sends them, in SWEEP_PUSHes
+##   again   how long till the next (s)      arc     how far round it goes, each side (degrees)
+##   step    how fast they step into it (m/s, dying away at STEP_DECAY): what the clips' feet
+##           are made to, for somebody full size (Player.BLOWS)
+const BLOWS := [
+	{"clip": "swing", "hurts": 1.0, "shoves": 1.0, "again": 0.55, "arc": 85.0, "step": 2.2},
+	{"clip": "swing2", "hurts": 1.0, "shoves": 1.0, "again": 0.55, "arc": 85.0, "step": 3.0},
+	{"clip": "swing3", "hurts": 1.4, "shoves": 1.6, "again": 0.75, "arc": 60.0, "step": 3.4},
+]
+const STEP_DECAY := 10.0
 ## A petrol bomb: thrown this far at most, a pool of fire this wide for this long.
 const BOMB_REACH := 13.0
 const BOMB_RADIUS := 3.2
@@ -120,25 +130,30 @@ static func _boards(f: Fighter, reach: float, half_deg: float, dmg: float) -> bo
 			hit = true
 	return hit
 
-## The boathook's sweep.
-static func sweep(f: Fighter, game: Node, real: bool) -> void:
-	Audio.sfx("swing", f.global_position, 0.0, 0.12)
-	game.fx.arc(f, SWEEP_REACH * f.mod("sweep"), SWEEP_ARC)
+## The head of the boathook getting there, for one of its blows (BLOWS).
+static func sweep(f: Fighter, game: Node, real: bool, blow: Dictionary = BLOWS[0]) -> void:
+	if float(blow["hurts"]) > 1.0:
+		# Brought down on the cobbles in front of them.
+		var at := f.global_position + f.aim * 1.9
+		game.fx.ring(at, 1.7, Color(0.62, 0.72, 0.76))
 	if not real:
 		return
 	var swarm: Swarm = game.swarm
+	var reach: float = SWEEP_REACH * f.mod("sweep")
+	var dmg: float = SWEEP_DMG * float(blow["hurts"]) * f.mod("dmg") * f.mod("hook")
 	var hit := 0
-	if _boards(f, SWEEP_REACH * f.mod("sweep") * 0.75, 60.0, SWEEP_DMG * f.mod("dmg") * f.mod("hook")):
+	if _boards(f, reach * 0.75, minf(60.0, float(blow["arc"])), dmg):
 		hit += 1
-	for m: Mob in swarm.in_cone(f.global_position, f.aim, SWEEP_REACH * f.mod("sweep"), SWEEP_ARC):
+	for m: Mob in swarm.in_cone(f.global_position, f.aim, reach, float(blow["arc"])):
 		var d := m.pos - f.global_position
-		swarm.hurt(m, roundi(SWEEP_DMG * f.mod("dmg") * f.mod("hook")), d, f.slot, SWEEP_PUSH * f.mod("push"))
+		swarm.hurt(m, roundi(dmg), d, f.slot, SWEEP_PUSH * float(blow["shoves"]) * f.mod("push"))
 		hit += 1
 	if hit > 0:
-		Audio.sfx("hit", f.global_position, -1.0, 0.1)
+		var heavy := float(blow["hurts"]) > 1.0
+		Audio.sfx("hit", f.global_position, 1.0 if heavy else -1.0, 0.1)
 		if f.local:
-			Feel.shake(0.12 + 0.03 * minf(hit, 6.0))
-			Feel.hitstop(0.035)
+			Feel.shake((0.2 if heavy else 0.12) + 0.03 * minf(hit, 6.0))
+			Feel.hitstop(0.06 if heavy else 0.035)
 
 ## The chest kick: the nearest few in front, off their feet and away.
 const KICK_REACH := 2.4

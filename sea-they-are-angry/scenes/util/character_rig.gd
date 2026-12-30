@@ -406,6 +406,10 @@ func shot(n: String) -> void:
 	# (No longer going than there's left of it: the tree has a short one part gone the moment
 	# it's all the way in, and the body jumped.)
 	os.fadeout_time = clampf(tree.get_animation(n).length - os.fadein_time - 0.01, 0.02, float(LETS_GO[which]))
+	if which == "upper":
+		_strike(n)
+	else:
+		_blow = ""
 	_over = 0.0
 	if _shot_on and not n in GET_UPS and not _ragdoll and _clips_had.size() == skeleton.get_bone_count():
 		_over = GOES_OVER
@@ -415,6 +419,101 @@ func shot(n: String) -> void:
 	_shot_on = true
 	tree.set("parameters/%s_pick/transition_request" % which, n)
 	tree.set("parameters/%s/request" % which, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+# ---- a blow with the whole body ----
+
+## Some blows are struck with the legs too: a step into it, the weight going across, the hips
+## round ahead of the shoulders ("legs" in the clip's facts). Standing, the hips and legs are
+## the clip's; on the move the legs go on running and only the trunk and arms strike, turned
+## as far round as they'd have been.
+const LEGS := ["hips", "thigh.L", "shin.L", "foot.L", "thigh.R", "shin.R", "foot.R"]
+## How fast the legs go over from one to the other (parts of the way, a second); and how long
+## after a blow somebody running off is let go of it (s).
+const PLANTS := 7.0
+const OFF_AGAIN := 0.16
+var _blow := ""
+var _blow_t := 0.0
+var _blow_ends := 0.0
+var _planted := 0.0
+var _leg_bones: Array[int] = []
+var _leg_ways: Turns
+
+# A blow's begun: if it's one for the legs too, see to them.
+func _strike(n: String) -> void:
+	_blow = n if bool(clips[n].get("legs", false)) else ""
+	if _blow == "":
+		return
+	_blow_t = 0.0
+	_blow_ends = clip_length(n)
+	if _shot_on:
+		return
+	_planted = 1.0 - _smooth(_move)
+
+## How far into a blow that takes the whole body they are (s), or less than nothing.
+func striking() -> float:
+	return _blow_t if _blow != "" else -1.0
+
+## It's done, and they're only coming back from it: what's in their hands can go back to how
+## it's carried.
+func struck() -> bool:
+	return _blow != "" and _blow_t > _blow_ends - LETS_GO["upper"] - 0.05
+
+## The head of what they're striking with is on its way round, or has only just got there.
+func strikes_now() -> bool:
+	return _blow != "" and absf(_blow_t - hit_time(_blow)) < 0.12
+
+## Enough of it: back to how they were, from wherever they've got to in it.
+func leave_blow() -> void:
+	if _blow == "":
+		return
+	var os := (tree.tree_root as AnimationNodeBlendTree).get_node(&"upper") as AnimationNodeOneShot
+	if _blow_t < _blow_ends - os.fadeout_time:
+		tree.set("parameters/upper/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+		_blow_ends = _blow_t + os.fadeout_time
+
+func _legs_strike(delta: float) -> void:
+	_blow_t += delta
+	if _blow_t >= _blow_ends or not shot_playing("upper"):
+		_blow = ""
+		return
+	if _leg_bones.is_empty():
+		for b: String in LEGS:
+			_leg_bones.append(skeleton.find_bone(b))
+		_leg_ways = Turns.new()
+	_planted = move_toward(_planted, 1.0 if _move < 0.35 else 0.0, delta * PLANTS)
+	# In and out with the rest of it (as the tree has it).
+	var os := (tree.tree_root as AnimationNodeBlendTree).get_node(&"upper") as AnimationNodeOneShot
+	var on := _smooth(_blow_t / os.fadein_time) * _smooth((_blow_ends - _blow_t) / os.fadeout_time)
+	if _planted < 0.5 and _blow_t > hit_time(_blow) + OFF_AGAIN:
+		# Off at a run: they don't stay twisted round after it.
+		leave_blow()
+	var a := tree.get_animation(_blow)
+	var at := _blow_t * _clip_rate
+	var k := on * _smooth(_planted)
+	var hips := _leg_bones[0]
+	var was := skeleton.get_bone_pose_rotation(hips)
+	var want := was
+	for i in LEGS.size():
+		var path := _track(LEGS[i])
+		var q := a.rotation_track_interpolate(a.find_track(path, Animation.TYPE_ROTATION_3D), at)
+		var b := _leg_bones[i]
+		if i == 0:
+			want = _leg_ways.between(b, was, q, on)
+			skeleton.set_bone_pose_position(b, skeleton.get_bone_pose_position(b).lerp(a.position_track_interpolate(a.find_track(path, Animation.TYPE_POSITION_3D), at), k))
+			skeleton.set_bone_pose_rotation(b, _leg_ways.between(b + 1000, was, q, k))
+		else:
+			skeleton.set_bone_pose_rotation(b, _leg_ways.between(b, skeleton.get_bone_pose_rotation(b), q, k))
+	# What the hips haven't turned, the back does.
+	var spine := skeleton.find_bone("spine")
+	skeleton.set_bone_pose_rotation(spine, skeleton.get_bone_pose_rotation(hips).inverse() * want * skeleton.get_bone_pose_rotation(spine))
+
+func _track(bone: String) -> NodePath:
+	if _track_root == "":
+		var a := tree.get_animation(_blow)
+		_track_root = String(a.track_get_path(0).get_concatenated_names())
+	return NodePath(_track_root + ":" + bone)
+
+var _track_root := ""
 
 ## Shots that are only told of (shot_seq, last_shot) and not played: whoever put the thing in
 ## these hands shows them (a gun's recoil: Carry). The clip for a gun brings the shoulders and
@@ -533,6 +632,8 @@ func _run_clips(delta: float) -> void:
 		tree.set("parameters/busy/blend_amount", _smooth(_busy))
 		tree.set("parameters/act_ts/scale", _act_speed)
 	tree.advance(delta * _clip_rate)
+	if _blow != "":
+		_legs_strike(delta)
 	if _shot_on:
 		_shots(delta)
 	for bone in _layers:
@@ -754,7 +855,8 @@ func _ease_arm(side: String, a: Dictionary, delta: float) -> void:
 		var turned := 0.0
 		for i in 3:
 			turned = maxf(turned, (wants[i] as Quaternion).angle_to(a["wanted"][i]))
-		if p.distance_to(going) > HAND_JUMPS * slow * slow or turned > HAND_TURNS * slow:
+		# (A blow's as quick as that, and it's the clip's own: nothing to smooth.)
+		if _blow == "" and (p.distance_to(going) > HAND_JUMPS * slow * slow or turned > HAND_TURNS * slow):
 			a["from"] = a["shown"]
 			a["w"] = 1.0
 			a["ways"] = Turns.new()

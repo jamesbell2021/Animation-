@@ -383,6 +383,7 @@ func _on_credits() -> void:
 		"Music and most sounds synthesised in code",
 		"The sea, the wind, the gulls, the bells and other sounds: public-domain and CC0 recordings (Wikimedia Commons, OpenGameArt)",
 		"The credits' air is \"The Skye Boat Song\" (traditional)",
+		"Some of the movement is adapted, with changes, from the Open Motion Project by ACCAD/The Ohio State University (CC BY 3.0, creativecommons.org/licenses/by/3.0)",
 	], Fonts.title())
 	c.add_to_group("hush")
 	c.closed.connect(func() -> void: _first.grab_focus())
