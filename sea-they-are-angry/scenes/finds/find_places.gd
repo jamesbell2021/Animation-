@@ -1062,7 +1062,7 @@ static func _shaft(r: HiddenRoom, a: Vector3, b: Vector3, ra: float, rb: float) 
 			st.add_vertex(q[t][0])
 	var sm := ShaderMaterial.new()
 	var sh := Shader.new()
-	sh.code = "shader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;\nvoid fragment() {\n\tfloat rim = pow(abs(dot(normalize(NORMAL), normalize(VIEW))), 1.6);\n\tALBEDO = vec3(0.62, 0.74, 0.88);\n\tALPHA = rim * rim * (0.03 + 0.13 * COLOR.a);\n}\n"
+	sh.code = "shader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;\nvoid fragment() {\n\tfloat rim = pow(abs(dot(normalize(NORMAL), normalize(VIEW))), 1.6);\n\tALBEDO = vec3(0.62, 0.74, 0.88);\n\tALPHA = rim * rim * (0.03 + 0.13 * COLOR.a);\n}\n"
 	sm.shader = sh
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()

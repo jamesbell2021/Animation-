@@ -553,6 +553,7 @@ func motes(at: Vector3, size: Vector3, n: int, col: Color = Color(1.0, 0.9, 0.7,
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.disable_fog = true
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m.albedo_color = col
 	if _soft == null:
